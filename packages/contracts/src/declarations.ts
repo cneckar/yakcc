@@ -6,12 +6,16 @@
  */
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { Node, Project, SyntaxKind, ts } from "ts-morph";
+import { type FunctionTypeNode, Node, Project, SyntaxKind, ts } from "ts-morph";
 
 /** One root's declared signature and the type declarations it names. */
 export interface DeclarationsRecord {
-  /** The declared call signature, as TypeScript writes a function type (`<T>(x: T) => T`). */
-  readonly signature: string;
+  /**
+   * The declared call signatures, each as TypeScript writes a function type (`<T>(x: T) => T`): one,
+   * or an overloaded function's overloads in the order its package declares them (the steward,
+   * #1667 12-27 11:45 ruling 1).
+   */
+  readonly signature: readonly string[];
   /** The interfaces, type aliases and `declare class`es the signature names, closed. */
   readonly declarations: string;
   /** The package file they were read from, for a person; not checked. */
@@ -26,10 +30,20 @@ export interface ContractTypes {
     readonly rest?: boolean;
   }[];
   readonly outputs?: readonly { readonly type?: string }[];
+  /** An overloaded root's overloads, in order: each record signature is checked against its own. */
+  readonly overloads?: readonly {
+    readonly inputs: readonly {
+      readonly type?: string;
+      readonly optional?: boolean;
+      readonly rest?: boolean;
+    }[];
+    readonly output: string;
+  }[];
 }
 
 /** Bounds on a record's text: a record over them is refused, not truncated. */
 export const MAX_SIGNATURE = 4096;
+export const MAX_OVERLOADS = 32;
 export const MAX_DECLARATIONS = 65536;
 
 const OPTIONS: ts.CompilerOptions = {
@@ -58,24 +72,41 @@ function typeOnly(st: Node): string | undefined {
 
 /**
  * Why a declarations record cannot be stored for this contract, or undefined when it can
- * (DEC-CONTRACT-DECLARATIONS-001 point 5): its declarations parse and are types only, its
- * signature is one call signature, every name either declares is declared there or is
- * TypeScript's own, the signature has the contract's arity, optional and rest positions, and at
- * each position the contract types, the declared type and the contract's are each assignable to
- * the other.
+ * (DEC-CONTRACT-DECLARATIONS-001 point 5): its declarations parse and are types only; it has one
+ * signature, or one for each of the contract's overloads in their order; each is one call signature
+ * whose names are declared there or are TypeScript's own, with its contract's arity and rest
+ * positions and every parameter optional that the contract has optional; and at each position the
+ * contract types, the declared type and the contract's are each assignable to the other.
  */
 export function declarationsRefusal(record: unknown, contract: ContractTypes): string | undefined {
   if (record === null || typeof record !== "object" || Array.isArray(record))
     return "the record is not an object";
   const r = record as Record<string, unknown>;
-  if (typeof r.signature !== "string" || typeof r.declarations !== "string")
-    return "the record's signature and declarations are not text";
+  if (
+    !Array.isArray(r.signature) ||
+    r.signature.length === 0 ||
+    !r.signature.every((x) => typeof x === "string") ||
+    typeof r.declarations !== "string"
+  )
+    return "the record's signature is not a list of one or more texts, or its declarations not text";
+  const signatures = r.signature as string[];
   if (r.source !== undefined && typeof r.source !== "string")
     return "the record's source is not text";
-  if (r.signature.length > MAX_SIGNATURE)
-    return `the signature is over ${MAX_SIGNATURE} characters`;
+  if (signatures.length > MAX_OVERLOADS) return `the record has over ${MAX_OVERLOADS} signatures`;
+  if (signatures.some((x) => x.length > MAX_SIGNATURE))
+    return `a signature is over ${MAX_SIGNATURE} characters`;
   if (r.declarations.length > MAX_DECLARATIONS)
     return `the declarations are over ${MAX_DECLARATIONS} characters`;
+
+  // What each signature is checked against: the contract's overloads in order, or its one signature.
+  const against: ContractTypes[] =
+    contract.overloads !== undefined && contract.overloads.length > 0
+      ? contract.overloads.map((o) => ({ inputs: o.inputs, outputs: [{ type: o.output }] }))
+      : [contract];
+  if (signatures.length !== against.length)
+    return against.length === 1
+      ? `the record has ${signatures.length} signatures, the contract no overloads`
+      : `the record has ${signatures.length} signatures, the contract ${against.length} overloads`;
 
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: OPTIONS });
   const decl = project.createSourceFile("declarations.ts", r.declarations);
@@ -93,18 +124,49 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
     if (why !== undefined) return `the declarations hold more than types: ${why}`;
   }
 
-  const sig = project.createSourceFile("signature.ts", `type __Declared = ${r.signature};\n`);
-  const sigSyntax = syntax(sig);
-  if (sigSyntax !== undefined) return `the signature does not parse: ${sigSyntax}`;
-  const [alias, ...rest] = sig.getStatements();
-  const fn =
-    rest.length === 0 && alias !== undefined && Node.isTypeAliasDeclaration(alias)
-      ? alias.getTypeNode()
-      : undefined;
-  if (fn === undefined || !Node.isFunctionTypeNode(fn))
-    return "the signature is not one call signature";
+  // Each signature's checks, in one file: a function per signature, the declarations in scope.
+  const body: string[] = [r.declarations];
+  for (const [k, text] of signatures.entries()) {
+    const which = signatures.length === 1 ? "the signature" : `signature ${k + 1}`;
+    const sig = project.createSourceFile(
+      `signature${k}.ts`,
+      `type __Declared = ${text};\nexport {};\n`,
+    );
+    const sigSyntax = syntax(sig);
+    if (sigSyntax !== undefined) return `${which} does not parse: ${sigSyntax}`;
+    const [alias, ...rest] = sig.getStatements().filter((st) => !Node.isExportDeclaration(st));
+    const fn =
+      rest.length === 0 && alias !== undefined && Node.isTypeAliasDeclaration(alias)
+        ? alias.getTypeNode()
+        : undefined;
+    if (fn === undefined || !Node.isFunctionTypeNode(fn))
+      return `${which} is not one call signature`;
+    const c = against[k] as ContractTypes;
+    const lines = checkLines(fn, c);
+    if (typeof lines === "string") return signatures.length === 1 ? lines : `${which}: ${lines}`;
+    const typeParams = fn.getTypeParameters().map((t) => t.getText());
+    const generic = typeParams.length > 0 ? `<${typeParams.join(", ")}>` : "";
+    body.push(
+      `type __Declared${k} = ${text};`,
+      `function __check${k}${generic}(): void {`,
+      ...lines,
+      "}",
+    );
+  }
+  const check = project.createSourceFile("check.ts", [...body, "export {};"].join("\n"));
+  const semantic = project
+    .getProgram()
+    .compilerObject.getSemanticDiagnostics(check.compilerNode)[0];
+  if (semantic !== undefined)
+    return `the declared types are not the contract's, or name what is not declared: ${ts.flattenDiagnosticMessageText(semantic.messageText, " ")}`;
+  return undefined;
+}
 
-  // Arity, optional and rest positions against the contract's.
+/**
+ * One signature's checks against one contract signature: the reason it fails arity, rest or
+ * optional, or the lines that assign each stated type to the declared one and back.
+ */
+function checkLines(fn: FunctionTypeNode, contract: ContractTypes): string | string[] {
   const params = fn.getParameters();
   const inputs = contract.inputs ?? [];
   if (params.length !== inputs.length)
@@ -118,11 +180,6 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
     if (c?.optional === true && !p.hasQuestionToken() && !p.isRestParameter())
       return `parameter ${i + 1} is optional in the contract and required in the declaration`;
   }
-
-  // Every name resolves, and each stated type is the declared one: a generic function whose
-  // parameters are the signature's, the declarations in scope, assigning each way.
-  const typeParams = fn.getTypeParameters().map((t) => t.getText());
-  const generic = typeParams.length > 0 ? `<${typeParams.join(", ")}>` : "";
   const lines: string[] = [];
   for (const [i, p] of params.entries()) {
     const c = inputs[i]?.type;
@@ -142,23 +199,7 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
     lines.push(
       `  { const d: ${declaredReturn} = null as unknown as ${contractReturn}; const k: ${contractReturn} = null as unknown as ${declaredReturn}; void d; void k; }`,
     );
-  const check = project.createSourceFile(
-    "check.ts",
-    [
-      r.declarations,
-      `type __Declared = ${r.signature};`,
-      `function __check${generic}(): void {`,
-      ...lines,
-      "}",
-      "export {};",
-    ].join("\n"),
-  );
-  const semantic = project
-    .getProgram()
-    .compilerObject.getSemanticDiagnostics(check.compilerNode)[0];
-  if (semantic !== undefined)
-    return `the declared types are not the contract's, or name what is not declared: ${ts.flattenDiagnosticMessageText(semantic.messageText, " ")}`;
-  return undefined;
+  return lines;
 }
 
 /**
@@ -167,7 +208,7 @@ export function declarationsRefusal(record: unknown, contract: ContractTypes): s
  */
 export function declarationsHash(record: DeclarationsRecord): string {
   const kept = {
-    signature: record.signature,
+    signature: [...record.signature],
     declarations: record.declarations,
     ...(record.source !== undefined ? { source: record.source } : {}),
   };

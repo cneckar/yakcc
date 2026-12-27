@@ -34,7 +34,7 @@ afterEach(async () => {
 });
 
 const record = {
-  signature: "<N>(dag: DagRaw<N>, limit: number) => N[]",
+  signature: ["<N>(dag: DagRaw<N>, limit: number) => N[]"],
   declarations: "interface DagRaw<N> { nodes: N[] }",
   source: "dist/index.d.ts",
 };
@@ -51,7 +51,7 @@ describe("declarations records (DEC-CONTRACT-DECLARATIONS-001)", () => {
     expect(
       await registry.storeDucDeclarations("spec-parse", {
         ...record,
-        signature: "<N>(dag: DagRaw<N>, limit: string) => N[]",
+        signature: ["<N>(dag: DagRaw<N>, limit: string) => N[]"],
       }),
     ).toMatch(/not the contract's/);
     expect(await registry.getDucDeclarations("spec-parse")).toBeNull();

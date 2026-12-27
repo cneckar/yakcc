@@ -147,13 +147,13 @@ describe("DUC implementations over the wire (#1291)", () => {
 
   it("a declarations record is checked, stored, served and mirrored with its contract (DEC-CONTRACT-DECLARATIONS-001)", async () => {
     const declarations = {
-      signature: "(millis: Millis) => number",
+      signature: ["(millis: Millis) => number"],
       declarations: "type Millis = number;",
       source: "index.d.ts",
     };
     // One that does not give the contract's signature refuses the implementation, by its reason.
     const wrong = await receiveDucSubmission(source, [
-      { ...inc, declarations: { ...declarations, signature: "(millis: string) => number" } },
+      { ...inc, declarations: { ...declarations, signature: ["(millis: string) => number"] } },
     ]);
     expect(wrong.accepted).toBe(false);
     expect(JSON.stringify(wrong)).toContain(

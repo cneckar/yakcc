@@ -351,5 +351,6 @@ export {
   declarationsHash,
   declarationsRefusal,
   MAX_DECLARATIONS,
+  MAX_OVERLOADS,
   MAX_SIGNATURE,
 } from "./declarations.js";

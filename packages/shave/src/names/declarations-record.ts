@@ -153,40 +153,42 @@ function recordOf(
     }
     ts.forEachChild(node, visit);
   };
-  if (sigs.length > 1) {
-    // Overloads are typed as their implementation is (overloadUnion); a record is one signature.
-    for (const g of sigs) {
-      const d = g.getDeclaration();
-      if ((g.getTypeParameters()?.length ?? 0) > 0) return { refused: "an overloaded generic" };
-      if (d !== undefined) ts.forEachChild(d, visit);
-    }
-    return declarations.length > 0 || refused !== undefined
-      ? { refused: refused ?? "overloads that name declared types" }
-      : null;
+  // One signature, or an overloaded function's overloads in their declared order (the steward, #1667
+  // 12-27 11:45 ruling 1). Overloads are typed in the contract only without type parameters
+  // (overloadUnion), so an overloaded generic has no contract overloads to be checked against.
+  const nodes: ts.SignatureDeclaration[] = [];
+  for (const g of sigs) {
+    const d = g.getDeclaration() as ts.SignatureDeclaration | undefined;
+    if (d === undefined) return null;
+    if (sigs.length > 1 && (d.typeParameters?.length ?? 0) > 0)
+      return { refused: "an overloaded generic" };
+    nodes.push(d);
   }
-  const sig = sigs[0] as ts.Signature;
-  const node = sig.getDeclaration() as ts.SignatureDeclaration | undefined;
-  if (node === undefined) return null;
-  const generic = (node.typeParameters?.length ?? 0) > 0;
-  ts.forEachChild(node, visit);
+  const generic = nodes.some((n) => (n.typeParameters?.length ?? 0) > 0);
+  for (const n of nodes) ts.forEachChild(n, visit);
   if (!generic && declarations.length === 0 && refused === undefined) return null;
   if (refused !== undefined) return { refused };
-  const sf = node.getSourceFile();
-  const params: string[] = [];
-  for (const p of node.parameters) {
-    if (ts.isIdentifier(p.name) && p.name.text === "this")
-      return { refused: "it declares a type for this" };
-    if (p.type === undefined) return { refused: `parameter ${p.name.getText(sf)} has no type` };
-    const name = ts.isIdentifier(p.name) ? p.name.text : `arg${params.length}`;
-    const optional = p.questionToken !== undefined || p.initializer !== undefined;
-    params.push(
-      `${p.dotDotDotToken !== undefined ? "..." : ""}${name}${optional ? "?" : ""}: ${textOf(p.type, sf, qualified)}`,
-    );
+  const signature: string[] = [];
+  for (const node of nodes) {
+    const sf = node.getSourceFile();
+    const params: string[] = [];
+    for (const p of node.parameters) {
+      if (ts.isIdentifier(p.name) && p.name.text === "this")
+        return { refused: "it declares a type for this" };
+      if (p.type === undefined) return { refused: `parameter ${p.name.getText(sf)} has no type` };
+      const name = ts.isIdentifier(p.name) ? p.name.text : `arg${params.length}`;
+      const optional = p.questionToken !== undefined || p.initializer !== undefined;
+      params.push(
+        `${p.dotDotDotToken !== undefined ? "..." : ""}${name}${optional ? "?" : ""}: ${textOf(p.type, sf, qualified)}`,
+      );
+    }
+    if (node.type === undefined) return { refused: "its return has no type" };
+    const typeParams =
+      (node.typeParameters?.length ?? 0) > 0
+        ? `<${(node.typeParameters ?? []).map((t) => textOf(t, sf, qualified)).join(", ")}>`
+        : "";
+    signature.push(`${typeParams}(${params.join(", ")}) => ${textOf(node.type, sf, qualified)}`);
   }
-  if (node.type === undefined) return { refused: "its return has no type" };
-  const typeParams = generic
-    ? `<${(node.typeParameters ?? []).map((t) => textOf(t, sf, qualified)).join(", ")}>`
-    : "";
   const texts = declarations.map((d) => {
     const text = textOf(d, d.getSourceFile(), qualified).replace(
       /^(?:(?:export|default|declare)\s+)+/,
@@ -196,7 +198,7 @@ function recordOf(
   });
   return {
     record: {
-      signature: `${typeParams}(${params.join(", ")}) => ${textOf(node.type, sf, qualified)}`,
+      signature,
       declarations: texts.join("\n"),
       source: relative(pkgRoot, dts),
     },

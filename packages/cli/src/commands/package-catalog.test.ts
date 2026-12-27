@@ -214,7 +214,7 @@ describe("a root's declarations record in the catalog (DEC-CONTRACT-DECLARATIONS
         JSON.parse(rows.find((r) => r.name === name)?.record ?? "{}") as Record<string, string>;
       const first = entry("first");
       expect(await registry.getDucDeclarations(first.contract as string)).toEqual({
-        signature: "<T>(list: List<T>) => T",
+        signature: ["<T>(list: List<T>) => T"],
         declarations: "interface List<T> { items: T[] }",
         source: "index.d.ts",
       });

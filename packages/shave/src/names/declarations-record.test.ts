@@ -40,7 +40,7 @@ describe("declaredRecords (DEC-CONTRACT-DECLARATIONS-001)", () => {
     );
     expect(r.get("index.js#insert")).toEqual({
       record: {
-        signature: "<N, K>(state: DagRaw<N, K>, node: N) => DagRaw<N, K>",
+        signature: ["<N, K>(state: DagRaw<N, K>, node: N) => DagRaw<N, K>"],
         declarations: [
           "interface Edge<K> { from: K; to: K }",
           "type Options = { strict?: boolean };",
@@ -70,7 +70,7 @@ describe("declaredRecords (DEC-CONTRACT-DECLARATIONS-001)", () => {
     );
     expect(r.get("index.js#area")).toEqual({
       record: {
-        signature: "(s: Shape, scale?: number) => number",
+        signature: ["(s: Shape, scale?: number) => number"],
         declarations: "declare class Shape { w: number; h: number; area(): number }",
         source: "index.d.ts",
       },
@@ -84,8 +84,25 @@ describe("declaredRecords (DEC-CONTRACT-DECLARATIONS-001)", () => {
     );
     expect(r.get("index.js#f")).toEqual({
       record: {
-        signature: "(m: T, b: typeof Uint8Array.of) => number",
+        signature: ["(m: T, b: typeof Uint8Array.of) => number"],
         declarations: "interface T { a: number }",
+        source: "index.d.ts",
+      },
+    });
+  });
+
+  it("writes an overloaded function's overloads in their declared order", () => {
+    const r = records(
+      "export function bytes(v, o) { return 1; }\n",
+      "interface BytesOptions { unit?: string }\nexport declare function bytes(value: number, options?: BytesOptions): string | null;\nexport declare function bytes(value: string): number | null;\n",
+    );
+    expect(r.get("index.js#bytes")).toEqual({
+      record: {
+        signature: [
+          "(value: number, options?: BytesOptions) => string | null",
+          "(value: string) => number | null",
+        ],
+        declarations: "interface BytesOptions { unit?: string }",
         source: "index.d.ts",
       },
     });

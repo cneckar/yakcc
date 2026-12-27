@@ -7,6 +7,7 @@
 import {
   type DeclarationsRecord,
   MAX_DECLARATIONS,
+  MAX_OVERLOADS,
   MAX_SIGNATURE,
   type SpecYak,
 } from "@yakcc/contracts";
@@ -161,9 +162,14 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
     const signature = d.signature;
     const decls = d.declarations;
     const source = d.source;
-    if (typeof signature !== "string" || signature.length > MAX_SIGNATURE)
+    if (
+      !Array.isArray(signature) ||
+      signature.length === 0 ||
+      signature.length > MAX_OVERLOADS ||
+      !signature.every((x) => typeof x === "string" && x.length <= MAX_SIGNATURE)
+    )
       fail(
-        `implementation.declarations.signature is not a string of at most ${MAX_SIGNATURE} characters`,
+        `implementation.declarations.signature is not a list of 1 to ${MAX_OVERLOADS} strings of at most ${MAX_SIGNATURE} characters`,
       );
     if (typeof decls !== "string" || decls.length > MAX_DECLARATIONS)
       fail(
@@ -172,7 +178,7 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
     if (source !== undefined && (typeof source !== "string" || source.length > 1000))
       fail("implementation.declarations.source is not a string of at most 1000 characters");
     declarations = {
-      signature,
+      signature: signature as string[],
       declarations: decls,
       ...(source !== undefined ? { source } : {}),
     };

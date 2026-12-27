@@ -22,8 +22,11 @@ something the registry does not hold (#2348 10:35).
 ## Decision
 
 1. **The record.** For one root, keyed by its contract's spec hash:
-   - `signature`: the declared call signature as TypeScript writes it, with its type parameters
-     (`<N, K>(dag: DagRaw<N, K>, opts?: ParseOptions) => Dag<N, K>`);
+   - `signature`: a list of one or more declared call signatures, each as TypeScript writes a
+     function type, with its type parameters (`<N, K>(dag: DagRaw<N, K>, opts?: ParseOptions) =>
+     Dag<N, K>`): one, or an overloaded function's overloads in the order its package declares them,
+     which the emit writes as TypeScript writes overloads, above the one implementation (the
+     steward, #1667 12-27 11:45 ruling 1, from lane:native's option);
    - `declarations`: the text of the type declarations that signature names, closed under the
      names they name in turn: interfaces, type aliases, and classes written `declare class` with
      their members' types and no bodies. An enum or a `const enum` is not taken (it has a value at
@@ -39,18 +42,21 @@ something the registry does not hold (#2348 10:35).
    reason the shave could not write one (`declarationsRefused`). `yakcc emit` reads that: a root
    whose entry names a record the registry lacks is refused with the reason "declarations record
    missing", never written with `unknown` instead. A root whose record the shave refused keeps
-   the surface its contract states (measured below: overloaded declarations only); whether such a
-   root is refused instead is the steward's to rule, since it moves the pack.
+   the surface its contract states (on the pinned pack, none).
 4. **Emitted bytes stay a function of the root**, given a registry that holds the root's record:
    the emit reads nothing else. A mirror that serves a root serves its record with the contract
    (the fetch, the commons wire field `declarations`, the pinned seed).
 5. **The receive check**, run where a record is stored from anywhere but this registry's own shave
    (the commons, a seed, a federation pull), and again when the shave writes it:
    - the declarations parse with no syntactic diagnostic, and hold only the forms of point 1;
-   - the signature parses as one call signature;
+   - it has one signature, or one for each of the contract's overloads (`overloads`), and each is
+     checked against its own: the first overload's against the first signature, and so on (an
+     overloaded contract's `inputs` and `outputs` are the overloads' union, which TypeScript then
+     requires of the implementation);
+   - each signature parses as one call signature;
    - every name the signature and the declarations use is declared there or is TypeScript's own
      (checked with `noLib: false`, nothing else in scope);
-   - the signature has the contract's arity and rest positions, and every parameter the contract
+   - each signature has its contract signature's arity and rest positions, and every parameter the contract
      has optional is optional there (one the contract has required may be optional: a default in
      the source, and such a function is called wherever the contract's is);
    - at each position where the contract states a type other than `unknown`, the declared type,
@@ -61,8 +67,8 @@ something the registry does not hold (#2348 10:35).
    What the shave writes: the declaration's text, its `export`, `default` and `declare` words
    dropped (a class gets `declare`); a type in a namespace written by its own name
    (`bytes.BytesOptions` becomes `BytesOptions`); a `typeof` of a value TypeScript's library
-   declares kept. It refuses, with the reason: an overloaded declaration naming its package's types
-   (the record is one signature), a `typeof` of any other value, a type by `import(...)`, a type
+   declares kept. It refuses, with the reason: an overloaded generic (the contract types overloads
+   only without type parameters), a `typeof` of any other value, a type by `import(...)`, a type
    another package declares, two types of one name, a parameter or return with no type.
 6. **The check that keeps it honest** (lane:native's emit): the body type-checks against the declared
    signature under `--strict` with the declarations in the file. Where it does not, the root is
@@ -82,6 +88,9 @@ something the registry does not hold (#2348 10:35).
 | `(x: string)` where the contract has `x` optional | a required parameter the contract has optional |
 | `(x: number)` where the contract says `x: string` | not the contract's type |
 | a signature with two call signatures | not one signature |
+| `bytes`'s two overloads in the other order | signature 1 has 1 parameter, its overload 2 |
+| one signature for a contract with two overloads, or two for one with none | the counts differ |
+| `signature` as one text, not a list | not a list |
 | `{ ...record, signature: "(millis: string) => number" }` on the wire for a `number` contract | the implementation is refused, `declarations record: …` |
 
 ## Measured
@@ -91,13 +100,14 @@ The shave's side, on the 200 admitted roots of the pinned pack (main 92d7adee's 
 
 | | Roots |
 |---|---:|
-| a record written | 71 |
+| a record written | 76 |
 | none needed (only TypeScript's own types, or no declaration) | 124 |
-| refused: an overloaded declaration naming its package's types (diff ×3, uuid `v1ToV6`, bytes `bytes`) | 5 |
+| refused | 0 |
 
 Generic roots among the 71: `@orcish/dag` ×15, `react-native-uuid` ×2, `@justwant/cookie`
-`defineCookie`, `@pnpm/deps.graph-sequencer` `graphSequencer`. Against the contracts a fresh shave
-of the 58 packages stored, the receive check stores all 71 (a first cut refused 15: 13 declared an
-optional parameter the contract has required, and 2 compared an optional parameter's type with its
-`undefined`; both rules are above). The emit's side (roots
+`defineCookie`, `@pnpm/deps.graph-sequencer` `graphSequencer`. Overloaded among the 76: diff
+`reversePatch`, `unixToWin`, `winToUnix`, uuid `v1ToV6`, bytes `bytes` (before the list, these 5
+were refused). Against the contracts a fresh shave of the 58 packages stored, the receive check
+stores all 76 (a first cut refused 15: 13 declared an optional parameter the contract has required,
+and 2 compared an optional parameter's type with its `undefined`; both rules are above). The emit's side (roots
 whose body type-checks against the declared signature, point 6) is lane:native's pull request.

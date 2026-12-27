@@ -367,7 +367,7 @@ describe("collectClosure (#1651)", () => {
     const graphRoot = "a".repeat(64);
     const mine = "c2".repeat(32);
     const held = {
-      signature: "<T>(l: List<T>) => T",
+      signature: ["<T>(l: List<T>) => T"],
       declarations: "interface List<T> { items: T[] }",
     };
     const view = (rec: object, stored: typeof held | null) =>
@@ -395,7 +395,7 @@ describe("collectClosure (#1651)", () => {
     ).rejects.toThrow(/declarations record missing: .* holds none/);
     await expect(
       resolveGraphRoot(
-        view({ declarations: declarationsHash(held) }, { ...held, signature: "<T>(l: T) => T" }),
+        view({ declarations: declarationsHash(held) }, { ...held, signature: ["<T>(l: T) => T"] }),
         id,
       ),
     ).rejects.toThrow(/declarations record missing: .* holds [0-9a-f]{12}/);
