@@ -1942,17 +1942,18 @@ packages shaved again with that build (its emits give all 200 locks), on the fet
 rewrites drifted from its stored graph was written whole as the emitter wrote it. Now the passes
 run again for that text with each pass's rewrite of it kept only where it still lifts back after
 that pass (`guarded`, docs/EMISSION.md), so one pass that drifts costs that rewrite, not all of
-them. Stated before it was built: at least 400 of the table's locals removed, expected 450 to 500
+them. Stated before it was built: at least 400 `$` locals removed, expected 450 to 500
 (the row "put back whole" held 561: email-validator's `kickbox`, 162 in each of 3 roots, and
-`xxh32` of `@js-fns/xxhash`, 75). **Met: 437** (6,206 to 5,769). Measured on the fetched text
-(`readable.json`; fetch-is-emit 200 of 200 the same, 0 and 0):
+`xxh32` of `@js-fns/xxhash`, 75). **Met: 437** (6,172 to 5,735), measured on main with the
+inliner's boundaries (`readable.json`; fetch-is-emit 200 of 200 the same, 0 and 0):
 
-| Bar | Boundaries (fetched) | Per edit | Bar |
+| Bar | Boundaries | Per edit | Bar |
 |---|---:|---:|---:|
-| `$` locals | 6,216 of 10,504 | 5,779 of 10,070 | 10% per file |
-| Files over the 10% share | 131 | 131 | 0 |
+| `$` locals | 6,172 of 10,395 | 5,735 of 9,961 | 10% per file |
+| Files over the 10% share | 128 | 128 | 0 |
 | Empty blocks | 38 | 29 | 0 |
-| `0 as any` | 60 | 36 | 0 |
+| `0 as any` | 50 | 26 | 0 |
+| Lines | 29,447 | 28,992 | |
 
 Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35), and their 4
 locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
