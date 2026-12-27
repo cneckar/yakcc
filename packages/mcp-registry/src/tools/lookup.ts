@@ -204,14 +204,28 @@ export const ASCII_ONLY_LINE =
 /** One candidate's card: three or four short lines. */
 export function card(
   n: number,
-  c: { id: string; module: string; closureTokens: number; writesLines?: number; examples?: Run },
+  c: {
+    id: string;
+    module: string;
+    closureTokens?: number;
+    writesLines?: number;
+    writesUpToLines?: number;
+    examples?: Run;
+  },
   entry: ModuleEntry | undefined,
   fits?: boolean,
 ): string {
   const { head, says } = headOf(c.module);
-  // What a fetch writes, where the server knows it (#2634 item 13); else the closure's estimate.
-  const lines = c.writesLines ?? Math.max(1, Math.round((c.closureTokens * 4) / 35));
-  const out = [`${n}. ${head}   [${reachLabel(entry)}]   ${testsLabel(entry)}   ~${lines} lines`];
+  // What a fetch writes, where the server knows it (#2634 item 13); before that, at most the
+  // emitter's raw text; never an estimate shown as a measure (the steward, #1667 12-27 08:00: a
+  // closure-token estimate said ~27 lines for a fetch that wrote 4,207).
+  const size =
+    c.writesLines !== undefined
+      ? `${c.writesLines} lines`
+      : c.writesUpToLines !== undefined
+        ? `up to ${c.writesUpToLines} lines`
+        : "size not made yet";
+  const out = [`${n}. ${head}   [${reachLabel(entry)}]   ${testsLabel(entry)}   ${size}`];
   if (says) out.push(`   ${says}`);
   const ran = runLabel(c.examples, fits);
   if (ran !== undefined) out.push(`   ${ran}`);
@@ -330,6 +344,7 @@ export function makeLookupTool(
         module: string;
         closureTokens: number;
         writesLines?: number;
+        writesUpToLines?: number;
         examples?: Run;
         got?: { args: string; expected: string; returns?: string; throws?: string }[];
       }[];

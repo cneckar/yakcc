@@ -170,5 +170,6 @@
   "shave-refreshes-index": 60,
   "fetch-within-budget": 235,
   "server-memory": 125,
+  "card-size-bounds-fetch": 150,
   "first-fetch-fast": 3
 }

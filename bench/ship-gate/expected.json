@@ -26,6 +26,7 @@
     "fetch-within-budget": "pass",
     "first-fetch-fast": "computed",
     "server-memory": "pass",
+    "card-size-bounds-fetch": "pass",
     "lookup-decides-file": "pass",
     "readme-examples": "pass",
     "improve-from-duplicates": "pass",

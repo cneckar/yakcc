@@ -1959,6 +1959,34 @@ Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35)
 locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
 5; no other root runs the passes twice.
 
+**The declared surface (12-27, the steward's 07:45 read, first item).** Bar: 200 of 200 roots
+with a declared, non-`any` surface, or the root leaves the pack. The first three steps, which
+need nothing beside the contract:
+- **A root that is a statement of a split module** has only its module in its closure, so its
+  contract's signature reached the header line, not the code. pure-xxhash (19), @orcish/dag (16),
+  react-native-uuid (4) and 10 more were written with no types at all. `collectClosure` now passes
+  the contract's signature under the name the statement binds.
+- **`boolean`:** a contract's `false | true` is written `boolean`.
+- **A root read off its module's object** (`export const filetypename = M.b.filetypename`) is
+  annotated with its contract's function type. `readable.mjs` reads such an annotation as the
+  surface; its parameters now count among the parameters (2,204 to 2,235).
+
+| Surface (`readable.json`) | main | This change |
+|---|---:|---:|
+| Declared | 65 | 73 |
+| Other types | 43 | 45 |
+| `any` or `unknown` | 67 | 63 |
+| Other names | 15 | 15 |
+| Not a function | 7 | 1 |
+| No declared signature | 3 | 3 |
+
+Most of the 49 untyped roots are typed now but still count as "`any` or `unknown`". Their
+contracts name a type the package declares (`DagRaw<N, K>`, `Seed64`), which the emitted file
+does not declare, so it is written `unknown`. Those, the named types written as their structure
+(most of "other types") and the 15 "other names" wait for the declarations record beside the
+contract (the steward's 09:45 ruling (a), lane:core's to build). 66 locks move, re-recorded on a
+fresh shave of the 58 packages; fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
