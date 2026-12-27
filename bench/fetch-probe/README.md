@@ -14,15 +14,21 @@ node bench/fetch-probe/probe.mjs --registry <dir> --root 'diff@9.0.0/libcjs/patc
 readable texts. B25's `make-registry` writes both. A B18 fixture shave (`.cache/` after
 `run.mjs --build-registry`) has no texts, which is the unseeded path.
 
-**First readings, 12-27** (one fetch each, 4 cores):
+**Readings, 12-27** (one fetch each, 4 cores). "Index" is `module-index.cache.json` beside the
+registry, which `init` and a shave leave. Without it, the server's first call embeds every root.
+That was 40 s of the first reading (lane:c, #1667 03:05), which is the first call after shaving a
+large package.
 
-| build | registry | root | first answer | lines | peak at the fetch | peak after 20 s |
-|---|---|---|---|---:|---:|---:|
-| main abf79614 | B18 fixture (unseeded) | `validator@13.15.35/lib/isTaxID.js#csCzCheck` | 59.7 s, `emitter` | 4,206 | 1.9 GB | 2.2 GB |
-| pin 1f89a6c9 | pinned pack, with its texts | `diff@9.0.0/libcjs/patch/apply.js#applyPatches` | 8.3 s, `readable` | 1,585 | 0.67 GB | 1.0 GB |
-| pin 1f89a6c9 | pinned pack, with its texts | `@magikmaker/email-validator@0.1.0/dist/index.cjs#findingReasonCode` | 8.7 s, `readable` | 1,184 | 0.63 GB | 1.0 GB |
-| pin 1f89a6c9 | pinned pack, without its texts | `diff@9.0.0/…#applyPatches` | 23.9 s, `emitter` | 2,759 | 1.3 GB | 1.5 GB |
+| build | registry | index | root | first answer | lines | peak at the fetch | peak after 20 s |
+|---|---|---|---|---|---:|---:|---:|
+| main abf79614 | B18 fixture (unseeded) | no | `validator@13.15.35/lib/isTaxID.js#csCzCheck` | 59.7 s, `emitter` | 4,206 | 1.9 GB | 2.2 GB |
+| main abf79614 | B18 fixture (unseeded) | yes | the same | 22.3 s, `emitter` | 4,206 | 1.9 GB | 2.4 GB |
+| pin 1f89a6c9 | pinned pack, with its texts | yes | `diff@9.0.0/libcjs/patch/apply.js#applyPatches` | 1.4 s, `readable` | 1,585 | 0.35 GB | 1.1 GB |
+| pin 1f89a6c9 | pinned pack, with its texts | yes | `@magikmaker/email-validator@0.1.0/dist/index.cjs#findingReasonCode` | 0.6 s, `readable` | 1,184 | 0.32 GB | 1.2 GB |
+| pin 1f89a6c9 | pinned pack, with its texts | no | `diff@9.0.0/…#applyPatches` | 8.3 s, `readable` | 1,585 | 0.67 GB | 1.0 GB |
+| pin 1f89a6c9 | pinned pack, without its texts | no | `diff@9.0.0/…#applyPatches` | 23.9 s, `emitter` | 2,759 | 1.3 GB | 1.5 GB |
 
 - **The two pinned roots are the pack's largest readable texts** (`bench/starter-pack/readable.json`).
 - **The first answer's time includes the server's start.**
-- **A server idles at about 1.0 GB** 20 s after any answer, a `not_found` included.
+- **The memory:** a server grows to 1.0–1.2 GB within 20 s of any answer, a `not_found` included.
+  On the unseeded root the fetch itself holds about 1.9 GB.
