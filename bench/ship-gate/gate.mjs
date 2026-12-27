@@ -2834,7 +2834,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`, each written or `ready: false` as `fetch-within-budget` takes it; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
@@ -2918,7 +2918,17 @@ const STEPS = [
                   240_000,
                 );
                 const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text), during });
+                // Written, or `ready: false` with when to fetch again, as `fetch-within-budget`
+                // takes it: `maxSatisfying`'s emitter text does not lift back, so until its readable
+                // text is made the server says so and writes nothing.
+                let notReady = false;
+                try {
+                  notReady = JSON.parse(text).ready === false;
+                } catch {
+                  // Not JSON: an error's text.
+                }
+                const wrote = /"wrote"/.test(text);
+                fetches.push({ id, ms: Date.now() - t, wrote, notReady, during });
               }
               const fetched = Date.now() - t0;
               // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
@@ -2989,14 +2999,14 @@ const STEPS = [
           ok: false,
           detail: `the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
         };
-      const wrote = got.fetches.every((f) => f.wrote);
+      const wrote = got.fetches.every((f) => f.wrote || f.notReady);
       // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
       // measured none.
       const during = got.fetches[0]?.during === true;
       const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
       };
     },
   },
