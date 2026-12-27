@@ -2047,7 +2047,20 @@ largest class of the 71 unread bindings is a typed array or DataView made at loa
 pure-xxhash's `NOTHING`, `resultWords`, `scratchView`, `littleEndian`): about 33. A typed array of a
 literal length, of number literals or of such an array's buffer, a DataView of that buffer, and an
 element read off one by a literal are not effects (typed-arrays, DEC-SHAVE-TYPED-ARRAYS-001).
-Stated before it was measured: unread bindings at most 41, no other bar worse. MEASURED
+Stated before it was measured: unread bindings at most 41, no other bar worse. **Met:** 71 to 38;
+all 33 go. Measured on main 06ee4aa3 with the declarations record, all 58 packages shaved again with
+each build, on the fetched text (`readable.json`; 0 refused):
+
+| Bar | main | Typed arrays | Bar |
+|---|---:|---:|---:|
+| `$` locals | 5,739 of 9,944 | 5,739 of 9,898 | 10% per file |
+| Files over the 10% share | 129 | 129 | 0 |
+| Unread bindings | 71 | 38 | |
+| Lines | 28,949 | 28,903 | |
+| Wrappers | 23 | 23 | |
+
+18 locks move by emitted bytes, re-recorded; no other bar moves. The 38 left are listed by class in
+DEC-SHAVE-TYPED-ARRAYS-001.
 
 ## Recall by a description (#1309)
 

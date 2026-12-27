@@ -78,4 +78,19 @@ again.
 
 ## Measured
 
-MEASURED
+Stated before the measure: unread bindings at most 41, no other bar worse. **Met.** On the starter
+pack (main 06ee4aa3 with the declarations record, all 58 packages shaved again with each build,
+on the fetched text, `readable.json`; 0 refused):
+- unread bindings: 71 before, 38 after. All 33 typed arrays made at load go: uuid's `rnds8`;
+  pure-xxhash's `NOTHING`, `resultWords`, `resultBigs`, `scratch`, `scratchView`, its `Int32Array`
+  lanes, and `littleEndian`;
+- lines: 28,949 to 28,903; locals 9,944 to 9,898;
+- no other bar moves (`$` locals 5,739, files over the share 129, empty blocks 29, `0 as any` 26,
+  wrappers 23, declared surface 65).
+
+18 locks move by emitted bytes, re-recorded.
+
+The 38 left, by class: 11 `let`s with no initializer (ip-address), 6 property reads
+(`typedArrayName`), 4 aliases of an export default (uuid's `REGEX`), 4 `new TextEncoder()` (a
+host constructor), 3 IIFEs that make a null-prototype class (`NullObject`), 3 `Array.from` tables
+(fnv1a's `hexPairs`), 3 `new RegExp` of templates (semver-parser), and 4 of one each.
