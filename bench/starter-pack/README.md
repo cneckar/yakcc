@@ -1859,6 +1859,24 @@ fewer `$` locals, so about 1,407 read twice by the table, against the bar of 1,1
 bytes, re-recorded (the 6 packages #2669 moved, shaved with this build; the 10 roots the last
 three changes move, re-emitted).
 
+**The inliner's boundaries (12-26, the steward's 03:45 order, item 3).** A value read once is moved
+to its read past a statement only the file's start assigns (a module constant written `let`, then
+assigned once), and the whole text is decided as written before the moves it refused are tried
+with those constants free (`keptByLift`, docs/EMISSION.md). Dropping the whole-text check instead
+made the text worse by 116 `$` locals (b2a 23 to 83, act-patch 50 to 125), so it stays. Stated
+before it was built: at least 250 of the table's locals removed. **Met: 305** (6,511 to 6,206 in
+the table by cause; "next statement" 498 to 354, "pure between" 574 to 430). Measured on the
+fetched text (`readable.json`; fetch-is-emit 200 of 200 the same, 0 refused):
+
+| Bar | Values named (fetched) | Boundaries | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,704 of 10,987 | 6,216 of 10,504 | 10% per file |
+| Files over the 10% share | 133 | 131 | 0 |
+| Lines | 30,409 | 29,746 | |
+| Size median (lines per source line) | 1.44 | 1.27 | |
+
+29 locks move by emitted bytes, re-recorded; no other bar moves.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

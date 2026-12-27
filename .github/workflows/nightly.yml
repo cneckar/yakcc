@@ -44,6 +44,32 @@ jobs:
           node-version-file: .github/node-version
       - run: node bench/starter-pack/seeded-check.mjs --equal
 
+  # seed-keys — every root of the pinned pack has its readable text in the pinned seed under the key
+  # main computes (the steward, #1667 12-26 22:40). Red while main is in the lag between a change to
+  # the key (a pull request that says `Readable key changes`) and the next pin: in that lag no pinned
+  # root's text is served and a first fetch computes it.
+  seed-keys:
+    name: every pinned root's readable text is in the pinned seed under main's key
+    runs-on: ubuntu-24.04
+    # About 40 s for the 200 keys after the build (12-26, 4 cores), and a minute for init.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - name: A project seeded with the pinned pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          cd "$RUNNER_TEMP/keys"
+          echo '{"mode":"local"}' > .yakccrc.json
+          node "$GITHUB_WORKSPACE/packages/cli/dist/bin.js" init --local --skip-hooks
+      - run: node bench/starter-pack/keys-in-seed.mjs --project "$RUNNER_TEMP/keys"
+
   # fetch-is-emit — every root of the pinned pack: what yakcc_get_module writes is what
   # `yakcc emit --target ts --strict` writes (the steward, #2348 12-25 23:40). The ship gate checks
   # two pinned roots on every pull request; this checks all of seeded.json.
@@ -444,7 +470,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [starter-pack-seeded, fetch-is-emit, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
+    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write

@@ -99,3 +99,33 @@ if [ -n "$shave_files" ]; then
   fi
   echo "OK — the description claims the shave's output: $(printf '%s' "$claim" | sed 's/^[[:space:]]*//')"
 fi
+
+# The readable key (#1667, the steward 12-26 22:40). A fetch serves a root's seeded readable text only
+# when the key this build computes for it (readableKey in packages/duc/src/readable-version.ts) is
+# the one in the pinned seed. The key is made from READABLE_VERSION, LIFTER_VERSION,
+# GRAPH_FORMAT_VERSION, TypeScript's version, and per root the raw lowering and the closure, which
+# bench/starter-pack/admitted.json records as each root's lock and graph roots (the locks job keeps it
+# current, readable-version.test.ts keeps READABLE_VERSION current). When any of them differs from
+# main's, the description has the line
+#   Readable key changes
+# and the pull request merges before 20:00 UTC or after the 03:00 nightly, never between: from the
+# merge until the next pin, no pinned root's text is served.
+readable_key_inputs() {
+  git show "$1:packages/duc/src/readable-version.ts" 2>/dev/null | grep -o 'READABLE_VERSION = "[0-9a-f]*"' || true
+  git show "$1:packages/duc/src/store.ts" 2>/dev/null | grep -o 'LIFTER_VERSION = [0-9]*' || true
+  git show "$1:packages/duc/src/root.ts" 2>/dev/null | grep -o 'GRAPH_FORMAT_VERSION = [0-9]*' || true
+  git show "$1:pnpm-lock.yaml" 2>/dev/null | grep -E -o '^  typescript@[0-9][^:]*' | sort -u || true
+  git show "$1:bench/starter-pack/admitted.json" 2>/dev/null | grep -E '"(sha256|graphRoot)"' || true
+}
+if [ "$(readable_key_inputs origin/main | sha256sum)" != "$(readable_key_inputs HEAD | sha256sum)" ]; then
+  key_line=$(printf '%s\n' "${PR_BODY:-}" | tr -d '\r' | grep -i -m1 -E '^[[:space:]]*readable key changes' || true)
+  if [ -z "$key_line" ]; then
+    echo "error: this change moves the readable key of the pinned roots:" >&2
+    diff <(readable_key_inputs origin/main) <(readable_key_inputs HEAD) | grep '^[<>]' | head -8 | sed 's/^/  /' >&2
+    echo "The pull request's description says so on a line of its own:" >&2
+    echo "  Readable key changes" >&2
+    echo "and it merges before 20:00 UTC or after the 03:00 nightly, never between (#1667 12-26 22:40)." >&2
+    exit 1
+  fi
+  echo "OK — the description says the readable key changes; it merges before 20:00 UTC or after the nightly."
+fi

@@ -148,6 +148,11 @@ if (todo.some((p) => p.arm !== "plain")) {
  * first `lib` task is glue-shaped: its lookup need not decide, and 12-26 it refused every new-build
  * run of the direct-call check). `taskList` comes in the run's own order (the tasks it will run first).
  */
+/** A lookup's answer shows a candidate run against the examples: the server, the registry and the model work. */
+export function candidateRan(text) {
+  return /passes \d+\/\d+ of your examples/.test(text);
+}
+
 export function pickProbe(taskList) {
   const usable = taskList.filter(
     (t) => t.lib && Array.isArray(t.cases) && t.cases.length >= 2 && t.class !== "none",
@@ -161,7 +166,10 @@ export function pickProbe(taskList) {
 // a fit task from this run's own task set, goes through a project set up exactly as a session's
 // and the server its MCP config starts, with this process's environment (YAKCC_MODEL_CACHE,
 // YAKCC_ARM). Anything but reuse or ambiguous, after one retry once the server is warm, refuses
-// the run.
+// the run, unless a candidate ran against the examples (`passes n/m of your examples`): then the
+// setup works and only this task's lookup is undecided. (b) on the ladder runs one task at a time,
+// so the probe is the task itself; on 12-26 three tasks answered `unread` with candidates run on a
+// loaded machine, and the preflight refused the new build's sessions while the old build's ran.
 export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) {
   const probe = pickProbe(taskList);
   if (probe === undefined) return { ok: true, skipped: "no fit task with cases in this task set" };
@@ -216,6 +224,13 @@ export async function preflightLookup({ taskList, setup, timeoutMs = 600_000 }) 
         if (decision === "reuse" || decision === "ambiguous")
           return { ok: true, task: probe.id, decision, attempt };
       }
+      if (candidateRan(text))
+        return {
+          ok: true,
+          task: probe.id,
+          decision: /Decision — (\w+)/.exec(text)?.[1],
+          ran: true,
+        };
       return { ok: false, task: probe.id, why: text.slice(0, 600) };
     } finally {
       await client.close();
@@ -244,7 +259,9 @@ if (todo.some((p) => p.arm === "yakcc")) {
   console.log(
     pre.skipped
       ? `preflight: skipped (${pre.skipped})`
-      : `preflight: ${pre.task} decided ${pre.decision}${pre.attempt ? " (after one retry)" : ""}`,
+      : pre.ran
+        ? `preflight: ${pre.task} answered ${pre.decision}, with candidates run (the setup works)`
+        : `preflight: ${pre.task} decided ${pre.decision}${pre.attempt ? " (after one retry)" : ""}`,
   );
 }
 
