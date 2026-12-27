@@ -33,17 +33,17 @@
    "no declared signature": 3
   },
   "dollarParams": 10,
-  "params": 2230,
-  "filesOverDollarLocalShare": 132,
-  "dollarLocals": 6507,
-  "locals": 10769,
+  "params": 2204,
+  "filesOverDollarLocalShare": 130,
+  "dollarLocals": 6477,
+  "locals": 10700,
   "emptyBlocks": 38,
-  "zeroAsAny": 60,
+  "zeroAsAny": 50,
   "parenLiterals": 0,
   "regexpCalls": 0,
   "elseIf": 0,
   "invisibleChars": 0,
-  "unreadBindings": 110,
+  "unreadBindings": 83,
   "globalNames": 2,
   "onceLets": 0,
   "parenOperands": 0,
@@ -54,9 +54,9 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 29980,
-  "sourceLines": 38253,
-  "sizeMedian": 1.34,
+  "lines": 29761,
+  "sourceLines": 38184,
+  "sizeMedian": 1.33,
   "worst": [
    {
     "root": "@aegenet/belt-crc32/dist/index.cjs#l",
@@ -95,12 +95,6 @@
     "ratio": 4.4
    },
    {
-    "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
-    "lines": 111,
-    "sourceLines": 27,
-    "ratio": 4.11
-   },
-   {
     "root": "magic-bytes.js/dist/model/toHex.js#toHex",
     "lines": 8,
     "sourceLines": 2,
@@ -113,10 +107,16 @@
     "ratio": 4
    },
    {
-    "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
-    "lines": 114,
-    "sourceLines": 30,
-    "ratio": 3.8
+    "root": "@lukeed/ms/dist/index.js#parse",
+    "lines": 64,
+    "sourceLines": 18,
+    "ratio": 3.56
+   },
+   {
+    "root": "pure-xxhash/src/input.ts#encodeToScratch",
+    "lines": 132,
+    "sourceLines": 39,
+    "ratio": 3.38
    }
   ],
   "bars": {
@@ -309,14 +309,14 @@
    "requires": 0,
    "pure": true,
    "lines": 107,
-   "sourceLines": 76
+   "sourceLines": 75
   },
   {
    "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
    "surface": "any or unknown",
    "params": 2,
    "dollarParams": 0,
-   "locals": 41,
+   "locals": 40,
    "dollarLocals": 35,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -324,7 +324,7 @@
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 1,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -334,15 +334,15 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 51,
-   "sourceLines": 30
+   "lines": 50,
+   "sourceLines": 24
   },
   {
    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
    "surface": "declared",
    "params": 1,
    "dollarParams": 0,
-   "locals": 9,
+   "locals": 8,
    "dollarLocals": 4,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -350,7 +350,7 @@
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 1,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -360,8 +360,8 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 17,
-   "sourceLines": 14
+   "lines": 16,
+   "sourceLines": 7
   },
   {
    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
@@ -387,7 +387,7 @@
    "requires": 0,
    "pure": true,
    "lines": 107,
-   "sourceLines": 76
+   "sourceLines": 75
   },
   {
    "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
@@ -446,7 +446,7 @@
    "surface": "any or unknown",
    "params": 4,
    "dollarParams": 0,
-   "locals": 42,
+   "locals": 41,
    "dollarLocals": 35,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
@@ -454,7 +454,7 @@
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 1,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -464,8 +464,8 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 54,
-   "sourceLines": 32
+   "lines": 53,
+   "sourceLines": 26
   },
   {
    "root": "ip-address/dist/v6/helpers.js#escapeHtml",
@@ -626,17 +626,17 @@
   {
    "root": "ip-address/dist/v6/regular-expressions.js#groupPossibilities",
    "surface": "declared",
-   "params": 14,
+   "params": 1,
    "dollarParams": 0,
-   "locals": 33,
-   "dollarLocals": 15,
+   "locals": 0,
+   "dollarLocals": 0,
    "emptyBlocks": 0,
-   "zeroAsAny": 5,
+   "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 12,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -646,23 +646,23 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 111,
-   "sourceLines": 27
+   "lines": 3,
+   "sourceLines": 3
   },
   {
    "root": "ip-address/dist/v6/regular-expressions.js#padGroup",
    "surface": "declared",
-   "params": 14,
+   "params": 1,
    "dollarParams": 0,
-   "locals": 33,
-   "dollarLocals": 15,
+   "locals": 0,
+   "dollarLocals": 0,
    "emptyBlocks": 0,
-   "zeroAsAny": 5,
+   "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
    "elseIf": 0,
    "invisibleChars": 0,
-   "unreadBindings": 12,
+   "unreadBindings": 0,
    "globalNames": 0,
    "onceLets": 0,
    "parenOperands": 0,
@@ -672,8 +672,8 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 114,
-   "sourceLines": 30
+   "lines": 6,
+   "sourceLines": 6
   },
   {
    "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",

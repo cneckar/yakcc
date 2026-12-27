@@ -111,6 +111,7 @@ import {
   recordRoot,
   requireSpecifiers,
   resolvePackageImport,
+  typeScriptHelperOf,
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow } from "@yakcc/registry";
@@ -155,7 +156,7 @@ export interface RootImplementation {
  * `[].concat`, a RegExp's `.source`, `new RegExp`, ECMAScript global reads, and rule E's call on
  * literals and table-filling IIFE) were removed (#2128). `intrinsic-read` is decided by soundness, not
  * by that census (DEC-SHAVE-INTRINSIC-READ-001), and so are `literal-arithmetic` and `conditional`
- * (DEC-SHAVE-LITERAL-OPERATORS-001).
+ * (DEC-SHAVE-LITERAL-OPERATORS-001), and `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -165,6 +166,7 @@ export const PURITY_RULES = [
   "intrinsic-read",
   "literal-arithmetic",
   "conditional",
+  "typescript-helpers",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -590,6 +592,32 @@ function splitStatements(
   }
   // A literal read as data: only a name never assigned again holds the literal it was bound to.
   const stableLiterals = new Set([...literalObjects].filter((n) => !assigned.has(n)));
+  // TypeScript's module helpers, known by their graph (duc's TYPESCRIPT_HELPERS, as the emitter's
+  // exports rewrite knows them), each the one binding of its name and never assigned
+  // (DEC-SHAVE-TYPESCRIPT-HELPERS-001). Its statement reads `this.<helper>` (the exports) and makes
+  // functions; `__importStar` and `__importDefault` only read a module's exports and make objects.
+  const tsHelpers = new Map<Node, string>();
+  if (ruleOn("typescript-helpers"))
+    for (const l of lifted) {
+      const name = l.declares.length === 1 ? l.declares[0] : undefined;
+      if (name === undefined || !Node.isVariableStatement(l.part.node) || !name.startsWith("__"))
+        continue;
+      if (lifted.filter((x) => x.declares.includes(name)).length !== 1 || assigned.has(name))
+        continue;
+      let graph: ReturnType<typeof liftAtom>;
+      try {
+        graph = liftAtom(l.part.text);
+      } catch {
+        continue;
+      }
+      if (typeScriptHelperOf(graph, [name], "m")?.name === name) tsHelpers.set(l.part.node, name);
+    }
+  const tsNames = new Set(tsHelpers.values());
+  const readersNeed = new Map<string, readonly string[]>();
+  if (tsNames.has("__importDefault")) readersNeed.set("__importDefault", ["__importDefault"]);
+  if (["__importStar", "__createBinding", "__setModuleDefault"].every((n) => tsNames.has(n)))
+    readersNeed.set("__importStar", ["__importStar", "__createBinding", "__setModuleDefault"]);
+  for (const n of readersNeed.keys()) readers.add(n);
   const literalNames: Names = Object.assign(new Set(moduleNames), {
     literals: stableLiterals,
     strings,
@@ -618,6 +646,7 @@ function splitStatements(
     calls: pure?.calls ?? new Set<string>(),
     news: pure?.news ?? new Set<string>(),
     readers,
+    readersNeed,
     cleanObjects: ready.clean,
     literals: ready.literals,
     strings: ready.strings,
@@ -641,7 +670,12 @@ function splitStatements(
           cleanObjects.add(n.getText());
       }
   return lifted.map((l) => {
-    const e = effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
+    // A TypeScript helper's statement, while the exports it reads `this.<helper>` off can have no
+    // accessor: it reads a data property and makes functions (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+    const e =
+      tsHelpers.has(l.part.node) && clean.exports
+        ? { runs: [], writes: [] }
+        : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
     for (const n of l.declares) {
       ready.bound.add(n);
       if (stableLiterals.has(n)) ready.literals.add(n);
@@ -1191,6 +1225,8 @@ function readerCall(e: Node, names: Names): string[] | undefined {
   if (!Node.isCallExpression(e)) return undefined;
   const callee = e.getExpression();
   if (!Node.isIdentifier(callee) || names.readers?.has(callee.getText()) !== true) return undefined;
+  const need = names.readersNeed?.get(callee.getText());
+  if (need !== undefined && !need.every((n) => names.bound?.has(n) === true)) return undefined;
   const runs: string[] = [];
   for (const a of e.getArguments()) {
     const spec = requiredSpecifier(a);
@@ -1284,6 +1320,11 @@ type Names = ReadonlySet<string> & {
    * exports can have no accessor, has no effect (#2128).
    */
   readonly readers?: ReadonlySet<string>;
+  /**
+   * Readers bound by a `var` statement (TypeScript's helpers): a call of one reads nothing only once
+   * every name in its set is bound, the helper and the helpers it calls (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+   */
+  readonly readersNeed?: ReadonlyMap<string, readonly string[]>;
   /** Module names bound to such a module's exports (or a reader's result of them): data reads. */
   readonly cleanObjects?: ReadonlySet<string>;
   /** Whether a `require` specifier names a module of the package whose exports have no accessor. */

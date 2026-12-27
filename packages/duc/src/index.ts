@@ -357,6 +357,8 @@ export type {
   SpecializeReport,
 } from "./specialize.js";
 export { type KnownHelper, knownHelper, knownHelperSource } from "./helpers.js";
+export { typeScriptHelperOf } from "./exports-bindings.js";
+export { TYPESCRIPT_HELPERS, type TypeScriptHelper } from "./typescript-helpers.js";
 export { type CallSummary, type CalleeResolver, type Purity, purityOf } from "./purity.js";
 /** The module the TypeScript lowering of one atom imports runtime primitives from (#1276, #2004). */
 export { RUNTIME_MODULE } from "./runtime.js";
