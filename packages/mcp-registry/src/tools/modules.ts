@@ -82,6 +82,7 @@ import {
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
+import { capWorkerHeap } from "./worker-cap.js";
 
 /**
  * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
@@ -1427,6 +1428,16 @@ async function fetchesIdle(maxMs = 60_000): Promise<void> {
   while (fetchesRunning > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
 }
 
+/**
+ * Resolves when no fetch runs and no readable passes are in flight, or after `maxMs` whatever: the
+ * warm-up's emits wait for both (preEmitRoots).
+ */
+async function fetchesAndPassesIdle(maxMs = 600_000): Promise<void> {
+  const until = Date.now() + maxMs;
+  while ((fetchesRunning > 0 || inFlight.size > 0) && Date.now() < until)
+    await new Promise((r) => setTimeout(r, 200));
+}
+
 /** cachedIndex once it has resolved (loadCatalog reads it without waiting on one being built). */
 let builtIndex: ModuleIndex | undefined;
 let cachedEmbedder:
@@ -1827,9 +1838,12 @@ export async function preEmitRoots(
   try {
     for (const entry of index.entries) {
       await new Promise((r) => setImmediate(r));
-      if (fetchesRunning > 0) {
+      // Paused while a fetch runs, and until its readable passes are done (the steward, #1667
+      // 12-27 14:45): the passes run on after the fetch answers, and a warm-up worker beside them
+      // stacked on their memory.
+      if (fetchesRunning > 0 || inFlight.size > 0) {
         warm.end();
-        await fetchesIdle();
+        await fetchesAndPassesIdle();
       }
       const memo = `${path}\0${entry.pkg}/${entry.sourceFile}#${entry.name}`;
       const known = keyById.get(memo);
@@ -1903,6 +1917,10 @@ class WarmWorker {
       });
       // A server that is closing does not wait for its warm-up.
       this.worker.unref();
+      // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts): past it, the
+      // worker is ended, and the root it was emitting is left to a lookup.
+      const capped = this.worker;
+      capWorkerHeap(capped, warmHeapMb(), () => void capped.terminate());
     }
     const worker = this.worker;
     return new Promise((resolve) => {
@@ -2313,7 +2331,20 @@ function readableOnWorker(
     });
     // A server that is closing does not wait for a text nobody asked for yet.
     worker.unref();
+    const tooLargeError = () => {
+      const big = new Error(
+        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
+      );
+      big.name = "ReadableTooLarge";
+      return big;
+    };
+    // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts).
+    const unwatch = capWorkerHeap(worker, readableHeapMb(), () => {
+      void worker.terminate();
+      reject(tooLargeError());
+    });
     worker.once("message", (m: { made?: { text: string; unchecked?: string }; error?: Error }) => {
+      unwatch();
       void worker.terminate();
       if (m.made !== undefined) resolve(m.made);
       else {
@@ -2323,12 +2354,9 @@ function readableOnWorker(
       }
     });
     worker.once("error", (e: Error & { code?: string }) => {
+      unwatch();
       if (e.code !== "ERR_WORKER_OUT_OF_MEMORY") return reject(e);
-      const big = new Error(
-        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
-      );
-      big.name = "ReadableTooLarge";
-      reject(big);
+      reject(tooLargeError());
     });
     worker.postMessage({ text, path, stored });
   });
