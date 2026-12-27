@@ -53,6 +53,7 @@ where the note says so, built, without a formal sign-off.
 | Record | Decision | Status |
 |---|---|---|
 | [DEC-SHAVE-INTRINSIC-READ-001](DEC-SHAVE-INTRINSIC-READ-001.md) | A read of a listed data property of one of the language's intrinsics (`I.name`, `I.prototype.name`, `I` bound nowhere in the module) runs nothing at load: decided by soundness, not by the held-out census, which found it in 0 of 20 twice. | Accepted 2026-12-25; built |
+| [DEC-SHAVE-LITERAL-OPERATORS-001](DEC-SHAVE-LITERAL-OPERATORS-001.md) | Operators over number literals alone (`0x9e3779b1 \| 0`), and `a ? b : c` of parts that run nothing reading only names bound before, run nothing at load: two rules by soundness, each with refused counterexamples. | Accepted 2026-12-26; built |
 
 ## Front ends
 

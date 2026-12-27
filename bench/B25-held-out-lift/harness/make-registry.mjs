@@ -43,6 +43,12 @@ try {
   mkdirSync(out, { recursive: true });
   copyFileSync(registry, join(out, "registry.sqlite"));
   copyFileSync(index, join(out, "module-index.cache.json"));
+  // The seed's readable texts, which init writes beside the registry (#2348 12-26 01:10): without
+  // them every first fetch computes its text where a fresh install reads it. Until 12-27 this
+  // script left them out, and so did every held-out run over its registry.
+  const texts = join(dir, ".yakcc", "readable-seed.json");
+  if (existsSync(texts)) copyFileSync(texts, join(out, "readable-seed.json"));
+  else console.log("note: init wrote no readable-seed.json (a seed without readable texts)");
   console.log(`B25 registry and module index in ${out}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });

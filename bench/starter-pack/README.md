@@ -1859,6 +1859,37 @@ fewer `$` locals, so about 1,407 read twice by the table, against the bar of 1,1
 bytes, re-recorded (the 6 packages #2669 moved, shaved with this build; the 10 roots the last
 three changes move, re-emitted).
 
+**A constant of number literals, and a conditional of what is bound, run nothing at load
+(12-26).** The shave's `literal-arithmetic` and `conditional`
+([DEC-SHAVE-LITERAL-OPERATORS-001](../../docs/decisions/DEC-SHAVE-LITERAL-OPERATORS-001.md), the
+steward's 13:40 ruling of 12-26) take `const PRIME32_1 = 0x9e3779b1 | 0` (number literals under
+arithmetic and bitwise operators) and `const LOW_WORD = littleEndian ? 0 : 1` (a conditional whose
+every name is bound by then, each operand already shown to run nothing) as running nothing. A
+BigInt or a name among the operands, and a conditional that reads a name before its binding, calls
+a function or reads a getter, still run something. 8 locks move, all pure-xxhash and all by their
+emitted bytes, re-recorded: `uint64.ts`'s `carryOut`, `borrowOut`, `swap32`, `seedHigh` and
+`seedLow`, `xxh64-stream.ts`'s `xxh64Update`, `xxh32-stream.ts`'s `xxh32Update` and `xxh32.ts`'s
+`checkSeed32`. Module records change; no graph, contract or link moved, and no root was added or
+dropped.
+
+| Bar | Rules off | Literal operators | Bar |
+|---|---:|---:|---:|
+| `$` locals | 6,521 of 10,809 | 6,507 of 10,769 | 10% per file |
+| Files over 10% `$` locals | 133 | 132 | 0 |
+| Unread top-level bindings | 130 | 110 | 0 |
+| Code lines (emitted / source) | 30,060 / 38,279 | 29,980 / 38,253 | median 1.5 |
+
+"Rules off" is the same build with `YAKCC_PURITY_OFF=literal-arithmetic,conditional`, which writes
+main's bytes; the two measures differ in exactly the 8 rows above. Main's committed `readable.json`
+was measured before #2680 (the root written `export` where it is declared, one line less in most
+roots), so the file this change commits also carries #2680's lines: 30,409 there, 30,060 here
+without these rules.
+
+`checkSeed32` falls from 14 locals to 5. `littleEndian` (`new Uint8Array(new Uint32Array([1]).buffer)[0]
+=== 1`) is now unread in 6 roots, since the conditionals that read it go. A built-in constructed at
+load is not yet a rule. The largest class left is ip-address's: `v6 = __importStar(require("./constants"))`
+reads the module whole, so all 11 of its exports stay where one (`GROUPS`) is read.
+
 **The inliner's boundaries (12-26, the steward's 03:45 order, item 3).** A value read once is moved
 to its read past a statement only the file's start assigns (a module constant written `let`, then
 assigned once), and the whole text is decided as written before the moves it refused are tried

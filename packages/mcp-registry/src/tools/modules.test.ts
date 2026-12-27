@@ -2372,6 +2372,31 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
     }
   });
 
+  it("a fetch finds its root in the catalog, never waiting on the embedded index (#1667 12-27 02:45)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      let embedded = 0;
+      const tool = makeGetModuleTool(
+        deps({
+          // The embedded index after a large shave: it would take a minute.
+          loadIndex: () => {
+            embedded++;
+            return new Promise(() => {});
+          },
+          loadCatalog: async () => index,
+          loadBundle: async () => "export function parse(s) { return s.split(','); }\n",
+          projectRoot: () => root,
+        }),
+      );
+      const r = await json(tool.handler({ id: "csv/parse", into: "c.ts" }, http));
+      expect(r.error).toBeUndefined();
+      expect(readFileSync(join(root, "c.ts"), "utf8")).toMatch(/function parse/);
+      expect(embedded).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("not ready is not an error: nothing written, the module named as right, and when to fetch again", async () => {
     const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
     try {
@@ -2393,6 +2418,46 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
       );
       expect(existsSync(join(root, "s.ts"))).toBe(false);
       expect(notReady).toEqual(["parse"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("the second not ready in a row says how long it has run and is left, and that writing by hand is reasonable past a minute", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      let at: { ranSeconds: number; leftSeconds?: number; told: number } = {
+        ranSeconds: 95,
+        leftSeconds: 140,
+        told: 2,
+      };
+      const tool = makeGetModuleTool(
+        deps({
+          loadBundle: async () => {
+            throw new FetchNotReady(at.leftSeconds ?? 30, "a return from a catch", at);
+          },
+          projectRoot: () => root,
+        }),
+      );
+      const long = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(long).toMatchObject({ ready: false, ranSeconds: 95, leftSeconds: 140 });
+      expect(long.note).toMatch(/still being prepared: it has run 95 s, and about 140 s is left/);
+      expect(long.note).toMatch(/writing it by hand is reasonable/);
+      at = { ranSeconds: 200, told: 3 };
+      const past = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(past).toMatchObject({ ready: false, ranSeconds: 200, leftSeconds: null });
+      expect(past.note).toMatch(/past its estimate, so how long is left is not known/);
+      expect(past.note).toMatch(/writing it by hand is reasonable/);
+      at = { ranSeconds: 20, leftSeconds: 40, told: 2 };
+      const near = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(near.note).toMatch(/about 40 s is left/);
+      expect(near.note).toMatch(/Fetch it again in about 40 s/);
+      expect(near.note).not.toMatch(/by hand/);
+      at = { ranSeconds: 5, leftSeconds: 140, told: 1 };
+      const first = await json(tool.handler({ id: "csv/parse", into: "s.ts" }, http));
+      expect(first.ranSeconds).toBeUndefined();
+      expect(first.note).toMatch(/is being prepared.*fetch it again in about 140 s/);
+      expect(existsSync(join(root, "s.ts"))).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

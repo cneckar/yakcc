@@ -2386,7 +2386,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["fetch-types-unchecked"],
-    what: "A fetch answers within 30 s whatever the root: semver 7.8.0's `maxSatisfying`, whose readable text takes about 60 s, is answered within 30 s (the emitter's text with `written: emitter`, or, since its emitter text does not lift back, `ready: false` with when to fetch again, no error, and nothing written), and a later fetch on the same server is answered within 30 s with the readable text and says which, and the one after it is a read (5 s); with a 1 s budget, `outside` is written as the emitter's text with `written: emitter` and `not yet made readable`",
+    what: "A fetch answers within 30 s whatever the root: semver 7.8.0's `maxSatisfying`, whose readable text takes about 60 s, is answered within 30 s (the emitter's text with `written: emitter`, or, since its emitter text does not lift back, `ready: false` with when to fetch again, no error, and nothing written), and a later fetch on the same server is answered within 30 s with the readable text and says which, and the one after it is a read (5 s); with a 1 s budget, `outside` is written as the emitter's text with `written: emitter` and `not yet made readable`; and after validator 13.15.35 is shaved into the same project, a new server's first fetch of `csCzCheck` (a 4,207-line closure) is answered within 30 s, written or `ready: false`, no error",
     async run() {
       // The steward, #1667 12-26 17:45, rung 3: a client gives a tool 60 s, so a fetch answers
       // within 30 s whatever the root, with the budget unset (15 s). Where the emitter's own text
@@ -2435,13 +2435,15 @@ const STEPS = [
           const first = await fetch(id, "src/max-1.ts");
           // The readable passes go on after the answer: fetched again until they are done.
           let later = first;
+          const waits = [first];
           for (let n = 2; n <= 20 && (later.written === "emitter" || later.ready === false); n++) {
             await new Promise((r) => setTimeout(r, 20_000));
             later = await fetch(id, `src/max-${n}.ts`);
+            waits.push(later);
           }
           // A fetch while the passes run waits on them for its budget; once they are done, a read.
           const again = await fetch(id, "src/max-again.ts");
-          return { first, later, again };
+          return { first, later, again, waits };
         });
         quick = await session("1000", (fetch) =>
           fetch("semver@7.8.0/ranges/outside.js#outside", "src/outside.ts"),
@@ -2449,7 +2451,39 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: `get_module: ${e.message}` };
       }
-      const { first, later, again } = slow;
+      // The second case (the steward, #1667 12-27 02:45): validator's `csCzCheck`, a 20-line check
+      // whose closure is 4,207 lines, fetched by a new server right after a shave added 319 roots
+      // to the catalog. It answered in 59.7 s: the fetch embedded the catalog first, and the server's
+      // warm-up shared its thread.
+      const shv = yakcc(["shave", join(fixture, "validator-13.15.35"), "--offline"], {
+        cwd: dir,
+        timeout: 900_000,
+      });
+      if (shv.code !== 0) return { ok: false, detail: `shave validator ${failedWith(shv, 3)}` };
+      let big;
+      try {
+        big = await session("", (fetch) =>
+          fetch("validator@13.15.35/lib/isTaxID.js#csCzCheck", "src/cs-cz.ts"),
+        );
+      } catch (e) {
+        return { ok: false, detail: `get_module csCzCheck: ${e.message}` };
+      }
+      const bigAnswered =
+        big.ms <= 30_000 &&
+        big.error === undefined &&
+        ((big.written !== undefined && big.lines > 0) ||
+          (big.ready === false && big.retryAfterSeconds > 0 && big.lines === 0));
+      const { first, later, again, waits } = slow;
+      // The second not ready in a row and after it say how long the passes have run (the steward,
+      // #1667 12-27 00:45). Holds of none where the first answer is the emitter's text.
+      const notReady = waits.filter((f) => f.ready === false);
+      const honest = notReady
+        .slice(1)
+        .every(
+          (f) =>
+            typeof f.ranSeconds === "number" &&
+            /still being prepared: it has run \d+ s/.test(f.note ?? ""),
+        );
       const answered =
         first.ms <= 30_000 &&
         ((first.written === "emitter" &&
@@ -2471,8 +2505,8 @@ const STEPS = [
         /not yet made readable/.test(quick.note ?? "") &&
         quick.lines > 0;
       return {
-        ok: answered && readable && emitter,
-        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; outside with a 1 s budget: ${said(quick)}`,
+        ok: answered && readable && emitter && honest && bigAnswered,
+        detail: `maxSatisfying: first ${said(first)}, then ${said(later)}, then ${said(again)}; not ready ${notReady.length} times${honest ? "" : ", a later one not saying how long it has run"}; outside with a 1 s budget: ${said(quick)}; csCzCheck after validator's shave: ${said(big)}`,
       };
     },
   },

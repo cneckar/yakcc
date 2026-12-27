@@ -1282,6 +1282,12 @@ function isExamples(v: unknown): v is ModuleExample[] {
 export interface ModuleToolDeps {
   /** The module index (cached by the caller if it likes), from the registry the client serves. */
   loadIndex(http: HttpClient): Promise<ModuleIndex>;
+  /**
+   * The index's entries without its vectors, for a fetch by id, which searches nothing (the steward,
+   * #1667 12-27 02:45): the project's catalog read in a fraction of a second, where `loadIndex`
+   * embeds every root a shave added before it answers. Absent, a fetch uses `loadIndex`.
+   */
+  loadCatalog?(http: HttpClient): Promise<ModuleIndex>;
   /** Embed a query with the index's model; returns the model id it used. */
   embed(text: string): Promise<{ vector: Float32Array; model: string }>;
   /**
@@ -1394,6 +1400,24 @@ export function searchFailure(code: string, err: unknown): MCPContent[] {
 }
 
 let cachedIndex: Promise<ModuleIndex> | undefined;
+
+/** The project's catalog as an index without vectors (loadCatalog), for the server's life. */
+let cachedCatalog: Promise<ModuleIndex> | undefined;
+
+/** How many yakcc_get_module calls are running (fetchesIdle). */
+let fetchesRunning = 0;
+
+/**
+ * Resolves when no fetch is running, or after `maxMs` whatever: the server's background work (the
+ * warm-up's emits, embedding the catalog) yields to a fetch, never waits on one for ever.
+ */
+async function fetchesIdle(maxMs = 60_000): Promise<void> {
+  const until = Date.now() + maxMs;
+  while (fetchesRunning > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+}
+
+/** cachedIndex once it has resolved (loadCatalog reads it without waiting on one being built). */
+let builtIndex: ModuleIndex | undefined;
 let cachedEmbedder:
   | Promise<{ embed(t: string): Promise<Float32Array>; modelId: string }>
   | undefined;
@@ -1770,6 +1794,7 @@ export async function preEmitRoots(
   let emitted = 0;
   for (const entry of index.entries) {
     await new Promise((r) => setImmediate(r));
+    await fetchesIdle();
     if ((await emittedRoot(entry)) !== null) emitted++;
   }
   await saveEmittedRoots();
@@ -2024,7 +2049,7 @@ const writtenByKey = new Map<string, FetchWrittenNote>();
 const lastWritten = new Map<string, FetchWrittenNote>();
 
 /**
- * The readable passes running for a key (readableWithin): a second fetch waits on the same. With
+ * The readable passes running for a key (startReadable): a second fetch waits on the same. With
  * when they were started and the size of the text, for how long a fetch says to wait (notReadyIn).
  */
 const inFlight = new Map<
@@ -2038,11 +2063,35 @@ const inFlight = new Map<
  * have run; 30 once they are past that estimate.
  */
 export function notReadyIn(key: string, now = Date.now()): number {
-  const f = inFlight.get(key);
-  if (f === undefined) return 30;
-  const left = Math.max(10, f.lines / 40) - (now - f.started) / 1000;
-  return left > 5 ? Math.min(600, Math.round(left)) : 30;
+  return notReadyState(key, now).seconds;
 }
+
+/**
+ * For a fetch that cannot write yet (FetchNotReady): when to fetch again (notReadyIn), how long the
+ * passes have run, and how long is left by the estimate, unknown once they are past it.
+ */
+function notReadyState(
+  key: string,
+  now = Date.now(),
+): { seconds: number; ranSeconds: number; leftSeconds: number | undefined } {
+  const f = inFlight.get(key);
+  if (f === undefined) return { seconds: 30, ranSeconds: 0, leftSeconds: undefined };
+  const ran = (now - f.started) / 1000;
+  const left = Math.max(10, f.lines / 40) - ran;
+  return left > 5
+    ? {
+        seconds: Math.min(600, Math.round(left)),
+        ranSeconds: Math.round(ran),
+        leftSeconds: Math.round(left),
+      }
+    : { seconds: 30, ranSeconds: Math.round(ran), leftSeconds: undefined };
+}
+
+/**
+ * How many fetches in a row answered not ready for a key, while its passes run (the steward, #1667
+ * 12-27 00:45: the second such answer is the limit, and it says how long it has run and is left).
+ */
+const notReadyTold = new Map<string, number>();
 
 /** `YAKCC_READABLE_BUDGET_MS`: how long a fetch waits for the readable text; 15 s unset. */
 export function readableBudgetMs(): number {
@@ -2113,20 +2162,16 @@ function readableOnWorker(
 }
 
 /**
- * The readable text for `key`, if it is made within the budget; "late" if not, the passes going on
- * so the text is cached for the next fetch (onLate stores it there).
+ * The readable passes' text, if they finish by `deadline` (the fetch's start plus its budget);
+ * "late" if not, the passes going on so their text is cached for the next fetch.
  */
-async function readableWithin(
-  key: string,
-  text: string,
-  path: string,
-  stored: unknown,
-  onLate: (made: { text: string; unchecked?: string }) => void,
+async function readableBy(
+  job: Promise<{ text: string; unchecked?: string }>,
+  deadline: number,
 ): Promise<{ text: string; unchecked?: string } | "late"> {
-  const job = startReadable(key, text, path, stored, onLate);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((resolve) => {
-    timer = setTimeout(() => resolve("late"), readableBudgetMs());
+    timer = setTimeout(() => resolve("late"), Math.max(0, deadline - Date.now()));
   });
   try {
     return await Promise.race([job, late]);
@@ -2153,9 +2198,13 @@ function startReadable(
   job.then(
     (made) => {
       inFlight.delete(key);
+      notReadyTold.delete(key);
       onDone(made);
     },
-    () => inFlight.delete(key),
+    () => {
+      inFlight.delete(key);
+      notReadyTold.delete(key);
+    },
   );
   return job;
 }
@@ -2251,6 +2300,8 @@ export async function emittedRoot(
   readable = false,
 ): Promise<string | null> {
   if (indexFromServer && registryPath === undefined) return null;
+  // A fetch's budget counts from here, not from its wait (the steward, #1667 12-27 02:45).
+  const started = Date.now();
   try {
     const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
     const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
@@ -2312,26 +2363,51 @@ export async function emittedRoot(
         const seeded = (await seededTexts(path)).get(
           readableKey(entry.name, lowered.contents, stored, closure),
         );
-        const made =
-          seeded !== undefined
-            ? { text: seeded }
-            : await readableWithin(key, lowered.contents, lowered.path, stored, (done) =>
-                storeReadable(key, done, exportedInPlace),
-              );
+        let fallback: { text: string } | { error: unknown } | undefined;
+        let made: { text: string; unchecked?: string } | "late";
+        if (seeded !== undefined) made = { text: seeded };
+        else {
+          const contents = lowered.contents;
+          const job = startReadable(key, contents, lowered.path, stored, (done) =>
+            storeReadable(key, done, exportedInPlace),
+          );
+          // The emitter's text, and its check that it lifts back, while the passes run on their
+          // worker, not after the budget (the steward, #1667 12-27 02:45): for `csCzCheck`'s 4,207
+          // lines they took 3.3 s, which came on top of the 15 s. Done only where the passes are
+          // not finished by the time this thread gets to it.
+          const finished = await Promise.race([
+            job.then(
+              () => true,
+              () => true,
+            ),
+            new Promise<false>((r) => setImmediate(() => r(false))),
+          ]);
+          if (!finished) {
+            try {
+              fallback = { text: emitterFetchText(contents, stored) };
+            } catch (e) {
+              fallback = { error: e };
+            }
+          }
+          made = await readableBy(job, started + readableBudgetMs());
+        }
         if (made === "late") {
           written = { written: "emitter", note: "not yet made readable" };
-          let emitted: string;
-          try {
-            emitted = emitterFetchText(lowered.contents, stored);
-          } catch (e) {
+          const f = fallback ?? { text: emitterFetchText(lowered.contents, stored) };
+          if ("error" in f) {
+            const e = f.error;
             // The emitter's text does not lift back to the stored graphs either (a return from a
             // catch block, which only the readable passes write as one): nothing is written, and
             // the answer says when to fetch again. The readable text is still being made.
-            if (e instanceof Error && e.name === "LiftBackError")
-              throw new FetchNotReady(notReadyIn(key), e.message);
+            if (e instanceof Error && e.name === "LiftBackError") {
+              const told = (notReadyTold.get(key) ?? 0) + 1;
+              notReadyTold.set(key, told);
+              const state = notReadyState(key);
+              throw new FetchNotReady(state.seconds, e.message, { ...state, told });
+            }
             throw e;
           }
-          file = { ...lowered, contents: emitted };
+          file = { ...lowered, contents: f.text };
         } else {
           written = noted(made);
           file = { ...lowered, contents: made.text };
@@ -2381,10 +2457,23 @@ const REFUSALS = new Set(["LiftBackError", "StrictTypeScriptError"]);
 export class FetchNotReady extends Error {
   /** About how many seconds until it is ready (notReadyIn). */
   readonly seconds: number;
-  constructor(seconds: number, why: string) {
+  /** How long the passes have run, in seconds. */
+  readonly ranSeconds: number;
+  /** About how long is left by the estimate; undefined once the passes are past it. */
+  readonly leftSeconds: number | undefined;
+  /** How many fetches in a row, this one included, answered not ready for this text. */
+  readonly told: number;
+  constructor(
+    seconds: number,
+    why: string,
+    at: { ranSeconds?: number; leftSeconds?: number | undefined; told?: number } = {},
+  ) {
     super(`not ready for about ${seconds} s: ${why}`);
     this.name = "FetchNotReady";
     this.seconds = seconds;
+    this.ranSeconds = at.ranSeconds ?? 0;
+    this.leftSeconds = at.leftSeconds;
+    this.told = at.told ?? 1;
   }
 }
 
@@ -2443,6 +2532,8 @@ export const defaultModuleDeps: ModuleToolDeps = {
         const prior = indexFromServer ? null : await priorProjectVectors().catch(() => null);
         let model: string | undefined;
         const built = await indexFromRoots(roots, async (t) => {
+          // The project's catalog yields to a fetch, which reads it without vectors (loadCatalog).
+          if (!indexFromServer) await fetchesIdle();
           if (prior !== null && model === prior.model) {
             const v = prior.byText.get(t);
             if (v !== undefined) return { vector: v, model: prior.model };
@@ -2464,12 +2555,31 @@ export const defaultModuleDeps: ModuleToolDeps = {
           throw new Error(
             "the registry has no shaved roots: shave a package with `yakcc shave <dir>`, or set YAKCC_MODULE_INDEX",
           );
+        builtIndex = index;
         return index;
       });
     cachedIndex.catch(() => {
       cachedIndex = undefined;
     });
     return cachedIndex;
+  },
+  loadCatalog(http) {
+    // Where the embedded index is built, or is a file, the same entries from it; one still being
+    // built (the server's warm-up starts it) is not waited for.
+    if (builtIndex !== undefined) return Promise.resolve(builtIndex);
+    if (process.env.YAKCC_MODULE_INDEX) return defaultModuleDeps.loadIndex(http);
+    // The project's own catalog (#1658), its entries made as loadIndex makes them, without the
+    // embedding: 0.1 s for 3,246 roots where embedding them took 40 s, inside a fetch, the first
+    // call after a shave (the steward, #1667 12-27 02:45). A project with none: the server's index.
+    cachedCatalog ??= localRoots().then((local) => {
+      if (local.length === 0) return defaultModuleDeps.loadIndex(http);
+      indexFromServer = false;
+      return indexFromRoots(local, async () => ({ vector: new Float32Array(0), model: "" }));
+    });
+    cachedCatalog.catch(() => {
+      cachedCatalog = undefined;
+    });
+    return cachedCatalog;
   },
   async loadRunnable(entry, http) {
     const index = await behaviorFor(entry.pkg, http);
@@ -3451,155 +3561,179 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
       additionalProperties: false,
     },
     async handler(args, http) {
-      const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown; append?: unknown };
-      if (typeof a.id !== "string" || a.id.length === 0)
-        return error("invalid_input", "id must be a non-empty string");
-      if (a.full !== undefined && typeof a.full !== "boolean")
-        return error("invalid_input", "full must be a boolean");
-      if (a.into !== undefined && (typeof a.into !== "string" || a.into.length === 0))
-        return error("invalid_input", "into must be a file path in the project");
-      if (a.append !== undefined && (typeof a.append !== "string" || a.into === undefined))
-        return error("invalid_input", "append must be a string, given with into");
-      let index: ModuleIndex;
+      // The server's background work (the warm-up's emits, embedding a catalog) waits while a fetch
+      // runs (the steward, #1667 12-27 02:45): on one thread with them, a fetch answered in 82 s.
+      fetchesRunning++;
       try {
-        index = await deps.loadIndex(http);
-      } catch (err) {
-        return searchFailure("index_unavailable", err);
+        return await getModule(args, http);
+      } finally {
+        fetchesRunning--;
       }
-      const parts = moduleSource(index, a.id);
-      if (parts === null) return error("not_found", `no module ${a.id} in the index`);
-      // The root by default (#1569): it is what glue calls, and a whole closure (20k tokens for a
-      // semver range function) is input the model pays for on every later turn. B14's routed arm
-      // reused modules from the root definition alone.
-      if (a.full === true || a.into !== undefined) {
-        // The bundle first (#1822): the stored files make it self-contained and runnable, where
-        // the closure's definitions miss the module-level values they read.
-        const entry = index.entries.find((e) => e.id === a.id);
-        // A JavaScript file gets the bundle without type annotations, so it runs as written.
-        const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
-        let refused: string | undefined;
-        let notReady: FetchNotReady | undefined;
-        const bundle = entry
-          ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
-              if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
-              if (e instanceof FetchNotReady) notReady = e;
-              return null;
-            })
-          : null;
-        // Not a refusal (the steward, #1667 12-26 18:45): the module exists and is right for the
-        // call, and is being prepared. An agent that reads an error writes its own.
-        if (notReady !== undefined) {
-          if (entry !== undefined) deps.recordNotReady?.(entry);
+    },
+  };
+  async function getModule(args: Parameters<ToolModule["handler"]>[0], http: HttpClient) {
+    const a = (args ?? {}) as { id?: unknown; full?: unknown; into?: unknown; append?: unknown };
+    if (typeof a.id !== "string" || a.id.length === 0)
+      return error("invalid_input", "id must be a non-empty string");
+    if (a.full !== undefined && typeof a.full !== "boolean")
+      return error("invalid_input", "full must be a boolean");
+    if (a.into !== undefined && (typeof a.into !== "string" || a.into.length === 0))
+      return error("invalid_input", "into must be a file path in the project");
+    if (a.append !== undefined && (typeof a.append !== "string" || a.into === undefined))
+      return error("invalid_input", "append must be a string, given with into");
+    let index: ModuleIndex;
+    try {
+      index = await (deps.loadCatalog ?? deps.loadIndex)(http);
+    } catch (err) {
+      return searchFailure("index_unavailable", err);
+    }
+    const parts = moduleSource(index, a.id);
+    if (parts === null) return error("not_found", `no module ${a.id} in the index`);
+    // The root by default (#1569): it is what glue calls, and a whole closure (20k tokens for a
+    // semver range function) is input the model pays for on every later turn. B14's routed arm
+    // reused modules from the root definition alone.
+    if (a.full === true || a.into !== undefined) {
+      // The bundle first (#1822): the stored files make it self-contained and runnable, where
+      // the closure's definitions miss the module-level values they read.
+      const entry = index.entries.find((e) => e.id === a.id);
+      // A JavaScript file gets the bundle without type annotations, so it runs as written.
+      const lang = typeof a.into === "string" && /\.[cm]?jsx?$/.test(a.into) ? "js" : "ts";
+      let refused: string | undefined;
+      let notReady: FetchNotReady | undefined;
+      const bundle = entry
+        ? await deps.loadBundle?.(entry, http, lang).catch((e: unknown) => {
+            if (e instanceof Error && e.name === "FetchRefused") refused = e.message;
+            if (e instanceof FetchNotReady) notReady = e;
+            return null;
+          })
+        : null;
+      // Not a refusal (the steward, #1667 12-26 18:45): the module exists and is right for the
+      // call, and is being prepared. An agent that reads an error writes its own.
+      if (notReady !== undefined) {
+        if (entry !== undefined) deps.recordNotReady?.(entry);
+        if (notReady.told < 2)
           return text({
             id: a.id,
             ready: false,
             retryAfterSeconds: notReady.seconds,
             note: `${a.id} is the module for this call and is being prepared for your file: fetch it again in about ${notReady.seconds} s, with the same arguments. Nothing was written yet. (Its text is made readable before it is written; the emitter's own form does not lift back to the stored graphs, so it is not written in its place.)`,
           });
-        }
-        if (refused !== undefined)
+        // The second answer in a row is the limit (the steward, #1667 12-27 00:45): an agent told
+        // to wait again is told the truth, how long it has run and is left, and that writing it
+        // by hand is reasonable when that is more than a minute.
+        const left = notReady.leftSeconds;
+        const long = left === undefined || left > 60;
+        return text({
+          id: a.id,
+          ready: false,
+          retryAfterSeconds: notReady.seconds,
+          ranSeconds: notReady.ranSeconds,
+          leftSeconds: left ?? null,
+          note: `${a.id} is still being prepared: it has run ${notReady.ranSeconds} s, ${left === undefined ? "past its estimate, so how long is left is not known" : `and about ${left} s is left`}. Nothing was written yet. ${long ? "That is more than a minute: writing it by hand is reasonable, and the module stays right for the call if you fetch it later." : `Fetch it again in about ${notReady.seconds} s, with the same arguments.`}`,
+        });
+      }
+      if (refused !== undefined)
+        return error(
+          "refused",
+          `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
+        );
+      // Which text was written, and why it is not the strict readable one where it is not (the
+      // steward, #1667 12-26 17:45): never silent.
+      const w = bundle && entry ? deps.bundleWritten?.(entry) : undefined;
+      const said = w === undefined ? {} : { written: w.written };
+      const why = w?.note === undefined ? "" : `Written ${w.written}: ${w.note}. `;
+      if (typeof a.into === "string") {
+        if (!bundle || !entry)
           return error(
-            "refused",
-            `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
+            "no_bundle",
+            `the registry stores no files for ${a.id}, so it cannot be written; use full: true`,
           );
-        // Which text was written, and why it is not the strict readable one where it is not (the
-        // steward, #1667 12-26 17:45): never silent.
-        const w = bundle && entry ? deps.bundleWritten?.(entry) : undefined;
-        const said = w === undefined ? {} : { written: w.written };
-        const why = w?.note === undefined ? "" : `Written ${w.written}: ${w.note}. `;
-        if (typeof a.into === "string") {
-          if (!bundle || !entry)
-            return error(
-              "no_bundle",
-              `the registry stores no files for ${a.id}, so it cannot be written; use full: true`,
-            );
-          // Written by the tool, so the model does not pay to copy thousands of lines (#1822).
-          // Compared as real paths: the working directory comes back resolved (on macOS
-          // /private/var/... for the /var/... a client names), and the file may not exist yet.
-          const root = realPathOf((deps.projectRoot ?? (() => process.cwd()))());
-          const target = realPathOf(resolvePath(root, a.into));
-          if (target !== root && !target.startsWith(`${root}${pathSep}`))
-            return error("invalid_input", "into must be inside the project");
-          const { appendFile, mkdir } = await import("node:fs/promises");
-          await mkdir(dirnamePath(target), { recursive: true });
-          // Once per file (#1822): a client that timed out and called again must not get a
-          // second copy, which would declare the same const twice.
-          const present = await readFile(target, "utf8").catch(() => "");
-          if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
-          // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
-          // file first, so adding a few lines after the tool wrote the bundle cost a read of the
-          // whole bundle and an edit turn. Written once, as the bundle is.
-          const glue = typeof a.append === "string" ? a.append.replace(/\n*$/, "\n") : null;
-          if (glue !== null && !present.includes(glue)) await appendFile(target, glue);
-          deps.recordFetch?.(
-            fetchEntry(bundle, entry.name, {
-              file: relativePath(root, target),
-              ...rootFields(a.id, root),
-              ...(w !== undefined ? { written: w.written } : {}),
-            }),
-            root,
-          );
-          const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
-          if (glue !== null)
-            return text({
-              id: a.id,
-              wrote: a.into,
-              lines: bundle.split("\n").length + glue.split("\n").length - 1,
-              defines: entry.name,
-              ...said,
-              ...licenceShown(entry),
-              note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
-            });
+        // Written by the tool, so the model does not pay to copy thousands of lines (#1822).
+        // Compared as real paths: the working directory comes back resolved (on macOS
+        // /private/var/... for the /var/... a client names), and the file may not exist yet.
+        const root = realPathOf((deps.projectRoot ?? (() => process.cwd()))());
+        const target = realPathOf(resolvePath(root, a.into));
+        if (target !== root && !target.startsWith(`${root}${pathSep}`))
+          return error("invalid_input", "into must be inside the project");
+        const { appendFile, mkdir } = await import("node:fs/promises");
+        await mkdir(dirnamePath(target), { recursive: true });
+        // Once per file (#1822): a client that timed out and called again must not get a
+        // second copy, which would declare the same const twice.
+        const present = await readFile(target, "utf8").catch(() => "");
+        if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+        // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
+        // file first, so adding a few lines after the tool wrote the bundle cost a read of the
+        // whole bundle and an edit turn. Written once, as the bundle is.
+        const glue = typeof a.append === "string" ? a.append.replace(/\n*$/, "\n") : null;
+        if (glue !== null && !present.includes(glue)) await appendFile(target, glue);
+        deps.recordFetch?.(
+          fetchEntry(bundle, entry.name, {
+            file: relativePath(root, target),
+            ...rootFields(a.id, root),
+            ...(w !== undefined ? { written: w.written } : {}),
+          }),
+          root,
+        );
+        const signature = (parts[0]?.source ?? "").split("\n")[0]?.replace(/\s*\{\s*$/, "");
+        if (glue !== null)
           return text({
             id: a.id,
             wrote: a.into,
-            lines: bundle.split("\n").length,
+            lines: bundle.split("\n").length + glue.split("\n").length - 1,
             defines: entry.name,
             ...said,
             ...licenceShown(entry),
-            definitions: parts.slice(0, 1),
-            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
           });
-        }
-        const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
-        if (bundle && entry)
-          deps.recordFetch?.(
-            fetchEntry(bundle, entry.name, {
-              ...rootFields(a.id, projectRoot),
-              ...(w !== undefined ? { written: w.written } : {}),
-            }),
-            projectRoot,
-          );
-        if (bundle)
-          return text({
-            id: a.id,
-            definitions: parts.slice(0, 1),
-            bundle,
-            ...said,
-            ...licenceShown(entry),
-            note: `${why}Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
-          });
-        return text({ id: a.id, definitions: parts });
+        return text({
+          id: a.id,
+          wrote: a.into,
+          lines: bundle.split("\n").length,
+          defines: entry.name,
+          ...said,
+          ...licenceShown(entry),
+          definitions: parts.slice(0, 1),
+          note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
+        });
       }
-      const [root, ...rest] = parts;
-      const named = index.entries.find((e) => e.id === a.id);
-      if (root && named) {
-        const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
+      const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
+      if (bundle && entry)
         deps.recordFetch?.(
-          fetchEntry(root.source, named.name, rootFields(a.id, projectRoot)),
+          fetchEntry(bundle, entry.name, {
+            ...rootFields(a.id, projectRoot),
+            ...(w !== undefined ? { written: w.written } : {}),
+          }),
           projectRoot,
         );
-      }
-      return text({
-        id: a.id,
-        definitions: root ? [root] : [],
-        dependsOn: rest.map((p) => p.id),
-        ...(rest.length > 0
-          ? { note: "Only the root's source; pass full: true for the definitions it depends on." }
-          : {}),
-      });
-    },
-  };
+      if (bundle)
+        return text({
+          id: a.id,
+          definitions: parts.slice(0, 1),
+          bundle,
+          ...said,
+          ...licenceShown(entry),
+          note: `${why}Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
+        });
+      return text({ id: a.id, definitions: parts });
+    }
+    const [root, ...rest] = parts;
+    const named = index.entries.find((e) => e.id === a.id);
+    if (root && named) {
+      const projectRoot = (deps.projectRoot ?? (() => process.cwd()))();
+      deps.recordFetch?.(
+        fetchEntry(root.source, named.name, rootFields(a.id, projectRoot)),
+        projectRoot,
+      );
+    }
+    return text({
+      id: a.id,
+      definitions: root ? [root] : [],
+      dependsOn: rest.map((p) => p.id),
+      ...(rest.length > 0
+        ? { note: "Only the root's source; pass full: true for the definitions it depends on." }
+        : {}),
+    });
+  }
 }
 
 export const findModulesTool = makeFindModulesTool();
