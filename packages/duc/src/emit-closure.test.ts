@@ -749,3 +749,53 @@ describe("a module that only makes its own values runs as the file loads (#2348)
     expect(inertModule(mod(["S", 'const S = "a";'], ["N", "const N = S + 1;"]))).toBe(false);
   });
 });
+
+describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
+  it("writes the record's declarations once above the file, and the root's surface from its signature", () => {
+    const g = liftAtom("function parse(ms) { return { days: Math.trunc(ms / 86400000) }; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "parse",
+            graph: g,
+            signature: { inputs: ["number"], output: "unknown", names: ["ms"] },
+          },
+        ],
+        exports: ["parse"],
+        declarations: {
+          parse: {
+            signature: ["<T extends number | bigint>(milliseconds: T) => TimeComponents<T>"],
+            declarations: "type TimeComponents<T> = { days: T };",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text.match(/type TimeComponents<T> = \{ days: T \};/g)).toHaveLength(1);
+    expect(text).toContain(
+      "function parse<T extends number | bigint>(milliseconds: T): TimeComponents<T>",
+    );
+  });
+
+  it("renames a declared name the file already takes", () => {
+    const g = liftAtom("function Options(x) { return x; }");
+    const [file] = emitClosure(
+      {
+        atoms: [{ name: "Options", graph: g, signature: { inputs: ["number"], output: "number" } }],
+        exports: ["Options"],
+        declarations: {
+          Options: {
+            signature: ["(x: Options) => number"],
+            declarations: "type Options = number;",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).toContain("type Options2 = number;");
+    expect(text).toMatch(/function Options\(x: Options2\): number/);
+  });
+});
