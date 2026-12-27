@@ -16,7 +16,14 @@
 import { stripTypeScriptTypes } from "node:module";
 import vm from "node:vm";
 import { brotliDecompressSync } from "node:zlib";
-import { type SpecYak, specHash, validateSpecYak } from "@yakcc/contracts";
+import {
+  type ContractTypes,
+  type DeclarationsRecord,
+  type SpecYak,
+  declarationsRefusal,
+  specHash,
+  validateSpecYak,
+} from "@yakcc/contracts";
 import {
   type BaseSet,
   type CSignature,
@@ -150,6 +157,12 @@ export interface SharedImplementation {
    * nothing else.
    */
   readonly module?: string;
+  /**
+   * The contract's declarations record (DEC-CONTRACT-DECLARATIONS-001): the declared signature and
+   * the type declarations it names. Outside every identity; a receiver checks it against the
+   * contract (`declarationsRefusal`) and refuses the implementation when it does not hold.
+   */
+  readonly declarations?: DeclarationsRecord;
 }
 
 /** What the receiving store already holds. */
@@ -943,7 +956,15 @@ export async function checkSharedSubmission(
   // Checks 1-4, per implementation.
   batch.forEach((impl, i) => {
     try {
-      graphs.set(i, decodeAndInspect(impl, maxBytes));
+      const graph = decodeAndInspect(impl, maxBytes);
+      // Its declarations record, when it carries one, gives its contract's signature
+      // (DEC-CONTRACT-DECLARATIONS-001): a record that does not is refused, with the graph.
+      const declared =
+        impl.declarations !== undefined
+          ? declarationsRefusal(impl.declarations, impl.spec as unknown as ContractTypes)
+          : undefined;
+      if (declared !== undefined) throw new Refusal("types", `declarations record: ${declared}`);
+      graphs.set(i, graph);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       refused.set(i, { check: e.check, reason: e.message });

@@ -310,7 +310,12 @@ export async function pushDuc(
       heldBack.push({ row, spec });
       continue;
     }
-    const impl = sharedImplementationOf(row, spec);
+    // With its contract's declarations record, when one is stored (DEC-CONTRACT-DECLARATIONS-001).
+    const declarations = (await registry.getDucDeclarations(row.specHash)) ?? undefined;
+    const impl: SharedImplementation = {
+      ...sharedImplementationOf(row, spec),
+      ...(declarations !== undefined ? { declarations } : {}),
+    };
     // By contract and root: one graph can be stored twice under a contract with different links.
     const key = `${q.specHash}|${impl.root}`;
     items.set(key, {

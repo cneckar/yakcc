@@ -4,7 +4,12 @@
 // decoder checks shape only; integrity (identity, root, contract hash) and every other check are the
 // receiver's (checkSharedSubmission), so a decoded implementation is not trusted until it passes them.
 
-import type { SpecYak } from "@yakcc/contracts";
+import {
+  type DeclarationsRecord,
+  MAX_DECLARATIONS,
+  MAX_SIGNATURE,
+  type SpecYak,
+} from "@yakcc/contracts";
 import type { StoredLink } from "@yakcc/duc";
 import type { ConformanceVector, ModuleRecord, SharedImplementation } from "./duc-submission.js";
 
@@ -33,6 +38,8 @@ export interface WireDucImplementation {
   readonly sloppy?: string;
   /** The id of the module record it is a top-level definition of (#2306). */
   readonly module?: string;
+  /** Its contract's declarations record (DEC-CONTRACT-DECLARATIONS-001). */
+  readonly declarations?: DeclarationsRecord;
 }
 
 /** A submission: implementations, and the module records their statements belong to. */
@@ -60,6 +67,7 @@ export function serializeDucImplementation(impl: SharedImplementation): WireDucI
     baseSet: impl.baseSet,
     ...(impl.sloppy !== undefined ? { sloppy: impl.sloppy } : {}),
     ...(impl.module !== undefined ? { module: impl.module } : {}),
+    ...(impl.declarations !== undefined ? { declarations: impl.declarations } : {}),
   };
 }
 
@@ -147,6 +155,28 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
   const module = o.module;
   if (module !== undefined && (typeof module !== "string" || module.length > 1000))
     fail("implementation.module is not a string of at most 1000 characters");
+  let declarations: DeclarationsRecord | undefined;
+  if (o.declarations !== undefined) {
+    const d = record(o.declarations, "implementation.declarations");
+    const signature = d.signature;
+    const decls = d.declarations;
+    const source = d.source;
+    if (typeof signature !== "string" || signature.length > MAX_SIGNATURE)
+      fail(
+        `implementation.declarations.signature is not a string of at most ${MAX_SIGNATURE} characters`,
+      );
+    if (typeof decls !== "string" || decls.length > MAX_DECLARATIONS)
+      fail(
+        `implementation.declarations.declarations is not a string of at most ${MAX_DECLARATIONS} characters`,
+      );
+    if (source !== undefined && (typeof source !== "string" || source.length > 1000))
+      fail("implementation.declarations.source is not a string of at most 1000 characters");
+    declarations = {
+      signature,
+      declarations: decls,
+      ...(source !== undefined ? { source } : {}),
+    };
+  }
   return {
     spec,
     specHash: hex(o, "specHash", "implementation"),
@@ -163,6 +193,7 @@ export function deserializeDucImplementation(value: unknown): SharedImplementati
     },
     ...(sloppy !== undefined ? { sloppy } : {}),
     ...(module !== undefined ? { module } : {}),
+    ...(declarations !== undefined ? { declarations } : {}),
   };
 }
 
