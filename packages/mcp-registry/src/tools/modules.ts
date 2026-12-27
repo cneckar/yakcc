@@ -81,6 +81,7 @@ import {
   bindingsFromSource,
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
+import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
 
 /**
  * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
@@ -1794,6 +1795,12 @@ export async function servedCRoot(index: ModuleIndex, id: string): Promise<strin
  * Emit every root in the index once, for the server's warm-up (#2347): a lookup's candidates then
  * load from emittedRoot's cache, not by emitting, so its budget covers running them. Each root
  * yields to the event loop first, so a session's call is not held behind the whole pass.
+ *
+ * The emits run on a worker under a capped heap (warm-worker.ts; the steward, #1667 12-27 12:45),
+ * so their garbage never lands on the server's heap; the worker is ended whenever a fetch starts,
+ * which frees its heap for the fetch, and started again once no fetch runs. A root whose emit runs
+ * past the cap is left to a lookup, which emits it as before. Without a worker file (a single
+ * executable, or `deps` that are not the server's own) the emits run here.
  */
 export async function preEmitRoots(
   deps: ModuleToolDeps = defaultModuleDeps,
@@ -1801,14 +1808,135 @@ export async function preEmitRoots(
 ): Promise<number> {
   if (indexFromServer) return 0;
   const index = await deps.loadIndex(http as HttpClient);
+  const url = deps === defaultModuleDeps ? warmWorkerUrl() : null;
   let emitted = 0;
-  for (const entry of index.entries) {
-    await new Promise((r) => setImmediate(r));
-    await fetchesIdle();
-    if ((await emittedRoot(entry)) !== null) emitted++;
+  if (url === null) {
+    for (const entry of index.entries) {
+      await new Promise((r) => setImmediate(r));
+      await fetchesIdle();
+      if ((await emittedRoot(entry)) !== null) emitted++;
+    }
+    await saveEmittedRoots();
+    return emitted;
+  }
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const path = projectRegistryPath();
+  lastRegistryPath = path;
+  await readEmittedDisk(path);
+  const warm = new WarmWorker(url, path);
+  try {
+    for (const entry of index.entries) {
+      await new Promise((r) => setImmediate(r));
+      if (fetchesRunning > 0) {
+        warm.end();
+        await fetchesIdle();
+      }
+      const memo = `${path}\0${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+      const known = keyById.get(memo);
+      const knownHit = known === undefined ? undefined : emittedCache.get(known);
+      if (knownHit !== undefined) {
+        if (knownHit !== null) emitted++;
+        continue;
+      }
+      const made = await warm.emit(entry);
+      if (made === undefined) continue;
+      if (keyById.get(memo) !== made.key && emittedDisk !== undefined) emittedDisk.dirty = true;
+      keyById.set(memo, made.key);
+      if (made.out === undefined) {
+        if ((emittedCache.get(made.key) ?? null) !== null) emitted++;
+        continue;
+      }
+      if (emittedCache.size >= EMITTED_CACHE_MAX)
+        emittedCache.delete(emittedCache.keys().next().value as string);
+      emittedCache.set(made.key, made.out);
+      if (emittedDisk !== undefined) emittedDisk.dirty = true;
+      if (made.out !== null) emitted++;
+    }
+  } finally {
+    warm.end();
   }
   await saveEmittedRoots();
   return emitted;
+}
+
+/** `YAKCC_WARM_HEAP_MB`: the warm-up worker's heap cap; 256 unset. */
+export function warmHeapMb(): number {
+  const v = Number(process.env.YAKCC_WARM_HEAP_MB);
+  return Number.isFinite(v) && v > 0 ? v : 256;
+}
+
+/** The warm-up worker's file beside this one (built), or its source (tests); null where neither is. */
+function warmWorkerUrl(): URL | null {
+  for (const f of ["./warm-worker.js", "./warm-worker.ts"]) {
+    const url = new URL(f, import.meta.url);
+    try {
+      if (existsSync(fileURLToPath(url))) return url;
+    } catch {
+      // Not a file URL (a single executable): no worker.
+    }
+  }
+  return null;
+}
+
+/**
+ * The warm-up's worker (warm-worker.ts), started when a root is asked of it and ended by end(): the
+ * server's keys go with it at each start, so it emits only what the server does not hold.
+ */
+class WarmWorker {
+  private worker: Worker | undefined;
+
+  constructor(
+    private readonly url: URL,
+    private readonly path: string,
+  ) {}
+
+  /** The root's key and text, or undefined where its emit failed or ran past the heap cap. */
+  emit(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): Promise<WarmEmitted | undefined> {
+    if (this.worker === undefined) {
+      this.worker = new Worker(this.url, {
+        resourceLimits: { maxOldGenerationSizeMb: warmHeapMb() },
+        workerData: { path: this.path, cached: [...emittedCache.keys()] },
+      });
+      // A server that is closing does not wait for its warm-up.
+      this.worker.unref();
+    }
+    const worker = this.worker;
+    return new Promise((resolve) => {
+      const done = (made: WarmEmitted | undefined) => {
+        worker.off("message", onMessage);
+        worker.off("error", onError);
+        worker.off("exit", onExit);
+        resolve(made);
+      };
+      const onMessage = (m: { made?: WarmEmitted }) => done(m.made);
+      // Past the heap cap, or any other end of the worker: this root is left to a lookup, and the
+      // next one starts a fresh worker.
+      const onError = () => {
+        if (this.worker === worker) this.worker = undefined;
+        void worker.terminate();
+        done(undefined);
+      };
+      const onExit = () => {
+        if (this.worker === worker) this.worker = undefined;
+        done(undefined);
+      };
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+      worker.on("exit", onExit);
+      worker.postMessage({ entry });
+    });
+  }
+
+  /** Ends the worker, freeing its heap; the next emit starts another. */
+  end(): void {
+    const w = this.worker;
+    this.worker = undefined;
+    if (w !== undefined) void w.terminate();
+  }
 }
 
 /**
@@ -2391,12 +2519,14 @@ export async function emittedRoot(
       // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
       // The closure is what the emission reads, so its text keys the result: a re-shaved root or
       // callee is a different closure, emitted afresh.
-      const key = createHash("sha256")
-        .update(readable ? "readable strict\0" : "")
-        .update(entry.name)
-        .update("\0")
-        .update(JSON.stringify(closure))
-        .digest("hex");
+      const key = readable
+        ? createHash("sha256")
+            .update("readable strict\0")
+            .update(entry.name)
+            .update("\0")
+            .update(JSON.stringify(closure))
+            .digest("hex")
+        : runnableKey(entry.name, closure);
       if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
       keyById.set(memo, key);
       const hit = emittedCache.get(key);
@@ -2485,9 +2615,7 @@ export async function emittedRoot(
           ? null
           : readable
             ? exportedInPlace(String(file.contents))
-            : String(file.contents)
-                .replace(/^export \{[^}]*\};\n?/gm, "")
-                .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+            : runnableText(String(file.contents));
       if (readable) lastWritten.set(memo, written);
       // The emitter's text stands in until the readable text is made: never cached in its place.
       if (written.written === "emitter") {

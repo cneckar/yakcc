@@ -2834,7 +2834,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave (a seeded `init`, then `yakcc shave` of semver: the server's warm-up makes the 74 new roots runnable) holds under 600 MB once that warm-up is over (the median of 5 s, 30 s after it writes `emitted-roots.cache.json`, nothing asked: V8 gives the warm-up's garbage back when its memory reducer runs, 17–32 s after the warm-up on lane:c's readings) and never more than 1.5 GB, the warm-up and a fetch of each of the pack's two largest readable roots included (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of each of the pack's two largest readable roots made during that warm-up (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`), and holds under 600 MB once the warm-up and the fetches are over (the median of 5 s, 30 s after the later of the two, nothing asked)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
@@ -2853,9 +2853,11 @@ const STEPS = [
       if (ids.includes(undefined))
         return { ok: false, detail: "seeded.json lacks a root this step fetches" };
       // The heaviest start a user meets: a project whose registry holds roots no server has made
-      // runnable yet. Right after `init` the warm-up has nothing to do (init made the pack's roots
-      // runnable), and the server idles near 340 MB; after a shave it makes the new ones (12-27,
-      // lane:c: 1,186 MB in the warm-up, then 559 MB).
+      // runnable yet, and a fetch while it makes them. Right after `init` the warm-up has nothing to
+      // do (init made the pack's roots runnable), and the server idles near 340 MB; after a shave of
+      // two packages it makes the new ones for about a minute, and a fetch inside that minute took
+      // the server to about 1.6 GB (the steward, #1667 12-27 12:45, on lane:reuse's probe: "a user
+      // who shaves their own packages is exactly who fetches during the warm-up").
       const dir = join(scratch, "server-memory");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
@@ -2864,8 +2866,10 @@ const STEPS = [
       const made = go(["init", "--local", "--ide", "claude-code"]);
       if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
       const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
-      const sh = go(["shave", join(fixture, "semver-7.8.0"), "--offline"]);
-      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
+        const sh = go(["shave", join(fixture, pkg), "--offline"]);
+        if (sh.code !== 0) return { ok: false, detail: `shave ${pkg} ${failedWith(sh, 3)}` };
+      }
       const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
       const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
       const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -2902,8 +2906,23 @@ const STEPS = [
               200,
             );
             try {
-              // The warm-up writes the cache once, at its end (preEmitRoots).
-              while (written() <= before && Date.now() - t0 < 180_000) await sleep(500);
+              // The fetches start while the warm-up runs: it writes the cache once, at its end
+              // (preEmitRoots), and on two packages it runs about a minute.
+              await sleep(5_000);
+              const fetches = [];
+              for (const [k, id] of ids.entries()) {
+                const t = Date.now();
+                const during = written() <= before;
+                const r = await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id, into: `src/memory-${k}.ts` } },
+                  240_000,
+                );
+                const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text), during });
+              }
+              const fetched = Date.now() - t0;
+              while (written() <= before && Date.now() - t0 < 300_000) await sleep(500);
               const warmed = Date.now() - t0;
               if (written() <= before)
                 return {
@@ -2914,29 +2933,17 @@ const STEPS = [
                 };
               // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
               // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
-              await sleep(35_000);
+              const settled = Math.max(warmed, fetched);
+              while (Date.now() - t0 < settled + 35_000) await sleep(500);
               const window = samples
-                .filter((x) => x.t >= warmed + 30_000)
+                .filter((x) => x.t >= settled + 30_000)
                 .map((x) => x.mb)
                 .sort((a, b) => a - b);
               const idle = window[Math.floor(window.length / 2)] ?? Number.NaN;
-              const warmPeak = Math.max(0, ...samples.map((x) => x.mb));
-              const fetches = [];
-              for (const [k, id] of ids.entries()) {
-                const t = Date.now();
-                const r = await request(
-                  "tools/call",
-                  { name: "yakcc_get_module", arguments: { id, into: `src/memory-${k}.ts` } },
-                  240_000,
-                );
-                const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text) });
-              }
-              await sleep(5_000);
               return {
                 warmed,
+                fetched,
                 idle,
-                warmPeak,
                 peak: Math.max(0, ...samples.map((x) => x.mb)),
                 fetches,
                 n: samples.length,
@@ -2953,13 +2960,16 @@ const STEPS = [
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `the warm-up did not write its cache within 180 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+          detail: `the warm-up did not write its cache within 300 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
         };
       const wrote = got.fetches.every((f) => f.wrote);
-      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote;
+      // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
+      // measured none.
+      const during = got.fetches[0]?.during === true;
+      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `idle ${got.idle.toFixed(0)} MB (bar 600), peak ${got.peak.toFixed(0)} MB (bar 1,536; ${got.warmPeak.toFixed(0)} MB up to the idle reading; the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s); ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}; ${got.n} samples`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples`,
       };
     },
   },
