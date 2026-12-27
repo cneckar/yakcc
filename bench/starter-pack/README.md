@@ -1968,13 +1968,14 @@ graph; the readable text omits a `void 0;` directly before a binding the emitter
 the lift-back's undo puts one back before each such binding (`markersOmitted`, docs/EMISSION.md),
 kept only where that gives back, byte for byte, the text the checks passed.
 
-- **Locks:** all 200 admitted roots re-emitted on main at 92d7adee against fresh shaves of the 58
+- **Locks:** all 200 admitted roots re-emitted on main at c2d113ab (#2734 included) against fresh shaves of the 58
   packages (`build-seed.mjs --check-locks`, four slices). Main's text matches every lock; with the
   change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
   re-recorded. No graph, contract or root moves.
-- **`readable.json`:** only those 37 rows' `lines` move. Lines 28,992 to 28,927, the size median
-  1.27 to 1.25; every other measure is unchanged. fetch-is-emit: 200 of 200 the same, 0 and 0,
-  every root with its floor.
+- **`readable.json`:** only those 37 rows' `lines` move. Lines 28,949 to 28,884 (on main after
+  #2734), the size median 1.27 to 1.25, and `toHex` and `isString` leave the worst ratios; every
+  other measure is unchanged. fetch-is-emit: 200 of 200 the same, 0 and 0, every root with its
+  floor.
 
 **Load-time values that run nothing (12-27, the steward's 07:45 read, lane:core's item).** A
 top-level value made at load from literals and data nothing writes, by `new Map`/`new Set`, array and
