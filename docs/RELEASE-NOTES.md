@@ -7,19 +7,19 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 **Install and start**
 - `npx @yakcc/cli init` sets up a project on macOS, Linux and Windows. The install smoke runs on every pull request that can break it.
   - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: a correct reuse and a clean uninstall. Setup took 21 s when that walkthrough ran (12-25), before `init` also built the search index and made the starter roots runnable (below); its setup time is re-measured on the release candidate.
-- **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`, bar 90 s; CI run on 1fe4870b, 12-26):
+- **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`: bar 60 s refused and 90 s silent; CI run on 1fe4870b, 12-26):
   - 42.2 s when the host refuses;
   - 55.6 s when it never answers;
   - with `--airgapped`, a lookup makes no connection.
 
-  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`).
+  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
 
 **Finding and fetching a module**
 - **Speed** (gate steps `lookup-latency` and `first-lookup`, CI run on 1fe4870b, 12-26):
   - The compact lookup's p95 is 11 ms (bar 300 ms, 200 calls).
   - A lookup that decides by running candidates on the agent's examples has a p95 of 0.8 s (bar 5 s, 120 calls).
   - The first lookup takes 1.2 s (bar 5 s, median of three).
-- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing; the paired run re-measures it before the release candidate.
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits", the last item).
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
   | | set 1 (12-22) | set 2 (12-25) | set 3 (12-25) |
@@ -46,7 +46,7 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 `init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
 
 **A new project is in `global` mode.** In it, yakcc sends:
-- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. The gate step `mode-global` checks this for `shave`.
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. Gate steps `mode-global` (for `shave`) and `emit-atom-sends` (for `emit-atom`, and that in a `--local` project it makes no connection) check it; `seed` and `bootstrap`, this repository's own tooling, are not gated.
 - **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
 - **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
 
@@ -61,7 +61,7 @@ A store from a directory where no one ran `init` sends nothing, and says so in o
 
 ## Stated limits
 
-These two are properties of this design, not faults to be fixed before the release. The steward decided on 12-26 (cneckar/yakcc#2345) that they are stated here and do not gate the release; 0.9.0's target is the original bar.
+The first two are properties of this design, not faults to be fixed before the release. The steward decided on 12-26 (cneckar/yakcc#2345) that they are stated here and do not gate the release; 0.9.0's target is the original bar.
 
 **1. Reuse that needs glue around a module is rare.** When the task asks for a call shape the module does not have (an options object, a different argument order, a wrapper), sessions almost never fetch it and write the glue. They write the whole thing themselves.
 
@@ -88,6 +88,17 @@ On top of that, the session makes the lookup the cards ask for. Details: [BENCHM
 
 **A decision by running is only as good as the examples.** The lookup checks a module on the agent's own examples. In one first-ten-minutes run, the examples were all ASCII: a CRC-32 module hashing UTF-16 code units passed them, and the agent caught the mismatch only by reading the module. See [BENCHMARKS.md](BENCHMARKS.md), "Seen: …". An answer that rests on ASCII-only examples can say so (the `info-lines` arm, off by default while it is measured).
 
+**Fetching from a pack with no precomputed readable texts costs more than the raw lowering did.** Your own shaved packages are such packs; the starter pack is not, since a fresh install's first fetch reads its text. This one is unfinished rather than a property of the design (steward, 00:45 UTC 12-27, #1667). The paired run (B18's large and medium tasks over its own fixture shave, 3 seeds, a build with the fetch ladder of cneckar/yakcc#2690 against the one that wrote the raw lowering):
+- spend on fetched tasks was 1.15× [0.96, 1.45];
+- a module was written in 20 sessions against 20;
+- pass was 30 of 30 on both, with no fetch refused or timed out.
+
+Where the extra goes:
+- **Waits:** on one task each session got `ready: false` three or four times and waited about 4½ minutes in all (328 s a session against 67 s).
+- **More turns:** agents spent more turns on the emitter's text and on the text without types than on the raw lowering.
+
+Changes held for the morning of 12-27 address both. One more paired run after them decides whether this item stays, with the number it gives.
+
 ## The starter pack
 
 **200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
@@ -110,10 +121,5 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 - **The readability of fetched code** (criterion 6): the steward reads ten fetched modules drawn at random. That read has not been posted.
 - **What an upgrade from 0.8.0-alpha.0 changes:** listed in [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md), "The notes say what an upgrade changes". They move here when the candidate is cut.
-- **The confirming run on the corrected fetched text** (cneckar/yakcc#2347, #1667) missed. On B18's large and medium tasks over its own fixture shave, which has no precomputed texts, the build whose fetch writes `emit`'s text, against the one that wrote the raw lowering:
-  - spend on fetched tasks was 1.97× [1.24, 3.13];
-  - a module was written in 13 sessions against 23;
-  - pass was 30 of 30 on both.
-
-  The causes are the two above. Criterion 5 is "not met" until the fix lands and the paired run passes. A regression check on set 3's four direct-call tasks against the pinned pack follows.
+- **The fetch on the pinned pack** (criterion 5's clause): on set 3's four direct-call tasks, the build of 12-26's pin did the job in 38 of 40 sessions against 36 of 40 for the one before the fetch change, with no fetch refused or timed out (`bench/B27-held-out-3/results/regression-12-26`). The clause stands as measured. Off the pinned pack, the fetch's cost is the last stated limit above. Its final paired run follows the changes held for 12-27.
 - **Kept unchanged of fetched** (criterion 6's field number): in the thirty first-ten-minutes sessions, 9 of 14 fetches were kept unchanged (control 9 of 15). The five changed ones made the same two edits, which cneckar/yakcc#2680 and tonight's pin remove.

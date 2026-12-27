@@ -79,6 +79,11 @@ is published.
   prints the version. In a scratch git project, `npx -y @yakcc/cli@<version> init` exits 0,
   says `Hooks verified`, and ends with its summary, and `git status` shows only the files that
   summary names.
+  `init` must not warn that `the MCP server in .mcp.json could not open the registry`. Before
+  the release, a build's `init` warns that, because `.mcp.json` names the version in `package.json`
+  and the published 0.8.0-alpha.0 has no `registry check`. The published version's own `init` must
+  not. What proves it on the tag is the release smoke's `packed-install` (criterion 1): it starts
+  the server `.mcp.json` names and has its lookup decide. It does not look for the warning's text.
 - [ ] **Its seed is watched.** Run `published-seeds` by hand (Run workflow) and see it check the new
       version.
 - [ ] **A broken older version is marked**, if there is one:
