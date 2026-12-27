@@ -8,7 +8,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type EmbeddingProvider, type SpecYak, canonicalize, specHash } from "@yakcc/contracts";
+import {
+  type EmbeddingProvider,
+  type SpecYak,
+  canonicalize,
+  declarationsHash,
+  specHash,
+} from "@yakcc/contracts";
 import {
   type DucGraph,
   byMeaning,
@@ -355,6 +361,52 @@ describe("collectClosure (#1651)", () => {
         (await resolveGraphRoot(view(rec, ["c1".repeat(32), mine]), "x@1.0.0/x.cjs#xxh64"))
           .specHash,
       ).toBe("c1".repeat(32));
+  });
+
+  it("a root its entry says needs a declarations record is refused without it (DEC-CONTRACT-DECLARATIONS-001)", async () => {
+    const graphRoot = "a".repeat(64);
+    const mine = "c2".repeat(32);
+    const held = {
+      signature: "<T>(l: List<T>) => T",
+      declarations: "interface List<T> { items: T[] }",
+    };
+    const view = (rec: object, stored: typeof held | null) =>
+      ({
+        listRootNames: async () => [
+          {
+            pkg: "x@1.0.0",
+            id: "x.js#first",
+            file: "x.js",
+            graphRoot,
+            record: JSON.stringify({ contract: mine, ...rec }),
+          },
+        ],
+        findDucImplementationsByRoot: async () => [{ specHash: mine }],
+        getDucDeclarations: async (spec: string) => (spec === mine ? stored : null),
+      }) as unknown as Parameters<typeof resolveGraphRoot>[0];
+    const id = "x@1.0.0/x.js#first";
+    // The record the entry names is here: resolved as before.
+    expect(
+      (await resolveGraphRoot(view({ declarations: declarationsHash(held) }, held), id)).specHash,
+    ).toBe(mine);
+    // Not here, another one here, or the shave refused it: refused by name.
+    await expect(
+      resolveGraphRoot(view({ declarations: declarationsHash(held) }, null), id),
+    ).rejects.toThrow(/declarations record missing: .* holds none/);
+    await expect(
+      resolveGraphRoot(
+        view({ declarations: declarationsHash(held) }, { ...held, signature: "<T>(l: T) => T" }),
+        id,
+      ),
+    ).rejects.toThrow(/declarations record missing: .* holds [0-9a-f]{12}/);
+    await expect(
+      resolveGraphRoot(
+        view({ declarationsRefused: "enum Mode has a value at run time" }, null),
+        id,
+      ),
+    ).rejects.toThrow(/declarations record missing: its declaration gives none \(enum Mode/);
+    // An entry that needs none: resolved as before.
+    expect((await resolveGraphRoot(view({}, null), id)).specHash).toBe(mine);
   });
 
   it("a graph root under two contracts resolves to the one stating conditions, whatever their order", async () => {
