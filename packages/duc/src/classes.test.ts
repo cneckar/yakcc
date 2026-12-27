@@ -151,7 +151,7 @@ describe("object literal methods and accessors (#1276)", () => {
   it("round-trips, written in place, and computes the same", () => {
     const g = liftAtom(src);
     const code = emitTypeScript(g);
-    expect(code).toContain('get "double"()');
+    expect(code).toContain("get double()");
     expect(graphIdentity(liftAtom(code)), code).toBe(graphIdentity(g));
     expect(run(code)(1, "z")).toEqual([10, 20, 1]);
   });
