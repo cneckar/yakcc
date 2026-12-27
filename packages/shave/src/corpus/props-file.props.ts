@@ -34,6 +34,7 @@ import { rm, writeFile } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import * as fc from "fast-check";
+import { ts } from "ts-morph";
 import { extractFromPropsFile } from "./props-file.js";
 import type { IntentCardInput } from "./types.js";
 
@@ -75,10 +76,23 @@ const intentCardInputArb: fc.Arbitrary<IntentCardInput> = fc.record({
   promptVersion: nonEmptyStr,
 });
 
-/** Valid identifier string for use as an atom/function name. */
+/**
+ * Whether a word is one of TypeScript's keywords, reserved or contextual, by TypeScript's own scanner,
+ * so a synthesized identifier is never one (a hand-written list missed `case`, `default`,
+ * `finally`, `instanceof` and `with`; nightly 52049022346 drew `case` as a rest parameter, #1667).
+ */
+const TS_KEYWORDS: ReadonlySet<string> = new Set(
+  Array.from(
+    { length: ts.SyntaxKind.LastKeyword - ts.SyntaxKind.FirstKeyword + 1 },
+    (_, i) => ts.tokenToString(ts.SyntaxKind.FirstKeyword + i) ?? "",
+  ),
+);
+const isTsKeyword = (s: string): boolean => TS_KEYWORDS.has(s);
+
+/** Valid identifier string for use as an atom/function name: never a keyword. */
 const identifierArb: fc.Arbitrary<string> = fc
   .string({ minLength: 1, maxLength: 20 })
-  .filter((s) => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(s));
+  .filter((s) => /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(s) && !isTsKeyword(s));
 
 /** Source string with a valid function declaration (inferFunctionName → function-decl path). */
 const sourceFnDeclArb: fc.Arbitrary<[string, string]> = identifierArb.map((name) => [
