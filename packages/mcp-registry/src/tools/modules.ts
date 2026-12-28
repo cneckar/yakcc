@@ -3049,6 +3049,10 @@ export function makeFindModulesTool(
       if (a.round !== undefined && a.round !== 1 && a.round !== 2)
         return error("invalid_input", "round must be 1 or 2");
       const answering = !asks || a.round === 2;
+      // The answer round of an ask (#2023). Without asks (the default arm) there is no answer round, so
+      // several candidates that pass are still told apart, or decided by the fixed rule, in the one call
+      // (#2347, steward 00:05 UTC 12-28, (i)): only the ask itself is the asks arm's.
+      const answerRound = asks && a.round === 2;
       if (a.parts !== undefined) {
         // Each part searched and decided as a need of its own, asking nothing (#2023).
         if (
@@ -3352,7 +3356,7 @@ export function makeFindModulesTool(
           const among = decided.passing ?? [];
           if (
             decided.decision === "ambiguous" &&
-            !answering &&
+            !answerRound &&
             among.length > 1 &&
             among.every((id) => {
               const r = runs.get(id);
@@ -3385,7 +3389,7 @@ export function makeFindModulesTool(
           // their ask; the answer round and the arm without asks (#2034) are as before.
           if (
             decided.decision === "ambiguous" &&
-            !answering &&
+            !answerRound &&
             distinguishAsk === undefined &&
             among.length > 1
           ) {
@@ -3554,7 +3558,9 @@ export function makeFindModulesTool(
                   ask,
                   answer: [
                     distinguishAsk !== undefined
-                      ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
+                      ? asks
+                        ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
+                        : "The candidates differ on these inputs. Add the result your need wants for one of them as an example (with the examples you gave) and call again; the examples will decide."
                       : undefined,
                     askParts !== undefined ? PARTS_ANSWER : undefined,
                   ]
