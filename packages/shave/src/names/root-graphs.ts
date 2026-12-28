@@ -177,6 +177,7 @@ export const PURITY_RULES = [
   "interop-wildcard",
   "static-data",
   "typed-arrays",
+  "intrinsic-paths",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -713,6 +714,7 @@ function splitStatements(
     intrinsicsBound: intrinsicsBoundIn(sf),
     typedArrays: ready.typedArrays,
     typedBound: intrinsicsBoundIn(sf, new Set([...Object.keys(TYPED_ARRAYS), "DataView"])),
+    pathsBound: intrinsicsBoundIn(sf, new Set(PATH_ROOTS)),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
   if (cleanRequire !== undefined)
@@ -1462,6 +1464,8 @@ type Names = ReadonlySet<string> & {
   readonly typedArrays?: ReadonlyMap<string, number>;
   /** The typed arrays' and DataView's names the file binds or assigns anywhere. */
   readonly typedBound?: ReadonlySet<string>;
+  /** `PATH_ROOTS` the file binds or assigns anywhere (DEC-SHAVE-INTRINSIC-PATHS-001). */
+  readonly pathsBound?: ReadonlySet<string>;
 };
 
 /**
@@ -1792,6 +1796,148 @@ function typedArrayBytes(e: Node, names: Names): number | undefined {
  * an array by a number literal (an integer-indexed read, no accessor and no prototype), and `===` or
  * `!==` of parts that run nothing (no conversion).
  */
+/**
+ * The language's constructors and namespaces an `intrinsic-paths` expression may start from
+ * (DEC-SHAVE-INTRINSIC-PATHS-001): the ECMAScript intrinsics, never a host's.
+ */
+const PATH_ROOTS: readonly string[] = [
+  "Object",
+  "Symbol",
+  "Function",
+  "Array",
+  "String",
+  "Number",
+  "Boolean",
+  "BigInt",
+  "RegExp",
+  "Error",
+  "Map",
+  "Set",
+  "WeakMap",
+  "WeakSet",
+  "Promise",
+  "ArrayBuffer",
+  "DataView",
+  ...Object.keys(TYPED_ARRAYS),
+];
+/** The well-known symbols, by their `Symbol` property's name. */
+const WELL_KNOWN_SYMBOLS = new Set([
+  "asyncIterator",
+  "hasInstance",
+  "isConcatSpreadable",
+  "iterator",
+  "match",
+  "matchAll",
+  "replace",
+  "search",
+  "species",
+  "split",
+  "toPrimitive",
+  "toStringTag",
+  "unscopables",
+]);
+/** A property descriptor's own data properties: reading one runs nothing. */
+const DESCRIPTOR_FIELDS = new Set([
+  "get",
+  "set",
+  "value",
+  "writable",
+  "enumerable",
+  "configurable",
+]);
+/** What `intrinsicPath` computes: an intrinsic, a well-known symbol, or a fresh descriptor. */
+type PathValue =
+  | { readonly kind: "intrinsic"; readonly value: object }
+  | { readonly kind: "symbol"; readonly value: symbol }
+  | { readonly kind: "descriptor"; readonly value: PropertyDescriptor };
+
+/**
+ * `intrinsic-paths` (DEC-SHAVE-INTRINSIC-PATHS-001): the value `e` computes from the language's own
+ * objects alone, in the shave's realm, which is unmodified as DEC-SHAVE-INTRINSIC-READ-001 assumes;
+ * undefined where any step is not one of:
+ * - a name of `PATH_ROOTS` the file binds or assigns nowhere;
+ * - `C.prototype` of such a constructor (a data property that is neither writable nor configurable);
+ * - `Symbol.<well-known>`;
+ * - `Object.getPrototypeOf(x)` of an intrinsic, where the result is an object;
+ * - `Object.getOwnPropertyDescriptor(x, Symbol.<well-known>)` of an intrinsic, where the property is
+ *   there (so the descriptor is an object: a read off it cannot throw);
+ * - a descriptor's own `get`, `set`, `value`, `writable`, `enumerable` or `configurable`.
+ * None of them calls code of the program's: the objects are ordinary, so neither call meets a proxy.
+ */
+function intrinsicPath(e: Node, names: Names): PathValue | undefined {
+  if (!ruleOn("intrinsic-paths") || names.pathsBound === undefined) return undefined;
+  if (Node.isParenthesizedExpression(e) || Node.isAsExpression(e) || Node.isNonNullExpression(e))
+    return intrinsicPath(e.getExpression(), names);
+  const root = (x: Node, name: string): boolean =>
+    Node.isIdentifier(x) &&
+    x.getText() === name &&
+    !names.has(name) &&
+    !(names.pathsBound as ReadonlySet<string>).has(name);
+  if (Node.isIdentifier(e)) {
+    const name = e.getText();
+    if (!PATH_ROOTS.includes(name) || !root(e, name)) return undefined;
+    const value = (globalThis as Record<string, unknown>)[name];
+    return typeof value === "function" || (typeof value === "object" && value !== null)
+      ? { kind: "intrinsic", value }
+      : undefined;
+  }
+  if (Node.isPropertyAccessExpression(e)) {
+    if (e.hasQuestionDotToken()) return undefined;
+    const name = e.getName();
+    if (root(e.getExpression(), "Symbol") && WELL_KNOWN_SYMBOLS.has(name))
+      return {
+        kind: "symbol",
+        value: (Symbol as unknown as Record<string, symbol>)[name] as symbol,
+      };
+    const of = intrinsicPath(e.getExpression(), names);
+    if (of?.kind === "descriptor")
+      return DESCRIPTOR_FIELDS.has(name) && Object.hasOwn(of.value, name)
+        ? asPath((of.value as Record<string, unknown>)[name])
+        : undefined;
+    if (of?.kind !== "intrinsic" || name !== "prototype" || typeof of.value !== "function")
+      return undefined;
+    const d = Object.getOwnPropertyDescriptor(of.value, "prototype");
+    return d !== undefined && "value" in d && d.writable === false && d.configurable === false
+      ? asPath(d.value)
+      : undefined;
+  }
+  if (Node.isCallExpression(e)) {
+    const callee = e.getExpression();
+    if (
+      !Node.isPropertyAccessExpression(callee) ||
+      callee.hasQuestionDotToken() ||
+      !root(callee.getExpression(), "Object")
+    )
+      return undefined;
+    const args = e.getArguments();
+    const target = args[0] === undefined ? undefined : intrinsicPath(args[0], names);
+    if (target?.kind !== "intrinsic") return undefined;
+    if (callee.getName() === "getPrototypeOf" && args.length === 1) {
+      const p = Object.getPrototypeOf(target.value) as unknown;
+      return p === null ? undefined : asPath(p);
+    }
+    if (callee.getName() === "getOwnPropertyDescriptor" && args.length === 2) {
+      const key = intrinsicPath(args[1] as Node, names);
+      if (key?.kind !== "symbol") return undefined;
+      const d = Object.getOwnPropertyDescriptor(target.value, key.value);
+      return d === undefined ? undefined : { kind: "descriptor", value: d };
+    }
+  }
+  return undefined;
+}
+
+/** A value read from an intrinsic, as an intrinsic where it is an object; undefined otherwise. */
+function asPath(v: unknown): PathValue | undefined {
+  return typeof v === "function" || (typeof v === "object" && v !== null)
+    ? { kind: "intrinsic", value: v }
+    : undefined;
+}
+
+/** `intrinsic-paths`: `e` computes an intrinsic, a well-known symbol or a descriptor, running nothing. */
+function intrinsicPathPure(e: Node, names: Names): boolean {
+  return intrinsicPath(e, names) !== undefined;
+}
+
 function typedArrayPure(e: Node, names: Names): boolean {
   if (!ruleOn("typed-arrays")) return false;
   if (typedArrayBytes(e, names) !== undefined && !Node.isIdentifier(e)) return true;
@@ -1871,6 +2017,7 @@ function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   if (ruleOn("literal-arithmetic") && numberOfLiterals(e)) return true;
   if (typedArrayPure(e, moduleNames)) return true;
+  if (intrinsicPathPure(e, moduleNames)) return true;
   // `conditional` (DEC-SHAVE-LITERAL-OPERATORS-001): `a ? b : c` of parts that run nothing. Testing
   // a value (ToBoolean) calls no code, whatever the value.
   // Each module name it reads must be bound by a statement before it.
