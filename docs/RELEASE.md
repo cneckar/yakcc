@@ -18,15 +18,21 @@ approval is required through the `release` GitHub Environment. The workflow firs
 
 ## 2. Cutting a release
 
-On `main`, the workflow keeps a Changesets version pull request open. Merge it to bump the
-version. Then tag and push:
+First the version. For a change Changesets can express, the workflow keeps a Changesets version
+pull request open on `main`; merge it. For a prerelease into a new minor, set it by hand: Changesets
+cannot produce `0.9.0-rc.1` from `0.8.0-alpha.0` (`pre enter rc` and a `minor` changeset give
+`0.8.0-rc.1`, because a minor bump of a `.0` prerelease only drops its tag). The only line that carries
+the version is `version` in `packages/cli/package.json`; every other `0.8.0-alpha.0` in the tree names
+the published old version on purpose. Merge that one-line change.
+
+Then tag main's head and push. Tags are `release-v<version>`, as every release so far:
 
 ```bash
-git tag release-<version>
+git tag release-v<version>
 ```
 
 ```bash
-git push origin release-<version>
+git push origin release-v<version>
 ```
 
 Then:
@@ -81,7 +87,17 @@ No manual `npm publish` is needed; let the workflow handle it.
 
 ## 5. Promoting versions between dist-tags (manual override)
 
-By default, the release workflow publishes with the dist-tag in the package's `publishConfig.tag`. If you want a release to land on `next` or `alpha` instead:
+The release workflow publishes with the dist-tag in the package's `publishConfig.tag`, which is
+`latest`: what a plain `npx @yakcc/cli` installs. A release candidate goes to `latest` too, with its
+own tag added beside it (the steward, #1667 12-28 07:45: a candidate a plain install does not give is
+one nobody tries):
+
+```bash
+npm dist-tag add @yakcc/cli@0.9.0-rc.1 rc
+```
+
+Moving `latest` back is for a bad publish, after which `latest` should name the last good version
+(`npm dist-tag add @yakcc/cli@<good-version> latest`). To land a release on another tag only:
 
 ```bash
 # After the workflow completes, override the dist-tag routing:

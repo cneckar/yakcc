@@ -132,19 +132,30 @@ export function nearMissLine(
     | {
         id: string;
         examples?: Run;
-        got?: readonly { args: string; expected: string; returns?: string; throws?: string }[];
+        got?: readonly {
+          args: string;
+          expected: string;
+          returns?: string;
+          throws?: string;
+          postconditions?: readonly number[];
+        }[];
       }
     | undefined,
+  posts: readonly string[] = [],
 ): string {
   const r = c?.examples;
   if (c === undefined || r === undefined || r.executable !== true) return "";
   const total = r.total ?? 0;
   if (total < 3 || r.passed !== total - 1) return "";
   const g = c.got?.[0];
+  const post = g?.postconditions?.[0];
   const miss =
     g === undefined
       ? ""
-      : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
+      : post !== undefined && g.throws === undefined && g.returns === g.expected
+        ? // It returns the expected value there: what fails is a postcondition (set 1 on the pin, 12-27).
+          ` On ${g.args} it returns ${g.returns}, as you expected, but your postcondition \`${(posts[post] ?? `postconditions[${post}]`).slice(0, 160)}\` fails there. If the postcondition does not hold on every example, fix it and search again.`
+        : ` On ${g.args} you expected ${g.expected}; it ${g.throws !== undefined ? `throws ${g.throws}` : `returns ${g.returns}`}. If your expected value is the wrong one, fetch it.`;
   return `The closest, ${c.id}, reproduces ${r.passed} of ${total}.${miss} If the one it misses is a case your code can handle around it (an invalid input, a format), fetch it and do that. Otherwise w`;
 }
 
@@ -238,7 +249,41 @@ const DECISION_WORD: Record<string, string> = {
   ambiguous: "ambiguous",
   none: "none",
   unverified: "unread",
+  check: "check",
+  "same-result-examples": "same-result-examples",
 };
+
+/**
+ * The `check` answer's lead (#2347 (ii), the steward 00:45 UTC 12-28): each candidate's contract line
+ * and its outputs beside the session's expected values. Where two give different outputs on the same
+ * arguments the answer says so, so that the choice is made by what each function is, not by shape.
+ */
+export function checkLead(
+  check: readonly {
+    id: string;
+    contract: string;
+    outputs: readonly { args: string; expected: string; returns: string }[];
+  }[],
+  differ: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const lines = [
+    `Decision — check: no candidate reproduces your expected values, but ${check.length === 1 ? "this one returns values" : `these ${check.length} return values`} of the same shape on your arguments. Your expected values may be the wrong ones.`,
+  ];
+  check.forEach((c, i) => {
+    lines.push(`${i + 1}. ${c.id}: ${c.contract}`);
+    for (const o of c.outputs.slice(0, 4))
+      lines.push(`   on ${o.args} it returns ${o.returns} (you expected ${o.expected})`);
+  });
+  if (differ)
+    lines.push(
+      "These candidates give different outputs on the same arguments: they do different things. Choose by what each function is (its contract line above), not by the shape of its output.",
+    );
+  lines.push(
+    `If one candidate's outputs are what the need describes, your expected values are wrong: fetch it with yakcc_get_module({ id: "<its id>", into: "<your file>" }). Otherwise ${writeIt(env).slice(0, 1).toLowerCase()}${writeIt(env).slice(1)}`,
+  );
+  return lines.join("\n");
+}
 
 /**
  * The answer. It opens with "Decision" (a capital letter, so the server never reads it as an
@@ -346,7 +391,13 @@ export function makeLookupTool(
         writesLines?: number;
         writesUpToLines?: number;
         examples?: Run;
-        got?: { args: string; expected: string; returns?: string; throws?: string }[];
+        got?: {
+          args: string;
+          expected: string;
+          returns?: string;
+          throws?: string;
+          postconditions?: number[];
+        }[];
       }[];
       let byId = new Map<string, ModuleEntry>();
       try {
@@ -408,14 +459,22 @@ export function makeLookupTool(
         word === "reuse"
           ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
           : word === "none"
-            ? `Decision — none: ${why}. ${nearMissLine(candidates[0]) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
+            ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
-              : examples.length === 0
-                ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
-                : examples.length < MIN_EXAMPLES && mode === "run"
-                  ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
-                  : `Decision — unread: ${why}`;
+              : word === "same-result-examples"
+                ? `Decision — same-result-examples: ${why}.`
+                : word === "check" && Array.isArray(inner.check)
+                  ? checkLead(
+                      inner.check as Parameters<typeof checkLead>[0],
+                      inner.checkDiffer === true,
+                      env,
+                    )
+                  : examples.length === 0
+                    ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
+                    : examples.length < MIN_EXAMPLES && mode === "run"
+                      ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
+                      : `Decision — unread: ${why}`;
       const shownCards = (word === "reuse" ? candidates.slice(0, 3) : candidates).map((c, i) =>
         card(i + 1, c, byId.get(c.id)),
       );

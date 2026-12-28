@@ -17,6 +17,7 @@ import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { graphIdentity } from "./canonical.js";
+import { type DeclarationsRecord, fileDeclarations } from "./emit-declarations.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
 import { type NativeModule, emitNativeModules } from "./emit-llvm-boxed.js";
@@ -27,6 +28,7 @@ import {
   type RequireWritten,
   emitTypeScript,
   freeNamesOf,
+  keptTypeNames,
   writtenFreeNames,
 } from "./emit-ts.js";
 import { emitWasmGc } from "./emit-wasm-gc.js";
@@ -232,6 +234,12 @@ export interface GraphClosure {
   /** The exports' types, by name, where an atom's own signature does not give them. */
   readonly signatures?: Readonly<Record<string, EmitSignature>>;
   /**
+   * The exports' declarations records, by name (DEC-CONTRACT-DECLARATIONS-001): the TypeScript
+   * backend writes their declarations once above the file and each export's surface from its
+   * record's signature, in place of its contract's.
+   */
+  readonly declarations?: Readonly<Record<string, DeclarationsRecord>>;
+  /**
    * The statics its raised C and C++ atoms read through `__ykStatic`, by key: their units' (their
    * records', DEC-DUC-C-UNIT-RECORD-001) and the C library's (#1652). For the native lowering.
    */
@@ -347,6 +355,12 @@ export interface EmittedFile {
    * taken (#2348). Its functions are what the text lifts back to (`storedFunctions`, `liftBack`).
    */
   readonly from?: GraphClosure;
+  /**
+   * TypeScript's, where a root's declarations record wrote its surface: the text as its contracts
+   * type it. Written in its place where the body does not type-check against the declared signature
+   * (DEC-CONTRACT-DECLARATIONS-001 point 6).
+   */
+  readonly undeclared?: string;
 }
 
 export const EMIT_TARGETS = [
@@ -488,12 +502,13 @@ function checked(target: EmitTarget, closure: GraphClosure): GraphClosure {
  */
 export function functionTypeOf(signature: EmitSignature | undefined): string {
   if (signature === undefined || signature.output === undefined) return "";
+  const kept = keptTypeNames(signature);
   const params = signature.inputs.map((t, i) => {
     const name = signature.names?.[i];
     const q = signature.optional?.[i] === true ? "?" : "";
-    return `${name !== undefined && /^[A-Za-z_$][\w$]*$/.test(name) ? name : `a${i}`}${q}: ${declaredTypeScript(t)}`;
+    return `${name !== undefined && /^[A-Za-z_$][\w$]*$/.test(name) ? name : `a${i}`}${q}: ${declaredTypeScript(t, false, kept)}`;
   });
-  return `: (${params.join(", ")}) => ${declaredTypeScript(signature.output)}`;
+  return `: ${signature.typeParameters ?? ""}(${params.join(", ")}) => ${declaredTypeScript(signature.output, false, kept)}`;
 }
 
 /** The backends that read a module's cell-held names live from outside it (#2022). */
@@ -763,6 +778,44 @@ function memoryText(closure: GraphClosure): string | undefined {
 export const tsClosureBackend: GraphBackend = {
   target: "ts",
   lower(input, options) {
+    const records = input.declarations ?? {};
+    const { declarations: _, ...bare } = input;
+    // The record is checked against the contract when it is stored (assignable both ways at each
+    // position), so what is written is the contract's type under its declared names. Types feed no
+    // graph: each rewrite proves itself on its text with the annotations erased.
+    const declared = input.exports.filter((n) => records[n] !== undefined);
+    if (declared.length > 0) {
+      // The file as its contracts type it first: the names it takes, which a declaration may not.
+      const [first] = tsClosureBackend.lower(bare, options);
+      const text = typeof first?.contents === "string" ? first.contents : "";
+      const taken = new Set<string>(text.match(/[A-Za-z_$][\w$]*/g) ?? []);
+      const files = fileDeclarations(
+        declared.map((n) => records[n] as DeclarationsRecord),
+        taken,
+      );
+      const signatures: Record<string, EmitSignature> = { ...input.signatures };
+      declared.forEach((n, i) => {
+        signatures[n] = files.signatures[i] as EmitSignature;
+      });
+      const typed: GraphClosure = {
+        ...bare,
+        // An atom that carries its own signature takes the record's; a module's statement takes
+        // it by the name it binds, from `signatures`, and keeps its form.
+        atoms: bare.atoms.map((a) =>
+          a.signature !== undefined && declared.includes(a.name)
+            ? { ...a, signature: signatures[a.name] as EmitSignature }
+            : a,
+        ),
+        signatures,
+      };
+      return tsClosureBackend
+        .lower(typed, options)
+        .map((f) =>
+          typeof f.contents === "string" && files.text !== ""
+            ? { ...f, contents: withPreamble(f.contents, files.text), undeclared: text }
+            : f,
+        );
+    }
     const closure = noLeaves("ts", checked("ts", input), definesCLeaf);
     // Its modules of their own in one scope where nothing can tell (#2124), else each in a loader.
     let contents: string | undefined;
@@ -1170,6 +1223,46 @@ function partsText(
  * as expression statements; `let` where another of the module's statements writes the name. Kept
  * only where the text lifts to the graph the statement as emitted does; otherwise as emitted.
  */
+/**
+ * A module statement with its function, `({ X: <function> })["X"]`, given the signature where it
+ * stands: the parameters' and the result's types, as `signed` writes them.
+ */
+function typedInPlace(code: string, sf: ts.SourceFile, signature: EmitSignature): string {
+  let found: ts.ArrowFunction | ts.FunctionExpression | undefined;
+  const visit = (node: ts.Node): void => {
+    if (found !== undefined) return;
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isParenthesizedExpression(node.expression) &&
+      ts.isObjectLiteralExpression(node.expression.expression) &&
+      ts.isStringLiteral(node.argumentExpression)
+    ) {
+      const [entry, ...more] = node.expression.expression.properties;
+      const key = node.argumentExpression.text;
+      if (
+        entry !== undefined &&
+        more.length === 0 &&
+        ts.isPropertyAssignment(entry) &&
+        (ts.isStringLiteral(entry.name) || ts.isIdentifier(entry.name)) &&
+        entry.name.text === key &&
+        (ts.isArrowFunction(entry.initializer) ||
+          (ts.isFunctionExpression(entry.initializer) && entry.initializer.name === undefined))
+      ) {
+        found = entry.initializer;
+        return;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  if (found === undefined) return code;
+  const typed = signed(found, sf, signature);
+  return `${code.slice(0, found.getStart(sf))}${typed}${code.slice(found.getEnd())}`;
+}
+
+/** Where boundFunctionStatement's binding is written, until it is written typed or plain. */
+const OWN = "\u0000own\u0000";
+
 function boundFunctionStatement(
   code: string,
   graph: DucGraph,
@@ -1178,6 +1271,14 @@ function boundFunctionStatement(
 ): string {
   const sf = ts.createSourceFile("part.ts", code, ts.ScriptTarget.Latest, true);
   const [decl, block, ...rest] = sf.statements;
+  // Where the statement is not written as its binding, its function is still given the signature
+  // where it stands (the steward, #1667 12-27 18:45: iso8601-duration's `parse`): types feed no
+  // graph, so the text lifts as the statement as emitted does.
+  // A contract's surface as a declarations record's (DEC-CONTRACT-DECLARATIONS-001): the readable
+  // passes take the typed function out of its object as they do the untyped one, since their checks
+  // erase the types with each primitive mark kept (primitivesMarked; react-native-uuid's
+  // `unsafeStringify`, whose `offset: number` the transpiler would otherwise make untyped).
+  const fallback = signature === undefined ? code : typedInPlace(code, sf, signature);
   if (
     decl === undefined ||
     !ts.isVariableStatement(decl) ||
@@ -1186,10 +1287,10 @@ function boundFunctionStatement(
     !ts.isBlock(block) ||
     !rest.every((st) => ts.isExportDeclaration(st))
   )
-    return code;
+    return fallback;
   const [binding] = decl.declarationList.declarations;
   if (binding === undefined || binding.initializer !== undefined || !ts.isIdentifier(binding.name))
-    return code;
+    return fallback;
   const name = binding.name.text;
   const body = [...block.statements];
   const last = body.pop();
@@ -1201,7 +1302,7 @@ function boundFunctionStatement(
     !ts.isIdentifier(last.expression.left) ||
     last.expression.left.text !== name
   )
-    return code;
+    return fallback;
   // The value: the key-named function itself, or a const of the block holding it.
   const uses = (n: string): number =>
     (code.match(new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`, "g")) ?? []).length;
@@ -1219,12 +1320,12 @@ function boundFunctionStatement(
     );
     const init = (holder as ts.VariableStatement | undefined)?.declarationList.declarations[0]
       ?.initializer;
-    if (init === undefined || uses(held) !== 2) return code;
+    if (init === undefined || uses(held) !== 2) return fallback;
     value = init;
   }
   // `({ X: <function> })["X"]`
   if (!ts.isElementAccessExpression(value) || !ts.isParenthesizedExpression(value.expression))
-    return code;
+    return fallback;
   const object = value.expression.expression;
   const key = value.argumentExpression;
   const [entry, ...more] = ts.isObjectLiteralExpression(object) ? object.properties : [];
@@ -1240,14 +1341,18 @@ function boundFunctionStatement(
     !(ts.isArrowFunction(entry.initializer) || ts.isFunctionExpression(entry.initializer)) ||
     (ts.isFunctionExpression(entry.initializer) && entry.initializer.name !== undefined)
   )
-    return code;
+    return fallback;
   const fn = signed(entry.initializer, sf, signature).replace(/\n {2}/g, "\n");
   const own = `${reassigned ? "let" : "const"} ${name} = ${fn};`;
+  // The same statement without the signature: the text with its annotations erased and its
+  // parameters marked as the emitter marks them, which is what the lift reads of it (types feed no
+  // graph; liftBack reads a typed text the same way, the steward, #1667 12-27 18:45).
+  const plain = `${reassigned ? "let" : "const"} ${name} = ${entry.initializer.getText(sf).replace(/\n {2}/g, "\n")};`;
   // The block's other values, read nowhere, are statements of their own, in the block's order.
   const statements: string[] = [];
   for (const st of body) {
     if (st === holder) {
-      statements.push(own);
+      statements.push(OWN);
       continue;
     }
     const d = ts.isVariableStatement(st) ? st.declarationList.declarations : undefined;
@@ -1258,7 +1363,7 @@ function boundFunctionStatement(
       only.initializer === undefined ||
       uses(only.name.text) !== 1
     )
-      return code;
+      return fallback;
     const text = only.initializer.getText(sf);
     statements.push(
       /^(?:\{|function\b|class\b|let\s*\[|async\s+function\b)/.test(text)
@@ -1266,18 +1371,24 @@ function boundFunctionStatement(
         : `${text};`,
     );
   }
-  if (holder === undefined) statements.push(own);
-  const candidate = [...statements, ...rest.map((st) => st.getText(sf))].join("\n");
-  // The same graph as the statement's, or as the text it replaces where that lifts to another (a
-  // graph the shave typed, which no untyped text lifts to).
-  try {
-    const id = graphIdentity(liftAtom(candidate));
-    return id === graphIdentity(graph) || id === graphIdentity(liftAtom(code))
-      ? `${candidate}\n`
-      : code;
-  } catch {
-    return code;
-  }
+  if (holder === undefined) statements.push(OWN);
+  const joined = [...statements, ...rest.map((st) => st.getText(sf))].join("\n");
+  const candidate = joined.replace(OWN, () => own);
+  const proof = joined.replace(OWN, () => plain);
+  // The same graph as the statement's, or as the text it replaces where that lifts to another;
+  // or, where the shave typed the stored graph (its contract's types applied, which no untyped text
+  // lifts to), the typed text lifting to it.
+  const want = graphIdentity(graph);
+  const lifts = (text: string): string | undefined => {
+    try {
+      return graphIdentity(liftAtom(text));
+    } catch {
+      return undefined;
+    }
+  };
+  const id = lifts(proof);
+  if (id !== undefined && (id === want || id === lifts(code))) return `${candidate}\n`;
+  return lifts(candidate) === want ? `${candidate}\n` : fallback;
 }
 
 /**
@@ -1303,6 +1414,7 @@ function signed(
     new RegExp(`(?<![\\w$])${n.replace(/\$/g, "\\$")}(?![\\w$])`, "g");
   let body = fn.body.getText(sf);
   const params: string[] = [];
+  const kept = keptTypeNames(signature);
   for (const [i, p] of fn.parameters.entries()) {
     if (!ts.isIdentifier(p.name) || p.dotDotDotToken !== undefined) return text;
     const own = p.name.text;
@@ -1318,14 +1430,26 @@ function signed(
     if (given !== undefined && fn.parameters.some((q) => word(q.name.getText(sf)).test(given)))
       return text;
     const q = given === undefined && signature.optional?.[i] === true ? "?" : "";
-    params.push(
-      `${renamed}${q}: ${declaredTypeScript(t)}${given !== undefined ? ` = ${given}` : ""}`,
-    );
+    // A record's optional parameter with a default admits `undefined`, as a contract's states it.
+    const written = declaredTypeScript(t, false, kept);
+    const admits =
+      given !== undefined &&
+      signature.declared !== undefined &&
+      signature.optional?.[i] === true &&
+      !/(?<![\w$])undefined(?![\w$])/.test(t);
+    const type = !admits
+      ? written
+      : /=>/.test(written)
+        ? `(${written}) | undefined`
+        : `${written} | undefined`;
+    params.push(`${renamed}${q}: ${type}${given !== undefined ? ` = ${given}` : ""}`);
   }
-  const result = signature.output !== undefined ? `: ${declaredTypeScript(signature.output)}` : "";
+  const result =
+    signature.output !== undefined ? `: ${declaredTypeScript(signature.output, false, kept)}` : "";
+  const tps = signature.typeParameters ?? "";
   return ts.isArrowFunction(fn)
-    ? `(${params.join(", ")})${result} => ${body}`
-    : `function (${params.join(", ")})${result} ${body}`;
+    ? `${tps}(${params.join(", ")})${result} => ${body}`
+    : `function ${tps}(${params.join(", ")})${result} ${body}`;
 }
 
 /** A name a parameter can be written with. */

@@ -169,8 +169,9 @@ The fetch wrote the module and says which text it wrote (`written` in its answer
   longer instead.
 - **`emitter`, "too large to make readable here":** the passes that make the readable text ran
   past their worker's heap cap (`YAKCC_READABLE_HEAP_MB`, 512 MB unset), so the fetch wrote the
-  emitter's text, and the root is not tried again. `yakcc emit <root> --target ts --strict` makes
-  the readable text without a cap. A `--max-old-space-size` in `NODE_OPTIONS` overrides the cap.
+  emitter's text, and that server does not try the root again; a restarted server (a new session)
+  tries it once more. `yakcc emit <root> --target ts --strict` makes the readable text without a
+  cap.
 
 ## `federation mirror` fails with an integrity error
 
@@ -214,6 +215,17 @@ Do not share one registry file over a network mount; mirror between local files 
 - **A construct is refused.** The message names it. The native backend refuses what it cannot
   lower exactly; see [EMISSION.md](EMISSION.md).
 - **Cross targets** need `lld` and that target's `libgcc`.
+
+## `npm install` or `npx @yakcc/cli` fails building `better-sqlite3`
+
+The registry is SQLite through `better-sqlite3`, a native module. At install it downloads a prebuilt
+binary for your platform and Node version from GitHub (`prebuild-install`), and where it cannot, it
+builds one, which needs a C++ compiler and Python (`node-gyp`). With neither (GitHub blocked by a proxy
+and no compiler), the install fails. Either allow `github.com` and `objects.githubusercontent.com`
+for the install, point `npm_config_better_sqlite3_binary_host` at a mirror of its release binaries,
+or install a compiler (`build-essential` and `python3` on Debian or Ubuntu, Xcode's command line tools
+on macOS, Visual Studio's C++ build tools on Windows). Nothing else the CLI installs downloads at install
+time: from 0.9.0 it no longer installs `sharp`, which failed the same way.
 
 ## Windows
 

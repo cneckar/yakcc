@@ -4,8 +4,10 @@
 // emitted as a user gets it, `yakcc emit <root> --target ts --strict`, and its text is measured:
 //
 //   surface      the exported function's parameters and return are the declared names and types
-//                (the signature that admitted it, `admitted.json`'s `surface`), with no `any` or
-//                `unknown` on them
+//                (the signature that admitted it, `admitted.json`'s `surface`): each signature
+//                assignable to the other under `--strict` with the file's declarations in scope,
+//                and no `any` or `unknown` the declaration does not itself state (the steward's
+//                rulings of 18:45 and 20:45 UTC 12-27 on #1667)
 //   names        no `$`-prefixed parameter; `$`-prefixed locals at most 10% of the file's locals
 //   structure    no empty block, no `(0 as any, …)`, no parenthesised bare literal, no `new
 //                RegExp` of literal strings, no `else { if … }` where a chain is `else if`
@@ -112,11 +114,134 @@ export function splitSignature(ts, signature) {
 
 const norm = (s) => s.replace(/\s+/g, " ").trim();
 
+/** A signature in method form, `name(params): R` or `name<T>(params): R`, as `(params) => R`. */
+export function asFunctionType(signature) {
+  const m = signature === undefined ? null : /^[A-Za-z_$][\w$]*(?=[<(])/.exec(signature);
+  if (m === null) return signature;
+  const rest = signature.slice(m[0].length);
+  // The `:` before the return type: the first at depth 0 after the parameters close.
+  let depth = 0;
+  for (let i = 0; i < rest.length; i++) {
+    const c = rest[i];
+    if ("([{<".includes(c)) depth++;
+    else if (")]}".includes(c) || (c === ">" && rest[i - 1] !== "=")) depth--;
+    else if (c === ":" && depth === 0)
+      return `${rest.slice(0, i).trim()} => ${rest.slice(i + 1).trim()}`;
+  }
+  return signature;
+}
+
+/**
+ * Whether the emitted function's signature means the declared one (the steward's ruling of 18:45
+ * UTC 12-27 on #1667): written the other's way (`options?: Options` for `options: Options |
+ * undefined`, `Array<N>` for `N[]`, a declared name for its expansion), each function type is
+ * assignable to the other, as `tsc --strict` checks it with the file's own type declarations in
+ * scope. The text is the same type spelled twice; a meaning that differs is a type error.
+ */
+export function sameMeaning(ts, sf, fn, signature) {
+  // An overloaded function is the set of its declarations, overloads and implementation, in order,
+  // as the admitted surface writes it (`A & B & C`).
+  const name = ts.isFunctionDeclaration(fn) ? fn.name?.text : undefined;
+  // A caller sees the overloads, not the implementation's signature (TypeScript's rule): where the
+  // name has bodiless declarations, the set is those.
+  const all =
+    name === undefined
+      ? [fn]
+      : sf.statements.filter((st) => ts.isFunctionDeclaration(st) && st.name?.text === name);
+  const overloads = all.filter((f) => f.body === undefined);
+  const set = overloads.length > 0 ? overloads : all;
+  const typeOf = (f) => {
+    const tps = f.typeParameters?.length
+      ? `<${f.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
+      : "";
+    const params = f.parameters.map((p) => {
+      const optional = p.questionToken !== undefined || p.initializer !== undefined;
+      const rest = p.dotDotDotToken !== undefined ? "..." : "";
+      return `${rest}${p.name.getText(sf)}${optional ? "?" : ""}: ${p.type ? p.type.getText(sf) : "any"}`;
+    });
+    return `(${tps}(${params.join(", ")}) => ${f.type ? f.type.getText(sf) : "any"})`;
+  };
+  const have = set.map(typeOf).join(" & ");
+  // The admitted surface writes a generic's types without its type parameters (`(state: DagRaw<N,
+  // K>) => N[]`): they are the emitted function's, which the record states.
+  const tps = fn.typeParameters?.length
+    ? `<${fn.typeParameters.map((t) => t.getText(sf)).join(", ")}>`
+    : "";
+  // Overloads are admitted as `(a) => R & (b) => S`, which TypeScript reads as one function
+  // returning `R & ((b) => S)`: split at each top-level ` & (` and read each as its own function.
+  const members = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < signature.length; i++) {
+    const c = signature[i];
+    if ("([{<".includes(c)) depth++;
+    else if (")]}".includes(c) || (c === ">" && signature[i - 1] !== "=")) depth--;
+    else if (depth === 0 && signature.startsWith(" & (", i)) {
+      members.push(signature.slice(from, i));
+      from = i + 3;
+    }
+  }
+  members.push(signature.slice(from));
+  const want = members
+    .map((m) => `(${m.trim().startsWith("<") ? "" : tps}${m.trim()})`)
+    .join(" & ");
+  const declarations = sf.statements
+    .filter((st) => ts.isTypeAliasDeclaration(st) || ts.isInterfaceDeclaration(st))
+    .map((st) => st.getText(sf));
+  const text = [
+    ...declarations,
+    `type __Have = ${have};`,
+    `type __Want = ${want};`,
+    "declare const __h: __Have;",
+    "declare const __w: __Want;",
+    "export const __a: __Want = __h;",
+    "export const __b: __Have = __w;",
+  ].join("\n");
+  return meaningErrors(ts, text) === 0;
+}
+
+let meaningHost;
+/** The type errors of one in-memory file under `--strict`, with the standard library read once. */
+function meaningErrors(ts, text) {
+  const options = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    target: ts.ScriptTarget.ES2024,
+    lib: ["lib.es2024.d.ts"],
+    types: [],
+  };
+  if (meaningHost === undefined) {
+    const host = ts.createCompilerHost(options);
+    const cache = new Map();
+    const read = host.getSourceFile.bind(host);
+    meaningHost = { host, cache, read };
+  }
+  const { host, cache, read } = meaningHost;
+  const name = "/__meaning.ts";
+  const program = ts.createProgram([name], options, {
+    ...host,
+    fileExists: (f) => f === name || host.fileExists(f),
+    readFile: (f) => (f === name ? text : host.readFile(f)),
+    getSourceFile: (f, v) => {
+      if (f === name) return ts.createSourceFile(f, text, v);
+      if (!cache.has(f)) cache.set(f, read(f, v));
+      return cache.get(f);
+    },
+  });
+  return ts
+    .getPreEmitDiagnostics(program, program.getSourceFile(name))
+    .filter((d) => d.category === ts.DiagnosticCategory.Error).length;
+}
+
 /**
  * One emitted file against the bars. `name` is the exported function's name and `signature` the
  * declared one that admitted it.
  */
-export function measure(ts, text, name, signature) {
+export function measure(ts, text, name, declaredSignature) {
+  // A surface admitted in method form (`l(r: string): number`, a minified export's declaration) is
+  // the function type `(r: string) => number`.
+  const signature = asFunctionType(declaredSignature);
   const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.ES2022, true);
   const m = {
     surface: "not a function",
@@ -342,16 +467,30 @@ export function measure(ts, text, name, signature) {
       returns: exported.type ? exported.type.getText(sf) : undefined,
     };
     const loose = (t) => t === undefined || /\b(?:any|unknown)\b/.test(t);
-    if (have.params.some((p) => loose(p.type)) || loose(have.returns)) m.surface = "any or unknown";
+    // `any` or `unknown` the emit introduced: where the declaration says so itself (`value:
+    // unknown`), that is the declared surface (the steward's ruling of 20:45 UTC 12-27 on #1667).
+    const introduced = (t, declared) => loose(t) && (declared === undefined || !loose(declared));
+    if (
+      have.params.some((p, i) => introduced(p.type, want?.params[i]?.type)) ||
+      introduced(have.returns, want?.returns)
+    )
+      m.surface = "any or unknown";
     else if (want === undefined) m.surface = "no declared signature";
     else if (
       want.params.length !== have.params.length ||
-      want.params.some((p, i) => p.name !== have.params[i].name)
+      want.params.some(
+        // `__0` is the checker's name for a parameter declared as a pattern (`{ op }: Operation`),
+        // which is written as the pattern (the steward's ruling of 20:45 UTC 12-27 on #1667).
+        (p, i) =>
+          p.name !== have.params[i].name &&
+          !(/^__\d+$/.test(p.name) && /^[{[]/.test(have.params[i].name)),
+      )
     )
       m.surface = "other names";
     else if (
-      want.params.some((p, i) => norm(p.type) !== norm(have.params[i].type)) ||
-      norm(want.returns) !== norm(have.returns)
+      (want.params.some((p, i) => norm(p.type) !== norm(have.params[i].type)) ||
+        norm(want.returns) !== norm(have.returns)) &&
+      !sameMeaning(ts, sf, exported, signature)
     )
       m.surface = "other types";
     else m.surface = "declared";

@@ -5,11 +5,13 @@
 // one function, so a fetch writes the bytes emit writes. Until 12-25 the fetch wrote the raw
 // lowering (one temporary per call) and every readability measure read a text no fetch delivered.
 
+import { ts } from "ts-morph";
 import type { GraphClosure } from "./emit-closure.js";
 import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
   type StoredFunction,
   constAtLoad,
+  destructuredParameters,
   inlineSingleUse,
   keepStatements,
   liftBack,
@@ -40,20 +42,73 @@ export function readableText(
   stored: StoredFunction[],
   strict: boolean,
 ): string {
+  // The declarations a root's record gives (DEC-CONTRACT-DECLARATIONS-001), written above the
+  // code, are no function's graph: the passes read the code without them, and the checker reads
+  // them with it.
+  const split = leadingDeclarations(text);
+  if (split === undefined) return readableCode(text, path, stored, strict, (t) => t);
+  const put = (t: string): string => withDeclarations(t, split.declarations);
+  return put(readableCode(split.code, path, stored, strict, put));
+}
+
+/**
+ * A text's type declarations written as one block after its header comments, before any code:
+ * the block, and the text without it. Undefined where it has none.
+ */
+export function leadingDeclarations(
+  text: string,
+): { declarations: string; code: string } | undefined {
+  const sf = ts.createSourceFile("d.ts", text, ts.ScriptTarget.Latest, true);
+  const block: ts.Statement[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isTypeAliasDeclaration(st) && !ts.isInterfaceDeclaration(st)) break;
+    block.push(st);
+  }
+  const first = block[0];
+  const last = block[block.length - 1];
+  if (first === undefined || last === undefined) return undefined;
+  const start = first.getStart(sf);
+  const end = last.getEnd();
+  return {
+    declarations: text.slice(start, end),
+    code: `${text.slice(0, start)}${text.slice(end).replace(/^\n+/, "")}`,
+  };
+}
+
+/** A text with a declarations block written after its header comments. */
+function withDeclarations(text: string, declarations: string): string {
+  const lines = text.split("\n");
+  let i = 0;
+  while (i < lines.length && /^\/\//.test(lines[i] as string)) i++;
+  while (i < lines.length && (lines[i] as string).trim() === "") i++;
+  return [...lines.slice(0, i), declarations, "", ...lines.slice(i)].join("\n");
+}
+
+function readableCode(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+  strict: boolean,
+  withTypes: (text: string) => string,
+): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
   const readable = (joins: boolean): string =>
-    namedValues(
-      constAtLoad(
-        keepStatements(
-          undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored).text,
+    destructuredParameters(
+      namedValues(
+        constAtLoad(
+          keepStatements(
+            undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored)
+              .text,
+            raw,
+            stored,
+          ),
           raw,
           stored,
         ),
-        raw,
-        stored,
       ),
+      stored,
     );
   const inlined = readable(true);
   let final = inlined;
@@ -64,17 +119,97 @@ export function readableText(
     const typed = (texts: readonly (() => string)[]): string => {
       for (const t of texts)
         try {
-          return strictTypeScript(t(), path);
+          return withoutTypes(strictTypeScript(withTypes(t()), path));
         } catch (e) {
           if (!(e instanceof StrictTypeScriptError)) throw e;
         }
-      return strictTypeScript(raw, path);
+      return withoutTypes(strictTypeScript(withTypes(raw), path));
     };
+    const withoutTypes = (t: string): string =>
+      withTypes(t) === t ? t : (leadingDeclarations(t)?.code ?? t);
     final = typed([() => inlined, () => readable(false)]);
   }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);
-  return final;
+  return markersOmitted(final, raw);
+}
+
+/**
+ * A top-level `const X = <arrow or function>;` of a module, as the emitter writes a function-bound
+ * statement: its name, where the statement binds exactly that.
+ */
+function functionBound(st: ts.Statement): string | undefined {
+  if (!ts.isVariableStatement(st)) return undefined;
+  const list = st.declarationList;
+  if ((list.flags & ts.NodeFlags.Const) === 0 || list.declarations.length !== 1) return undefined;
+  const [d] = list.declarations;
+  if (d === undefined || !ts.isIdentifier(d.name) || d.initializer === undefined) return undefined;
+  const init = d.initializer;
+  return ts.isArrowFunction(init) || ts.isFunctionExpression(init) ? d.name.text : undefined;
+}
+
+/** `void 0;`, the statement the shave's marker lifts from. */
+const isMarker = (st: ts.Statement): boolean =>
+  ts.isExpressionStatement(st) &&
+  ts.isVoidExpression(st.expression) &&
+  ts.isNumericLiteral(st.expression.expression) &&
+  st.expression.expression.text === "0";
+
+/**
+ * The names whose function-bound statement `text` writes after the shave's marker: `void 0;`, then
+ * one line break, then `const X = <arrow or function>`. Each with the marker's start and the
+ * statement's.
+ */
+function markedStatements(text: string): Map<string, { marker: number; statement: number }> {
+  const sf = ts.createSourceFile("m.ts", text, ts.ScriptTarget.Latest, true);
+  const out = new Map<string, { marker: number; statement: number }>();
+  const list = sf.statements;
+  for (let i = 0; i + 1 < list.length; i++) {
+    const m = list[i] as ts.Statement;
+    const st = list[i + 1] as ts.Statement;
+    const name = functionBound(st);
+    if (name === undefined || !isMarker(m)) continue;
+    const [marker, statement] = [m.getStart(sf), st.getStart(sf)];
+    if (text.slice(marker, statement) === "void 0;\n") out.set(name, { marker, statement });
+  }
+  return out;
+}
+
+/**
+ * The shave's statement marker put back (the undo of markersOmitted): `void 0;` and a line break
+ * before each top-level function-bound `const` whose name `names` holds.
+ */
+export function markersRestored(text: string, names: ReadonlySet<string>): string {
+  const sf = ts.createSourceFile("r.ts", text, ts.ScriptTarget.Latest, true);
+  let out = text;
+  for (const st of [...sf.statements].reverse()) {
+    const name = functionBound(st);
+    if (name === undefined || !names.has(name)) continue;
+    const at = st.getStart(sf);
+    out = `${out.slice(0, at)}void 0;\n${out.slice(at)}`;
+  }
+  return out;
+}
+
+/**
+ * The text without the shave's statement marker (the steward, #1667 12-27 08:45): the shave stores
+ * a module's function-bound `const X = <arrow or function>` with a `void 0;` statement, so that it
+ * lifts as a statement and not as a function atom (#2128). In the module's emitted text that marker
+ * statement precedes the binding: `void 0;` on the line before `const X = …`, where the emitter's
+ * text `raw` has it. The marker stays in the graph and
+ * leaves the text: each `void 0;` written directly before a binding `raw` marks is omitted, and
+ * the lift-back's undo (markersRestored) puts it back before each binding `raw` marks. Kept only
+ * where that undo gives back `text` byte for byte, the text liftBack and statementsLiftBack
+ * checked; otherwise `text` as it is.
+ */
+export function markersOmitted(text: string, raw: string): string {
+  const names = new Set(markedStatements(raw).keys());
+  if (names.size === 0) return text;
+  const here = markedStatements(text);
+  let out = text;
+  for (const [name, at] of [...here].sort((a, b) => b[1].marker - a[1].marker))
+    if (names.has(name)) out = out.slice(0, at.marker) + out.slice(at.statement);
+  return markersRestored(out, names) === text ? out : text;
 }
 
 /**

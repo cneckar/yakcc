@@ -85,6 +85,21 @@ export function exitAfterFlush(
 }
 
 /** The first content block's JSON, when it is JSON. */
+/** The roots a search's `check` showed (#2347 (ii)); none for any other answer. */
+export function checkIds(payload: unknown): Set<string> {
+  const check = (payload as { decision?: unknown; check?: unknown } | undefined)?.check;
+  if (
+    (payload as { decision?: unknown } | undefined)?.decision !== "check" ||
+    !Array.isArray(check)
+  )
+    return new Set();
+  return new Set(
+    check
+      .map((c) => (c as { id?: unknown }).id)
+      .filter((id): id is string => typeof id === "string"),
+  );
+}
+
 function parsed(content: readonly { type: string; text?: string }[] | undefined): unknown {
   // yakcc_lookup answers in text and carries its search's result, unserialized, for the funnel.
   const carried = (content?.[0] as { funnel?: unknown } | undefined)?.funnel;
@@ -186,6 +201,8 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
   // call: the recorder catches its own errors.
   const funnel =
     options.funnel ?? new FunnelRecorder({ version: options.version ?? MCP_SERVER_VERSION });
+  // The roots the session's last search showed in a `check` (#2347 (ii)).
+  let checkShownIds = new Set<string>();
   server.oninitialized = () => {
     const client = server.getClientVersion();
     if (client?.name)
@@ -205,14 +222,25 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     result: { content: { type: string; text?: string }[]; isError?: boolean },
   ) => {
     try {
+      const payload = parsed(result.content);
       for (const e of eventForCall(
         name,
         args,
-        parsed(result.content),
+        payload,
         Date.now() - started,
         result.isError === true,
-      ))
-        funnel.record(e.kind, e.fields);
+      )) {
+        // A fetch of a root the last `check` showed is marked (#2347 (ii), the steward 00:45 UTC
+        // 12-28), so the field can count how often a `check` ends in a kept module.
+        if (e.kind === "search") checkShownIds = checkIds(payload);
+        const fields =
+          e.kind === "fetch" &&
+          typeof e.fields.root === "string" &&
+          checkShownIds.has(e.fields.root)
+            ? { ...e.fields, afterCheck: true }
+            : e.fields;
+        funnel.record(e.kind, fields);
+      }
       // A short wait (#2347): step 0 measured a lookup at 127 ms in the tool and 351 ms at the
       // client, the difference this wait, then a quarter second, where the endpoint does not
       // answer. Not waiting at all lost the events of a client that ends the server right after

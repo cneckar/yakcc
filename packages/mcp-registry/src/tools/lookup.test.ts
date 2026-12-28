@@ -116,6 +116,23 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.text).not.toMatch(/Decision — none/);
   });
 
+  it("a reuse with candidates left unrun says it is the only one of those run (#2347, 01:45 UTC 12-28)", async () => {
+    const slow = deps({
+      // parseStrict ranks first; parseLoose's load outlasts the budget.
+      embed: async () => ({ vector: Float32Array.from([0, 1]), model: "test-model" }),
+      loadRunnable: async (e) => {
+        if (e.name !== "parseStrict") await new Promise((r) => setTimeout(r, 3000));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "1500" });
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.funnel?.decision).toBe("reuse");
+    expect(r.text).toMatch(
+      /the only one of the 1 candidates run that reproduces every example; 1 were not run within the time budget/,
+    );
+  });
+
   it("answers within the budget though a candidate's load would overrun it (#2346 19:15)", async () => {
     const slow = deps({
       loadRunnable: async () => {
@@ -194,13 +211,29 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const tool = makeLookupTool(deps(), unhurried);
     const r = await ask(tool, {
       need: "read a number from text",
+      // Not integers: no candidate's output has their shape, so this is none and not check (#2347 (ii)).
+      examples: [
+        { args: ["42"], returns: 43.5 },
+        { args: ["7"], returns: 8.5 },
+      ],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+  });
+
+  it("answers check when the expected values look wrong: integers off by one (#2347 (ii))", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
       examples: [
         { args: ["42"], returns: 43 },
         { args: ["7"], returns: 8 },
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+    expect(r.text).toMatch(/^Decision — check: /);
+    expect(r.text).toContain('on ["42"] it returns 42 (you expected 43)');
+    expect(r.funnel?.decision).toBe("check");
   });
 
   describe("the fast arm (YAKCC_LOOKUP_MODE=fast)", () => {
@@ -354,6 +387,34 @@ describe("nearMissLine (#2347)", () => {
     ).toContain(
       'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
     );
+    // Set 1 on the pin (12-27): the example's value matches and a postcondition fails there.
+    const post = nearMissLine(
+      {
+        id: "iso8601-duration#parse",
+        examples: run(6, 7),
+        got: [
+          {
+            args: '["PT0.5S"]',
+            expected: '{"seconds":0.5}',
+            returns: '{"seconds":0.5}',
+            postconditions: [0],
+          },
+        ],
+      },
+      ["out.years === 1"],
+    );
+    expect(post).toContain(
+      'On ["PT0.5S"] it returns {"seconds":0.5}, as you expected, but your postcondition `out.years === 1` fails there.',
+    );
+    expect(post).not.toMatch(/you expected \{/);
+    // A postcondition failing beside a wrong value still shows the value.
+    expect(
+      nearMissLine({
+        id: "a",
+        examples: run(2, 3),
+        got: [{ args: "[1]", expected: "2", returns: "3", postconditions: [0] }],
+      }),
+    ).toContain("On [1] you expected 2; it returns 3.");
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");

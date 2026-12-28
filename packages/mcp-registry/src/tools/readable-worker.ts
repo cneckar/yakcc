@@ -10,9 +10,16 @@ import { readableFetchText } from "@yakcc/duc";
 
 parentPort?.once(
   "message",
-  (job: { text: string; path: string; stored: Parameters<typeof readableFetchText>[2] }) => {
+  (job: {
+    text: string;
+    path: string;
+    stored: Parameters<typeof readableFetchText>[2];
+    undeclared?: string;
+  }) => {
     try {
-      parentPort?.postMessage({ made: readableFetchText(job.text, job.path, job.stored) });
+      parentPort?.postMessage({
+        made: readableFetchText(job.text, job.path, job.stored, job.undeclared),
+      });
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
       parentPort?.postMessage({ error: { name: err.name, message: err.message } });

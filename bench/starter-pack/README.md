@@ -1959,6 +1959,27 @@ Only the 4 texts move (each kickbox root 185 to 55 `$` locals, `xxh32` 82 to 35)
 locks, re-recorded. The emit of a kickbox root takes about 18 s instead of 10, `xxh32`'s 6 s instead of
 5; no other root runs the passes twice.
 
+**The shave's statement marker leaves the text (12-27, the steward's 08:45 ruling).** The shave
+stores a module's function-bound `const X = <arrow or function>` with a `void 0;` after it, so that
+it lifts as a statement and not as a function atom (#2128), and the emitter wrote that marker as a
+`void 0;` line before the binding: two in magic-bytes.js' `toHex`, two in ini-simple-parser's
+`inferString` (the steward's read for exit criterion 6, 07:45). The marker stays in every stored
+graph; the readable text omits a `void 0;` directly before a binding the emitter's text marks, and
+the lift-back's undo puts one back before each such binding (`markersOmitted`, docs/EMISSION.md),
+kept only where that gives back, byte for byte, the text the checks passed.
+
+- **Locks:** all 200 admitted roots re-emitted on main at 9c41bcad (#2734, #2736, #2738, #2742 included) against fresh shaves of the 58
+  packages (`build-seed.mjs --check-locks`, four slices). Main's text matches every lock; with the
+  change, 37 roots move, each only by deleted `void 0;` lines (65 in all), and their locks are
+  re-recorded. No graph, contract or root moves.
+- **Not all of them:** of the 99 `void 0;` lines in the 200 roots' text, 65 leave; 34 stay, in 25
+  roots, where the marker is not directly before the binding the emitter's text marks: after a
+  root's own statement, two in a row, or before a `function` declaration, a `let` or a `const`
+  bound to something other than a function. The rule keeps those; they are a follow-up.
+- **`readable.json`:** only those 37 rows' `lines` move. Lines 28,514 to 28,449 (on main at
+  9c41bcad), the size median 1.25 to 1.24; every other measure is unchanged. fetch-is-emit: 200 of
+  200 the same, 0 and 0, every root with its floor.
+
 **Load-time values that run nothing (12-27, the steward's 07:45 read, lane:core's item).** A
 top-level value made at load from literals and data nothing writes, by `new Map`/`new Set`, array and
 object literals, member reads and `.map`/`.flatMap`/`.filter` with a callback of one expression, is
@@ -2012,6 +2033,43 @@ does not declare, so it is written `unknown`. Those, the named types written as 
 contract (the steward's 09:45 ruling (a), lane:core's to build). 66 locks move, re-recorded on a
 fresh shave of the 58 packages with main at c2d113ab (#2734); fetch-is-emit 200 of 200 the same,
 0 and 0. No other bar moves.
+
+**The declarations record written (12-27, the steward's 18:45 and 20:45 rulings).** Bar, from the
+steward's 18:45: at least 138 of 200 surfaces read `declared`, the surface test being the
+emitted signature and the admitted surface each assignable to the other under `--strict`.
+**Met: 168.** On a fresh shave of the 58 packages with main at 7dbc3957, against main measured on
+the same shave:
+- A root with a declarations record is written with its signature, overloads, names and the
+  types it names (DEC-CONTRACT-DECLARATIONS-001 point 6). 75 of the 76 with a record read
+  `declared`.
+- A declaration that itself states `unknown` or `any` reads `declared` (20:45, cause 4), and a
+  parameter the shave lifted from a pattern is written as the pattern (cause 6), typed `: any` in
+  a function no record types.
+- A contract's surface is typed in place as a record's is. The readable passes' checks erase
+  types with each primitive the lifter reads from an annotation kept as its mark
+  (`primitivesMarked`, calling `lift.ts`'s `declaredPrimitive`). So react-native-uuid's
+  `unsafeStringify`, `version` and `unparse`, `createRegExp` and `btoau` are written typed.
+
+| Readable (`readable.json`) | main | This change |
+|---|---:|---:|
+| Declared | 73 | 168 |
+| `any` or `unknown` the declaration does not state | 63 | 16 |
+| Other types | 45 | 0 |
+| Other names | 15 | 15 |
+| Not a function | 1 | 1 |
+| No declared signature | 3 | 0 |
+| `$` locals | 5,355 | 5,400 |
+| Lines | 27,807 | 28,738 |
+
+The 32 left: 15 whose `.d.ts` names a parameter otherwise than the source, and 16 from `.ts`
+sources whose types no record carries yet (pure-xxhash ×11, exponential-backoff ×2, diff ×2,
+deep-object-diff). Both are lane:core's record writer, next. The last is act-patch's `patch`,
+whose binding the graph holds as a cell (#1667, 12-27 21:50). **`$` locals rise by 45.** Two
+generic roots are written with the emitter's temporaries, because `--strict` cannot check the
+inlined body against the generic return: @justwant/cookie's `defineCookie` (42, its
+`CookieDefinition<T>`) and parse-ms's `parseMilliseconds` (5, its `TimeComponents<T>`). The added
+lines are the records' declarations. 82 locks move, re-recorded: the 76 with a record and the 6
+the typed contract surface unwraps. fetch-is-emit 200 of 200 the same, 0 and 0.
 
 **`const` for a module binding given its value once at load (12-27, the steward's 07:45 read,
 second item).** A top-level `let X;` that the file writes once, right after it (`X = E;`, or a
@@ -2076,6 +2134,26 @@ The 14 left:
 
 12 locks move by emitted bytes, re-recorded: email-validator (9 roots), fnv1a, parse-ms and diff's
 `applyPatches`. fetch-is-emit 200 of 200 the same, 0 and 0. No other bar moves.
+
+**Typed arrays made at load (12-27, the steward's 12-26 13:40 queue, lane:core's item).** The
+largest class of the 71 unread bindings is a typed array or DataView made at load (uuid's `rnds8`,
+pure-xxhash's `NOTHING`, `resultWords`, `scratchView`, `littleEndian`): about 33. A typed array of a
+literal length, of number literals or of such an array's buffer, a DataView of that buffer, and an
+element read off one by a literal are not effects (typed-arrays, DEC-SHAVE-TYPED-ARRAYS-001).
+Stated before it was measured: unread bindings at most 41, no other bar worse. **Met:** 71 to 38;
+all 33 go. Measured on main 06ee4aa3 with the declarations record, all 58 packages shaved again with
+each build, on the fetched text (`readable.json`; 0 refused):
+
+| Bar | main | Typed arrays | Bar |
+|---|---:|---:|---:|
+| `$` locals | 5,739 of 9,944 | 5,739 of 9,898 | 10% per file |
+| Files over the 10% share | 129 | 129 | 0 |
+| Unread bindings | 71 | 38 | |
+| Lines | 28,949 | 28,903 | |
+| Wrappers | 23 | 23 | |
+
+18 locks move by emitted bytes, re-recorded; no other bar moves. The 38 left are listed by class in
+DEC-SHAVE-TYPED-ARRAYS-001.
 
 **A return alone in its arm (12-27).** The lifter writes `if (c) return [X];` with nothing else in
 its arm as selects with no `if`: `F = c ? true : G;` and, where it returns a value,

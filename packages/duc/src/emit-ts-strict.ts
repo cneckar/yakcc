@@ -158,6 +158,17 @@ function untypedDeclaration(node: Node): Node | undefined {
     parent.getNameNode() === root
   )
     return untyped(parent) ? parent : undefined;
+  // A name a parameter's object pattern binds (`function f({ op }) {…}`, TS7031): the parameter,
+  // written `{ op }: any`.
+  if (
+    Node.isIdentifier(root) &&
+    Node.isBindingElement(parent) &&
+    parent.getNameNode() === root &&
+    Node.isObjectBindingPattern(parent.getParent()) &&
+    Node.isParameterDeclaration(parent.getParent()?.getParent()) &&
+    untyped(parent.getParent()?.getParent() as import("ts-morph").ParameterDeclaration)
+  )
+    return parent.getParent()?.getParent();
   if (!Node.isIdentifier(root)) return undefined;
   for (const decl of root.getSymbol()?.getDeclarations() ?? []) {
     // A name an array pattern binds (`const [a, b] = xs;`, #2348): the pattern's declaration,

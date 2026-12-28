@@ -193,6 +193,9 @@ export function typeToTypeScript(t: DucType): string {
   }
 }
 
+/** No names declared beside the language's own. */
+const NO_DECLARED: ReadonlySet<string> = new Set();
+
 /**
  * The type a contract names, written where nothing else is declared (#2348): the contract's own
  * text, so an optional member, `readonly` and a literal type stay as the declaration wrote them,
@@ -202,7 +205,11 @@ export function typeToTypeScript(t: DucType): string {
  * default of `undefined` (an optional parameter, which keeps the function's arity), `undefined`
  * joins the type, as `tsc --strict` needs.
  */
-export function declaredTypeScript(text: string, defaulted = false): string {
+export function declaredTypeScript(
+  text: string,
+  defaulted = false,
+  declared: ReadonlySet<string> = NO_DECLARED,
+): string {
   // A type predicate is a return type only, read as the type model reads it.
   if (/^\s*(asserts\s+)?(this|[A-Za-z_$][\w$]*)\s+is\s+\S/.test(text) || /^\s*asserts\s/.test(text))
     return typeToTypeScript(parseType(text));
@@ -218,7 +225,10 @@ export function declaredTypeScript(text: string, defaulted = false): string {
       // The contract language's numbers are TypeScript's one number.
       if (ts.isIdentifier(name) && (name.text === "integer" || name.text === "float"))
         return ts.factory.createKeywordTypeNode(ts.SyntaxKind.NumberKeyword);
-      if (!ts.isIdentifier(name) || !LANGUAGE_TYPES.has(name.text)) return unknownType();
+      // A name the file declares from the root's declarations record, or a type parameter, is kept
+      // (DEC-CONTRACT-DECLARATIONS-001).
+      if (!ts.isIdentifier(name) || (!LANGUAGE_TYPES.has(name.text) && !declared.has(name.text)))
+        return unknownType();
     }
     if (ts.isTypeLiteralNode(node) && node.members.length === 0) return unknownType();
     if (ts.isTypeQueryNode(node) || ts.isImportTypeNode(node)) return unknownType();

@@ -38,7 +38,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
-import { Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -81,6 +81,8 @@ import {
   bindingsFromSource,
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
+import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
+import { capWorkerHeap, newCappedWorker } from "./worker-cap.js";
 
 /**
  * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
@@ -599,6 +601,131 @@ export function failuresShown(
     });
   }
   return out;
+}
+
+/**
+ * The shape of a call's output, from its comparison key (#2347 (ii), the steward 00:45 UTC 12-28): a
+ * string's length and, at each position, its character's class (a hex digit, another letter, or the
+ * character itself); a number's sign, integer-ness and count of integer digits; an array's or object's keys and lengths, recursively.
+ * Null where nothing can be said: a boolean (any boolean has the shape of any other), a key too long
+ * to hold its value, or a value of another kind.
+ */
+export function shapeOf(key: string): string | null {
+  if (key.startsWith("#")) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(key);
+  } catch {
+    return null;
+  }
+  const of = (x: unknown): string | null => {
+    if (typeof x === "string")
+      return `s:${x.replace(/[0-9a-fA-F]|[g-zG-Z]/g, (c) => (/[0-9a-fA-F]/.test(c) ? "h" : "a"))}`;
+    // A number's sign, integer-ness and count of integer digits: a CRC-32 (ten digits) is not the
+    // shape of a Roman numeral's value (four at most).
+    if (typeof x === "number")
+      return Number.isFinite(x)
+        ? `${Number.isInteger(x) ? "int" : "num"}:${x < 0 ? "-" : "+"}${String(Math.trunc(Math.abs(x))).length}`
+        : null;
+    if (x === null) return "null";
+    if (Array.isArray(x)) {
+      const parts = x.map(of);
+      return parts.includes(null) ? null : `[${parts.join(",")}]`;
+    }
+    if (typeof x === "object") {
+      const parts = Object.keys(x as object)
+        .sort()
+        .map((k) => [k, of((x as Record<string, unknown>)[k])] as const);
+      return parts.some(([, t]) => t === null)
+        ? null
+        : `{${parts.map(([k, t]) => `${JSON.stringify(k)}:${t}`).join(",")}}`;
+    }
+    return null;
+  };
+  return of(v);
+}
+
+/** A candidate a `check` shows (#2347 (ii)): its contract line and its outputs on the failed examples. */
+export interface CheckShown {
+  readonly id: string;
+  readonly contract: string;
+  readonly outputs: readonly {
+    readonly args: string;
+    readonly expected: string;
+    readonly returns: string;
+  }[];
+}
+
+/** How many candidates a `check` shows. */
+export const CHECK_SHOWN = 3;
+
+/**
+ * When no candidate reproduces every example (#2347 (ii), approved as `check` at 00:45 UTC 12-28):
+ * the candidates that, on every example they fail, return a value of the same shape as the one
+ * expected, where a value was expected, without throwing, without returning an argument as it was
+ * given, and without one value for expected values that differ. Their outputs are shown beside the session's own, which may be the wrong ones; nothing is
+ * decided or fetched. A candidate that fails a postcondition, or fails an example that expects a
+ * throw, is not one.
+ */
+export function checkCandidates(
+  ordered: readonly { readonly id: string; readonly contract: string }[],
+  runs: ReadonlyMap<string, ExampleRun>,
+  loadedById: ReadonlyMap<string, Loaded>,
+  examples: readonly ModuleExample[],
+): CheckShown[] {
+  const shown: CheckShown[] = [];
+  for (const { id, contract } of ordered) {
+    if (shown.length >= CHECK_SHOWN) break;
+    const run = runs.get(id);
+    const loaded = loadedById.get(id);
+    if (run?.executable !== true || loaded === undefined || run.passed === run.total) continue;
+    // A candidate that fails a postcondition fails on more than a value: it is not one.
+    if ((run.failed ?? []).some((l) => l.startsWith("postconditions"))) continue;
+    const outputs: { args: string; expected: string; returns: string }[] = [];
+    let fits = true;
+    // Every example, not only the failures the run recorded: a run may stop at its first failure.
+    for (const ex of examples) {
+      if (ex.throws === true || !("returns" in ex)) {
+        // An example that expects a throw: the candidate must throw there too.
+        const got = ex.throws === true ? callShown(loaded, ex.args) : undefined;
+        if (got !== undefined && !("throws" in got)) {
+          fits = false;
+          break;
+        }
+        continue;
+      }
+      const got = callShown(loaded, ex.args);
+      if (!("key" in got)) {
+        fits = false;
+        break;
+      }
+      const wantKey = valueKey(ex.returns);
+      if (got.key === wantKey) continue;
+      const want = shapeOf(wantKey);
+      if (want === null || want !== shapeOf(got.key)) {
+        fits = false;
+        break;
+      }
+      if (ex.args.some((a) => valueKey(a) === got.key)) {
+        fits = false;
+        break;
+      }
+      outputs.push({
+        args: shownKey(JSON.stringify(ex.args) ?? "[]"),
+        expected: shownValue(ex.returns),
+        returns: got.returns,
+      });
+    }
+    // A constant output has the shape of anything: where the expected values differ and the
+    // candidate gives one value on all of them, it is not one.
+    const constant =
+      outputs.length > 1 &&
+      new Set(outputs.map((o) => o.expected)).size > 1 &&
+      new Set(outputs.map((o) => o.returns)).size === 1;
+    // One failed example is a near miss, which has its own line (nearMissLine): a check needs two.
+    if (fits && !constant && outputs.length >= 2) shown.push({ id, contract, outputs });
+  }
+  return shown;
 }
 
 /**
@@ -1426,6 +1553,16 @@ async function fetchesIdle(maxMs = 60_000): Promise<void> {
   while (fetchesRunning > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
 }
 
+/**
+ * Resolves when no fetch runs and no readable passes are in flight, or after `maxMs` whatever: the
+ * warm-up's emits wait for both (preEmitRoots).
+ */
+async function fetchesAndPassesIdle(maxMs = 600_000): Promise<void> {
+  const until = Date.now() + maxMs;
+  while ((fetchesRunning > 0 || inFlight.size > 0) && Date.now() < until)
+    await new Promise((r) => setTimeout(r, 200));
+}
+
 /** cachedIndex once it has resolved (loadCatalog reads it without waiting on one being built). */
 let builtIndex: ModuleIndex | undefined;
 let cachedEmbedder:
@@ -1794,6 +1931,12 @@ export async function servedCRoot(index: ModuleIndex, id: string): Promise<strin
  * Emit every root in the index once, for the server's warm-up (#2347): a lookup's candidates then
  * load from emittedRoot's cache, not by emitting, so its budget covers running them. Each root
  * yields to the event loop first, so a session's call is not held behind the whole pass.
+ *
+ * The emits run on a worker under a capped heap (warm-worker.ts; the steward, #1667 12-27 12:45),
+ * so their garbage never lands on the server's heap; the worker is ended whenever a fetch starts,
+ * which frees its heap for the fetch, and started again once no fetch runs. A root whose emit runs
+ * past the cap is left to a lookup, which emits it as before. Without a worker file (a single
+ * executable, or `deps` that are not the server's own) the emits run here.
  */
 export async function preEmitRoots(
   deps: ModuleToolDeps = defaultModuleDeps,
@@ -1801,14 +1944,142 @@ export async function preEmitRoots(
 ): Promise<number> {
   if (indexFromServer) return 0;
   const index = await deps.loadIndex(http as HttpClient);
+  const url = deps === defaultModuleDeps ? warmWorkerUrl() : null;
   let emitted = 0;
-  for (const entry of index.entries) {
-    await new Promise((r) => setImmediate(r));
-    await fetchesIdle();
-    if ((await emittedRoot(entry)) !== null) emitted++;
+  if (url === null) {
+    for (const entry of index.entries) {
+      await new Promise((r) => setImmediate(r));
+      await fetchesIdle();
+      if ((await emittedRoot(entry)) !== null) emitted++;
+    }
+    await saveEmittedRoots();
+    return emitted;
+  }
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const path = projectRegistryPath();
+  lastRegistryPath = path;
+  await readEmittedDisk(path);
+  const warm = new WarmWorker(url, path);
+  try {
+    for (const entry of index.entries) {
+      await new Promise((r) => setImmediate(r));
+      // Paused while a fetch runs, and until its readable passes are done (the steward, #1667
+      // 12-27 14:45): the passes run on after the fetch answers, and a warm-up worker beside them
+      // stacked on their memory.
+      if (fetchesRunning > 0 || inFlight.size > 0) {
+        warm.end();
+        await fetchesAndPassesIdle();
+      }
+      const memo = `${path}\0${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+      const known = keyById.get(memo);
+      const knownHit = known === undefined ? undefined : emittedCache.get(known);
+      if (knownHit !== undefined) {
+        if (knownHit !== null) emitted++;
+        continue;
+      }
+      const made = await warm.emit(entry);
+      if (made === undefined) continue;
+      if (keyById.get(memo) !== made.key && emittedDisk !== undefined) emittedDisk.dirty = true;
+      keyById.set(memo, made.key);
+      if (made.out === undefined) {
+        if ((emittedCache.get(made.key) ?? null) !== null) emitted++;
+        continue;
+      }
+      if (emittedCache.size >= EMITTED_CACHE_MAX)
+        emittedCache.delete(emittedCache.keys().next().value as string);
+      emittedCache.set(made.key, made.out);
+      if (emittedDisk !== undefined) emittedDisk.dirty = true;
+      if (made.out !== null) emitted++;
+    }
+  } finally {
+    warm.end();
   }
   await saveEmittedRoots();
   return emitted;
+}
+
+/** `YAKCC_WARM_HEAP_MB`: the warm-up worker's heap cap; 256 unset. */
+export function warmHeapMb(): number {
+  const v = Number(process.env.YAKCC_WARM_HEAP_MB);
+  return Number.isFinite(v) && v > 0 ? v : 256;
+}
+
+/** The warm-up worker's file beside this one (built), or its source (tests); null where neither is. */
+function warmWorkerUrl(): URL | null {
+  for (const f of ["./warm-worker.js", "./warm-worker.ts"]) {
+    const url = new URL(f, import.meta.url);
+    try {
+      if (existsSync(fileURLToPath(url))) return url;
+    } catch {
+      // Not a file URL (a single executable): no worker.
+    }
+  }
+  return null;
+}
+
+/**
+ * The warm-up's worker (warm-worker.ts), started when a root is asked of it and ended by end(): the
+ * server's keys go with it at each start, so it emits only what the server does not hold.
+ */
+class WarmWorker {
+  private worker: Worker | undefined;
+
+  constructor(
+    private readonly url: URL,
+    private readonly path: string,
+  ) {}
+
+  /** The root's key and text, or undefined where its emit failed or ran past the heap cap. */
+  emit(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): Promise<WarmEmitted | undefined> {
+    if (this.worker === undefined) {
+      this.worker = newCappedWorker(this.url, {
+        resourceLimits: { maxOldGenerationSizeMb: warmHeapMb() },
+        workerData: { path: this.path, cached: [...emittedCache.keys()] },
+      });
+      // A server that is closing does not wait for its warm-up.
+      this.worker.unref();
+      // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts): past it, the
+      // worker is ended, and the root it was emitting is left to a lookup.
+      const capped = this.worker;
+      capWorkerHeap(capped, warmHeapMb(), () => void capped.terminate());
+    }
+    const worker = this.worker;
+    return new Promise((resolve) => {
+      const done = (made: WarmEmitted | undefined) => {
+        worker.off("message", onMessage);
+        worker.off("error", onError);
+        worker.off("exit", onExit);
+        resolve(made);
+      };
+      const onMessage = (m: { made?: WarmEmitted }) => done(m.made);
+      // Past the heap cap, or any other end of the worker: this root is left to a lookup, and the
+      // next one starts a fresh worker.
+      const onError = () => {
+        if (this.worker === worker) this.worker = undefined;
+        void worker.terminate();
+        done(undefined);
+      };
+      const onExit = () => {
+        if (this.worker === worker) this.worker = undefined;
+        done(undefined);
+      };
+      worker.on("message", onMessage);
+      worker.on("error", onError);
+      worker.on("exit", onExit);
+      worker.postMessage({ entry });
+    });
+  }
+
+  /** Ends the worker, freeing its heap; the next emit starts another. */
+  end(): void {
+    const w = this.worker;
+    this.worker = undefined;
+    if (w !== undefined) void w.terminate();
+  }
 }
 
 /**
@@ -1975,11 +2246,8 @@ function readEmittedDisk(registryPath: string): Promise<void> {
         catalog?: unknown;
         keys?: unknown;
         written?: unknown;
-        tooLarge?: unknown;
       };
       if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
-      if (Array.isArray(j.tooLarge))
-        for (const k of j.tooLarge) if (typeof k === "string") tooLarge.add(k);
       if (typeof j.written === "object" && j.written !== null)
         for (const [k, v] of Object.entries(j.written as Record<string, unknown>)) {
           const w = v as { written?: unknown; note?: unknown };
@@ -2025,7 +2293,6 @@ export async function saveEmittedRoots(): Promise<boolean> {
         roots: Object.fromEntries(emittedCache),
         // Which cached texts are not the strict readable text, and why (FetchWritten).
         written: Object.fromEntries([...writtenByKey].filter(([k]) => emittedCache.has(k))),
-        tooLarge: [...tooLarge],
         catalog: disk.catalog,
         keys,
       }),
@@ -2057,8 +2324,11 @@ export interface FetchWrittenNote {
 }
 
 /**
- * Keys whose readable passes ran past the worker's heap cap (readableHeapMb): not tried again, in
- * this server or the next (the steward, #1667 12-27 03:45), the fetch writing the emitter's text.
+ * Keys whose readable passes ran past the worker's heap cap (readableHeapMb): not tried again in
+ * this server, the fetch writing the emitter's text (the steward, #1667 12-27 03:45). Not kept on
+ * disk: the next server tries the passes once again, since a verdict made on a loaded machine
+ * should not follow a project for good (the steward, #1667 12-28 08:45; lane:native's three hours
+ * measuring one). An older cache file's `tooLarge` list is ignored.
  */
 const tooLarge = new Set<string>();
 
@@ -2158,10 +2428,11 @@ function readableOffThread(
   text: string,
   path: string,
   stored: unknown,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const job = readableQueue.then(
-    () => readableOnWorker(text, path, stored),
-    () => readableOnWorker(text, path, stored),
+    () => readableOnWorker(text, path, stored, undeclared),
+    () => readableOnWorker(text, path, stored, undeclared),
   );
   readableQueue = job.catch(() => {});
   return job;
@@ -2171,21 +2442,40 @@ function readableOnWorker(
   text: string,
   path: string,
   stored: unknown,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const url = readableWorkerUrl();
   if (url === null)
     return import("@yakcc/duc").then((d) =>
-      d.readableFetchText(text, path, stored as Parameters<typeof d.readableFetchText>[2]),
+      d.readableFetchText(
+        text,
+        path,
+        stored as Parameters<typeof d.readableFetchText>[2],
+        undeclared,
+      ),
     );
   return new Promise((resolve, reject) => {
     // The worker's heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
     // of garbage on a 4,207-line text instead of collecting (lane:native, 03:34).
-    const worker = new Worker(url, {
+    const worker = newCappedWorker(url, {
       resourceLimits: { maxOldGenerationSizeMb: readableHeapMb() },
     });
     // A server that is closing does not wait for a text nobody asked for yet.
     worker.unref();
+    const tooLargeError = () => {
+      const big = new Error(
+        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
+      );
+      big.name = "ReadableTooLarge";
+      return big;
+    };
+    // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts).
+    const unwatch = capWorkerHeap(worker, readableHeapMb(), () => {
+      void worker.terminate();
+      reject(tooLargeError());
+    });
     worker.once("message", (m: { made?: { text: string; unchecked?: string }; error?: Error }) => {
+      unwatch();
       void worker.terminate();
       if (m.made !== undefined) resolve(m.made);
       else {
@@ -2195,14 +2485,11 @@ function readableOnWorker(
       }
     });
     worker.once("error", (e: Error & { code?: string }) => {
+      unwatch();
       if (e.code !== "ERR_WORKER_OUT_OF_MEMORY") return reject(e);
-      const big = new Error(
-        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
-      );
-      big.name = "ReadableTooLarge";
-      reject(big);
+      reject(tooLargeError());
     });
-    worker.postMessage({ text, path, stored });
+    worker.postMessage({ text, path, stored, undeclared });
   });
 }
 
@@ -2235,10 +2522,11 @@ function startReadable(
   path: string,
   stored: unknown,
   onDone: (made: { text: string; unchecked?: string }) => void,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const running = inFlight.get(key);
   if (running !== undefined) return running.job;
-  const job = readableOffThread(text, path, stored);
+  const job = readableOffThread(text, path, stored, undeclared);
   inFlight.set(key, { job, started: Date.now(), lines: text.split("\n").length });
   job.then(
     (made) => {
@@ -2251,6 +2539,9 @@ function startReadable(
       notReadyTold.delete(key);
       if (e instanceof Error && e.name === "ReadableTooLarge") {
         tooLarge.add(key);
+        // The verdict is not saved (tooLarge), but the cache file is still written as each root's
+        // passes end, whatever their outcome: the ship gate's `server-memory` counts those writes
+        // to know the passes are over (lane:c, #1667 12-28, after cneckar/yakcc#2773).
         if (emittedDisk !== undefined) emittedDisk.dirty = true;
         void saveEmittedRoots();
       }
@@ -2323,8 +2614,13 @@ export async function prepareFetch(
       const stored = storedFunctions(lowered.from ?? closure);
       if ((await seededTexts(path)).has(readableKey(entry.name, lowered.contents, stored, closure)))
         return;
-      startReadable(key, lowered.contents, lowered.path, stored, (done) =>
-        storeReadable(key, done, exportedInPlace),
+      startReadable(
+        key,
+        lowered.contents,
+        lowered.path,
+        stored,
+        (done) => storeReadable(key, done, exportedInPlace),
+        lowered.undeclared,
       ).catch(() => {});
     } finally {
       await registry.close();
@@ -2391,12 +2687,14 @@ export async function emittedRoot(
       // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
       // The closure is what the emission reads, so its text keys the result: a re-shaved root or
       // callee is a different closure, emitted afresh.
-      const key = createHash("sha256")
-        .update(readable ? "readable strict\0" : "")
-        .update(entry.name)
-        .update("\0")
-        .update(JSON.stringify(closure))
-        .digest("hex");
+      const key = readable
+        ? createHash("sha256")
+            .update("readable strict\0")
+            .update(entry.name)
+            .update("\0")
+            .update(JSON.stringify(closure))
+            .digest("hex")
+        : runnableKey(entry.name, closure);
       if (keyById.get(memo) !== key && emittedDisk !== undefined) emittedDisk.dirty = true;
       keyById.set(memo, key);
       const hit = emittedCache.get(key);
@@ -2429,8 +2727,13 @@ export async function emittedRoot(
         else if (tooLarge.has(key)) made = "too large";
         else {
           const contents = lowered.contents;
-          const job = startReadable(key, contents, lowered.path, stored, (done) =>
-            storeReadable(key, done, exportedInPlace),
+          const job = startReadable(
+            key,
+            contents,
+            lowered.path,
+            stored,
+            (done) => storeReadable(key, done, exportedInPlace),
+            lowered.undeclared,
           );
           // The emitter's text, and its check that it lifts back, while the passes run on their
           // worker, not after the budget (the steward, #1667 12-27 02:45): for `csCzCheck`'s 4,207
@@ -2485,9 +2788,7 @@ export async function emittedRoot(
           ? null
           : readable
             ? exportedInPlace(String(file.contents))
-            : String(file.contents)
-                .replace(/^export \{[^}]*\};\n?/gm, "")
-                .replace(/^export (?=(async )?function |const |let |class )/gm, "");
+            : runnableText(String(file.contents));
       if (readable) lastWritten.set(memo, written);
       // The emitter's text stands in until the readable text is made: never cached in its place.
       if (written.written === "emitter") {
@@ -3049,6 +3350,10 @@ export function makeFindModulesTool(
       if (a.round !== undefined && a.round !== 1 && a.round !== 2)
         return error("invalid_input", "round must be 1 or 2");
       const answering = !asks || a.round === 2;
+      // The answer round of an ask (#2023). Without asks (the default arm) there is no answer round, so
+      // several candidates that pass are still told apart, or decided by the fixed rule, in the one call
+      // (#2347, steward 00:05 UTC 12-28, (i)): only the ask itself is the asks arm's.
+      const answerRound = asks && a.round === 2;
       if (a.parts !== undefined) {
         // Each part searched and decided as a need of its own, asking nothing (#2023).
         if (
@@ -3352,7 +3657,7 @@ export function makeFindModulesTool(
           const among = decided.passing ?? [];
           if (
             decided.decision === "ambiguous" &&
-            !answering &&
+            !answerRound &&
             among.length > 1 &&
             among.every((id) => {
               const r = runs.get(id);
@@ -3385,7 +3690,7 @@ export function makeFindModulesTool(
           // their ask; the answer round and the arm without asks (#2034) are as before.
           if (
             decided.decision === "ambiguous" &&
-            !answering &&
+            !answerRound &&
             distinguishAsk === undefined &&
             among.length > 1
           ) {
@@ -3488,6 +3793,69 @@ export function makeFindModulesTool(
               decision: "unverified",
               why: `none of the candidates was run: the time budget ran out first (${notRun} not run). Decide by reading, or write it yourself`,
             } as typeof decided;
+          // Examples that all expect one result (#2347, the steward 01:45 UTC 12-28) show nothing a
+          // candidate that returns that result anywhere would not also show: on set 1's iban-valid,
+          // four valid IBANs expecting true decided reuse of semver-parser's isString. No reuse or
+          // ambiguous is decided from them; the answer asks for an example whose result differs (a
+          // throw counts as one). The cards still show.
+          const results = new Set(
+            examples.map((e) =>
+              e.throws === true ? "throws" : "returns" in e ? valueKey(e.returns) : "?",
+            ),
+          );
+          if (
+            (decided.decision === "reuse" || decided.decision === "ambiguous") &&
+            examples.length >= MIN_EXAMPLES &&
+            results.size === 1 &&
+            // A function given the same arguments each time (a nullary one) has one result to give.
+            new Set(examples.map((e) => JSON.stringify(e.args))).size > 1 &&
+            !results.has("throws") &&
+            !results.has("?")
+          )
+            decided = {
+              decision: "same-result-examples",
+              why: `every example expects the same result (${shownKey([...results][0] as string)}), so a candidate that reproduces them shows nothing about your need. Add an example whose result differs (for a check, one that fails) and call again`,
+            } as unknown as typeof decided;
+          // A reuse decided while the budget left candidates unrun says how many ran and how many
+          // did not (the steward 01:45 UTC 12-28): "the only one of those run", not "the only one".
+          else if (decided.decision === "reuse" && notRun > 0) {
+            const ran = [...runs.values()].filter((r) => r.executable === true).length;
+            decided = {
+              ...decided,
+              why: `${String(decided.why).replace("the only candidate that reproduces every example", `the only one of the ${ran} candidates run that reproduces every example`)}; ${notRun} were not run within the time budget`,
+            } as typeof decided;
+          }
+          // Nothing reproduces the examples, but some return values of the same shape on every one
+          // they fail (#2347 (ii)): the session's expected values may be the wrong ones. Their outputs
+          // are shown beside them, with each one's contract line; nothing is decided.
+          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES) {
+            const shown = checkCandidates(
+              ordered.map((h) => ({
+                id: h.entry.id,
+                contract: (h.entry.text.split("\n")[0] ?? h.entry.id).slice(0, 300),
+              })),
+              runs,
+              loadedById,
+              examples,
+            );
+            if (shown.length > 0) {
+              const differ = shown.some((x, i) =>
+                shown
+                  .slice(i + 1)
+                  .some((y) =>
+                    x.outputs.some((o) =>
+                      y.outputs.some((p) => p.args === o.args && p.returns !== o.returns),
+                    ),
+                  ),
+              );
+              decided = {
+                decision: "check",
+                check: shown,
+                ...(differ ? { checkDiffer: true } : {}),
+                why: `no candidate reproduces your expected values, but ${shown.length === 1 ? "one returns values" : `${shown.length} return values`} of the same shape on your arguments: your expected values may be wrong`,
+              } as unknown as typeof decided;
+            }
+          }
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
           const ask =
@@ -3554,7 +3922,9 @@ export function makeFindModulesTool(
                   ask,
                   answer: [
                     distinguishAsk !== undefined
-                      ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
+                      ? asks
+                        ? "The candidates differ on these inputs. Add the result your need wants for each as an example (with the examples you gave) and call again with round: 2; the examples will decide."
+                        : "The candidates differ on these inputs. Add the result your need wants for one of them as an example (with the examples you gave) and call again; the examples will decide."
                       : undefined,
                     askParts !== undefined ? PARTS_ANSWER : undefined,
                   ]
