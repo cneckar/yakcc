@@ -109,6 +109,7 @@ describe("conditional: `a ? b : c` of parts that run nothing runs nothing (DEC-S
     // A conditional of numbers is static data too (DEC-SHAVE-STATIC-DATA-001, its overlap): only
     // both rules off make it an effect.
     expect(effectOf("cond.js", "LOW_WORD", "conditional")).toBe("none");
+    expect(effectOf("cond.js", "LOW_WORD", "static-data")).toBe("none");
     expect(effectOf("cond.js", "LOW_WORD", "conditional,static-data")).toBe("some");
   });
 });

@@ -117,7 +117,9 @@ import {
 import type { DucImplementationRow } from "@yakcc/registry";
 import {
   type ImportClause,
+  type NewExpression,
   Node,
+  type NumericLiteral,
   Project,
   ScriptKind,
   SyntaxKind,
@@ -160,7 +162,8 @@ export interface RootImplementation {
  * (DEC-SHAVE-LITERAL-OPERATORS-001), `typescript-helpers` (DEC-SHAVE-TYPESCRIPT-HELPERS-001), and
  * `interop-wildcard`, the wildcard helper back by soundness where its `_typeof` is Babel's
  * (DEC-SHAVE-INTEROP-WILDCARD-001), and `static-data`, a value the shave computes from literals and
- * data no code changes in place (DEC-SHAVE-STATIC-DATA-001).
+ * data no code changes in place (DEC-SHAVE-STATIC-DATA-001), and `typed-arrays`, a typed array or
+ * DataView made at load of literals or of such an array's buffer (DEC-SHAVE-TYPED-ARRAYS-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -173,6 +176,7 @@ export const PURITY_RULES = [
   "typescript-helpers",
   "interop-wildcard",
   "static-data",
+  "typed-arrays",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -683,6 +687,7 @@ function splitStatements(
     writable: new Set<string>(),
     bound: new Set<string>(),
     static: new Map<string, unknown>(),
+    typedArrays: new Map<string, number>(),
   };
   // Data no code changes in place (DEC-SHAVE-STATIC-DATA-001): names declared once and never
   // assigned, no member of them written; and the globals the evaluation takes as built-ins.
@@ -706,6 +711,8 @@ function splitStatements(
     staticData: ready.static,
     globalsBound,
     intrinsicsBound: intrinsicsBoundIn(sf),
+    typedArrays: ready.typedArrays,
+    typedBound: intrinsicsBoundIn(sf, new Set([...Object.keys(TYPED_ARRAYS), "DataView"])),
     ...(cleanRequire !== undefined ? { cleanRequire } : {}),
   });
   if (cleanRequire !== undefined)
@@ -733,6 +740,17 @@ function splitStatements(
     // A statement that may run code may change any value a static one was computed from: none is
     // kept past it. Otherwise each frozen name it binds gets its value, where that is static data.
     let inert = false;
+    // Code that runs may detach a buffer (`transfer()`): no typed array is known past it.
+    if (e === undefined) ready.typedArrays.clear();
+    else if (ruleOn("typed-arrays") && Node.isVariableStatement(l.part.node))
+      for (const d of l.part.node.getDeclarations()) {
+        const n = d.getNameNode();
+        const init = d.getInitializer();
+        if (!Node.isIdentifier(n) || init === undefined || assigned.has(n.getText())) continue;
+        if (lifted.filter((x) => x.declares.includes(n.getText())).length !== 1) continue;
+        const bytes = typedArrayBytes(init, effectNames);
+        if (bytes !== undefined) ready.typedArrays.set(n.getText(), bytes);
+      }
     if (e === undefined) ready.static.clear();
     else if (frozen.size > 0 && Node.isVariableStatement(l.part.node)) {
       const declarations = l.part.node.getDeclarations();
@@ -1437,6 +1455,13 @@ type Names = ReadonlySet<string> & {
    * Undefined: not known, and the rule reads no name.
    */
   readonly bound?: ReadonlySet<string>;
+  /**
+   * Module names a statement before bound, once and never assigned, to a typed array this rule made,
+   * with its byte length; cleared by a statement that may run code (DEC-SHAVE-TYPED-ARRAYS-001).
+   */
+  readonly typedArrays?: ReadonlyMap<string, number>;
+  /** The typed arrays' and DataView's names the file binds or assigns anywhere. */
+  readonly typedBound?: ReadonlySet<string>;
 };
 
 /**
@@ -1671,6 +1696,129 @@ function pureClass(c: Node, moduleNames: Names): boolean {
   return true;
 }
 
+/** The typed array constructors, by name, with their element sizes in bytes. */
+const TYPED_ARRAYS: Readonly<Record<string, number>> = {
+  Int8Array: 1,
+  Uint8Array: 1,
+  Uint8ClampedArray: 1,
+  Int16Array: 2,
+  Uint16Array: 2,
+  Int32Array: 4,
+  Uint32Array: 4,
+  Float32Array: 4,
+  Float64Array: 8,
+  BigInt64Array: 8,
+  BigUint64Array: 8,
+};
+/** The most elements a length or a literal may give: an allocation far below any engine's limit. */
+const MAX_TYPED_LENGTH = 65536;
+
+/** The constructor a `new` calls, where it is a typed array or DataView no part of the file rebinds. */
+function typedCtor(e: Node, names: Names): string | undefined {
+  if (!Node.isNewExpression(e)) return undefined;
+  const callee = e.getExpression();
+  if (!Node.isIdentifier(callee)) return undefined;
+  const name = callee.getText();
+  if (!Object.hasOwn(TYPED_ARRAYS, name) && name !== "DataView") return undefined;
+  if (names.has(name) || names.typedBound === undefined || names.typedBound.has(name))
+    return undefined;
+  return name;
+}
+
+/** A number literal's value, with its sign. */
+function numberLiteral(e: Node): number | undefined {
+  if (Node.isParenthesizedExpression(e)) return numberLiteral(e.getExpression());
+  if (Node.isNumericLiteral(e)) return e.getLiteralValue();
+  if (
+    Node.isPrefixUnaryExpression(e) &&
+    e.getOperatorToken() === SyntaxKind.MinusToken &&
+    Node.isNumericLiteral(e.getOperand())
+  )
+    return -(e.getOperand() as NumericLiteral).getLiteralValue();
+  return undefined;
+}
+
+/**
+ * The byte length of the buffer `e` reads, `<typed array>.buffer`: of a typed array this rule makes,
+ * or of a module name bound to one. `buffer` is %TypedArray%.prototype's accessor, which runs no
+ * code of the program's in an unmodified realm (DEC-SHAVE-INTRINSIC-READ-001 point 3).
+ */
+function bufferBytes(e: Node, names: Names): number | undefined {
+  if (Node.isParenthesizedExpression(e)) return bufferBytes(e.getExpression(), names);
+  if (!Node.isPropertyAccessExpression(e) || e.getName() !== "buffer") return undefined;
+  return typedArrayBytes(e.getExpression(), names);
+}
+
+/**
+ * `typed-arrays` (DEC-SHAVE-TYPED-ARRAYS-001): the byte length of the typed array `e` makes or names,
+ * where making it runs no code and cannot throw: `new T(n)` of a non-negative integer literal,
+ * `new T([…])` of number literals (BigInt literals for `BigInt64Array` and `BigUint64Array`), or
+ * `new T(<typed array>.buffer)` whose length is a whole number of T's elements; or a module name a
+ * statement before bound to one. Undefined otherwise.
+ */
+function typedArrayBytes(e: Node, names: Names): number | undefined {
+  if (!ruleOn("typed-arrays")) return undefined;
+  if (Node.isParenthesizedExpression(e)) return typedArrayBytes(e.getExpression(), names);
+  if (Node.isIdentifier(e)) return names.typedArrays?.get(e.getText());
+  const ctor = typedCtor(e, names);
+  if (ctor === undefined || ctor === "DataView") return undefined;
+  const size = TYPED_ARRAYS[ctor] as number;
+  const args = (e as NewExpression).getArguments() ?? [];
+  if (args.length !== 1) return args.length === 0 ? 0 : undefined;
+  const a = args[0] as Node;
+  const n = numberLiteral(a);
+  if (n !== undefined)
+    return Number.isInteger(n) && n >= 0 && n <= MAX_TYPED_LENGTH ? n * size : undefined;
+  if (Node.isArrayLiteralExpression(a)) {
+    const xs = a.getElements();
+    const big = ctor.startsWith("Big");
+    if (xs.length > MAX_TYPED_LENGTH) return undefined;
+    const ok = xs.every((x) =>
+      big
+        ? Node.isBigIntLiteral(x) ||
+          (Node.isPrefixUnaryExpression(x) &&
+            x.getOperatorToken() === SyntaxKind.MinusToken &&
+            Node.isBigIntLiteral(x.getOperand()))
+        : !Node.isSpreadElement(x) && numberLiteral(x) !== undefined,
+    );
+    return ok ? xs.length * size : undefined;
+  }
+  const bytes = bufferBytes(a, names);
+  return bytes !== undefined && bytes % size === 0 ? bytes : undefined;
+}
+
+/**
+ * The rest of `typed-arrays`: a DataView of such a buffer (never throws), an element read off such
+ * an array by a number literal (an integer-indexed read, no accessor and no prototype), and `===` or
+ * `!==` of parts that run nothing (no conversion).
+ */
+function typedArrayPure(e: Node, names: Names): boolean {
+  if (!ruleOn("typed-arrays")) return false;
+  if (typedArrayBytes(e, names) !== undefined && !Node.isIdentifier(e)) return true;
+  if (typedCtor(e, names) === "DataView") {
+    const args = (e as NewExpression).getArguments() ?? [];
+    return args.length === 1 && bufferBytes(args[0] as Node, names) !== undefined;
+  }
+  if (Node.isElementAccessExpression(e)) {
+    const k = e.getArgumentExpression();
+    return (
+      k !== undefined &&
+      Node.isNumericLiteral(k) &&
+      typedArrayBytes(e.getExpression(), names) !== undefined
+    );
+  }
+  if (Node.isBinaryExpression(e)) {
+    const op = e.getOperatorToken().getKind();
+    return (
+      (op === SyntaxKind.EqualsEqualsEqualsToken ||
+        op === SyntaxKind.ExclamationEqualsEqualsToken) &&
+      pureExpression(e.getLeft(), names) &&
+      pureExpression(e.getRight(), names)
+    );
+  }
+  return false;
+}
+
 /**
  * `literal-arithmetic` (DEC-SHAVE-LITERAL-OPERATORS-001): a Number made by operators from number
  * literals alone (`0x9e3779b1 | 0`, `-1 >>> 0`, `2 ** 32`). Every operand is a Number primitive, so
@@ -1722,6 +1870,7 @@ const NUMBER_OPERATORS = new Set([
 function pureExpression(e: Node, moduleNames: Names): boolean {
   if (Node.isParenthesizedExpression(e)) return pureExpression(e.getExpression(), moduleNames);
   if (ruleOn("literal-arithmetic") && numberOfLiterals(e)) return true;
+  if (typedArrayPure(e, moduleNames)) return true;
   // `conditional` (DEC-SHAVE-LITERAL-OPERATORS-001): `a ? b : c` of parts that run nothing. Testing
   // a value (ToBoolean) calls no code, whatever the value.
   // Each module name it reads must be bound by a statement before it.
