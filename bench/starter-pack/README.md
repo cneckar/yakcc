@@ -2178,6 +2178,35 @@ and 0, on both sides.
 | Lines | 28,807 | 28,791 |
 | `else { if … }` | 0 | 0 |
 
+**A generic export the checker cannot prove (12-28).** Under `--strict` one function the checker
+refuses sends the whole file back to the emitter's text. Two roots did so for a generic return:
+parse-ms' `parseMilliseconds` (`TimeComponents<T>`: TS2322, an object of numbers is not a
+`TimeComponents<T>`) and @justwant/cookie's `defineCookie` (a parser's result assigned to a `T` field).
+`genericsImplemented`, the last candidate before that fallback, writes the declared signature as the
+export's overload and its implementation over `unknown` (no `any`, no cast); callers see the
+declaration unchanged. **Bar, stated before the measure (#1667, 12-28 17:5x): `defineCookie` and
+`parseMilliseconds` each keep at most 2 `$` locals; `elseIf` stays 0; fetch-is-emit 200 of 200, 0
+and 0; no other root's row changes; each lock that moves is named.** Measured against main at
+bed8d5fc on the same fresh shave of the 58 packages:
+
+| Readable (`readable.json`), same shave | main (bed8d5fc) | This change |
+|---|---:|---:|
+| `defineCookie`: `$` locals, lines | 44, 128 | 2, 76 |
+| `parseMilliseconds`: `$` locals, lines | 12, 54 | 7, 40 |
+| `$` locals, all | 5,388 | 5,341 |
+| Locals | 9,444 | 9,397 |
+| Lines | 28,649 | 28,583 |
+| `else { if … }` | 0 | 0 |
+
+**Met for `defineCookie`, a miss for `parseMilliseconds`: 7 against 2.** Its export now has none
+and reads `} else if (millisecondsType === "bigint") { return parseBigint(milliseconds); }`; the 7
+left are its helper `parseNumber`'s, values computed before the object literal that reads them,
+out of the keys' order, which this change does not touch. No other root's row changes;
+fetch-is-emit 200 of 200 the same, 0 and 0. One lock moves, `parseMilliseconds`', by the `else if`
+written after the final rounds (`elseIfChains` moved there from the joins), re-recorded. The other
+14 rows of `readable.json` that differ from the file before are the shave's changes of #2786 and
+#2790, measured the same on main.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
