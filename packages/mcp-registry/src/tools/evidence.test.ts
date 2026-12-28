@@ -4,13 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { loadFunction } from "../behavior.js";
 import { reuseLead } from "./lookup.js";
-import {
-  type ModuleExample,
-  descriptionExample,
-  evidenceInputs,
-  evidenceOf,
-  evidenceSeed,
-} from "./modules.js";
+import { type ModuleExample, evidenceInputs, evidenceOf, evidenceSeed } from "./modules.js";
 
 // The optimal string alignment distance: Levenshtein plus a neighbouring swap as one step.
 const OSA = `function editDistance(a, b) {
@@ -50,16 +44,6 @@ describe("evidenceInputs", () => {
   });
 });
 
-describe("descriptionExample", () => {
-  it("reads a call in call form, and nothing from prose", () => {
-    expect(
-      descriptionExample('Distance. `editDistance("ab", "ba")` returns `1`.', "editDistance"),
-    ).toBe('editDistance("ab", "ba") returns 1');
-    expect(descriptionExample("pad(3) → 03", "pad")).toBe("pad(3) returns 03");
-    expect(descriptionExample("`gmial` is one step from `gmail`.", "editDistance")).toBeUndefined();
-  });
-});
-
 describe("evidenceOf and the reuse answer", () => {
   const loaded = loadFunction(OSA, "editDistance");
   const text =
@@ -70,7 +54,6 @@ describe("evidenceOf and the reuse answer", () => {
     expect(e.line).toMatch(/^The optimal string alignment distance/);
     expect(e.outputs.length).toBeGreaterThan(0);
     expect(e.outputs.length).toBeLessThanOrEqual(3);
-    expect(e.example).toBeUndefined();
   });
 
   it("opens with the module's own words and makes the fetch conditional on its outputs", () => {
@@ -79,17 +62,18 @@ describe("evidenceOf and the reuse answer", () => {
       "pkg#editDistance",
       "the only candidate that reproduces every example",
       'yakcc_get_module({ id: "pkg#editDistance" })',
-      { ...e, example: 'editDistance("ab", "ba") returns 1' },
+      e,
       "editDistance",
     );
     const lines = lead.split("\n");
+    // The id is still read the way the reuse gate and the ship gate read it.
+    expect(/^Decision — reuse (\S+):/.exec(lead)?.[1]).toBe("pkg#editDistance");
     expect(lines[0]).toBe(
-      "Decision — reuse pkg#editDistance, which says of itself: The optimal string alignment distance: Levenshtein plus the swap of two neighbouring characters, each costing one.",
+      "Decision — reuse pkg#editDistance: it says of itself: The optimal string alignment distance: Levenshtein plus the swap of two neighbouring characters, each costing one.",
     );
     expect(lines[1]).toBe("Why: the only candidate that reproduces every example");
-    expect(lines[2]).toBe('For example (its description): editDistance("ab", "ba") returns 1');
-    expect(lines[3]).toMatch(/^On inputs made from your examples it returns: editDistance\("/);
-    expect(lines[4]).toMatch(
+    expect(lines[2]).toMatch(/^On inputs made from your examples it returns: editDistance\("/);
+    expect(lines[3]).toMatch(
       /^Fetch it only if what it says of itself and those outputs are what your need says: yakcc_get_module/,
     );
   });

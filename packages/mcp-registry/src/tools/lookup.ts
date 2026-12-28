@@ -260,8 +260,7 @@ const DECISION_WORD: Record<string, string> = {
  */
 /**
  * A `reuse` answer (#2347, the steward 01:15 UTC 12-28): its first line carries the module's own
- * statement of what it does, then why it was decided, a call its description gives as an example,
- * and its outputs on inputs made from the session's examples, with fetching made conditional on
+ * statement of what it does, then why it was decided, and its outputs on inputs made from the session's examples, with fetching made conditional on
  * those being what the need says. Without evidence (a module that could not be loaded again), the
  * answer is the one before.
  */
@@ -274,9 +273,9 @@ export function reuseLead(
 ): string {
   if (evidence === undefined || evidence.line === "")
     return `Decision — reuse ${id}: ${why}\nFetch it: ${fetch}`;
-  const lines = [`Decision — reuse ${id}, which says of itself: ${evidence.line}`, `Why: ${why}`];
-  if (evidence.example !== undefined)
-    lines.push(`For example (its description): ${evidence.example}`);
+  // "Decision — reuse <id>: " stays as it was: the edit hook's reuse gate, the ship gate and the
+  // benches read the id from it.
+  const lines = [`Decision — reuse ${id}: it says of itself: ${evidence.line}`, `Why: ${why}`];
   if (evidence.outputs.length > 0)
     lines.push(
       `On inputs made from your examples it returns: ${evidence.outputs.map((o) => `${name}(${o.args.replace(/^\[|\]$/g, "")}) → ${o.returns}`).join("; ")}`,

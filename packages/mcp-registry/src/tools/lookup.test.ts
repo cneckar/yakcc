@@ -75,7 +75,7 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
   it("runs the candidates and answers reuse with the fetch line, in a few short lines", async () => {
     const tool = makeLookupTool(deps(), unhurried);
     const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
-    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict, which says of itself: /);
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: it says of itself: /);
     // The steward 01:15 UTC 12-28 (#2347): its outputs on inputs made from the examples, and a
     // fetch made conditional on them.
     expect(r.text).toMatch(/\nWhy: the only candidate that reproduces every example/);
@@ -488,14 +488,14 @@ describe("examples that are ASCII only (#2634 item 9, steward 12-25 18:45; the a
   it("off the arm, a reuse says nothing about ASCII", async () => {
     const tool = makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" });
     const r = await ask(tool, { need: "read a number from UTF-8 text", examples, k: 2 });
-    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict, which says of itself: /);
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: it says of itself: /);
     expect(r.text).not.toContain(ASCII_ONLY_LINE);
   });
 
   it("a reuse decided on ASCII examples says so", async () => {
     const tool = makeLookupTool(deps(), unhurried);
     const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
-    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict, which says of itself: /);
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: it says of itself: /);
     expect(r.text).toContain(ASCII_ONLY_LINE);
   });
 
@@ -514,7 +514,7 @@ describe("examples that are ASCII only (#2634 item 9, steward 12-25 18:45; the a
       examples: [...examples, { args: ["4é"], throws: true }],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict, which says of itself: /);
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: it says of itself: /);
     expect(r.text).not.toContain(ASCII_ONLY_LINE);
   });
 });

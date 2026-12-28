@@ -554,17 +554,17 @@ export function callShown(
 
 /**
  * What a `reuse` answer shows beside the decision (#2347, the steward 01:15 UTC 12-28): the module's
- * own statement of what it does, a call its description gives as an example where it gives one in
- * call form, and its outputs on a few inputs made from the session's own examples. A decision by
+ * own statement of what it does and its outputs on a few inputs made from the session's own examples. A decision by
  * running is only as good as the examples: a Levenshtein need with textbook pairs reproduced by a
  * distance that also counts a neighbouring swap as one step. This is evidence, not a guard: the
  * inputs are made by generic changes (a string reversed, two neighbours swapped, a character dropped
  * or doubled or replaced, an argument made from another of the same type; a number moved by one,
- * doubled, negated or zeroed; an array reversed or shortened), never tuned to a case.
+ * doubled, negated or zeroed; an array reversed or shortened), never tuned to a case. (An example
+ * call from the module's description was ruled out at 01:45 UTC 12-28: 1 of the pack's 200 roots
+ * gives one.)
  */
 export interface Evidence {
   readonly line: string;
-  readonly example?: string;
   readonly outputs: readonly { readonly args: string; readonly returns: string }[];
 }
 export const EVIDENCE_SHOWN = 3;
@@ -648,15 +648,6 @@ export function evidenceInputs(
   return out;
 }
 
-/** A call the description gives in call form (`f(x) returns y`, `f(x) → y`), if it gives one. */
-export function descriptionExample(line: string, name: string): string | undefined {
-  const esc = name.replace(/[$.*+?^()[\]{}|\\]/g, "\\$&");
-  const m = new RegExp(
-    `\`?(${esc}\\([^)]*\\))\`?\\s*(?:returns|gives|→|=>|===?)\\s*\`?([^\`.;,]+)\`?`,
-  ).exec(line);
-  return m ? `${m[1]} returns ${(m[2] as string).trim()}`.slice(0, 200) : undefined;
-}
-
 export function evidenceOf(
   loaded: Loaded,
   text: string,
@@ -672,8 +663,7 @@ export function evidenceOf(
     if (!("key" in got)) continue;
     outputs.push({ args: shownKey(JSON.stringify(args) ?? "[]"), returns: got.returns });
   }
-  const example = descriptionExample(line, name);
-  return { line, ...(example !== undefined ? { example } : {}), outputs };
+  return { line, outputs };
 }
 
 /** One example a candidate fails, with what it returned beside what was expected (#2129). */

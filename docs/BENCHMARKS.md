@@ -140,7 +140,7 @@ Found by checking, not in a session (12-28, cneckar/yakcc#2347). This is the sec
 
 **What changed because of it** (the steward, 01:15 UTC 12-28): a `reuse` answer now carries evidence. This is not a guard.
 - Its first line carries the module's own statement of what it does.
-- If the description gives a call in call form, the answer shows it. One of the pack's 200 roots does.
+- An example call taken from the module's own description was considered and dropped: only one of the pack's 200 roots gives one.
 - It shows the module's outputs on up to three inputs made from the session's own examples by generic changes, and says to fetch only if those are what the need says.
 - **How often it catches the case:** over 30 seeds, the shown inputs include one on which the two distances differ in 14 of 30 (set 1's four examples) and 7 of 30 (set 3's). The generator is not tuned to this case.
 
