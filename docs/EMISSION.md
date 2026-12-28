@@ -16,7 +16,7 @@ A backend (a **lowering**) takes an atom's graph and writes it in the target's t
 - For any other operation, it lowers the atom that operation's label is linked to. A backend never
   carries its own implementation of `Math.sin` or string concatenation.
 - A closure is its own nested graph and becomes its own function.
-- Order of effects is already in the graph (the heap token), so the backend does not decide it.
+- Order of effects is already in the graph (the heap token), so the backend does not decide it. One exception, until the next graph format: where the contract's types left a function's first heap read unordered, the TypeScript emitter writes the read that the token after it names first, so the text lifts back to the same graph (#2793, [DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md#for-the-next-version-the-heap-chains-first-read-unordered-by-the-types-2793)).
 
 Because of the second rule, results agree bit for bit across the TypeScript, native, WasmGC and
 JVM targets, not just approximately.

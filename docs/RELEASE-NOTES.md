@@ -42,8 +42,8 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 
 **Agents**
 - **Supported:** Claude Code. yakcc is run in it on every change.
-- **Set up, not run in the agent:** Windsurf (Devin Desktop), with `init --ide windsurf`. The MCP server and the rules are written where its documentation said on 2026-12-28 it reads them (gate step `windsurf-set-up`). No one has watched the agent use them yet.
-- **Not set up:** Cursor, Cline, Continue and Aider: add the MCP server by hand ([INTEGRATION](INTEGRATION.md#ide-support)).
+- **Set up, not run in the agent:** Windsurf (Devin Desktop) and Cursor (Grok Build), with `init --ide windsurf` or `--ide cursor`. The MCP server and the rules are written where each one's documentation said on 2026-12-28 it reads them (gate steps `windsurf-set-up`, `cursor-set-up`). No one has watched the agents use them yet.
+- **Not set up:** Cline, Continue and Aider: add the MCP server by hand ([INTEGRATION](INTEGRATION.md#ide-support)).
 
 **Seeing what it did and what it cost**
 - `yakcc stats` lists what each session fetched. It names a fetch the session later removed apart from one it kept (cneckar/yakcc#2651).

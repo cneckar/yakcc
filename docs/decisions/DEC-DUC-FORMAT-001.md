@@ -244,3 +244,26 @@ llhttp shaves 64 of 64 functions, and `page_bytes_sum` with musl's `malloc`, aga
 - A receiver re-lifting a version-6 graph's source gets the version-7 graph wherever this applies, and refuses the old one (check 3). The graph is stored at version 7 by shaving its source again.
 - The math roots' table is regenerated; every root changes, because a root commits to the format version.
 - The shipped corpus is migrated by regenerating it and re-pinning the seed.
+
+## For the next version: the heap chain's first read, unordered by the types (#2793)
+
+**The defect.** The lifter writes a function's first heap operation with no token, and the next one reads its value as the token. `byMeaning` makes a string's `.length` and a comparison of numbers unordered, and sends each token past the operations it unorders. It never unorders the first operation, which has no `order` to drop. So where that first operation is such a read, the operation after it keeps the read's value as its token, although no read is ordered any more.
+
+The identity then names which of two unordered reads came first: `a.length < b.length` and `const n = b.length; a.length < n` give two graphs. #2793 P1's measurement found 23 of 1,613 stored graphs that take a token so: 11 admitted starter-pack roots, 4 callees and 8 of the sessions' functions. The 11 roots:
+- `@chainsafe/is-ip@2.1.0` `lib/parse.js#parseIPv4` and `#parseIPv4Mapped`;
+- `react-native-uuid@3.0.0` `dist/cjs/sha1.js#sha1` and `dist/cjs/md5.js#md5`;
+- `@sizucen/slugify@1.0.7` `dist/slugify.js#slugify`;
+- `@pnpm/deps.graph-sequencer@1101.0.1` `lib/index.js#computeStronglyConnectedComponents`;
+- `@textlint/regexp-string-matcher@2.0.4` `lib/regexp-string-matcher.js#createRegExp`;
+- `ip-address@10.7.7` `dist/v6/regular-expressions.js#padGroup`;
+- `base64-url@3.0.1` `dist/index.cjs#unescape`;
+- `pure-xxhash@0.1.0` `src/input.ts#encodeToScratch`;
+- `@magikmaker/email-validator@0.1.0` `dist/index.cjs#editDistance`.
+
+They emit today because the emitter wrote their reads in the source's order.
+
+**Until then.** The TypeScript emitter writes the read the token names before every other heap read the types left unordered in its region (`firstReadOrder`, `ordering.ts`). So the text lifts back to the stored graph. A text that already had that order is written as before.
+
+**The fix, at the next version.** `byMeaning` treats a chain's first operation like any ordered one. When the types unorder it, what read its value as the token reads the heap's start: an ordered operation takes no token and drops `order`, as the lifter writes one after the start; a heap select or a loop's heap carry reads the start's `undefined`.
+
+It is not made now, because every root commits to the format version: all 200 locks and every root in the commons would move a week before the candidate, for 23 graphs (steward, #1667, 12-28).

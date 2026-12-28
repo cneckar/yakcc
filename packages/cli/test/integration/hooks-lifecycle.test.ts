@@ -213,7 +213,8 @@ function hookArtefactPath(adapter: Adapter, targetDir: string, homeDir: string):
     case "claude-code":
       return join(targetDir, ".claude", "settings.json");
     case "cursor":
-      return join(targetDir, ".cursor", "settings.json");
+      // Cursor's MCP file (#2793 P2); the rules file is checked beside it.
+      return join(targetDir, ".cursor", "mcp.json");
     case "cline":
       return join(homeDir, ".config", "cline", "yakcc-cline-hook.json");
     case "continue":
@@ -224,14 +225,6 @@ function hookArtefactPath(adapter: Adapter, targetDir: string, homeDir: string):
     case "aider":
       return join(homeDir, ".aider", "yakcc-aider-hook.json");
   }
-}
-
-/**
- * For cursor: the secondary marker artefact that is also written during install.
- * The settings.json is the primary artefact for idempotency; this is secondary.
- */
-function cursorMarkerPath(targetDir: string): string {
-  return join(targetDir, ".cursor", "yakcc-cursor-hook.json");
 }
 
 /**
@@ -262,21 +255,19 @@ function isYakccMarkerPresent(adapter: Adapter, targetDir: string, homeDir: stri
         | undefined;
       return (preToolUse ?? []).some((entry) => entry.hooks.some((h) => h._yakcc === sentinel));
     }
+    case "cursor":
     case "windsurf": {
-      // The yakcc server in .devin/mcp_config.json, and the rules file yakcc wrote (its marker).
+      // The yakcc server in the agent's MCP file, and the rules file yakcc wrote (its marker).
       const servers = obj.mcpServers as Record<string, unknown> | undefined;
-      const rules = join(targetDir, ".devin", "rules", "yakcc.md");
+      const rules =
+        adapter === "cursor"
+          ? join(targetDir, ".cursor", "rules", "yakcc.mdc")
+          : join(targetDir, ".devin", "rules", "yakcc.md");
       return (
         servers?.yakcc !== undefined &&
         existsSync(rules) &&
         readFileSync(rules, "utf-8").includes(RULES_MARKER)
       );
-    }
-    case "cursor": {
-      // sentinel is on hooks.yakcc._yakcc in settings.json
-      const hooks = obj.hooks as Record<string, unknown> | undefined;
-      const yakccEntry = hooks?.yakcc as Record<string, unknown> | undefined;
-      return yakccEntry?._yakcc === sentinel;
     }
     case "cline":
     case "continue":
@@ -386,10 +377,18 @@ function preSeedSiblingContent(
       };
     }
     case "cursor": {
-      // Write .cursor/settings.json with user content not related to yakcc.
-      // A sibling file user-notes.json in the .cursor dir.
+      // The project's own Cursor MCP server and rule, beside yakcc's (#2793 P2), and user content
+      // in .cursor/settings.json, which removing the old stub keeps.
       const cursorDir = join(targetDir, ".cursor");
-      mkdirSync(cursorDir, { recursive: true });
+      mkdirSync(join(cursorDir, "rules"), { recursive: true });
+      const mcpPath = join(cursorDir, "mcp.json");
+      const rulePath = join(cursorDir, "rules", "team.mdc");
+      writeFileSync(
+        mcpPath,
+        `${JSON.stringify({ mcpServers: { other: { command: "other" } } }, null, 2)}\n`,
+        "utf-8",
+      );
+      writeFileSync(rulePath, "Use tabs.\n", "utf-8");
       const settingsPath = join(cursorDir, "settings.json");
       const notesPath = join(cursorDir, "user-notes.json");
       const userSettings = { "editor.tabSize": 2, hooks: { somethingElse: { cmd: "echo hi" } } };
@@ -400,10 +399,14 @@ function preSeedSiblingContent(
         "utf-8",
       );
       return {
-        paths: [settingsPath, notesPath],
+        paths: [settingsPath, notesPath, rulePath],
         capture: () => ({
           settings: readFileSync(settingsPath, "utf-8"),
           notes: readFileSync(notesPath, "utf-8"),
+          rule: readFileSync(rulePath, "utf-8"),
+          others: Object.keys((readJson(mcpPath).mcpServers as Record<string, unknown>) ?? {})
+            .filter((k) => k !== "yakcc")
+            .join(","),
         }),
       };
     }

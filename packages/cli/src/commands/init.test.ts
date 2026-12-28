@@ -500,28 +500,35 @@ describe("init — --ide flag", () => {
     expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(false);
   });
 
-  it("--ide claude-code,cursor installs both Claude Code and Cursor hooks", async () => {
+  it("--ide claude-code,cursor,continue: Claude Code supported, Cursor set up, continue not set up", async () => {
     const fakeHome = join(tmpDir, "fakehome");
     mkdirSync(join(fakeHome, ".claude"), { recursive: true });
     mkdirSync(join(fakeHome, ".config", "Cursor"), { recursive: true });
+    mkdirSync(join(fakeHome, ".continue"), { recursive: true });
 
     // noOpMirror: this test cares about --ide multi-selection, not mirror
     const logger = new CollectingLogger();
     const code = await init(
-      ["--target", tmpDir, "--ide", "claude-code,cursor", "--no-seed"],
+      ["--target", tmpDir, "--ide", "claude-code,cursor,continue", "--no-seed"],
       logger,
       { overrideHome: fakeHome, runFederation: noOpMirror },
     );
 
     expect(code).toBe(0);
     expect(existsSync(join(tmpDir, ".claude", "settings.json"))).toBe(true);
-    expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(true);
-    // Only Claude Code is said to look in the registry; Cursor is said not to be set up yet
-    // (#2793 P2): init writes no MCP or rules file Cursor reads.
+    // Cursor's own files (#2793 P2), not the first installer's stub.
+    expect(existsSync(join(tmpDir, ".cursor", "mcp.json"))).toBe(true);
+    expect(existsSync(join(tmpDir, ".cursor", "rules", "yakcc.mdc"))).toBe(true);
+    expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(false);
+    // The steward's three states (#1667 12-28 17:45): Claude Code supported, Cursor set up and not
+    // run in the agent, continue not set up.
     const out = logger.logLines.join("\n");
     expect(out).toContain("Your coding agent (claude-code) now looks there");
+    expect(out).toContain(
+      "Set up for cursor: the MCP server and the rules are where Cursor (Grok Build) reads them, as its documentation (https://docs.grok.com/build) said on 2026-12-28. yakcc has not been run in Cursor (Grok Build) yet.",
+    );
     expect(out).toMatch(
-      /Not yet set up for cursor: yakcc does not yet write the MCP and rules files that agent reads/,
+      /Not yet set up for continue: yakcc does not yet write the MCP and rules files that agent reads/,
     );
   });
 

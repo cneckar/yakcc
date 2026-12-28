@@ -1,16 +1,12 @@
 /**
- * hooks-cursor-install.test.ts -- tests for the Cursor hook installer.
+ * hooks-cursor-install.test.ts -- the Cursor set-up (#2793 P2).
  *
- * Production sequence:
- *   hooksCursorInstall(argv, logger)
- *   -> parseArgs -> mkdirSync(.cursor/) -> readCursorSettings -> applyInstall/applyUninstall
- *   -> writeCursorSettings -> writeFileSync(marker) -> addInstalledHook/removeInstalledHook
+ * `hooksCursorInstall` writes the files the agent reads: `.cursor/mcp.json` (the yakcc
+ * server, merged with others) and `.cursor/rules/yakcc.mdc` (the discovery prompt, always applied),
+ * and removes the first version's stub (`.cursor/settings.json` `hooks.yakcc` and its marker file).
+ * Uninstall removes what install wrote, and nothing else.
  *
- * Tests use --target <tmpDir> so no real .cursor/ is touched.
- * WI-759 rc tests (AC1/AC3/AC4/AC5/AC9) included.
- *
- * @decision DEC-CLI-HOOKS-CURSOR-INSTALL-001 -- settings.json + marker installer;
- *   idempotent install/uninstall; WI-759 rc integration.
+ * @decision DEC-CLI-HOOKS-CURSOR-INSTALL-001 (revised), DEC-CLI-AGENT-SETUP-001
  */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
+import { RULES_MARKER } from "../lib/agent-setup.js";
 import { readRc } from "../lib/yakccrc.js";
 import { hooksCursorInstall } from "./hooks-cursor-install.js";
 
@@ -32,157 +29,105 @@ afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
-const CURSOR_MARKER_FILE = "yakcc-cursor-hook.json";
-
-function readCursorSettings(dir: string): Record<string, unknown> | null {
-  const p = join(dir, ".cursor", "settings.json");
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
-}
-
-function readCursorMarker(dir: string): Record<string, unknown> | null {
-  const p = join(dir, ".cursor", CURSOR_MARKER_FILE);
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
-}
-
-// ---------------------------------------------------------------------------
-// Suite 1: Happy path install
-// ---------------------------------------------------------------------------
+const mcpFile = () => join(tmpDir, ".cursor", "mcp.json");
+const rulesFile = () => join(tmpDir, ".cursor", "rules", "yakcc.mdc");
+const readJson = (p: string) => JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
 
 describe("hooksCursorInstall -- install", () => {
-  it("exits 0 on fresh install", async () => {
-    const code = await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    expect(code).toBe(0);
+  it("writes the yakcc MCP server into .cursor/mcp.json, as .mcp.json has it for Claude Code", async () => {
+    expect(await hooksCursorInstall(["--target", tmpDir], new CollectingLogger())).toBe(0);
+    const servers = readJson(mcpFile()).mcpServers as Record<
+      string,
+      { command: string; args: string[] }
+    >;
+    expect(servers.yakcc).toEqual({
+      command: "npx",
+      args: ["-y", "--prefer-offline", `@yakcc/cli@${pkg.version}`, "mcp"],
+    });
   });
 
-  it("creates .cursor/ directory if absent", async () => {
+  it("writes the discovery prompt as an always-applied rule in .cursor/rules/yakcc.mdc", async () => {
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    expect(existsSync(join(tmpDir, ".cursor"))).toBe(true);
+    const rules = readFileSync(rulesFile(), "utf-8");
+    expect(/^---\n(?:.*\n)*?alwaysApply: true\n---\n/.test(rules)).toBe(true);
+    expect(rules).toContain(RULES_MARKER);
+    // The same prompt Claude Code is given, from .yakcc/discovery-prompt.md.
+    const prompt = readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8");
+    expect(rules.endsWith(prompt)).toBe(true);
+    expect(prompt).toContain("yakcc_lookup");
   });
 
-  it("writes .cursor/settings.json with yakcc hook entry", async () => {
+  it("keeps the project's other MCP servers", async () => {
+    mkdirSync(join(tmpDir, ".cursor"), { recursive: true });
+    writeFileSync(mcpFile(), JSON.stringify({ mcpServers: { other: { command: "other" } } }));
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readCursorSettings(tmpDir);
-    expect(settings).not.toBeNull();
-    const hooks = settings?.hooks as Record<string, unknown> | undefined;
-    expect(hooks).toBeDefined();
-    const yakcc = hooks?.yakcc as Record<string, unknown> | undefined;
-    expect(yakcc?._yakcc).toBe("yakcc-hook-v1-cursor");
+    const servers = readJson(mcpFile()).mcpServers as Record<string, unknown>;
+    expect(Object.keys(servers).sort()).toEqual(["other", "yakcc"]);
   });
 
-  it("writes .cursor/yakcc-cursor-hook.json marker file", async () => {
+  it("writes no hook, no stub and no marker", async () => {
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const marker = readCursorMarker(tmpDir);
-    expect(marker).not.toBeNull();
-    expect(marker?.command).toBe(
-      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
+    expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".cursor", "yakcc-cursor-hook.json"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".claude"))).toBe(false);
+  });
+
+  it("removes the first version's stub and marker, keeping the user's own settings", async () => {
+    mkdirSync(join(tmpDir, ".cursor"), { recursive: true });
+    writeFileSync(
+      join(tmpDir, ".cursor", "settings.json"),
+      JSON.stringify({
+        "editor.fontSize": 14,
+        hooks: { yakcc: { command: "yakcc hook-intercept", _yakcc: "yakcc-hook-v1-cursor" } },
+      }),
     );
-    expect(marker?.sessionEnvVar).toBe("CURSOR_SESSION_ID");
+    writeFileSync(join(tmpDir, ".cursor", "yakcc-cursor-hook.json"), "{}");
+    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
+    expect(existsSync(join(tmpDir, ".cursor", "yakcc-cursor-hook.json"))).toBe(false);
+    expect(readJson(join(tmpDir, ".cursor", "settings.json"))).toEqual({ "editor.fontSize": 14 });
   });
 
-  it("logs install confirmation", async () => {
-    const logger = new CollectingLogger();
-    await hooksCursorInstall(["--target", tmpDir], logger);
-    expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
+  it("is idempotent: a second install leaves the same files", async () => {
+    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
+    const first = [readFileSync(mcpFile(), "utf-8"), readFileSync(rulesFile(), "utf-8")];
+    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
+    expect([readFileSync(mcpFile(), "utf-8"), readFileSync(rulesFile(), "utf-8")]).toEqual(first);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Suite 2: Idempotency
-// ---------------------------------------------------------------------------
-
-describe("hooksCursorInstall -- idempotency", () => {
-  it("second install exits 0", async () => {
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const code = await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    expect(code).toBe(0);
-  });
-
-  it("second install does not duplicate yakcc entry in settings.json", async () => {
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readCursorSettings(tmpDir) as Record<string, unknown>;
-    const hooks = settings.hooks as Record<string, unknown>;
-    const yakccEntries = Object.values(hooks).filter(
-      (v) => (v as Record<string, unknown>)?._yakcc === "yakcc-hook-v1-cursor",
-    );
-    expect(yakccEntries.length).toBe(1);
-  });
-
-  it("second install logs already installed", async () => {
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const logger = new CollectingLogger();
-    await hooksCursorInstall(["--target", tmpDir], logger);
-    expect(logger.logLines.some((l) => l.includes("already installed"))).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Suite 3: Uninstall
-// ---------------------------------------------------------------------------
 
 describe("hooksCursorInstall -- uninstall", () => {
-  it("uninstall after install exits 0", async () => {
+  it("removes what install wrote, and the .cursor/ it made", async () => {
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const code = await hooksCursorInstall(
-      ["--target", tmpDir, "--uninstall"],
-      new CollectingLogger(),
-    );
-    expect(code).toBe(0);
+    expect(
+      await hooksCursorInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger()),
+    ).toBe(0);
+    expect(existsSync(join(tmpDir, ".cursor"))).toBe(false);
   });
 
-  it("uninstall removes yakcc entry from .cursor/settings.json", async () => {
+  it("keeps the user's other servers and rules", async () => {
+    mkdirSync(join(tmpDir, ".cursor", "rules"), { recursive: true });
+    writeFileSync(mcpFile(), JSON.stringify({ mcpServers: { other: { command: "other" } } }));
+    writeFileSync(join(tmpDir, ".cursor", "rules", "team.mdc"), "Use tabs.\n");
     await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
     await hooksCursorInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
-    const settings = readCursorSettings(tmpDir) as Record<string, unknown>;
-    const hooks = settings?.hooks as Record<string, unknown> | undefined;
-    expect(hooks?.yakcc).toBeUndefined();
+    expect(Object.keys(readJson(mcpFile()).mcpServers as object)).toEqual(["other"]);
+    expect(readFileSync(join(tmpDir, ".cursor", "rules", "team.mdc"), "utf-8")).toBe("Use tabs.\n");
+    expect(existsSync(rulesFile())).toBe(false);
   });
 
-  it("uninstall when not installed exits 0 with nothing to uninstall message", async () => {
-    mkdirSync(join(tmpDir, ".cursor"), { recursive: true });
+  it("leaves a rules file yakcc did not write", async () => {
+    mkdirSync(join(tmpDir, ".cursor", "rules"), { recursive: true });
+    writeFileSync(rulesFile(), "The team's own yakcc notes.\n");
+    await hooksCursorInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
+    expect(readFileSync(rulesFile(), "utf-8")).toBe("The team's own yakcc notes.\n");
+  });
+
+  it("with nothing installed, exits 0 and says so", async () => {
     const logger = new CollectingLogger();
-    const code = await hooksCursorInstall(["--target", tmpDir, "--uninstall"], logger);
-    expect(code).toBe(0);
-    expect(logger.logLines.some((l) => l.includes("nothing to uninstall"))).toBe(true);
-  });
-
-  it("uninstall is idempotent -- second uninstall exits 0", async () => {
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    await hooksCursorInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
-    const code = await hooksCursorInstall(
-      ["--target", tmpDir, "--uninstall"],
-      new CollectingLogger(),
-    );
-    expect(code).toBe(0);
+    expect(await hooksCursorInstall(["--target", tmpDir, "--uninstall"], logger)).toBe(0);
+    expect(logger.logLines.join("\n")).toMatch(/nothing to remove/);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Suite 4: Preserves existing settings.json content
-// ---------------------------------------------------------------------------
-
-describe("hooksCursorInstall -- preserves existing settings.json", () => {
-  it("merges hook entry without clobbering unrelated keys", async () => {
-    const cursorDir = join(tmpDir, ".cursor");
-    mkdirSync(cursorDir, { recursive: true });
-    writeFileSync(
-      join(cursorDir, "settings.json"),
-      JSON.stringify({ theme: "dark", myConfig: true }),
-      "utf-8",
-    );
-    await hooksCursorInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readCursorSettings(tmpDir) as Record<string, unknown>;
-    expect(settings.theme).toBe("dark");
-    expect(settings.myConfig).toBe(true);
-    expect((settings.hooks as Record<string, unknown>)?.yakcc).toBeDefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Suite 5: WI-759 -- .yakccrc.json.installedHooks integration (AC1/AC3/AC4/AC5/AC9)
-// ---------------------------------------------------------------------------
 
 describe("hooksCursorInstall -- WI-759 rc integration", () => {
   it("AC3: creates .yakccrc.json when absent", async () => {
