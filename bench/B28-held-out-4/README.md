@@ -10,6 +10,27 @@ The steward approved two changes to the default arm:
 
 This set judges them. It is **written and frozen before either is built**, and each arm runs **once**.
 
+## Result (run once, read once, 12-28): `built` misses three of its four bars
+
+**The rows:** 990 sessions (3 arms × 11 tasks × 30 seeds). `plain` and `built` ran on main ee2d7220, which has (i) and (ii). `shipped` ran on ced66f7f, on the frozen commit. All three used the same registry. Everything is in `results/`: the rows, the summaries, `score.json` and `per-task.txt`.
+
+| bar (on `built`) | value | result |
+|---|---|---|
+| job rate, 7 direct fit tasks (210 sessions) | ≥ 0.85 | **0.762** (160/210): missed. `shipped` 0.676 (142/210) |
+| wrong reuse | 0 | **1**: missed. A `uuid-v1-to-v6` session (seed 18) fetched uuid's `validate` beside `v1ToV6`; the session passed. `shipped` 0 |
+| fetches after a `check` of a module that does not do the job | 0 | 0: met. 7 `uuid-v1-to-v6` sessions ended at `check`, and every fetch after one did the job |
+| pass against plain | not below plain | **327/330** against 328/330: missed by one session. `shipped` 326/330 |
+
+**Beside the bars:**
+- `built` minus `shipped` on the job rate, paired over tasks: +0.086, with a 95% interval of [−0.014, +0.214].
+- Spend over plain: shipped 1.59×, built 1.61×.
+
+**Where the job rate goes:**
+- Most of the lost fit sessions end at `none`, with the reason `none-passes`: 5 candidates recalled, 5 run, 0 reproduce the session's examples. `fnv1a32` 10, `duration-to-ms` 12, `base64url-utf8` 9.
+- The lookup check at the freeze answered `reuse` on these tasks from the spec's own four cases. So the miss lies between the session's examples and the right module: it was not recalled, or the examples were wrong, or the arguments were shaped differently. The rows do not say which yet.
+- (i) and (ii) moved `uuid-v1-to-v6` from 1/30 to 14/30. Little else changed.
+- On the none tasks, `unverified` rose (`max-subarray` 15, `zigzag-rows` 12) without any fetch.
+
 ## Tasks
 
 The steward's condition: at least 6 direct-call fit tasks, at least 3 of them with outputs that cannot be worked out by hand, at least 1 with two equivalent packages in the pack, and 4 tasks with nothing to reuse.

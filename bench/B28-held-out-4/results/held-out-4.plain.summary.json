@@ -1,0 +1,20 @@
+{
+  "model": "claude-haiku-5-5",
+  "seeds": 30,
+  "summary": {
+    "plain": {
+      "n": 330,
+      "passRate": 0.9939393939393939,
+      "dollarsPerPass": 0.005147532469512194,
+      "meanDollars": 0.005116335303030301,
+      "meanTurns": 8.10909090909091,
+      "meanOutputTokens": 3606.609090909091,
+      "meanSeconds": 16.846242424242423,
+      "usedYakcc": 0,
+      "shown": 0,
+      "fetchedTarget": 0,
+      "hookFailures": 0,
+      "incomplete": 0
+    }
+  }
+}
