@@ -23,8 +23,10 @@ The steward's condition: at least 6 direct-call fit tasks, at least 3 of them wi
 | fit | duration-to-ms | @lukeed/ms@2.0.2 `parse` | yes | | medium | 16 |
 | fit | ms-to-parts | parse-ms@5.0.0 `parseMilliseconds` | yes | | medium | 14 |
 | fit | clock-duration | format-duration@4.0.0 `formatDuration` | yes | | medium | 16 |
-| none | run-length, brackets-balanced | | | | small | 10, 11 |
-| none | spiral-order, next-permutation | | | | medium | 10, 12 |
+| none | pascal-row, max-subarray | | | | small | 11, 10 |
+| none | zigzag-rows, next-permutation | | | | medium | 10, 12 |
+
+**The none tasks were replaced once, before any session ran (00:40 UTC 12-28).** The first version repeated three of set 2's none tasks (`rle-encode`, `balanced-brackets`, `spiral-order`). Those tasks are also where (ii)'s guard against false reuse is measured. None of set 4's none tasks is now a task of sets 1–3, or the same algorithm as one.
 
 Every fit task is direct: the module, called as `solve` itself, passes every case. Two of the four "not by hand" tasks have an equivalent package. That is the case (i) acts on.
 

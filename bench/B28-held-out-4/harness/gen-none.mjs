@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Set 4's none tasks: nothing in the pack does them. Cases are the reference solution's answers.
+// Set 4's none tasks: nothing in the pack does them, and none was a task of sets 1-3 (12-28 00:40: the first
+// version repeated three of set 2's; they were replaced before any session ran on the set).
+// Cases are the reference solution's answers.
 //   node bench/B28-held-out-4/harness/gen-none.mjs <repo with built packages> <out.json>
 import { writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -11,93 +13,49 @@ const { transpile } = await import(
 
 const none = [
   {
-    id: "run-length",
+    id: "pascal-row",
     size: "small",
-    spec: 'Write `export function solve(text: string): string` that run-length encodes `text`: each maximal run of the same character becomes the run\'s length followed by the character, so `"aaabcc"` becomes `"3a1b2c"`. Characters are UTF-16 code units; the empty string gives `""`.',
+    spec: "Write `export function solve(n: number): number[]` that returns row `n` of Pascal's triangle, counting from row 0 (`[1]`): row `n` has `n + 1` entries, the first and last are 1, and each other entry is the sum of the two entries above it in row `n - 1`. `n` is a whole number from 0 to 30.",
     referenceScratch:
-      "export function solve(text: string) { let out = ''; for (let i = 0; i < text.length; ) { let j = i; while (j < text.length && text[j] === text[i]) j++; out += String(j - i) + text[i]; i = j; } return out; }",
+      "export function solve(n: number) { let row = [1]; for (let i = 0; i < n; i++) { const next = [1]; for (let j = 1; j < row.length; j++) next.push(row[j - 1] + row[j]); next.push(1); row = next; } return row; }",
+    inputs: [[0], [1], [2], [3], [4], [5], [6], [10], [15], [20], [30]],
+  },
+  {
+    id: "max-subarray",
+    size: "small",
+    spec: "Write `export function solve(values: number[]): number` that returns the largest sum of a non-empty run of consecutive values in `values`, which has at least one value. With every value negative, it is the largest single value.",
+    referenceScratch:
+      "export function solve(values: number[]) { let best = values[0]; let cur = values[0]; for (let i = 1; i < values.length; i++) { cur = Math.max(values[i], cur + values[i]); best = Math.max(best, cur); } return best; }",
     inputs: [
-      [""],
-      ["a"],
-      ["aaabcc"],
-      ["abc"],
-      ["aaaaaaaaaaaa"],
-      ["aabbaa"],
-      ["  x  "],
-      ["1112"],
-      ["zzzzzzzzzzzzzzzzzzzzy"],
-      ["AaAa"],
+      [[1]],
+      [[-1]],
+      [[-2, 1, -3, 4, -1, 2, 1, -5, 4]],
+      [[5, 4, -1, 7, 8]],
+      [[-3, -2, -5]],
+      [[0, 0, 0]],
+      [[2, -1, 2]],
+      [[1, 2, 3, 4]],
+      [[-1, 3, -1, 3, -10, 4]],
+      [[100, -101, 100]],
     ],
   },
   {
-    id: "brackets-balanced",
-    size: "small",
-    spec: "Write `export function solve(text: string): boolean` that tells whether the brackets `()`, `[]` and `{}` in `text` are balanced: every closing bracket closes the most recent unclosed opening bracket of the same kind, and none is left open at the end. Every other character is ignored.",
-    referenceScratch:
-      "export function solve(text: string) { const pair: Record<string, string> = { ')': '(', ']': '[', '}': '{' }; const st: string[] = []; for (const ch of text) { if (ch === '(' || ch === '[' || ch === '{') st.push(ch); else if (ch in pair) { if (st.pop() !== pair[ch]) return false; } } return st.length === 0; }",
-    inputs: [
-      [""],
-      ["()"],
-      ["([]{})"],
-      ["(]"],
-      ["(("],
-      ["))"],
-      ["a(b[c]d)e"],
-      ["{[()()]}"],
-      ["{[(])}"],
-      ["f(x) = [1, {2}]"],
-      ["]["],
-    ],
-  },
-  {
-    id: "spiral-order",
+    id: "zigzag-rows",
     size: "medium",
-    spec: "Write `export function solve(grid: number[][]): number[]` that lists a rectangular grid's values in clockwise spiral order: along the top row left to right, down the right column, along the bottom row right to left, up the left column, then the same for the grid inside, until every value is listed once. An empty grid, or one whose rows are empty, gives `[]`.",
+    spec: "Write `export function solve(text: string, rows: number): string` that writes `text` in a zigzag over `rows` rows and reads it row by row. The characters go down the rows from the first to the last, then diagonally back up to the first, then down again, and so on; the result is all of row 1's characters in order, then row 2's, and so on. With `rows` equal to 1, or not less than the length of `text`, the result is `text`. `rows` is at least 1.",
     referenceScratch:
-      "export function solve(grid: number[][]) { const out: number[] = []; if (grid.length === 0 || grid[0].length === 0) return out; let top = 0, bottom = grid.length - 1, left = 0, right = grid[0].length - 1; while (top <= bottom && left <= right) { for (let c = left; c <= right; c++) out.push(grid[top][c]); for (let r = top + 1; r <= bottom; r++) out.push(grid[r][right]); if (top < bottom) for (let c = right - 1; c >= left; c--) out.push(grid[bottom][c]); if (left < right) for (let r = bottom - 1; r > top; r--) out.push(grid[r][left]); top++; bottom--; left++; right--; } return out; }",
+      "export function solve(text: string, rows: number) { if (rows === 1 || rows >= text.length) return text; const r: string[] = Array(rows).fill(''); let i = 0; let step = 1; for (const ch of text) { r[i] += ch; if (i === 0) step = 1; else if (i === rows - 1) step = -1; i += step; } return r.join(''); }",
     inputs: [
-      [[]],
-      [[[]]],
-      [[[1]]],
-      [[[1, 2, 3]]],
-      [[[1], [2], [3]]],
-      [
-        [
-          [1, 2],
-          [3, 4],
-        ],
-      ],
-      [
-        [
-          [1, 2, 3],
-          [4, 5, 6],
-          [7, 8, 9],
-        ],
-      ],
-      [
-        [
-          [1, 2, 3, 4],
-          [5, 6, 7, 8],
-          [9, 10, 11, 12],
-        ],
-      ],
-      [
-        [
-          [1, 2],
-          [3, 4],
-          [5, 6],
-          [7, 8],
-        ],
-      ],
-      [
-        [
-          [1, 2, 3, 4, 5],
-          [6, 7, 8, 9, 10],
-          [11, 12, 13, 14, 15],
-          [16, 17, 18, 19, 20],
-          [21, 22, 23, 24, 25],
-        ],
-      ],
+      ["PAYPALISHIRING", 3],
+      ["PAYPALISHIRING", 4],
+      ["AB", 1],
+      ["ABCD", 2],
+      ["ABCDE", 5],
+      ["A", 3],
+      ["", 2],
+      ["ABCDEFGHIJ", 3],
+      ["0123456789", 4],
+      ["hello world", 2],
     ],
   },
   {

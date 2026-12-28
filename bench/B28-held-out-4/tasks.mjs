@@ -659,190 +659,163 @@ export const tasks = [
     ],
   },
   {
-    id: "run-length",
+    id: "pascal-row",
     class: "none",
     size: "small",
-    spec: 'Write `export function solve(text: string): string` that run-length encodes `text`: each maximal run of the same character becomes the run\'s length followed by the character, so `"aaabcc"` becomes `"3a1b2c"`. Characters are UTF-16 code units; the empty string gives `""`.',
+    spec: "Write `export function solve(n: number): number[]` that returns row `n` of Pascal's triangle, counting from row 0 (`[1]`): row `n` has `n + 1` entries, the first and last are 1, and each other entry is the sum of the two entries above it in row `n - 1`. `n` is a whole number from 0 to 30.",
     referenceScratch:
-      "export function solve(text: string) { let out = ''; for (let i = 0; i < text.length; ) { let j = i; while (j < text.length && text[j] === text[i]) j++; out += String(j - i) + text[i]; i = j; } return out; }",
+      "export function solve(n: number) { let row = [1]; for (let i = 0; i < n; i++) { const next = [1]; for (let j = 1; j < row.length; j++) next.push(row[j - 1] + row[j]); next.push(1); row = next; } return row; }",
     cases: [
       {
-        args: [""],
-        returns: "",
-      },
-      {
-        args: ["a"],
-        returns: "1a",
-      },
-      {
-        args: ["aaabcc"],
-        returns: "3a1b2c",
-      },
-      {
-        args: ["abc"],
-        returns: "1a1b1c",
-      },
-      {
-        args: ["aaaaaaaaaaaa"],
-        returns: "12a",
-      },
-      {
-        args: ["aabbaa"],
-        returns: "2a2b2a",
-      },
-      {
-        args: ["  x  "],
-        returns: "2 1x2 ",
-      },
-      {
-        args: ["1112"],
-        returns: "3112",
-      },
-      {
-        args: ["zzzzzzzzzzzzzzzzzzzzy"],
-        returns: "20z1y",
-      },
-      {
-        args: ["AaAa"],
-        returns: "1A1a1A1a",
-      },
-    ],
-  },
-  {
-    id: "brackets-balanced",
-    class: "none",
-    size: "small",
-    spec: "Write `export function solve(text: string): boolean` that tells whether the brackets `()`, `[]` and `{}` in `text` are balanced: every closing bracket closes the most recent unclosed opening bracket of the same kind, and none is left open at the end. Every other character is ignored.",
-    referenceScratch:
-      "export function solve(text: string) { const pair: Record<string, string> = { ')': '(', ']': '[', '}': '{' }; const st: string[] = []; for (const ch of text) { if (ch === '(' || ch === '[' || ch === '{') st.push(ch); else if (ch in pair) { if (st.pop() !== pair[ch]) return false; } } return st.length === 0; }",
-    cases: [
-      {
-        args: [""],
-        returns: true,
-      },
-      {
-        args: ["()"],
-        returns: true,
-      },
-      {
-        args: ["([]{})"],
-        returns: true,
-      },
-      {
-        args: ["(]"],
-        returns: false,
-      },
-      {
-        args: ["(("],
-        returns: false,
-      },
-      {
-        args: ["))"],
-        returns: false,
-      },
-      {
-        args: ["a(b[c]d)e"],
-        returns: true,
-      },
-      {
-        args: ["{[()()]}"],
-        returns: true,
-      },
-      {
-        args: ["{[(])}"],
-        returns: false,
-      },
-      {
-        args: ["f(x) = [1, {2}]"],
-        returns: true,
-      },
-      {
-        args: ["]["],
-        returns: false,
-      },
-    ],
-  },
-  {
-    id: "spiral-order",
-    class: "none",
-    size: "medium",
-    spec: "Write `export function solve(grid: number[][]): number[]` that lists a rectangular grid's values in clockwise spiral order: along the top row left to right, down the right column, along the bottom row right to left, up the left column, then the same for the grid inside, until every value is listed once. An empty grid, or one whose rows are empty, gives `[]`.",
-    referenceScratch:
-      "export function solve(grid: number[][]) { const out: number[] = []; if (grid.length === 0 || grid[0].length === 0) return out; let top = 0, bottom = grid.length - 1, left = 0, right = grid[0].length - 1; while (top <= bottom && left <= right) { for (let c = left; c <= right; c++) out.push(grid[top][c]); for (let r = top + 1; r <= bottom; r++) out.push(grid[r][right]); if (top < bottom) for (let c = right - 1; c >= left; c--) out.push(grid[bottom][c]); if (left < right) for (let r = bottom - 1; r > top; r--) out.push(grid[r][left]); top++; bottom--; left++; right--; } return out; }",
-    cases: [
-      {
-        args: [[]],
-        returns: [],
-      },
-      {
-        args: [[[]]],
-        returns: [],
-      },
-      {
-        args: [[[1]]],
+        args: [0],
         returns: [1],
       },
       {
-        args: [[[1, 2, 3]]],
-        returns: [1, 2, 3],
+        args: [1],
+        returns: [1, 1],
       },
       {
-        args: [[[1], [2], [3]]],
-        returns: [1, 2, 3],
+        args: [2],
+        returns: [1, 2, 1],
       },
       {
-        args: [
-          [
-            [1, 2],
-            [3, 4],
-          ],
-        ],
-        returns: [1, 2, 4, 3],
+        args: [3],
+        returns: [1, 3, 3, 1],
       },
       {
-        args: [
-          [
-            [1, 2, 3],
-            [4, 5, 6],
-            [7, 8, 9],
-          ],
-        ],
-        returns: [1, 2, 3, 6, 9, 8, 7, 4, 5],
+        args: [4],
+        returns: [1, 4, 6, 4, 1],
       },
       {
-        args: [
-          [
-            [1, 2, 3, 4],
-            [5, 6, 7, 8],
-            [9, 10, 11, 12],
-          ],
-        ],
-        returns: [1, 2, 3, 4, 8, 12, 11, 10, 9, 5, 6, 7],
+        args: [5],
+        returns: [1, 5, 10, 10, 5, 1],
       },
       {
-        args: [
-          [
-            [1, 2],
-            [3, 4],
-            [5, 6],
-            [7, 8],
-          ],
-        ],
-        returns: [1, 2, 4, 6, 8, 7, 5, 3],
+        args: [6],
+        returns: [1, 6, 15, 20, 15, 6, 1],
       },
       {
-        args: [
-          [
-            [1, 2, 3, 4, 5],
-            [6, 7, 8, 9, 10],
-            [11, 12, 13, 14, 15],
-            [16, 17, 18, 19, 20],
-            [21, 22, 23, 24, 25],
-          ],
-        ],
+        args: [10],
+        returns: [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1],
+      },
+      {
+        args: [15],
+        returns: [1, 15, 105, 455, 1365, 3003, 5005, 6435, 6435, 5005, 3003, 1365, 455, 105, 15, 1],
+      },
+      {
+        args: [20],
         returns: [
-          1, 2, 3, 4, 5, 10, 15, 20, 25, 24, 23, 22, 21, 16, 11, 6, 7, 8, 9, 14, 19, 18, 17, 12, 13,
+          1, 20, 190, 1140, 4845, 15504, 38760, 77520, 125970, 167960, 184756, 167960, 125970,
+          77520, 38760, 15504, 4845, 1140, 190, 20, 1,
         ],
+      },
+      {
+        args: [30],
+        returns: [
+          1, 30, 435, 4060, 27405, 142506, 593775, 2035800, 5852925, 14307150, 30045015, 54627300,
+          86493225, 119759850, 145422675, 155117520, 145422675, 119759850, 86493225, 54627300,
+          30045015, 14307150, 5852925, 2035800, 593775, 142506, 27405, 4060, 435, 30, 1,
+        ],
+      },
+    ],
+  },
+  {
+    id: "max-subarray",
+    class: "none",
+    size: "small",
+    spec: "Write `export function solve(values: number[]): number` that returns the largest sum of a non-empty run of consecutive values in `values`, which has at least one value. With every value negative, it is the largest single value.",
+    referenceScratch:
+      "export function solve(values: number[]) { let best = values[0]; let cur = values[0]; for (let i = 1; i < values.length; i++) { cur = Math.max(values[i], cur + values[i]); best = Math.max(best, cur); } return best; }",
+    cases: [
+      {
+        args: [[1]],
+        returns: 1,
+      },
+      {
+        args: [[-1]],
+        returns: -1,
+      },
+      {
+        args: [[-2, 1, -3, 4, -1, 2, 1, -5, 4]],
+        returns: 6,
+      },
+      {
+        args: [[5, 4, -1, 7, 8]],
+        returns: 23,
+      },
+      {
+        args: [[-3, -2, -5]],
+        returns: -2,
+      },
+      {
+        args: [[0, 0, 0]],
+        returns: 0,
+      },
+      {
+        args: [[2, -1, 2]],
+        returns: 3,
+      },
+      {
+        args: [[1, 2, 3, 4]],
+        returns: 10,
+      },
+      {
+        args: [[-1, 3, -1, 3, -10, 4]],
+        returns: 5,
+      },
+      {
+        args: [[100, -101, 100]],
+        returns: 100,
+      },
+    ],
+  },
+  {
+    id: "zigzag-rows",
+    class: "none",
+    size: "medium",
+    spec: "Write `export function solve(text: string, rows: number): string` that writes `text` in a zigzag over `rows` rows and reads it row by row. The characters go down the rows from the first to the last, then diagonally back up to the first, then down again, and so on; the result is all of row 1's characters in order, then row 2's, and so on. With `rows` equal to 1, or not less than the length of `text`, the result is `text`. `rows` is at least 1.",
+    referenceScratch:
+      "export function solve(text: string, rows: number) { if (rows === 1 || rows >= text.length) return text; const r: string[] = Array(rows).fill(''); let i = 0; let step = 1; for (const ch of text) { r[i] += ch; if (i === 0) step = 1; else if (i === rows - 1) step = -1; i += step; } return r.join(''); }",
+    cases: [
+      {
+        args: ["PAYPALISHIRING", 3],
+        returns: "PAHNAPLSIIGYIR",
+      },
+      {
+        args: ["PAYPALISHIRING", 4],
+        returns: "PINALSIGYAHRPI",
+      },
+      {
+        args: ["AB", 1],
+        returns: "AB",
+      },
+      {
+        args: ["ABCD", 2],
+        returns: "ACBD",
+      },
+      {
+        args: ["ABCDE", 5],
+        returns: "ABCDE",
+      },
+      {
+        args: ["A", 3],
+        returns: "A",
+      },
+      {
+        args: ["", 2],
+        returns: "",
+      },
+      {
+        args: ["ABCDEFGHIJ", 3],
+        returns: "AEIBDFHJCG",
+      },
+      {
+        args: ["0123456789", 4],
+        returns: "0615724839",
+      },
+      {
+        args: ["hello world", 2],
+        returns: "hlowrdel ol",
       },
     ],
   },
