@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
+import { byMeaning, contractSignature } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import {
   LiftBackError,
@@ -32,6 +33,40 @@ const emitted = (s: StoredFunction): string =>
   );
 
 describe("the emitted text lifted back to the stored graph (#2348, the steward 12-25 06:45)", () => {
+  it("writes the read the heap token names first, where the contract's types left the reads unordered (#2793)", () => {
+    // A session's edit distance, cut down: the string reads are unordered under the contract's
+    // types, but the write after them still takes `a.length`'s value as its token (the lifter's first
+    // heap operation). Written with `b.length` first, the text lifted again named that one.
+    const source = [
+      "function solve(a: string, b: string): number {",
+      "  if (a.length < b.length) {",
+      "    const tmp = a;",
+      "    a = b;",
+      "    b = tmp;",
+      "  }",
+      "  if (b.length === 0) {",
+      "    return a.length;",
+      "  }",
+      "  const prev: number[] = [];",
+      "  prev[0] = 1;",
+      "  return prev[0];",
+      "}",
+    ].join("\n");
+    const meaning = contractSignature({
+      inputs: [{ type: "string" }, { type: "string" }],
+      outputs: [{ type: "number" }],
+    });
+    const s: StoredFunction = {
+      name: "solve",
+      graph: byMeaning(liftAtom(source), meaning),
+      meaning,
+    };
+    const raw = emitted(s);
+    expect(raw.indexOf("$v0.length")).toBeLessThan(raw.indexOf("$v1.length"));
+    expect(() => liftBack(raw, [s])).not.toThrow();
+    expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
+  });
+
   const clampSource = [
     "function clamp(x, lo, hi) {",
     "  if (x < lo) return lo;",

@@ -1,0 +1,67 @@
+# B29: what the growth loop does today (#2793 P1, measurement first)
+
+The steward's 16:45 UTC 12-28 on #1667: before anything is built for #2793's growth loop, take the finished code of 30 real agent sessions, shave it session by session into one fresh local registry, and report:
+- roots per project;
+- how many pass admission, and why the others do not;
+- how many the duplicate check links to an existing root or to another session's;
+- whether a later session's lookup finds an earlier session's function.
+
+**This is a measurement. It has no bar** and passes or fails nothing.
+
+## Which sessions (fixed before the run)
+
+Every row of B18 and held-out sets 1–3 (B25, B26, B27) carries the session's final `solution.ts` as `code`. Set 4 (B28) is not committed yet: its run ends about 01:00 on 12-29. It joins in a second run, and this one stays as it is.
+
+A session counts when **the agent wrote the code**: it passed its hidden cases, fetched nothing, and its file is not a served bundle (`agentWrote` in `measure.mjs`).
+
+The sessions are chosen like this:
+- **Tasks.** From each set, the tasks with such sessions are ordered by `sha256("p1:<set>/<task>")`, and the first 4, 4, 4 and 3 are taken: 15 tasks.
+- **Two sessions per task.** The first such row in file order, then the first row from the other arm. If no row from the other arm qualifies, the next seed is taken; failing that, the next row.
+- **Order.** The 15 first sessions in rank order, then the 15 second sessions in the same order. As in #2793's waves, a task's two sessions are 15 apart.
+
+`node bench/B29-growth-p1/measure.mjs --select-only` prints the list.
+
+## What is done, per session, in order
+
+The registry is what a user starts with: `yakcc init --local` in a fresh git repository, which gives the starter pack and sends nothing. Every process runs with `YAKCC_AIRGAP=1`. Each session's code goes in `sessions/<sNN-set-task>/solution.ts` inside that project.
+
+1. **The lookup comes first**, against the registry as the earlier sessions left it. It is `yakcc_find_modules`' lookup, as the held-out harnesses call it:
+   - the need is the spec's first sentence;
+   - the examples are the first four cases.
+
+   We record the decision, the session roots the result names, and whether one of them is an earlier session's code for the same task.
+2. **`yakcc shave <dir>`.** The roots come from the shave's own catalog (`yakcc roots <pkg> --json --all`): exported functions and the helpers beside them.
+3. **Admission** applies `bench/starter-pack/emit-check.mjs`'s stages to each root. The session's own module is the published function: `solution.ts` is compiled to `pub/solution.js` with its declaration beside it. The stages are:
+   - emit, twice, with the same bytes, and no import;
+   - `tsc --strict`;
+   - a typed surface the body checks against;
+   - the differential against the session's own function, with its exercise floor;
+   - the machine stage (other time zones and locales).
+
+   The licence, integrity and catalog stages are a package's, so a session has none.
+4. **`yakcc_check_duplicates`** runs on each root, with the session's code, the root's name, the need as its description, and the stored root. Equivalent and near neighbors are recorded as links, as the tool records them for a user. We note whether each neighbor is a starter-pack root or an earlier session's.
+
+## Results
+
+A run writes `results/run.json`, one row per session. The runs below are kept under their own names.
+
+### 12-28, on main 506a0ccd (`results/today.json`) and with cneckar/yakcc#2795 (`results/seed-fingerprints.json`)
+
+The full report is on #2793. In short:
+- **Roots:** 56 from 30 sessions; 23 sessions gave 1.
+- **Admission:** 37 of 56 admitted (`solve`: 21 of 30). The refusals:
+  - 15 at the exercise floor (four examples reach 33–46 of 200 calls, and helpers get none);
+  - 2 at strict;
+  - 1 for a body that does not check against its declared type;
+  - 1 at emit (s12: the lift gives another graph than the stored one).
+- **Duplicate check, links to a starter-pack root:** 0 today. The seed's behavior fingerprints are not copied into a seeded project; #2795 copies them. With it there are 30, of which 4 are wrong: `isLeapYear` ≡ `isZero` on 8 number probes.
+- **Duplicate check, links to an earlier session:** 26 today (19 of them the same task).
+- **Lookup:** each second session's names the first session's function, 15 of 15, and decides `reuse` on it in 14. Two first sessions reused another task's session code.
+
+**Since then, on main:**
+- #2797 is merged: a verdict needs agreement outside the most common answer. Rerun over the same 56 roots, it turns the 4 wrong links to `different`, with counterexamples 4, 16 and 400. All 24 correct starter-pack links and all 25 session links are kept.
+- #2795 is merged after it.
+- s12's emit refusal is fixed by #2799.
+- The exercise refusals and a proposal for what seeds an experiment atom's tests are on #2793: 14 of the 15 pass the same floor at 2,000 calls.
+
+`results/today-no-examples.json` is the first pass, without the sessions' examples as tests: almost every `solve` reached 0 of 200 calls.
