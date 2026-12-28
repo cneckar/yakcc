@@ -391,11 +391,11 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
   try {
     const out = JSON.parse(
       vm.runInContext(
-        `JSON.stringify((function(){ try { var out = __fn.apply(undefined, __dec(JSON.parse(__argsJson))); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out) }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
+        `JSON.stringify((function(){ try { var out = __fn.apply(undefined, __dec(JSON.parse(__argsJson))); if (out !== null && (typeof out === "object" || typeof out === "function") && typeof out.then === "function") { try { out.then(undefined, function () {}); } catch (e) {} return { ok: false, error: "async" }; } return { ok: true, value: __enc(out), cls: (out !== null && typeof out === "object" && !Array.isArray(out) && out.constructor && out.constructor !== Object && typeof out.constructor.name === "string" && out.constructor.name !== "") ? out.constructor.name : undefined }; } catch (e) { return { ok: false, error: (e && e.name) || "Error" }; } })())`,
         f.context,
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
-    ) as { ok: true; value: Tagged } | { ok: false; error: string };
+    ) as { ok: true; value: Tagged; cls?: string } | { ok: false; error: string };
     if (!out.ok) return out;
     const key = outputKey(out.value);
     if (!key.startsWith("#")) return { ok: true, key, informative: !degenerate(out.value) };
@@ -404,7 +404,8 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
       ok: true,
       key,
       informative: !degenerate(out.value),
-      shown: json.length <= SHOWN_JSON_CHARS ? json : `${json.slice(0, SHOWN_JSON_CHARS)}…`,
+      // With its class name where it has one: a SemVer reads as one, not as an anonymous object.
+      shown: `${out.cls ? `${out.cls} ` : ""}${json.length <= SHOWN_JSON_CHARS ? json : `${json.slice(0, SHOWN_JSON_CHARS)}…`}`,
     };
   } catch (err) {
     return {

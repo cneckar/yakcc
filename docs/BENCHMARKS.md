@@ -139,9 +139,10 @@ Found by checking, not in a session (12-28, cneckar/yakcc#2347). This is the sec
 - **What it shows:** "No wrong reuse" has been 0 in every recorded session. That holds only because of which modules were in the pack when those sessions ran. The module is right for its own job, and it stays in what the lookup runs.
 
 **What changed because of it** (the steward, 01:15 UTC 12-28): a `reuse` answer now carries evidence. This is not a guard.
-- Its first line carries the module's own statement of what it does.
+- Its first line carries the module's own statement of what it does, where the card has one. Most of the pack's cards have none: their second line is the call list ("calls SemVer, parse; closure 4 definitions, …"). The first pairing quoted that as the module's own words in 57 of 58 answers, and on B16's `coerce-version` the arm fetched the right module in 5 of 15 sessions against 9. A card without a description now gets no such line (the steward, 06:45 UTC 12-28).
+- An output too large for its key is shown by its class name and start (`SemVer {"build":[],…`), not as "a value too large to show".
 - An example call taken from the module's own description was considered and dropped: only one of the pack's 200 roots gives one.
-- It shows the module's outputs on up to three inputs made from the session's own examples by generic changes, and says to fetch only if those are what the need says.
+- It shows the module's outputs on up to three inputs made from the session's own examples by generic changes, and says to fetch only if what it shows is what the need says.
 - **How often it catches the case:** over 30 seeds, the shown inputs include one on which the two distances differ in 14 of 30 (set 1's four examples) and 7 of 30 (set 3's). The generator is not tuned to this case.
 
 ### Stated, not engineered: what yakcc costs where there is nothing to reuse
