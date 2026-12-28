@@ -3087,7 +3087,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "A lookup sent while a new server builds the project's search index is answered within the first lookup's bar, 5 s, not after the build",
+    what: "A lookup sent while a new server builds the project's search index is answered within the first lookup's bar, 5 s, that the index is being built (with its progress and when to ask again, deciding nothing), and asked again after that wait it decides as usual",
     async run() {
       // The steward, #1667 12-28 12:40: the index build held the server's main thread, so "a
       // lookup sent while a project's index is building waited for the whole build, which is what
@@ -3099,37 +3099,57 @@ const STEPS = [
       const index = join(dir, ".yakcc", "module-index.cache.json");
       rmSync(index, { force: true });
       const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      // One lookup, its text and how long it took.
+      const lookup = async (request) => {
+        const t = Date.now();
+        const r = await request(
+          "tools/call",
+          { name: "yakcc_lookup", arguments: LOOKUP_NEEDS[0] },
+          300_000,
+        );
+        const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        let building = null;
+        try {
+          const o = JSON.parse(text);
+          if (o.index === "building") building = o;
+        } catch {
+          // A decision's text, not JSON.
+        }
+        return { ms: Date.now() - t, text, building };
+      };
       let got;
       try {
         got = await mcpSession(
           entry,
           async (request) => {
             const t0 = Date.now();
-            // When the index is written, watched while the lookup runs.
-            let builtAt = null;
-            const watch = setInterval(() => {
-              if (builtAt === null && existsSync(index)) builtAt = Date.now() - t0;
-            }, 50);
-            try {
-              // Into the warm-up: the index build starts once the server is up.
-              await sleep(3_000);
-              const sent = Date.now() - t0;
-              const building = !existsSync(index);
-              const ms = await timedLookup(request, LOOKUP_NEEDS[0]);
-              while (builtAt === null && Date.now() - t0 < 300_000) await sleep(100);
-              return { ms, sent, building, builtAt };
-            } finally {
-              clearInterval(watch);
+            // Into the warm-up: the index build starts once the server is up.
+            await sleep(3_000);
+            const wasBuilding = !existsSync(index);
+            const first = await lookup(request);
+            // Then as a client told to ask again: after the stated wait, until it decides.
+            let later = first;
+            let asks = 1;
+            while (later.building !== null && Date.now() - t0 < 300_000) {
+              await sleep(later.building.retryAfterSeconds * 1000);
+              later = await lookup(request);
+              asks++;
             }
+            return { first, later, asks, wasBuilding };
           },
           dir,
         );
       } catch (e) {
         return { ok: false, detail: e.message };
       }
+      const { first, later, asks, wasBuilding } = got;
+      const decided = /^Decision — /.test(later.text);
+      const said = first.building
+        ? `the first lookup answered "building" (${first.building.progress?.done} of ${first.building.progress?.total}, ask again in ${first.building.retryAfterSeconds} s) in ${(first.ms / 1000).toFixed(1)} s (bar 5 s)`
+        : `the first lookup answered in ${(first.ms / 1000).toFixed(1)} s without saying the index was building: ${first.text.slice(0, 80)}`;
       return {
-        ok: got.building && got.ms <= 5_000,
-        detail: `${got.building ? "" : "the index was already built when the lookup was sent, so it was not measured during a build; "}sent at ${(got.sent / 1000).toFixed(1)} s, answered in ${(got.ms / 1000).toFixed(1)} s (bar 5 s); the index was written at ${got.builtAt === null ? "no time within 300 s" : `${(got.builtAt / 1000).toFixed(1)} s`}`,
+        ok: wasBuilding && first.building !== null && first.ms <= 5_000 && decided,
+        detail: `${wasBuilding ? "" : "the index was built before the lookup was sent; "}${said}; ${decided ? `asked again as told, it decided on ask ${asks}: ${later.text.slice(0, 60)}` : `it never decided: ${later.text.slice(0, 80)}`}`,
       };
     },
   },

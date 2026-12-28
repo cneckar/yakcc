@@ -18,6 +18,8 @@ import {
 import { ownEntryTest, recallByFit } from "./modules.js";
 import type { ModuleToolDeps } from "./modules.js";
 
+type ModuleIndex = ReturnType<typeof parseModuleIndex>;
+
 const http = {} as HttpClient;
 // Two readers of a number from text (as modules.test.ts's), typed, so the fast arm's static fit
 // can read their parameters.
@@ -83,6 +85,52 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     // Text, not JSON, and well under the find_modules answer's size.
     expect(() => JSON.parse(r.text)).toThrow();
     expect(r.text.length).toBeLessThan(1200);
+  });
+
+  it("while the index is being built, says so at once with when to ask again, and decides nothing (#1667 12-28 13:40)", async () => {
+    let built: (i: ModuleIndex) => void = () => {};
+    const pending = new Promise<ModuleIndex>((res) => {
+      built = res;
+    });
+    let embedded = 40;
+    const tool = makeLookupTool(
+      deps({
+        loadIndex: () => pending,
+        indexBuilding: () => ({ done: embedded, total: 200, secondsLeft: 8 }),
+      }),
+      unhurried,
+    );
+    const t = Date.now();
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(Date.now() - t).toBeLessThan(5_000);
+    expect(JSON.parse(r.text)).toMatchObject({
+      index: "building",
+      retryAfterSeconds: 8,
+      progress: { done: 40, total: 200 },
+    });
+    expect(r.text).not.toMatch(/Decision/);
+    expect(r.funnel).toMatchObject({ decision: "building", why: "index-building", candidates: [] });
+    // Once it is built, the same lookup decides as usual.
+    embedded = 200;
+    built(index);
+    const again = await ask(makeLookupTool(deps({ indexBuilding: () => null }), unhurried), {
+      need: "read a number from text",
+      examples,
+      k: 2,
+    });
+    expect(again.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
+  });
+
+  it("an index that loads within the wait is searched, not reported as building", async () => {
+    const tool = makeLookupTool(
+      deps({
+        loadIndex: () => new Promise((res) => setTimeout(() => res(index), 300)),
+        indexBuilding: () => ({ done: 199, total: 200, secondsLeft: 1 }),
+      }),
+      unhurried,
+    );
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.text).toMatch(/^Decision — reuse lib\/parseStrict: /);
   });
 
   it("carries the search's own result for the funnel, out of what is sent to the model", async () => {

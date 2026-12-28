@@ -113,6 +113,8 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 **Installing needs `better-sqlite3`'s prebuilt binary from GitHub, or a compiler.** The registry's SQLite module downloads its binary at install and builds one where it cannot, so an install with no GitHub and no compiler fails (TROUBLESHOOTING says what to allow or install). `sharp`, which failed the same way and which `@yakcc/cli` 0.8.0-alpha.0 installed with its embedding library, is no longer installed: the CLI bundles the library without it (cneckar/yakcc#2769, gate step `install-without-sharp`).
 
+**A project's first server after a fresh clone builds its search index first.** `init` builds the index and `yakcc shave` refreshes it, so a server builds it only in a clone of a project (the index file is not committed) or with it deleted: about 20 s per thousand roots on a 4-core machine. Meanwhile `yakcc_lookup` answers at once that the index is being built, with its progress and when to ask again, and decides nothing; the prompt hook says the same in one line and shows no modules.
+
 ## The starter pack
 
 **200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
