@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { reuseLead } from "./lookup.js";
+import { reuseHead } from "./lookup.js";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const READERS: [string, string][] = [
@@ -27,17 +27,12 @@ function patterns(file: string): RegExp[] {
 
 const id = "@magikmaker/email-validator@0.1.0/dist/index.cjs#editDistance";
 const answers = {
-  "with evidence": reuseLead(
-    id,
-    "the only candidate that reproduces every example",
-    "yakcc_get_module({ ... })",
-    {
-      line: "The optimal string alignment distance: Levenshtein plus a neighbouring swap.",
-      outputs: [{ args: '["acb","abc"]', returns: "1" }],
-    },
-    "editDistance",
-  ),
-  "without evidence": reuseLead(id, "why", "yakcc_get_module({ ... })", undefined, "editDistance"),
+  plain: reuseHead(id, "the only candidate that reproduces every example"),
+  "with a caveat and the ASCII line": reuseHead(id, "why", {
+    caveat: "it was the only one of 4 candidates run",
+    ascii: true,
+    fetch: "yakcc_get_module({ ... })",
+  }),
 };
 
 describe("the reuse answer's head, as each of its readers reads it", () => {
