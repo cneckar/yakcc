@@ -368,8 +368,30 @@ export function findLookups(events, yakccTools) {
       const answer = Array.isArray(c.content)
         ? c.content.map((x) => x?.text ?? "").join("")
         : String(c.content ?? "");
-      out.push({ input: calls.get(c.tool_use_id).input ?? null, answer: answer.slice(0, 4000) });
+      out.push({
+        input: calls.get(c.tool_use_id).input ?? null,
+        answer: answer.slice(0, 4000),
+        candidates: lookupCandidates(answer),
+      });
     }
+  }
+  return out;
+}
+
+/**
+ * The candidates a lookup answer listed, in its order, read from the whole answer before the row
+ * keeps its first 4000 characters (steward 20:45 UTC 12-28 on #2347: bench rows record candidate
+ * ids, so a `none` can be traced to recall or to the session's examples without a replay). Each
+ * is its id, its rank, and the checks it passed of the session's examples ("5/6"), where shown.
+ */
+export function lookupCandidates(answer) {
+  const out = [];
+  for (const block of String(answer).split(/^(?=\d+\. )/m)) {
+    const rank = /^(\d+)\. /.exec(block)?.[1];
+    const id = /^\s*id: (\S+)/m.exec(block)?.[1];
+    if (rank === undefined || id === undefined) continue;
+    const passes = /passes (\d+\/\d+) of your examples/.exec(block)?.[1] ?? null;
+    out.push({ rank: Number(rank), id, passes });
   }
   return out;
 }
