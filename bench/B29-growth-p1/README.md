@@ -72,3 +72,33 @@ The full report is on #2793. In short:
 - The exercise refusals: 14 of the 15 pass the same floor at 2,000 calls (#2793). That is the experiment's admission above.
 
 `results/today-no-examples.json` is the first pass, without the sessions' examples as tests: almost every `solve` reached 0 of 200 calls.
+
+### 12-28 evening, the experiment's admission (`results/experiment-admission.json`)
+
+**What ran:**
+- `measure.mjs` and `differential.mjs` as on main at b2dde507 (#2806 and #2807).
+- The packages built at 9cf0a336: #2799's emitter change on 523510cf.
+  - That build still has #2795 and #2797, which #2805 reverted afterwards.
+  - Its duplicate check found no starter-pack function, as `results/today.json` did. Its rows are the same as today's: 26 session links.
+- The same 30 sessions and 56 roots.
+
+**Admission: 53 of 56** (`solve`: 29 of 30), against 37 on main this morning.
+- **16 newly admitted:**
+  - the 15 that stopped at the exercise floor;
+  - s12, whose emit #2799 fixed.
+- **Exercised calls, for the admitted roots:** 116 to 1,971 of 2,000, with a median of 1,017.
+- **Each admitted root keeps 200 tests.** Its distinct answers:
+  - 2 for 11 roots, the validators. Their tests are split evenly between the two.
+  - 3 to 122 for 12 roots.
+  - 200 for 30 roots.
+- **The 3 refusals:**
+  - s01 `tokenize`: the agent's own body does not check against its declared type.
+  - s01 `isDigit`, strict: a comparison the emit writes before the test that narrows it. lane:native's narrowing change fixes this.
+  - s10 `solve`, strict: its module is written as a replay, so `parseOne` is read untyped.
+- **s19 `solve`:** a first run of this admission refused it, because two errors the engine raises for the same input are worded differently. #2807 compares such errors by their kind only.
+
+**Lookup:** the same decisions as this morning in all 30 sessions (11 `none`, 18 `reuse`, 1 `same`). Admission decides what is stored and tested, not what the module library finds.
+
+**Duplicate check:** 49 roots also list themselves, the root it is stored under, as `equivalent`.
+- The measure checks after storing, and the tool recognises the root as the caller's own, so it records no link (`unrecorded`: "it is your own root").
+- Those 49 rows, the same count as in this morning's runs, are not counted in the figures here.

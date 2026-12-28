@@ -136,3 +136,51 @@ test("an emit that agrees on its literals passes, and says how many it drew from
   // "strict", "lax" and "none" (the `typeof` test's "string" is a type's name, not a value).
   assert.equal(r.literals, 3);
 });
+
+// An error is known by its kind and its message (the steward's ruling of 19:45 UTC 12-28 on #1667):
+// a function that returns errors naming its input exercises the property with each one, and an
+// emit whose errors say something else does not agree with the package.
+const errorRun = (name, closure) => {
+  const r = spawnSync(
+    process.execPath,
+    [
+      join(here, "differential.mjs"),
+      join(fixtures, "error-pkg", "index.js"),
+      name,
+      join(fixtures, closure),
+      declared,
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test("a function that returns errors with different messages is exercised by them", () => {
+  const r = errorRun("invalid", "error-right.mjs");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // Every error was one answer before: `{}`, and 0 calls exercised it.
+  assert.ok(r.exercised >= 50, JSON.stringify(r));
+});
+
+test("an emit that throws an error of the same kind with another message fails", () => {
+  assert.equal(errorRun("evenLength", "error-right.mjs").ok, true);
+  const r = errorRun("evenLength", "error-wrong.mjs");
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.match(JSON.stringify(r.counterexample), /odd length: \d+/);
+});
+
+test("an emit that returns the package's own error class with another message fails", () => {
+  assert.equal(errorRun("parseFailure", "error-right.mjs").ok, true);
+  const r = errorRun("parseFailure", "error-wrong.mjs");
+  assert.equal(r.ok, false, JSON.stringify(r));
+});
+
+test("an error the engine raises agrees with one it raises for the same call written another way", () => {
+  // `input.missing()` throws "input.missing is not a function"; `m.call(input)` throws "Cannot read
+  // properties of undefined (reading 'call')". Both quote the code, not the function.
+  const r = errorRun("callMissing", "error-right.mjs");
+  assert.equal(r.ok, true, JSON.stringify(r));
+  // A message the function wrote is compared as written, even on an error of the engine's kind.
+  assert.equal(errorRun("callMissing", "error-wrong.mjs").ok, false);
+});
