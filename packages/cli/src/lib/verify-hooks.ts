@@ -85,15 +85,17 @@ export function writtenHookCommands(targetDir: string): { file: string; command:
 }
 
 /**
- * The `.mcp.json` entry `init` wrote, run with `registry check` in place of `mcp` (#2346, steward
+ * The MCP entry `init` wrote, run with `registry check` in place of `mcp` (#2346, steward
  * 12-24 10:10): the same package, through the same shell, opening the registry as the server
- * will. null when there is no yakcc entry ending in `mcp`.
+ * will. `file` is `.mcp.json` for Claude Code, or the MCP file of an agent set up by its files
+ * (`AgentSetup.mcpFile`, #2793 P2). null when there is no yakcc entry ending in `mcp`.
  */
 export function verifyMcpEntry(
   targetDir: string,
   run: HookRunner = runInShell,
+  file = ".mcp.json",
 ): { command: string; ok: boolean; said: string } | null {
-  const servers = (readJson(join(targetDir, ".mcp.json"))?.mcpServers ?? {}) as Record<
+  const servers = (readJson(join(targetDir, file))?.mcpServers ?? {}) as Record<
     string,
     { command?: unknown; args?: unknown }
   >;

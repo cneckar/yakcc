@@ -1705,6 +1705,9 @@ async function agentSetupStep(spec) {
     misses.push(
       `${spec.rulesFile} is not the discovery prompt as a rule applied to every request (${rules.length} characters)`,
     );
+  // init ran the entry it wrote as `registry check`, from the agent's own MCP file (#2793 P2).
+  if (!made.out.includes("MCP server verified"))
+    misses.push(`init did not verify the MCP entry in ${spec.mcpFile}: ${tail(made.out, 2)}`);
   for (const stray of spec.stray)
     if (existsSync(join(dir, stray))) misses.push(`${stray} was written`);
   if (misses.length > 0 || entry === undefined) return { ok: false, detail: misses.join("; ") };
@@ -1775,7 +1778,7 @@ async function agentSetupStep(spec) {
     : `; events: ${events.map((e) => e.kind).join(", ") || "none"}; ledger left: ${existsSync(join(dir, ".yakcc", "fetched.jsonl"))}`;
   return {
     ok,
-    detail: `${ok ? "" : "no kept fetch recorded; "}files: ${spec.mcpFile} (the .mcp.json entry), ${spec.rulesFile} (the discovery prompt, every request); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards${outlived}${kinds}`,
+    detail: `${ok ? "" : "no kept fetch recorded; "}files: ${spec.mcpFile} (the .mcp.json entry, verified by init), ${spec.rulesFile} (the discovery prompt, every request); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards${outlived}${kinds}`,
   };
 }
 

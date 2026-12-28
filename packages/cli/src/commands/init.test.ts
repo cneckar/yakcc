@@ -1668,13 +1668,16 @@ describe("init proves the hook commands it wrote (steward 12-23 17:45, #1667)", 
 });
 
 describe("init runs the MCP entry it wrote as `registry check` (#2346, steward 12-24 10:10)", () => {
-  const run = async (mcp: (command: string) => { code: number; out: string }) => {
+  const run = async (
+    mcp: (command: string) => { code: number; out: string },
+    ide = "claude-code",
+  ) => {
     const saved = process.env.YAKCC_HOOK_VERIFY;
     process.env.YAKCC_HOOK_VERIFY = "";
     try {
       const ran: string[] = [];
       const logger = new CollectingLogger();
-      const code = await init(["--target", tmpDir, "--ide", "claude-code", "--no-seed"], logger, {
+      const code = await init(["--target", tmpDir, "--ide", ide, "--no-seed"], logger, {
         overrideHome: tmpDir,
         runFederation: noOpMirror,
         runHook: (command) => {
@@ -1712,6 +1715,23 @@ describe("init runs the MCP entry it wrote as `registry check` (#2346, steward 1
     expect(err).toContain("warning: the MCP server in .mcp.json could not open the registry:");
     expect(err).toContain("Cannot find module 'better-sqlite3'");
     expect(logger.logLines.join("\n")).not.toContain("MCP server verified");
+  });
+
+  it("checks the entry in the agent's own MCP file when Claude Code is not set up (#2793 P2)", async () => {
+    for (const [ide, file] of [
+      ["cursor", ".cursor/mcp.json"],
+      ["windsurf", ".devin/mcp_config.json"],
+    ] as const) {
+      const { code, ran, logger } = await run(
+        () => ({ code: 1, out: "could not be opened (Cannot find module 'better-sqlite3')" }),
+        ide,
+      );
+      expect(code).toBe(0);
+      expect(ran).toContain(`npx -y --prefer-offline @yakcc/cli@${pkg.version} registry check`);
+      expect(logger.errLines.join("\n")).toContain(
+        `warning: the MCP server in ${file} could not open the registry:`,
+      );
+    }
   });
 });
 
