@@ -14,6 +14,7 @@ import {
   harness,
   hookTarball,
   installedCommands,
+  lookupCandidates,
   readStream,
   scoreSession,
   summarize,
@@ -21,6 +22,29 @@ import {
 } from "./session.mjs";
 
 describe("B18", () => {
+  it("records each lookup candidate's id, rank and checks passed, from the whole answer", () => {
+    const answer = [
+      "Decision — none: none of the candidates reproduces every example. Write it yourself",
+      "1. fnv1a@1.1.1 › hash(s: string, h: number) → number   [pure]   23 lines",
+      "   Generates 32 bit FNV-1a hash from the given string.",
+      "   passes 5/6 of your examples",
+      "   id: fnv1a@1.1.1/index.js#hash",
+      "2. fnv1a-64@0.1.2 › fnv1a64Hex(str: string) → string   [pure]   up to 127 lines",
+      "   could not run: its closure does not define TextEncoder",
+      "   id: fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+      `${"x".repeat(5000)}`,
+      "3. late@1.0.0 › late(s: string) → number   [pure]   3 lines",
+      "   passes 0/6 of your examples",
+      "   id: late@1.0.0/index.js#late",
+    ].join("\n");
+    assert.deepEqual(lookupCandidates(answer), [
+      { rank: 1, id: "fnv1a@1.1.1/index.js#hash", passes: "5/6" },
+      { rank: 2, id: "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex", passes: null },
+      { rank: 3, id: "late@1.0.0/index.js#late", passes: "0/6" },
+    ]);
+    assert.deepEqual(lookupCandidates("Decision — none: nothing in the registry fits."), []);
+  });
+
   it("scores with the standard web globals, and nothing that does I/O", () => {
     const task = tasks.find((t) => t.id === "keep-valid-urls");
     const viaUrl = `export function solve(xs: string[]): string[] {
@@ -280,8 +304,9 @@ describe("B18", () => {
       {
         input: { need: "x" },
         answer: "Decision — reuse v@1/a.js#a: it passes 2 of 2.\nFetch it: …",
+        candidates: [],
       },
-      { input: { need: "y" }, answer: "Decision — none: nothing fits." },
+      { input: { need: "y" }, answer: "Decision — none: nothing fits.", candidates: [] },
     ]);
     assert.equal(s.searched, true);
     assert.equal(s.skipped, 1);
