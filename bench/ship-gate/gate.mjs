@@ -2972,6 +2972,81 @@ const STEPS = [
     },
   },
   {
+    id: "readable-heap-floor",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A server started with YAKCC_READABLE_HEAP_MB=16 raises it to the 64 MB floor and says so on stderr, and a fetch whose readable passes run in that worker is answered and written, the server still up",
+    async run() {
+      // The steward, #1667 12-28 09:45: at 16 MB the readable worker could not start and the whole
+      // server died with it. Since cneckar/yakcc#2787 a value under 64 is raised to 64 and said once.
+      // validator's csCzCheck is a user's own shaved root, so its readable passes run when fetched;
+      // at 64 MB they may run past the heap, and then the emitter's text is written: either way the
+      // fetch is answered and the server stays up.
+      const shaved = shavedServerProject();
+      if (shaved.error) return { ok: false, detail: shaved.error };
+      const { dir, entry } = shaved;
+      // Made here, not read from an earlier step's cache.
+      rmSync(join(dir, ".yakcc", "emitted-roots.cache.json"), { force: true });
+      const into = join(dir, "src", "floor.ts");
+      rmSync(into, { force: true });
+      let got;
+      try {
+        got = await mcpSession(
+          { ...entry, env: { ...(entry.env ?? {}), YAKCC_READABLE_HEAP_MB: "16" } },
+          async (request, _pgid, server) => {
+            const t0 = Date.now();
+            let last = {};
+            let asks = 0;
+            while (Date.now() - t0 < 600_000) {
+              asks++;
+              const r = await request(
+                "tools/call",
+                {
+                  name: "yakcc_get_module",
+                  arguments: {
+                    id: "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+                    into: "src/floor.ts",
+                  },
+                },
+                240_000,
+              );
+              const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+              try {
+                last = JSON.parse(text);
+              } catch {
+                last = { text: text.slice(0, 200) };
+              }
+              if (last.ready !== false) break;
+              await sleep(Math.min(30, last.retryAfterSeconds ?? 5) * 1000);
+            }
+            return { last, asks, state: server() };
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      const { last, asks, state } = got;
+      const raised = /YAKCC_READABLE_HEAP_MB=16 is under the floor; raised to 64 MB/.test(
+        state.said,
+      );
+      const written = existsSync(into) && readFileSync(into, "utf8").includes("csCzCheck");
+      const tooLarge = /readable: \S+ too large/.test(state.said);
+      return {
+        ok: raised && state.alive && written,
+        detail: [
+          raised ? "raised to 64 MB, said on stderr" : "stderr did not say the cap was raised",
+          state.alive ? "the server stayed up" : `the server exited (${state.how})`,
+          written
+            ? `the fetch wrote src/floor.ts after ${asks} ask(s)${tooLarge ? " (its readable passes ran past 64 MB, so the emitter's text)" : ""}`
+            : `nothing written: ${JSON.stringify(last).slice(0, 160)}`,
+          ...(state.alive ? [] : [state.stderr]),
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "mcp-exits-on-sigterm",
     part: 2,
     issue: 1667,
