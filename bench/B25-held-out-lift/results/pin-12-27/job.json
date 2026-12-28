@@ -1,0 +1,36 @@
+{
+  "runs": 120,
+  "jobRateFit": 0.48333333333333334,
+  "fitRuns": 120,
+  "holds": false,
+  "perTask": {
+    "fnv64-hex": {
+      "class": "fit",
+      "size": "medium",
+      "runs": 30,
+      "job": 30,
+      "pass": 30
+    },
+    "set-cookie-parse": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 0,
+      "pass": 30
+    },
+    "duration-parts": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 23,
+      "pass": 30
+    },
+    "uuid-v6-to-v1": {
+      "class": "fit",
+      "size": "medium",
+      "runs": 30,
+      "job": 5,
+      "pass": 30
+    }
+  }
+}

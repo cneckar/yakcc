@@ -62,3 +62,32 @@ describe("field feedback (DEC-FIELD-FEEDBACK-001)", () => {
     expect(funnelEventErrors({ t: 1, kind: "session.start" })).toEqual([]);
   });
 });
+
+describe("`check` (#2347 (ii), the steward 00:45 UTC 12-28)", () => {
+  it("is a search decision, a fetch after one is marked, and session.end counts them", () => {
+    expect(
+      funnelEventErrors({
+        t: 1,
+        kind: "search",
+        tool: "lookup",
+        examples: 3,
+        spec: false,
+        decision: "check",
+        ms: 10,
+      }),
+    ).toEqual([]);
+    const fetch = { t: 1, kind: "fetch", tool: "get_module", ok: true, ms: 5, afterCheck: true };
+    expect(funnelEventErrors(fetch)).toEqual([]);
+    expect(wireEvent(fetch)).toMatchObject({ afterCheck: true });
+    const end = {
+      t: 1,
+      kind: "session.end",
+      checks: 2,
+      fetchedAfterCheck: 1,
+      fetchedAfterCheckKept: 1,
+      fetchedAfterCheckRemoved: 0,
+    };
+    expect(funnelEventErrors(end)).toEqual([]);
+    expect(wireEvent(end)).toMatchObject({ checks: 2, fetchedAfterCheckKept: 1 });
+  });
+});

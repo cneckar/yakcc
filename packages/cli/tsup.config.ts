@@ -31,6 +31,8 @@ const main = defineConfig({
     // The fetch's readable passes run on a worker thread (the steward, #1667 12-26 17:45): its
     // file beside bin.js, where the MCP server's code, bundled in, looks for it.
     "readable-worker": "../mcp-registry/src/tools/readable-worker.ts",
+    // The server's warm-up emits run on one too, under a capped heap (#1667 12-27 12:45).
+    "warm-worker": "../mcp-registry/src/tools/warm-worker.ts",
   },
   format: ["esm"],
   target: "node18",
@@ -43,6 +45,10 @@ const main = defineConfig({
   clean: false,
   shims: false,
   noExternal: [/^@yakcc\//, "@noble/hashes"],
+  // bin.js loads the CLI from index.js, built beside it, only once it runs a command itself: a
+  // `yakcc mcp` that runs itself again (src/lib/mcp-relaunch.ts) then compiles a small file, not
+  // the whole CLI twice (the steward, #1667 12-27 20:45: its start measured before and after).
+  external: ["./index.js"],
   banner: {
     js: "",
   },

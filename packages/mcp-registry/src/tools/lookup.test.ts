@@ -194,13 +194,29 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const tool = makeLookupTool(deps(), unhurried);
     const r = await ask(tool, {
       need: "read a number from text",
+      // Not integers: no candidate's output has their shape, so this is none and not check (#2347 (ii)).
+      examples: [
+        { args: ["42"], returns: 43.5 },
+        { args: ["7"], returns: 8.5 },
+      ],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+  });
+
+  it("answers check when the expected values look wrong: integers off by one (#2347 (ii))", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
       examples: [
         { args: ["42"], returns: 43 },
         { args: ["7"], returns: 8 },
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+    expect(r.text).toMatch(/^Decision — check: /);
+    expect(r.text).toContain('on ["42"] it returns 42 (you expected 43)');
+    expect(r.funnel?.decision).toBe("check");
   });
 
   describe("the fast arm (YAKCC_LOOKUP_MODE=fast)", () => {
@@ -354,6 +370,34 @@ describe("nearMissLine (#2347)", () => {
     ).toContain(
       'On ["junk"] you expected null; it throws TypeError: Invalid. If your expected value is the wrong one, fetch it.',
     );
+    // Set 1 on the pin (12-27): the example's value matches and a postcondition fails there.
+    const post = nearMissLine(
+      {
+        id: "iso8601-duration#parse",
+        examples: run(6, 7),
+        got: [
+          {
+            args: '["PT0.5S"]',
+            expected: '{"seconds":0.5}',
+            returns: '{"seconds":0.5}',
+            postconditions: [0],
+          },
+        ],
+      },
+      ["out.years === 1"],
+    );
+    expect(post).toContain(
+      'On ["PT0.5S"] it returns {"seconds":0.5}, as you expected, but your postcondition `out.years === 1` fails there.',
+    );
+    expect(post).not.toMatch(/you expected \{/);
+    // A postcondition failing beside a wrong value still shows the value.
+    expect(
+      nearMissLine({
+        id: "a",
+        examples: run(2, 3),
+        got: [{ args: "[1]", expected: "2", returns: "3", postconditions: [0] }],
+      }),
+    ).toContain("On [1] you expected 2; it returns 3.");
     expect(nearMissLine({ id: "a", examples: run(1, 2) })).toBe("");
     expect(nearMissLine({ id: "a", examples: run(2, 4) })).toBe("");
     expect(nearMissLine(undefined)).toBe("");

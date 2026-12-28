@@ -2834,28 +2834,29 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave (a seeded `init`, then `yakcc shave` of semver: the server's warm-up makes the 74 new roots runnable) holds under 600 MB once that warm-up is over (the median of 5 s, 30 s after it writes `emitted-roots.cache.json`, nothing asked: V8 gives the warm-up's garbage back when its memory reducer runs, 17–32 s after the warm-up on lane:c's readings) and never more than 1.5 GB, the warm-up and a fetch of each of the pack's two largest readable roots included (`diff`'s `applyPatches`, `@magikmaker/email-validator`'s `findingReasonCode`)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`, each written or `ready: false` as `fetch-within-budget` takes it; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
       // largest process of the session's group (`npx` runs it under `npm exec` and a shell), read
       // from /proc every 200 ms: its resident set, worker threads included.
       if (process.platform !== "linux") return { ok: false, detail: "needs Linux's /proc" };
-      const seeded = JSON.parse(
-        readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
-      ).roots;
-      const ids = ["patch/apply.js#applyPatches", "dist/index.cjs#findingReasonCode"].map((end) => {
-        const r = seeded.find((x) => x.root.endsWith(end));
-        if (r === undefined) return undefined;
-        const name = r.package.slice(0, r.package.lastIndexOf("@"));
-        return `${r.package}/${r.root.slice(name.length + 1)}`;
-      });
-      if (ids.includes(undefined))
-        return { ok: false, detail: "seeded.json lacks a root this step fetches" };
+      // Two roots of the packages this step shaves, whose readable passes run when fetched: since
+      // the nightly pin serves the pack's readable texts with the seed, a fetch of a pack root
+      // (diff's `applyPatches`, the email validator's `findingReasonCode`, the step's first pair)
+      // starts no passes, and the warm-up skips it. A user's own shaved roots are what still runs
+      // passes during the warm-up: semver's `maxSatisfying` (its readable text about 60 s) and
+      // validator's `csCzCheck` (a 4,207-line closure), the two `fetch-within-budget` fetches.
+      const ids = [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+        "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+      ];
       // The heaviest start a user meets: a project whose registry holds roots no server has made
-      // runnable yet. Right after `init` the warm-up has nothing to do (init made the pack's roots
-      // runnable), and the server idles near 340 MB; after a shave it makes the new ones (12-27,
-      // lane:c: 1,186 MB in the warm-up, then 559 MB).
+      // runnable yet, and a fetch while it makes them. Right after `init` the warm-up has nothing to
+      // do (init made the pack's roots runnable), and the server idles near 340 MB; after a shave of
+      // two packages it makes the new ones for about a minute, and a fetch inside that minute took
+      // the server to about 1.6 GB (the steward, #1667 12-27 12:45, on lane:reuse's probe: "a user
+      // who shaves their own packages is exactly who fetches during the warm-up").
       const dir = join(scratch, "server-memory");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
@@ -2864,8 +2865,10 @@ const STEPS = [
       const made = go(["init", "--local", "--ide", "claude-code"]);
       if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
       const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
-      const sh = go(["shave", join(fixture, "semver-7.8.0"), "--offline"]);
-      if (sh.code !== 0) return { ok: false, detail: `shave ${failedWith(sh, 3)}` };
+      for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
+        const sh = go(["shave", join(fixture, pkg), "--offline"]);
+        if (sh.code !== 0) return { ok: false, detail: `shave ${pkg} ${failedWith(sh, 3)}` };
+      }
       const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
       const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
       const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -2902,42 +2905,83 @@ const STEPS = [
               200,
             );
             try {
-              // The warm-up writes the cache once, at its end (preEmitRoots).
-              while (written() <= before && Date.now() - t0 < 180_000) await sleep(500);
-              const warmed = Date.now() - t0;
-              if (written() <= before)
-                return {
-                  warmUpUnfinished: true,
-                  n: samples.length,
-                  most: Math.max(0, ...samples.map((x) => x.mb)),
-                  last: samples.at(-1)?.mb ?? 0,
-                };
-              // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
-              // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
-              await sleep(35_000);
-              const window = samples
-                .filter((x) => x.t >= warmed + 30_000)
-                .map((x) => x.mb)
-                .sort((a, b) => a - b);
-              const idle = window[Math.floor(window.length / 2)] ?? Number.NaN;
-              const warmPeak = Math.max(0, ...samples.map((x) => x.mb));
+              // The fetches start while the warm-up runs: it writes the cache once, at its end
+              // (preEmitRoots), and on two packages it runs about a minute.
+              await sleep(5_000);
               const fetches = [];
               for (const [k, id] of ids.entries()) {
                 const t = Date.now();
+                const during = written() <= before;
                 const r = await request(
                   "tools/call",
                   { name: "yakcc_get_module", arguments: { id, into: `src/memory-${k}.ts` } },
                   240_000,
                 );
                 const text = r.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-                fetches.push({ id, ms: Date.now() - t, wrote: /"wrote"/.test(text) });
+                // Written, or `ready: false` with when to fetch again, as `fetch-within-budget`
+                // takes it: `maxSatisfying`'s emitter text does not lift back, so until its readable
+                // text is made the server says so and writes nothing.
+                let notReady = false;
+                try {
+                  notReady = JSON.parse(text).ready === false;
+                } catch {
+                  // Not JSON: an error's text.
+                }
+                const wrote = /"wrote"/.test(text);
+                fetches.push({ id, ms: Date.now() - t, wrote, notReady, during });
               }
-              await sleep(5_000);
+              const fetched = Date.now() - t0;
+              // Idle is after the server settles: at 10–15 s after the warm-up one run in three read
+              // 1,004 MB, the warm-up's garbage not yet given back (lane:c, #1667 12-27).
+              // Idle is read 30 s after the last worker ends (the steward, #1667 12-27 14:45). The
+              // server writes its emitted-roots cache once when each fetched root's readable passes
+              // end (their text is cached, or the root is marked too large), and once when the
+              // warm-up ends; it is paused while passes run, so it ends after them. A fetch writes
+              // nothing to it. So the step counts the cache's writes, asking nothing: fetching again
+              // to see would make the server write the emitter's text again, and measure that.
+              const writes = [];
+              const counter = setInterval(() => {
+                const m = written();
+                if (m > (writes.at(-1)?.m ?? before)) writes.push({ m, t: Date.now() - t0 });
+              }, 100);
+              try {
+                while (writes.length < ids.length + 1 && Date.now() - t0 < 600_000)
+                  await sleep(500);
+              } finally {
+                clearInterval(counter);
+              }
+              if (writes.length < ids.length + 1)
+                return {
+                  warmUpUnfinished: true,
+                  writes: writes.length,
+                  n: samples.length,
+                  most: Math.max(0, ...samples.map((x) => x.mb)),
+                  last: samples.at(-1)?.mb ?? 0,
+                };
+              const passed = writes[ids.length - 1].t;
+              const warmed = writes[ids.length].t;
+              const settled = Math.max(warmed, fetched, passed);
+              while (Date.now() - t0 < settled + 35_000) await sleep(500);
+              const window = samples
+                .filter((x) => x.t >= settled + 30_000)
+                .map((x) => x.mb)
+                .sort((a, b) => a - b);
+              const idle = window[Math.floor(window.length / 2)] ?? Number.NaN;
               return {
                 warmed,
+                fetched,
+                passed,
                 idle,
-                warmPeak,
                 peak: Math.max(0, ...samples.map((x) => x.mb)),
+                // When the peak came, and the server's size at each milestone: what to look at
+                // when the bar is missed.
+                peakAt: samples.reduce((a, x) => (x.mb > a.mb ? x : a), { t: 0, mb: 0 }).t,
+                at: Object.fromEntries(
+                  Object.entries({ fetched, passed, warmed }).map(([k, t]) => [
+                    k,
+                    samples.findLast((x) => x.t <= t)?.mb ?? 0,
+                  ]),
+                ),
                 fetches,
                 n: samples.length,
               };
@@ -2953,13 +2997,16 @@ const STEPS = [
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `the warm-up did not write its cache within 180 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+          detail: `the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
         };
-      const wrote = got.fetches.every((f) => f.wrote);
-      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote;
+      const wrote = got.fetches.every((f) => f.wrote || f.notReady);
+      // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
+      // measured none.
+      const during = got.fetches[0]?.during === true;
+      const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `idle ${got.idle.toFixed(0)} MB (bar 600), peak ${got.peak.toFixed(0)} MB (bar 1,536; ${got.warmPeak.toFixed(0)} MB up to the idle reading; the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s); ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : "not written"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}; ${got.n} samples`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
       };
     },
   },
@@ -11275,7 +11322,13 @@ const STEPS = [
       mkdirSync(dir, { recursive: true });
       // The gate's YAKCC_TELEMETRY_DISABLED=1 stays set: the count is kept with sending off too
       // (the steward's ruling 3 of 12-23 20:40).
-      const env = { YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry") };
+      // The registry server too goes nowhere: with no project registry here, `mcp` would otherwise
+      // index the live commons' whole catalog on its first start (7,169 roots, 60 MB on 12-27,
+      // about four minutes cold), which the count does not read and which grows with the commons.
+      const env = {
+        YAKCC_TELEMETRY_DIR: join(scratch, "stats-hooks-telemetry"),
+        YAKCC_REGISTRY_URL: "http://127.0.0.1:9",
+      };
       const steps = [
         ["mcp", run(bin(), ["mcp"], { cwd: dir, env, input: "" })],
         ["hook-prompt", run(bin(), ["hook-prompt"], { cwd: dir, env, input: '{"prompt":"hi"}' })],

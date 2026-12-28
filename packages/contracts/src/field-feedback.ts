@@ -45,7 +45,8 @@ export interface FieldRule {
   readonly oneOf?: readonly string[];
 }
 
-const DECISIONS = ["reuse", "ambiguous", "none", "unverified", "error"] as const;
+// `check` (#2347 (ii)): no candidate reproduces the examples, but some return values of their shape.
+const DECISIONS = ["reuse", "ambiguous", "none", "unverified", "error", "check"] as const;
 
 /**
  * The registry: every event kind and its fields. `root` is a registry root's public id
@@ -83,6 +84,8 @@ export const EVENT_KINDS = {
     chars: { type: "number" },
     ok: { type: "boolean", required: true },
     ms: { type: "number", required: true },
+    /** The root fetched was one a `check` had just shown (#2347 (ii), the steward 00:45 UTC 12-28). */
+    afterCheck: { type: "boolean" },
   },
   /** Code was written under a NONE. */
   none: {
@@ -140,6 +143,14 @@ export const EVENT_KINDS = {
      */
     fetchedKept: { type: "number" },
     fetchedRemoved: { type: "number" },
+    /**
+     * Lookups that answered `check`, and of the fetches of a root a `check` showed, how many were
+     * kept and how many removed (#2347 (ii)): whether a `check` ends in a kept module.
+     */
+    checks: { type: "number" },
+    fetchedAfterCheck: { type: "number" },
+    fetchedAfterCheckKept: { type: "number" },
+    fetchedAfterCheckRemoved: { type: "number" },
     /**
      * Of those, how many wrote the readable text with its types not checked, and how many the
      * emitter's text because the readable one was not ready in time (#1667 12-26 17:45).

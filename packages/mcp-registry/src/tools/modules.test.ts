@@ -604,6 +604,31 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     expect(answered.ask).toBeUndefined();
   });
 
+  it("without asks, candidates that differ stay ambiguous and show where, with no round to answer (#2347 (i))", async () => {
+    const r = await json(
+      off.handler(
+        {
+          need: "read a number from text",
+          k: 2,
+          examples: [
+            { args: ["42"], returns: 42 },
+            { args: ["7"], returns: 7 },
+          ],
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("ambiguous");
+    const asked = r.ask.distinguish as { results: { ids: string[] }[] }[];
+    expect(asked.length).toBeGreaterThan(0);
+    expect((asked[0] as (typeof asked)[number]).results.flatMap((x) => x.ids).sort()).toEqual([
+      "lib/parseLoose",
+      "lib/parseStrict",
+    ]);
+    expect(r.ask.parts).toBeUndefined();
+    expect(r.answer).not.toContain("round");
+  });
+
   it("names the parts of a need that reads as several, and decides each part by running (#2023)", async () => {
     const need =
       "read the port number from each line of the config file and then sum the ports that are open";
@@ -728,6 +753,7 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
         http,
       ),
     );
+    // One failed example is a near miss, not a check (#2347 (ii) needs two).
     expect(r.decision).toBe("none");
     for (const c of r.candidates)
       expect(c.got).toEqual([{ example: 1, args: '["7"]', expected: "8", returns: "7" }]);
@@ -764,7 +790,7 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
     ).toEqual({ unchecked: "the module index is unavailable" });
   });
 
-  it("the arm without asks is the tool before #2023: no round or parts, nothing asked (#2034)", async () => {
+  it("the arm without asks has no round or parts and asks for nothing; it shows where candidates differ (#2034, #2347 (i))", async () => {
     expect(Object.keys(off.inputSchema.properties)).not.toContain("round");
     expect(Object.keys(off.inputSchema.properties)).not.toContain("parts");
     expect(Object.keys(tool.inputSchema.properties)).toEqual(
@@ -784,8 +810,10 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
       ),
     );
     expect(r.decision).toBe("ambiguous");
-    expect(r.ask).toBeUndefined();
-    expect(r.answer).toBeUndefined();
+    // Where they differ is shown (#2347 (i)); no parts are asked for and no round is named.
+    expect(r.ask.distinguish.length).toBeGreaterThan(0);
+    expect(r.ask.parts).toBeUndefined();
+    expect(r.answer).not.toContain("round");
     const several = await json(
       off.handler(
         {
@@ -1549,7 +1577,7 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(r.why).toContain("equivalent on that evidence");
   });
 
-  it("without asks, the same spec stays ambiguous and nothing is generated (#2034)", async () => {
+  it("without asks (the default arm), the same spec is decided the same way, with no ask (#2347 (i))", async () => {
     const r = await json(
       off.handler(
         {
@@ -1563,9 +1591,29 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
         http,
       ),
     );
-    expect(r.decision).toBe("ambiguous");
-    expect(r.equivalentOnEvidence).toBeUndefined();
+    expect(r.decision).toBe("reuse");
+    expect(["lib/copyDeep", "lib/copyTimed"]).toContain(r.id);
+    expect(r.equivalentOnEvidence).toBeGreaterThan(0);
+    expect(r.why).toContain("equivalent on that evidence");
     expect(r.ask).toBeUndefined();
+  });
+
+  it("without asks, round is not read: round 2 decides the same way (#2347 (i))", async () => {
+    const r = await json(
+      off.handler(
+        {
+          spec: {
+            need: "copy an object",
+            examples,
+            postconditions: ["(out, v) => out.a !== v.a"],
+            effects: ["random"],
+          },
+          round: 2,
+        },
+        http,
+      ),
+    );
+    expect(r.decision).toBe("reuse");
   });
 
   it("asks nothing on round 2, and stays ambiguous as before (#2023)", async () => {
@@ -2798,10 +2846,14 @@ describe("yakcc_find_modules decides when several pass and nothing tells them ap
     expect(r.ask).toBeUndefined();
   });
 
-  it("leaves the arm without asks as before (#2034)", async () => {
+  it("decides the same way in the arm without asks, the default (#2347 (i))", async () => {
     const off = makeFindModulesTool(deps, { asks: false });
     const r = await json(off.handler({ spec: { need: "the default options", examples } }, http));
-    expect(r.decision).toBe("ambiguous");
+    expect(r.decision).toBe("reuse");
+    expect(r.id).toBe("lib/defaultsSmall");
+    expect(r.equivalent).toEqual(["lib/defaultsLarge"]);
+    expect(r.why).toContain("nothing given tells them apart");
+    expect(r.ask).toBeUndefined();
   });
 
   it("orders by size, then trust, then name", () => {
