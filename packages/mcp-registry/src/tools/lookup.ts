@@ -26,6 +26,7 @@ import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
 import type { HttpClient } from "../http-client.js";
 import {
   EXAMPLES_JSON,
+  type Evidence,
   MIN_EXAMPLES,
   type ModuleExample,
   type ModuleToolDeps,
@@ -257,6 +258,35 @@ const DECISION_WORD: Record<string, string> = {
  * and its outputs beside the session's expected values. Where two give different outputs on the same
  * arguments the answer says so, so that the choice is made by what each function is, not by shape.
  */
+/**
+ * A `reuse` answer (#2347, the steward 01:15 UTC 12-28): its first line carries the module's own
+ * statement of what it does, then why it was decided, a call its description gives as an example,
+ * and its outputs on inputs made from the session's examples, with fetching made conditional on
+ * those being what the need says. Without evidence (a module that could not be loaded again), the
+ * answer is the one before.
+ */
+export function reuseLead(
+  id: string,
+  why: string,
+  fetch: string,
+  evidence: Evidence | undefined,
+  name: string,
+): string {
+  if (evidence === undefined || evidence.line === "")
+    return `Decision — reuse ${id}: ${why}\nFetch it: ${fetch}`;
+  const lines = [`Decision — reuse ${id}, which says of itself: ${evidence.line}`, `Why: ${why}`];
+  if (evidence.example !== undefined)
+    lines.push(`For example (its description): ${evidence.example}`);
+  if (evidence.outputs.length > 0)
+    lines.push(
+      `On inputs made from your examples it returns: ${evidence.outputs.map((o) => `${name}(${o.args.replace(/^\[|\]$/g, "")}) → ${o.returns}`).join("; ")}`,
+    );
+  lines.push(
+    `Fetch it only if what it says of itself${evidence.outputs.length > 0 ? " and those outputs are" : " is"} what your need says: ${fetch}. If not, write it yourself.`,
+  );
+  return lines.join("\n");
+}
+
 export function checkLead(
   check: readonly {
     id: string;
@@ -456,7 +486,13 @@ export function makeLookupTool(
       const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
       const lead =
         word === "reuse"
-          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
+          ? reuseLead(
+              String(inner.id),
+              `${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}`,
+              fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`,
+              inner.evidence as Evidence | undefined,
+              byId.get(String(inner.id))?.name ?? String(inner.id).split("#").pop() ?? "",
+            )
           : word === "none"
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"

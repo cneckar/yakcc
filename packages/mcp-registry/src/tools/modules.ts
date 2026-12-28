@@ -552,6 +552,130 @@ export function callShown(
   }
 }
 
+/**
+ * What a `reuse` answer shows beside the decision (#2347, the steward 01:15 UTC 12-28): the module's
+ * own statement of what it does, a call its description gives as an example where it gives one in
+ * call form, and its outputs on a few inputs made from the session's own examples. A decision by
+ * running is only as good as the examples: a Levenshtein need with textbook pairs reproduced by a
+ * distance that also counts a neighbouring swap as one step. This is evidence, not a guard: the
+ * inputs are made by generic changes (a string reversed, two neighbours swapped, a character dropped
+ * or doubled or replaced, an argument made from another of the same type; a number moved by one,
+ * doubled, negated or zeroed; an array reversed or shortened), never tuned to a case.
+ */
+export interface Evidence {
+  readonly line: string;
+  readonly example?: string;
+  readonly outputs: readonly { readonly args: string; readonly returns: string }[];
+}
+export const EVIDENCE_SHOWN = 3;
+
+/** A seeded generator (mulberry32), so an answer is the same for the same need and examples. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** FNV-1a over a text: the seed of a need's evidence inputs. */
+export function evidenceSeed(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+function changed(v: unknown, r: () => number): unknown {
+  const at = (n: number) => Math.floor(r() * n);
+  if (typeof v === "string") {
+    if (v.length === 0) return "a";
+    const chars = [...v];
+    const i = at(chars.length);
+    switch (at(5)) {
+      case 0:
+        return chars.reverse().join("");
+      case 1: {
+        if (chars.length < 2) return v + v;
+        const j = Math.min(i, chars.length - 2);
+        [chars[j], chars[j + 1]] = [chars[j + 1] as string, chars[j] as string];
+        return chars.join("");
+      }
+      case 2:
+        return chars.filter((_, k) => k !== i).join("");
+      case 3:
+        return [...chars.slice(0, i + 1), ...chars.slice(i)].join("");
+      default:
+        chars[i] = chars[at(chars.length)] as string;
+        return chars.join("");
+    }
+  }
+  if (typeof v === "number" && Number.isFinite(v))
+    return [v + 1, v - 1, v * 2, -v, 0][at(5)] as number;
+  if (Array.isArray(v))
+    return v.length === 0
+      ? v
+      : at(2) === 0
+        ? [...v].reverse()
+        : v.filter((_, k) => k !== at(v.length));
+  return v;
+}
+
+/** Inputs made from the examples' arguments, none of them an example's own. */
+export function evidenceInputs(
+  examples: readonly ModuleExample[],
+  seed: number,
+  n = 8 * EVIDENCE_SHOWN,
+): unknown[][] {
+  const r = seeded(seed);
+  const seen = new Set(examples.map((e) => JSON.stringify(e.args)));
+  const out: unknown[][] = [];
+  for (let tries = 0; out.length < n && tries < 8 * n && examples.length > 0; tries++) {
+    const ex = examples[Math.floor(r() * examples.length)] as ModuleExample;
+    if (ex.args.length === 0) continue;
+    const args = [...ex.args];
+    const j = Math.floor(r() * args.length);
+    const same = args.map((_, i) => i).filter((i) => i !== j && typeof args[i] === typeof args[j]);
+    const from = same.length > 0 && r() < 0.5 ? (same[Math.floor(r() * same.length)] as number) : j;
+    args[j] = changed(args[from], r);
+    const k = JSON.stringify(args);
+    if (k === undefined || seen.has(k)) continue;
+    seen.add(k);
+    out.push(args);
+  }
+  return out;
+}
+
+/** A call the description gives in call form (`f(x) returns y`, `f(x) → y`), if it gives one. */
+export function descriptionExample(line: string, name: string): string | undefined {
+  const esc = name.replace(/[$.*+?^()[\]{}|\\]/g, "\\$&");
+  const m = new RegExp(
+    `\`?(${esc}\\([^)]*\\))\`?\\s*(?:returns|gives|→|=>|===?)\\s*\`?([^\`.;,]+)\`?`,
+  ).exec(line);
+  return m ? `${m[1]} returns ${(m[2] as string).trim()}`.slice(0, 200) : undefined;
+}
+
+export function evidenceOf(
+  loaded: Loaded,
+  text: string,
+  name: string,
+  examples: readonly ModuleExample[],
+  seed: number,
+): Evidence {
+  const line = (text.split("\n")[1] ?? text.split("\n")[0] ?? "").trim().slice(0, 400);
+  const outputs: { args: string; returns: string }[] = [];
+  for (const args of evidenceInputs(examples, seed)) {
+    if (outputs.length >= EVIDENCE_SHOWN) break;
+    const got = callShown(loaded, args);
+    if (!("key" in got)) continue;
+    outputs.push({ args: shownKey(JSON.stringify(args) ?? "[]"), returns: got.returns });
+  }
+  const example = descriptionExample(line, name);
+  return { line, ...(example !== undefined ? { example } : {}), outputs };
+}
+
 /** One example a candidate fails, with what it returned beside what was expected (#2129). */
 export interface FailureShown {
   readonly example: number;
@@ -3647,6 +3771,23 @@ export function makeFindModulesTool(
                 why: `no candidate reproduces your expected values, but ${shown.length === 1 ? "one returns values" : `${shown.length} return values`} of the same shape on your arguments: your expected values may be wrong`,
               } as unknown as typeof decided;
             }
+          }
+          // A reuse shows the module's own words and its outputs on inputs made from the examples
+          // (#2347, the steward 01:15 UTC 12-28): evidence beside the decision, not a guard.
+          if (decided.decision === "reuse" && typeof decided.id === "string") {
+            const loaded = loadedById.get(decided.id);
+            const hit = ordered.find((h) => h.entry.id === decided.id);
+            if (loaded !== undefined && hit !== undefined)
+              decided = {
+                ...decided,
+                evidence: evidenceOf(
+                  loaded,
+                  hit.entry.text,
+                  hit.entry.name,
+                  examples,
+                  evidenceSeed(`${String(a.need)}\n${JSON.stringify(examples)}`),
+                ),
+              } as typeof decided;
           }
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;

@@ -129,6 +129,21 @@ Checked by hand: the module and zlib agree on `"123456789"` (3421780262). On `"h
 - The guide's request 3 is now one whose module is right for the words (a JSON Pointer token, `rfc6902`'s `escapeToken`). The guide says "reuses" only for a request that reuses in at least 9 of 10 runs, and says what each request did in its ten (item 9).
 - The lookup will say when its examples were ASCII only, and ask for a non-ASCII one when the need names an encoding (item 9, in development on B18 and B16).
 
+### Seen: textbook examples decide `reuse` of a different distance
+
+Found by checking, not in a session (12-28, cneckar/yakcc#2347). This is the second example seen of examples that do not reach the need, and the first where the lookup decides `reuse` wrongly rather than missing a module.
+
+- **The need:** held-out sets 1 and 3's `edit-distance`, the Levenshtein distance. The examples are the task's first four cases, the textbook pairs (`"kitten"`/`"sitting"` → 3, and so on).
+- **The answer:** on the pin of 12-27 (`starter-pack-2026-12-27-2fb50d96a6f4`), the lookup decided `reuse` of `@magikmaker/email-validator@0.1.0/dist/index.cjs#editDistance`, "the only candidate that reproduces every example".
+- **Why it's wrong:** that module computes the optimal string alignment distance, which also counts a swap of two neighbouring characters as one step. Its own card says so: "Levenshtein (insert, delete, substitute) plus the swap of two neighbouring characters". No textbook pair contains a swap, so the examples can't tell the two apart. On `("ab", "ba")` it returns 1, where Levenshtein returns 2. Given all of the task's cases as examples, the lookup answers `none`.
+- **What it shows:** "No wrong reuse" has been 0 in every recorded session. That holds only because of which modules were in the pack when those sessions ran. The module is right for its own job, and it stays in what the lookup runs.
+
+**What changed because of it** (the steward, 01:15 UTC 12-28): a `reuse` answer now carries evidence. This is not a guard.
+- Its first line carries the module's own statement of what it does.
+- If the description gives a call in call form, the answer shows it. One of the pack's 200 roots does.
+- It shows the module's outputs on up to three inputs made from the session's own examples by generic changes, and says to fetch only if those are what the need says.
+- **How often it catches the case:** over 30 seeds, the shown inputs include one on which the two distances differ in 14 of 30 (set 1's four examples) and 7 of 30 (set 3's). The generator is not tuned to this case.
+
 ### Stated, not engineered: what yakcc costs where there is nothing to reuse
 
 Steward ruling 12-25 11:40 (#2347, #1667). For this release, the cost on work with nothing to reuse is stated, and no mechanism reduces it:
