@@ -26,6 +26,11 @@ import {
 
 /** Informative agreements needed before a verdict other than inconclusive. */
 export const MIN_INFORMATIVE = 3;
+/**
+ * Distinct inputs with an informative agreement outside the most common output, needed before a
+ * verdict other than inconclusive (#2793 P1; packages/mcp-registry/src/behavior.ts).
+ */
+export const MIN_OUTSIDE_MODAL = 2;
 /** Agreement on other inputs a "near" verdict needs. */
 export const NEAR_AGREEMENT = 0.8;
 
@@ -74,7 +79,7 @@ export function compareRuns(inputs, a, b) {
   let comparable = 0;
   let agree = 0;
   let informative = 0;
-  const outputs = new Set();
+  const outputs = new Map();
   const counterexamples = [];
   inputs.forEach((args, i) => {
     const x = a[i];
@@ -89,7 +94,10 @@ export function compareRuns(inputs, a, b) {
       agree++;
       if (!degenerate(x.value)) {
         informative++;
-        outputs.add(JSON.stringify(x.value));
+        const key = JSON.stringify(x.value);
+        const seen = outputs.get(key) ?? new Set();
+        seen.add(JSON.stringify(args));
+        outputs.set(key, seen);
       }
       return;
     }
@@ -100,7 +108,9 @@ export function compareRuns(inputs, a, b) {
         b: y.ok ? y.value : { throws: y.error },
       });
   });
-  return { comparable, agree, informative, distinct: outputs.size, counterexamples };
+  const sizes = [...outputs.values()].map((v) => v.size);
+  const outside = sizes.reduce((a, b) => a + b, 0) - Math.max(0, ...sizes);
+  return { comparable, agree, informative, distinct: outputs.size, outside, counterexamples };
 }
 
 /**
@@ -108,7 +118,10 @@ export function compareRuns(inputs, a, b) {
  * (null when it has none).
  */
 export function verdict(all, examples = null) {
-  const weak = all.informative < MIN_INFORMATIVE || all.distinct < 2;
+  const weak =
+    all.informative < MIN_INFORMATIVE ||
+    all.distinct < 2 ||
+    (all.outside ?? MIN_OUTSIDE_MODAL) < MIN_OUTSIDE_MODAL;
   if (all.agree === all.comparable) return weak ? "inconclusive" : "equivalent";
   const examplesHold = examples === null || examples.agree === examples.comparable;
   if (!weak && examplesHold && all.agree / all.comparable >= NEAR_AGREEMENT) return "near";
@@ -148,6 +161,49 @@ export function kindsOf(type) {
  */
 export function probeInputs(arity, paramTypes = []) {
   return probeArgs(arity).filter((args) => fitsTypes(args, paramTypes));
+}
+
+// The wider pool (#2793 P1), run on both sides at verification, never part of a fingerprint.
+// Identical to packages/mcp-registry/src/behavior.ts's EXTRA and extraProbeArgs (a test pins it).
+const EXTRA = {
+  s: ["a", "AbC", " x ", "abcabc", "12", "a,b", "ÿé", "aaaa"],
+  n: [1, 4, 7, 16, 100, 400, 2000, 2024, -1, 0.5],
+  a: [[3, 1, 2], [0], [1, 1], ["a"], [5, 4, 3, 2, 1]],
+  o: [{ x: [1, 2] }, { a: null }],
+  d: [{ $date: "2000-02-29T00:00:00.000Z" }],
+  b: [false],
+};
+const PATTERNS = {
+  0: [[]],
+  1: [["s"], ["n"], ["a"], ["o"], ["d"], ["b"]],
+  2: [
+    ["s", "s"],
+    ["n", "n"],
+    ["a", "n"],
+    ["s", "n"],
+    ["o", "s"],
+    ["a", "a"],
+    ["d", "n"],
+    ["d", "d"],
+    ["a", "s"],
+  ],
+  3: [
+    ["n", "n", "n"],
+    ["s", "n", "n"],
+    ["a", "n", "n"],
+    ["s", "s", "s"],
+    ["o", "s", "s"],
+    ["d", "n", "n"],
+  ],
+};
+
+/** The wider pool's argument lists for an arity. */
+export function extraProbeArgs(arity) {
+  const pats = PATTERNS[Math.min(arity, 3)] ?? PATTERNS[3];
+  const out = [];
+  for (let i = 0; i < 10; i++)
+    for (const pat of pats) out.push(pat.map((k, j) => EXTRA[k][(i + j) % EXTRA[k].length]));
+  return out.slice(0, 64);
 }
 
 /** Whether an argument list fits the declared parameter types (unknown types admit anything). */
@@ -263,6 +319,7 @@ export function upsertCheck({
       ...probes,
       ...exampleArgs,
       ...(a.card.examples ?? []).map((e) => e.args).filter((args) => fitsTypes(args, paramTypes)),
+      ...extraProbeArgs(arity).filter((args) => fitsTypes(args, paramTypes)),
     ]);
     const all = compareRuns(inputs, runInputs(newCallable, inputs), runInputs(a.callable, inputs));
     const ex =

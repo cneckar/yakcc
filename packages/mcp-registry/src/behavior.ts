@@ -29,6 +29,12 @@ import vm from "node:vm";
 export const CALL_TIMEOUT_MS = 200;
 /** Informative agreements needed before a verdict other than inconclusive. */
 export const MIN_INFORMATIVE = 3;
+/**
+ * Informative agreements needed outside the most common output (#2793 P1, lane:core 12-28): a
+ * `(n: number) => boolean` that is true only at 0 agrees with every other such function on the
+ * other probes, all `false`. Agreement on a function's common answer is not evidence.
+ */
+export const MIN_OUTSIDE_MODAL = 2;
 /** Agreement a "near" verdict needs. */
 export const NEAR_AGREEMENT = 0.8;
 /** Output keys longer than this are stored as a hash. */
@@ -111,6 +117,19 @@ const P: Record<string, readonly Tagged[]> = {
   d: [{ $date: "2024-01-31T12:00:00.000Z" }],
   b: [true],
 };
+/**
+ * A wider pool, run only when both sides can be called (the stored code is in the index), and
+ * never recorded, so no fingerprint changes (#2793 P1: `isLeapYear` and `isZero` agree on every
+ * value in P.n). Numbers that tell apart predicates (divisibility, sign, parity, magnitude).
+ */
+const EXTRA: Record<string, readonly Tagged[]> = {
+  s: ["a", "AbC", " x ", "abcabc", "12", "a,b", "ÿé", "aaaa"],
+  n: [1, 4, 7, 16, 100, 400, 2000, 2024, -1, 0.5],
+  a: [[3, 1, 2], [0], [1, 1], ["a"], [5, 4, 3, 2, 1]],
+  o: [{ x: [1, 2] }, { a: null }],
+  d: [{ $date: "2000-02-29T00:00:00.000Z" }],
+  b: [false],
+};
 const PATTERNS: Record<number, readonly (readonly string[])[]> = {
   0: [[]],
   1: [["s"], ["n"], ["a"], ["o"], ["d"], ["b"]],
@@ -139,14 +158,26 @@ const ROUNDS_BY_ARITY = [1, 8, 5, 4];
 
 /** Probe argument lists for an arity (tagged JSON), the same for every caller. */
 export function probeArgs(arity: number): Tagged[][] {
+  return argsFrom(P, arity, ROUNDS_BY_ARITY[Math.min(arity, 3)] ?? 4);
+}
+
+/** The wider pool's argument lists: run on both sides when both can be called, never recorded. */
+export function extraProbeArgs(arity: number): Tagged[][] {
+  return argsFrom(EXTRA, arity, 10);
+}
+
+function argsFrom(
+  pools: Record<string, readonly Tagged[]>,
+  arity: number,
+  rounds: number,
+): Tagged[][] {
   const pats = PATTERNS[Math.min(arity, 3)] ?? PATTERNS[3] ?? [];
-  const rounds = ROUNDS_BY_ARITY[Math.min(arity, 3)] ?? 4;
   const out: Tagged[][] = [];
   for (let i = 0; i < rounds; i++)
     for (const pat of pats)
       out.push(
         pat.map((k, j) => {
-          const pool = P[k] ?? [];
+          const pool = pools[k] ?? [];
           return pool[(i + j) % pool.length];
         }),
       );
@@ -766,6 +797,11 @@ export interface Comparison {
   agree: number;
   informative: number;
   distinct: number;
+  /**
+   * Distinct inputs with an informative agreement whose output is not the most common one
+   * (#2793 P1). A repeated probe is not new evidence. Absent: not counted (no limit).
+   */
+  outside?: number;
   counterexamples: { args: Tagged[]; new: string; stored: string }[];
 }
 
@@ -786,7 +822,7 @@ export function compareRuns(
     distinct: 0,
     counterexamples: [],
   };
-  const outputs = new Set<string>();
+  const outputs = new Map<string, Set<string>>();
   inputs.forEach((args, i) => {
     const x = a[i];
     const y = b[i];
@@ -800,7 +836,9 @@ export function compareRuns(
       c.agree++;
       if (x.informative && y.informative) {
         c.informative++;
-        outputs.add(x.key);
+        const seen = outputs.get(x.key) ?? new Set<string>();
+        seen.add(JSON.stringify(args));
+        outputs.set(x.key, seen);
       }
       return;
     }
@@ -808,6 +846,8 @@ export function compareRuns(
       c.counterexamples.push({ args: [...args], new: shown(x), stored: shown(y) });
   });
   c.distinct = outputs.size;
+  const sizes = [...outputs.values()].map((v) => v.size);
+  c.outside = sizes.reduce((a, b) => a + b, 0) - Math.max(0, ...sizes);
   return c;
 }
 
@@ -815,7 +855,10 @@ export type Verdict = "equivalent" | "near" | "different" | "inconclusive";
 
 /** The verdict for a comparison (B15's rules). */
 export function verdict(all: Comparison): Verdict {
-  const weak = all.informative < MIN_INFORMATIVE || all.distinct < 2;
+  const weak =
+    all.informative < MIN_INFORMATIVE ||
+    all.distinct < 2 ||
+    (all.outside ?? MIN_OUTSIDE_MODAL) < MIN_OUTSIDE_MODAL;
   if (all.agree === all.comparable) return weak ? "inconclusive" : "equivalent";
   if (!weak && all.agree / all.comparable >= NEAR_AGREEMENT) return "near";
   return "different";
@@ -1098,6 +1141,12 @@ export function findNeighbors(
   const typed = probes.filter((_, i) => keep[i]);
   const newRuns = probes.map((args, i) => (keep[i] ? call(f, args) : undefined));
   const typedNew = newRuns.filter((_, i) => keep[i]) as Run[];
+  const extraTyped = extraProbeArgs(arity).filter((args) => fitsTypes(args, paramTypes));
+  let extraRuns: Run[] | undefined;
+  const extraOf = (): Run[] => {
+    extraRuns ??= extraTyped.map((args) => call(f, args));
+    return extraRuns;
+  };
 
   const scored: { i: number; s: number }[] = [];
   index.entries.forEach((e, i) => {
@@ -1131,20 +1180,29 @@ export function findNeighbors(
   const neighbors = [...new Set([...fromBehavior, ...fromText])].map((i): Neighbor => {
     const e = index.entries[i] as BehaviorEntry;
     const ex = e.examples.filter((x) => fitsTypes(x.args, paramTypes));
-    const s = exampleArgs.length > 0 ? loadStored(index, e.sourceFile, e.name) : null;
+    const s = loadStored(index, e.sourceFile, e.name);
+    // Where both sides can be called, the wider pool too (#2793 P1), within the declared types.
+    const extra = s ? extraTyped : [];
     const inputs = [
       ...typed,
       ...ex.map((x) => [...x.args]),
       ...(s ? exampleArgs.map((a) => [...a]) : []),
+      ...extra,
     ];
     const stored = [
       ...e.probes.filter((_, j) => keep[j]),
       ...ex.map((x) => x.run),
       ...(s ? exampleArgs.map((a) => call(s, a)) : []),
+      ...(s ? extra.map((a) => call(s, a)) : []),
     ];
     const c = compareRuns(
       inputs,
-      [...typedNew, ...ex.map((x) => call(f, x.args)), ...(s ? newEx : [])],
+      [
+        ...typedNew,
+        ...ex.map((x) => call(f, x.args)),
+        ...(s ? newEx : []),
+        ...(s ? extraOf() : []),
+      ],
       stored,
     );
     return {
@@ -1162,7 +1220,7 @@ export function findNeighbors(
         ...(fromBehavior.has(i) ? (["behavior"] as const) : []),
         ...(fromText.has(i) ? (["text"] as const) : []),
       ],
-      ranOnExamples: s !== null,
+      ranOnExamples: s !== null && exampleArgs.length > 0,
       inputs,
       ...(e.root !== undefined ? { root: e.root } : {}),
     };
