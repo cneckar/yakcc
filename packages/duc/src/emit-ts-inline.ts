@@ -701,21 +701,24 @@ function inlineStages(
   const joins = (text: string): string =>
     options.joins === false
       ? text
-      : // A return state taken in an `else` arm leaves that arm one `if`: written `else if`.
-        p(elseIfChains)(
-          p(elseAfterExit)(
-            p(resultReturns)(p(returnStates)(p(resultReturns)(p(updatesOnName)(text)))),
-          ),
+      : p(elseAfterExit)(
+          p(resultReturns)(p(returnStates)(p(resultReturns)(p(updatesOnName)(text)))),
         );
-  return r(true)(
-    joins(
-      r(true)(
-        p(negatedBranches)(
-          p(elseIfChains)(
-            p(armStarts)(
-              p(onceBindings)(
-                p(keyNamedFunctions)(
-                  p(moduleBindings)(p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once)))))),
+  // A return state taken in an `else` arm, once the rounds have written its condition's value in
+  // place, leaves that arm one `if`: written `else if`.
+  return p(elseIfChains)(
+    r(true)(
+      joins(
+        r(true)(
+          p(negatedBranches)(
+            p(elseIfChains)(
+              p(armStarts)(
+                p(onceBindings)(
+                  p(keyNamedFunctions)(
+                    p(moduleBindings)(
+                      p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+                    ),
+                  ),
                 ),
               ),
             ),
