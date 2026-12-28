@@ -44,10 +44,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Logger } from "../../src/index.js";
-import { CollectingLogger } from "../../src/index.js";
 import { init } from "../../src/commands/init.js";
 import { uninstall } from "../../src/commands/uninstall.js";
+import type { Logger } from "../../src/index.js";
+import { CollectingLogger } from "../../src/index.js";
+import { RULES_MARKER } from "../../src/lib/agent-setup.js";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -218,7 +219,8 @@ function hookArtefactPath(adapter: Adapter, targetDir: string, homeDir: string):
     case "continue":
       return join(homeDir, ".continue", "yakcc-continue-hook.json");
     case "windsurf":
-      return join(targetDir, ".windsurf", "settings.json");
+      // Devin Desktop's MCP file (#2793 P2); the rules file is checked beside it.
+      return join(targetDir, ".devin", "mcp_config.json");
     case "aider":
       return join(homeDir, ".aider", "yakcc-aider-hook.json");
   }
@@ -260,8 +262,17 @@ function isYakccMarkerPresent(adapter: Adapter, targetDir: string, homeDir: stri
         | undefined;
       return (preToolUse ?? []).some((entry) => entry.hooks.some((h) => h._yakcc === sentinel));
     }
-    case "cursor":
     case "windsurf": {
+      // The yakcc server in .devin/mcp_config.json, and the rules file yakcc wrote (its marker).
+      const servers = obj.mcpServers as Record<string, unknown> | undefined;
+      const rules = join(targetDir, ".devin", "rules", "yakcc.md");
+      return (
+        servers?.yakcc !== undefined &&
+        existsSync(rules) &&
+        readFileSync(rules, "utf-8").includes(RULES_MARKER)
+      );
+    }
+    case "cursor": {
       // sentinel is on hooks.yakcc._yakcc in settings.json
       const hooks = obj.hooks as Record<string, unknown> | undefined;
       const yakccEntry = hooks?.yakcc as Record<string, unknown> | undefined;
@@ -423,8 +434,18 @@ function preSeedSiblingContent(
       };
     }
     case "windsurf": {
-      // Write .windsurf/settings.json with user content not related to yakcc.
-      // A sibling file user-notes.json in the .windsurf dir.
+      // The project's own Devin MCP server and rule, beside yakcc's (#2793 P2).
+      const devinDir = join(targetDir, ".devin");
+      mkdirSync(join(devinDir, "rules"), { recursive: true });
+      const mcpPath = join(devinDir, "mcp_config.json");
+      const rulePath = join(devinDir, "rules", "team.md");
+      writeFileSync(
+        mcpPath,
+        `${JSON.stringify({ mcpServers: { other: { command: "other" } } }, null, 2)}\n`,
+        "utf-8",
+      );
+      writeFileSync(rulePath, "Use tabs.\n", "utf-8");
+      // And user content in the legacy .windsurf/ directory, which removing the old stub keeps.
       const windsurfDir = join(targetDir, ".windsurf");
       mkdirSync(windsurfDir, { recursive: true });
       const settingsPath = join(windsurfDir, "settings.json");
@@ -437,10 +458,15 @@ function preSeedSiblingContent(
         "utf-8",
       );
       return {
-        paths: [settingsPath, notesPath],
+        paths: [settingsPath, notesPath, rulePath],
         capture: () => ({
           settings: readFileSync(settingsPath, "utf-8"),
           notes: readFileSync(notesPath, "utf-8"),
+          rule: readFileSync(rulePath, "utf-8"),
+          // The other server, as uninstall leaves the file once yakcc's is gone.
+          others: Object.keys((readJson(mcpPath).mcpServers as Record<string, unknown>) ?? {})
+            .filter((k) => k !== "yakcc")
+            .join(","),
         }),
       };
     }
@@ -516,9 +542,13 @@ for (const adapter of ADAPTERS) {
 
     it(`${adapter}: first init records adapter in .yakccrc.json installedHooks`, async () => {
       const logger = new CollectingLogger();
-      await init(["--target", scratch.targetDir, "--ide", adapter, "--no-seed", "--local"], logger, {
-        overrideHome: scratch.homeDir,
-      });
+      await init(
+        ["--target", scratch.targetDir, "--ide", adapter, "--no-seed", "--local"],
+        logger,
+        {
+          overrideHome: scratch.homeDir,
+        },
+      );
 
       const rcPath = join(scratch.targetDir, ".yakccrc.json");
       expect(existsSync(rcPath), ".yakccrc.json not found").toBe(true);
