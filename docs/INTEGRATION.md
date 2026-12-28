@@ -310,12 +310,13 @@ it was in before `init`.
 |---|---|---|
 | **Claude Code** | `PreToolUse`, `UserPromptSubmit` and `SessionEnd` hooks, MCP entry, `CLAUDE.md` section | Full: hooks run, tools and prompt available; gated on every change |
 | **Cursor** | A `hooks.yakcc` entry in `.cursor/settings.json` and a marker file | **None**: Cursor reads no such setting. It reads MCP servers from `.cursor/mcp.json` and rules from `.cursor/rules/*.mdc`, which `init` does not write yet |
-| **Windsurf** (now Devin Desktop) | The same in `.windsurf/settings.json` | **None**: it reads `.devin/mcp_config.json` and `.devin/rules/` (and still the legacy `.windsurf/rules/`) |
+| **Windsurf** (now Devin Desktop) | The yakcc MCP server in `.devin/mcp_config.json` (merged with any others) and the discovery prompt as an always-on rule in `.devin/rules/yakcc.md`; no hooks | Tools and prompt available; gated by `agent-windsurf`. No cards: no prompt hook is written for it yet |
 | **Cline**, **Continue** | A marker file in the user's home directory | **None** yet: add the MCP server in the agent's own settings |
 | **Aider** | A marker file in the user's home directory | **None**: Aider has no MCP client; use the CLI (`yakcc query`, `yakcc compile`) |
 | **Codex** | No installer | None |
 
-Until each of these has its gate step (#2793 P2), only Claude Code is set up by `init`. Any tool
+Until each of these has its gate step (#2793 P2), only Claude Code and Windsurf are set up by
+`init`. Any tool
 that speaks MCP can use the server and the system prompt directly: add the server entry above to
 the agent's MCP settings and the prompt (`.yakcc/discovery-prompt.md`) to its rules.
 

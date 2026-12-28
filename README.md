@@ -20,8 +20,9 @@ npx @yakcc/cli init
 1. `init` seeds a local registry with the starter pack (functions shaved from published npm
    packages, each checked against the package it came from) and wires up the coding agents it
    finds. For Claude Code that means the MCP server, the hooks and a short set of rules in the
-   project. Cursor, Cline, Continue, Windsurf and Aider are not set up yet: `init` does not
-   write the MCP and rules files they read, so add the MCP server to them by hand
+   project. `init --ide windsurf` writes the MCP server and the same rules where Windsurf (now
+   Devin Desktop) reads them. Cursor, Cline, Continue and Aider are not set up yet: `init` does
+   not write the MCP and rules files they read, so add the MCP server to them by hand
    ([INTEGRATION](docs/INTEGRATION.md)).
 2. Open your agent and ask for something generic: format a byte count, format a duration, escape
    a JSON Pointer token.

@@ -1,16 +1,12 @@
 /**
- * hooks-windsurf-install.test.ts -- tests for the Windsurf hook installer.
+ * hooks-windsurf-install.test.ts -- the Windsurf (Devin Desktop) set-up (#2793 P2).
  *
- * Production sequence:
- *   hooksWindsurfInstall(argv, logger)
- *   -> parseArgs -> mkdirSync(.windsurf/) -> readWindsurfSettings -> applyInstall/applyUninstall
- *   -> writeWindsurfSettings -> writeFileSync(marker) -> addInstalledHook/removeInstalledHook
+ * `hooksWindsurfInstall` writes the files the agent reads: `.devin/mcp_config.json` (the yakcc
+ * server, merged with others) and `.devin/rules/yakcc.md` (the discovery prompt, always on), and
+ * removes the first version's stub (`.windsurf/settings.json` `hooks.yakcc` and its marker file).
+ * Uninstall removes what install wrote, and nothing else.
  *
- * Tests use --target <tmpDir> so no real .windsurf/ is touched.
- * WI-759 rc tests (AC1/AC3/AC4/AC5/AC9) included.
- *
- * @decision DEC-CLI-HOOKS-WINDSURF-INSTALL-001 -- settings.json + marker installer;
- *   idempotent install/uninstall; WI-759 rc integration.
+ * @decision DEC-CLI-HOOKS-WINDSURF-INSTALL-001 (revised), DEC-CLI-AGENT-SETUP-001
  */
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +15,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
+import { RULES_MARKER } from "../lib/agent-setup.js";
 import { readRc } from "../lib/yakccrc.js";
 import { hooksWindsurfInstall } from "./hooks-windsurf-install.js";
 
@@ -32,157 +29,104 @@ afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
 });
 
-const WINDSURF_MARKER_FILE = "yakcc-windsurf-hook.json";
-
-function readWindsurfSettings(dir: string): Record<string, unknown> | null {
-  const p = join(dir, ".windsurf", "settings.json");
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
-}
-
-function readWindsurfMarker(dir: string): Record<string, unknown> | null {
-  const p = join(dir, ".windsurf", WINDSURF_MARKER_FILE);
-  if (!existsSync(p)) return null;
-  return JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
-}
-
-// ---------------------------------------------------------------------------
-// Suite 1: Happy path install
-// ---------------------------------------------------------------------------
+const mcpFile = () => join(tmpDir, ".devin", "mcp_config.json");
+const rulesFile = () => join(tmpDir, ".devin", "rules", "yakcc.md");
+const readJson = (p: string) => JSON.parse(readFileSync(p, "utf-8")) as Record<string, unknown>;
 
 describe("hooksWindsurfInstall -- install", () => {
-  it("exits 0 on fresh install", async () => {
-    const code = await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    expect(code).toBe(0);
+  it("writes the yakcc MCP server into .devin/mcp_config.json, as .mcp.json has it for Claude Code", async () => {
+    expect(await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger())).toBe(0);
+    const servers = readJson(mcpFile()).mcpServers as Record<
+      string,
+      { command: string; args: string[] }
+    >;
+    expect(servers.yakcc).toEqual({
+      command: "npx",
+      args: ["-y", "--prefer-offline", `@yakcc/cli@${pkg.version}`, "mcp"],
+    });
   });
 
-  it("creates .windsurf/ directory if absent", async () => {
+  it("writes the discovery prompt as an always-on rule in .devin/rules/yakcc.md", async () => {
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    expect(existsSync(join(tmpDir, ".windsurf"))).toBe(true);
+    const rules = readFileSync(rulesFile(), "utf-8");
+    expect(rules.startsWith("---\ntrigger: always_on\n---\n")).toBe(true);
+    expect(rules).toContain(RULES_MARKER);
+    // The same prompt Claude Code is given, from .yakcc/discovery-prompt.md.
+    const prompt = readFileSync(join(tmpDir, ".yakcc", "discovery-prompt.md"), "utf-8");
+    expect(rules.endsWith(prompt)).toBe(true);
+    expect(prompt).toContain("yakcc_lookup");
   });
 
-  it("writes .windsurf/settings.json with yakcc hook entry", async () => {
+  it("keeps the project's other MCP servers", async () => {
+    mkdirSync(join(tmpDir, ".devin"), { recursive: true });
+    writeFileSync(mcpFile(), JSON.stringify({ mcpServers: { other: { command: "other" } } }));
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readWindsurfSettings(tmpDir);
-    expect(settings).not.toBeNull();
-    const hooks = settings?.hooks as Record<string, unknown> | undefined;
-    expect(hooks).toBeDefined();
-    const yakcc = hooks?.yakcc as Record<string, unknown> | undefined;
-    expect(yakcc?._yakcc).toBe("yakcc-hook-v1-windsurf");
+    const servers = readJson(mcpFile()).mcpServers as Record<string, unknown>;
+    expect(Object.keys(servers).sort()).toEqual(["other", "yakcc"]);
   });
 
-  it("writes .windsurf/yakcc-windsurf-hook.json marker file", async () => {
+  it("writes no hook, no stub and no marker", async () => {
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const marker = readWindsurfMarker(tmpDir);
-    expect(marker).not.toBeNull();
-    expect(marker?.command).toBe(
-      `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
+    expect(existsSync(join(tmpDir, ".windsurf"))).toBe(false);
+    expect(existsSync(join(tmpDir, ".claude"))).toBe(false);
+  });
+
+  it("removes the first version's stub and marker, keeping the user's own settings", async () => {
+    mkdirSync(join(tmpDir, ".windsurf"), { recursive: true });
+    writeFileSync(
+      join(tmpDir, ".windsurf", "settings.json"),
+      JSON.stringify({
+        "editor.fontSize": 14,
+        hooks: { yakcc: { command: "yakcc hook-intercept", _yakcc: "yakcc-hook-v1-windsurf" } },
+      }),
     );
-    expect(marker?.sessionEnvVar).toBe("WINDSURF_SESSION_ID");
+    writeFileSync(join(tmpDir, ".windsurf", "yakcc-windsurf-hook.json"), "{}");
+    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
+    expect(existsSync(join(tmpDir, ".windsurf", "yakcc-windsurf-hook.json"))).toBe(false);
+    expect(readJson(join(tmpDir, ".windsurf", "settings.json"))).toEqual({ "editor.fontSize": 14 });
   });
 
-  it("logs install confirmation", async () => {
-    const logger = new CollectingLogger();
-    await hooksWindsurfInstall(["--target", tmpDir], logger);
-    expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
+  it("is idempotent: a second install leaves the same files", async () => {
+    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
+    const first = [readFileSync(mcpFile(), "utf-8"), readFileSync(rulesFile(), "utf-8")];
+    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
+    expect([readFileSync(mcpFile(), "utf-8"), readFileSync(rulesFile(), "utf-8")]).toEqual(first);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Suite 2: Idempotency
-// ---------------------------------------------------------------------------
-
-describe("hooksWindsurfInstall -- idempotency", () => {
-  it("second install exits 0", async () => {
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const code = await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    expect(code).toBe(0);
-  });
-
-  it("second install does not duplicate yakcc entry in settings.json", async () => {
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readWindsurfSettings(tmpDir) as Record<string, unknown>;
-    const hooks = settings.hooks as Record<string, unknown>;
-    const yakccEntries = Object.values(hooks).filter(
-      (v) => (v as Record<string, unknown>)?._yakcc === "yakcc-hook-v1-windsurf",
-    );
-    expect(yakccEntries.length).toBe(1);
-  });
-
-  it("second install logs already installed", async () => {
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const logger = new CollectingLogger();
-    await hooksWindsurfInstall(["--target", tmpDir], logger);
-    expect(logger.logLines.some((l) => l.includes("already installed"))).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Suite 3: Uninstall
-// ---------------------------------------------------------------------------
 
 describe("hooksWindsurfInstall -- uninstall", () => {
-  it("uninstall after install exits 0", async () => {
+  it("removes what install wrote, and the .devin/ it made", async () => {
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const code = await hooksWindsurfInstall(
-      ["--target", tmpDir, "--uninstall"],
-      new CollectingLogger(),
-    );
-    expect(code).toBe(0);
+    expect(
+      await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger()),
+    ).toBe(0);
+    expect(existsSync(join(tmpDir, ".devin"))).toBe(false);
   });
 
-  it("uninstall removes yakcc entry from .windsurf/settings.json", async () => {
+  it("keeps the user's other servers and rules", async () => {
+    mkdirSync(join(tmpDir, ".devin", "rules"), { recursive: true });
+    writeFileSync(mcpFile(), JSON.stringify({ mcpServers: { other: { command: "other" } } }));
+    writeFileSync(join(tmpDir, ".devin", "rules", "team.md"), "Use tabs.\n");
     await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
     await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
-    const settings = readWindsurfSettings(tmpDir) as Record<string, unknown>;
-    const hooks = settings?.hooks as Record<string, unknown> | undefined;
-    expect(hooks?.yakcc).toBeUndefined();
+    expect(Object.keys(readJson(mcpFile()).mcpServers as object)).toEqual(["other"]);
+    expect(readFileSync(join(tmpDir, ".devin", "rules", "team.md"), "utf-8")).toBe("Use tabs.\n");
+    expect(existsSync(rulesFile())).toBe(false);
   });
 
-  it("uninstall when not installed exits 0 with nothing to uninstall message", async () => {
-    mkdirSync(join(tmpDir, ".windsurf"), { recursive: true });
+  it("leaves a rules file yakcc did not write", async () => {
+    mkdirSync(join(tmpDir, ".devin", "rules"), { recursive: true });
+    writeFileSync(rulesFile(), "The team's own yakcc notes.\n");
+    await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
+    expect(readFileSync(rulesFile(), "utf-8")).toBe("The team's own yakcc notes.\n");
+  });
+
+  it("with nothing installed, exits 0 and says so", async () => {
     const logger = new CollectingLogger();
-    const code = await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], logger);
-    expect(code).toBe(0);
-    expect(logger.logLines.some((l) => l.includes("nothing to uninstall"))).toBe(true);
-  });
-
-  it("uninstall is idempotent -- second uninstall exits 0", async () => {
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], new CollectingLogger());
-    const code = await hooksWindsurfInstall(
-      ["--target", tmpDir, "--uninstall"],
-      new CollectingLogger(),
-    );
-    expect(code).toBe(0);
+    expect(await hooksWindsurfInstall(["--target", tmpDir, "--uninstall"], logger)).toBe(0);
+    expect(logger.logLines.join("\n")).toMatch(/nothing to remove/);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Suite 4: Preserves existing settings.json content
-// ---------------------------------------------------------------------------
-
-describe("hooksWindsurfInstall -- preserves existing settings.json", () => {
-  it("merges hook entry without clobbering unrelated keys", async () => {
-    const windsurfDir = join(tmpDir, ".windsurf");
-    mkdirSync(windsurfDir, { recursive: true });
-    writeFileSync(
-      join(windsurfDir, "settings.json"),
-      JSON.stringify({ theme: "dark", myConfig: true }),
-      "utf-8",
-    );
-    await hooksWindsurfInstall(["--target", tmpDir], new CollectingLogger());
-    const settings = readWindsurfSettings(tmpDir) as Record<string, unknown>;
-    expect(settings.theme).toBe("dark");
-    expect(settings.myConfig).toBe(true);
-    expect((settings.hooks as Record<string, unknown>)?.yakcc).toBeDefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Suite 5: WI-759 -- .yakccrc.json.installedHooks integration (AC1/AC3/AC4/AC5/AC9)
-// ---------------------------------------------------------------------------
 
 describe("hooksWindsurfInstall -- WI-759 rc integration", () => {
   it("AC3: creates .yakccrc.json when absent", async () => {

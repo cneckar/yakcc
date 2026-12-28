@@ -122,6 +122,12 @@ import {
 import { recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 
 /**
+ * The agents whose set-up `init` writes in full and a ship-gate step checks (#2793 P2): the files
+ * the agent reads are where it reads them, and a session started from them decides and fetches.
+ * The others are said not to be set up yet, until each has its step.
+ */
+export const SET_UP_AGENTS: readonly string[] = ["claude-code", "windsurf"];
+/**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
  * machine's (the registry, its caches, what `yakcc build` materializes). `manifest.json` is not
  * listed: it is the project's.
@@ -1203,11 +1209,11 @@ export async function init(
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
   // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
   const self = selfCommand(process.argv[1], targetDir);
-  // Only Claude Code's set-up is complete and gated; the other agents' installers write markers
+  // Only the agents whose set-up is complete and gated (SET_UP_AGENTS); the others' installers write markers
   // and stubs their agents do not read (#2793 P2, lane:c 12-28 16:45 on #1667). Said so, not
   // claimed, until each has its gate step.
-  const working = installedHooks.filter((n) => n === "claude-code");
-  const unfinished = installedHooks.filter((n) => n !== "claude-code");
+  const working = installedHooks.filter((n) => SET_UP_AGENTS.includes(n));
+  const unfinished = installedHooks.filter((n) => !SET_UP_AGENTS.includes(n));
   const agentLine =
     installedHooks.length > 0
       ? [
