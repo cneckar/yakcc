@@ -24,6 +24,7 @@
     "@yakcc/hooks-continue",
     "@yakcc/hooks-windsurf",
     "@yakcc/hooks-aider",
+    "@yakcc/mcp-registry",
     "@yakcc/example-json-schema-validator",
     "@yakcc/example-parse-int-list",
     "@yakcc/v2-self-shave-poc",
