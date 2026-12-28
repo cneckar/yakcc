@@ -1665,6 +1665,120 @@ async function seedHoldsReadableKey(id, name) {
   }
 }
 
+/**
+ * The gate step for an agent `init --ide` sets up by its files (#2793 P2; the steward, #1667 12-28
+ * 16:45 and 17:45), with no model call. In a new project, `init --local --ide <agent>` must write
+ * the yakcc server into the agent's MCP file as `.mcp.json` has it for Claude Code (this version
+ * of @yakcc/cli, by npx), the discovery prompt into its rules file with the header that applies it
+ * to every request, and nothing of another agent's. Then a server started exactly as that MCP file
+ * says must decide a lookup with examples, write a fetch into `src/`, and record it kept when the
+ * session closes. That proves the files and the server, not that the agent reads them: the step
+ * is named "set up". No hook is written for these agents, so no cards are shown.
+ */
+async function agentSetupStep(spec) {
+  const dir = join(scratch, `${spec.ide}-set-up`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+  symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+  const made = yakcc(["init", "--local", "--ide", spec.ide], { cwd: dir, timeout: 900_000 });
+  if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+  const misses = [];
+  const read = (rel) => (existsSync(join(dir, rel)) ? readFileSync(join(dir, rel), "utf8") : null);
+  let entry;
+  try {
+    entry = JSON.parse(read(spec.mcpFile) ?? "{}").mcpServers?.yakcc;
+  } catch (e) {
+    misses.push(`${spec.mcpFile} is not JSON: ${e.message}`);
+  }
+  // As `.mcp.json` has it for Claude Code (YAKCC_MCP_ENTRY): this version of @yakcc/cli, by npx.
+  const version = JSON.parse(
+    readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+  ).version;
+  const args = entry?.args ?? [];
+  if (entry?.command !== "npx" || args.at(-1) !== "mcp" || args.at(-2) !== `@yakcc/cli@${version}`)
+    misses.push(
+      `${spec.mcpFile} has ${JSON.stringify(entry)}, not \`npx … @yakcc/cli@${version} mcp\``,
+    );
+  const rules = read(spec.rulesFile) ?? "";
+  const prompt = read(".yakcc/discovery-prompt.md") ?? "";
+  if (!spec.header.test(rules) || prompt === "" || !rules.endsWith(prompt))
+    misses.push(
+      `${spec.rulesFile} is not the discovery prompt as a rule applied to every request (${rules.length} characters)`,
+    );
+  for (const stray of spec.stray)
+    if (existsSync(join(dir, stray))) misses.push(`${stray} was written`);
+  if (misses.length > 0 || entry === undefined) return { ok: false, detail: misses.join("; ") };
+  // A session as the agent starts it: the server from its own file, with examples.
+  const telemetry = join(dir, "telemetry");
+  let got;
+  try {
+    got = await mcpSession(
+      { ...entry, env: { ...(entry.env ?? {}), YAKCC_TELEMETRY_DIR: telemetry } },
+      async (request) => {
+        const said = await request(
+          "tools/call",
+          {
+            name: "yakcc_lookup",
+            arguments: {
+              need: "Format a number of bytes as a human-readable string like 1.31KB.",
+              examples: [
+                { args: [1337], returns: "1.31KB" },
+                { args: [0], returns: "0B" },
+              ],
+            },
+          },
+          300_000,
+        );
+        const text = said.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+        const id = /^Decision — reuse (\S+):/m.exec(text)?.[1];
+        if (id === undefined) return { error: `the lookup did not decide: ${text.slice(0, 160)}` };
+        const name = id.split("#").at(-1);
+        const fetched = await request(
+          "tools/call",
+          {
+            name: "yakcc_get_module",
+            arguments: {
+              id,
+              into: "src/bytes.ts",
+              append: `export const shown = ${name}(1337);`,
+            },
+          },
+          300_000,
+        );
+        return {
+          id,
+          fetched: fetched.result?.content?.map((c) => c.text ?? "").join("") ?? "",
+        };
+      },
+      dir,
+    );
+  } catch (e) {
+    return { ok: false, detail: e.message };
+  }
+  if (got.error) return { ok: false, detail: got.error };
+  const written = read("src/bytes.ts") ?? "";
+  if (!written.includes("export const shown"))
+    return { ok: false, detail: `the fetch wrote nothing: ${got.fetched.slice(0, 160)}` };
+  // The server settles the fetch when its session ends (#2031).
+  const funnel = join(telemetry, "funnel");
+  const events = (existsSync(funnel) ? readdirSync(funnel) : [])
+    .flatMap((f) => readFileSync(join(funnel, f), "utf8").split("\n"))
+    .filter(Boolean)
+    .flatMap((l) => JSON.parse(l).events ?? []);
+  const kept = events.filter((e) => e.kind === "kept");
+  const ok = kept.some((k) => k.verdict === "unchanged" && k.called === true);
+  const outlived = sessionOutlived
+    ? "; the server outlived its SIGTERM by 10 s and was killed"
+    : "";
+  const kinds = ok
+    ? ""
+    : `; events: ${events.map((e) => e.kind).join(", ") || "none"}; ledger left: ${existsSync(join(dir, ".yakcc", "fetched.jsonl"))}`;
+  return {
+    ok,
+    detail: `${ok ? "" : "no kept fetch recorded; "}files: ${spec.mcpFile} (the .mcp.json entry), ${spec.rulesFile} (the discovery prompt, every request); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards${outlived}${kinds}`,
+  };
+}
+
 const STEPS = [
   {
     id: "install",
@@ -11640,125 +11754,29 @@ const STEPS = [
     issue: 2793,
     needs: ["install"],
     what: "`yakcc init --ide windsurf` sets Windsurf (Devin Desktop) up, as docs.devin.ai/desktop said on 2026-12-28; not run in the agent: the yakcc MCP server in `.devin/mcp_config.json` as Claude Code's `.mcp.json` has it, and the discovery prompt as an always-on rule in `.devin/rules/`; a server started exactly as that file says decides a lookup, writes a fetch and records it kept. No model is called",
-    async run() {
-      // #2793 P2 (the steward, #1667 12-28 16:45): each agent `init --ide` supports gets a step
-      // with no model call. The first installer wrote a stub Windsurf never read (lane:c's report,
-      // 16:45); Windsurf is now Devin Desktop, which reads project MCP servers from
-      // `.devin/mcp_config.json` and project rules from `.devin/rules/*.md`. Its prompt hook is not
-      // written (none is shown to work for this agent), so it shows no cards; the rules carry the
-      // routing, as the step's detail says.
-      const dir = join(scratch, "windsurf-set-up");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
-      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
-      const made = yakcc(["init", "--local", "--ide", "windsurf"], { cwd: dir, timeout: 900_000 });
-      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
-      const misses = [];
-      const read = (rel) =>
-        existsSync(join(dir, rel)) ? readFileSync(join(dir, rel), "utf8") : null;
-      let entry;
-      try {
-        entry = JSON.parse(read(".devin/mcp_config.json") ?? "{}").mcpServers?.yakcc;
-      } catch (e) {
-        misses.push(`.devin/mcp_config.json is not JSON: ${e.message}`);
-      }
-      // As `.mcp.json` has it for Claude Code (YAKCC_MCP_ENTRY): this version of @yakcc/cli, by npx.
-      const version = JSON.parse(
-        readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
-      ).version;
-      const args = entry?.args ?? [];
-      if (
-        entry?.command !== "npx" ||
-        args.at(-1) !== "mcp" ||
-        args.at(-2) !== `@yakcc/cli@${version}`
-      )
-        misses.push(
-          `.devin/mcp_config.json has ${JSON.stringify(entry)}, not \`npx … @yakcc/cli@${version} mcp\``,
-        );
-      const rules = read(".devin/rules/yakcc.md") ?? "";
-      const prompt = read(".yakcc/discovery-prompt.md") ?? "";
-      if (
-        !rules.startsWith("---\ntrigger: always_on\n---\n") ||
-        prompt === "" ||
-        !rules.endsWith(prompt)
-      )
-        misses.push(
-          `.devin/rules/yakcc.md is not the discovery prompt as an always-on rule (${rules.length} characters)`,
-        );
-      for (const stray of [".claude", ".windsurf", ".mcp.json"])
-        if (existsSync(join(dir, stray))) misses.push(`${stray} was written`);
-      if (misses.length > 0 || entry === undefined) return { ok: false, detail: misses.join("; ") };
-      // A session as the agent starts it: the server from its own file, with examples.
-      const telemetry = join(dir, "telemetry");
-      let got;
-      try {
-        got = await mcpSession(
-          { ...entry, env: { ...(entry.env ?? {}), YAKCC_TELEMETRY_DIR: telemetry } },
-          async (request) => {
-            const said = await request(
-              "tools/call",
-              {
-                name: "yakcc_lookup",
-                arguments: {
-                  need: "Format a number of bytes as a human-readable string like 1.31KB.",
-                  examples: [
-                    { args: [1337], returns: "1.31KB" },
-                    { args: [0], returns: "0B" },
-                  ],
-                },
-              },
-              300_000,
-            );
-            const text = said.result?.content?.map((c) => c.text ?? "").join("") ?? "";
-            const id = /^Decision — reuse (\S+):/m.exec(text)?.[1];
-            if (id === undefined)
-              return { error: `the lookup did not decide: ${text.slice(0, 160)}` };
-            const name = id.split("#").at(-1);
-            const fetched = await request(
-              "tools/call",
-              {
-                name: "yakcc_get_module",
-                arguments: {
-                  id,
-                  into: "src/bytes.ts",
-                  append: `export const shown = ${name}(1337);`,
-                },
-              },
-              300_000,
-            );
-            return {
-              id,
-              fetched: fetched.result?.content?.map((c) => c.text ?? "").join("") ?? "",
-            };
-          },
-          dir,
-        );
-      } catch (e) {
-        return { ok: false, detail: e.message };
-      }
-      if (got.error) return { ok: false, detail: got.error };
-      const written = read("src/bytes.ts") ?? "";
-      if (!written.includes("export const shown"))
-        return { ok: false, detail: `the fetch wrote nothing: ${got.fetched.slice(0, 160)}` };
-      // The server settles the fetch when its session ends (#2031).
-      const funnel = join(telemetry, "funnel");
-      const events = (existsSync(funnel) ? readdirSync(funnel) : [])
-        .flatMap((f) => readFileSync(join(funnel, f), "utf8").split("\n"))
-        .filter(Boolean)
-        .flatMap((l) => JSON.parse(l).events ?? []);
-      const kept = events.filter((e) => e.kind === "kept");
-      const ok = kept.some((k) => k.verdict === "unchanged" && k.called === true);
-      const outlived = sessionOutlived
-        ? "; the server outlived its SIGTERM by 10 s and was killed"
-        : "";
-      const kinds = ok
-        ? ""
-        : `; events: ${events.map((e) => e.kind).join(", ") || "none"}; ledger left: ${existsSync(join(dir, ".yakcc", "fetched.jsonl"))}`;
-      return {
-        ok,
-        detail: `${ok ? "" : "no kept fetch recorded; "}files: .devin/mcp_config.json (the .mcp.json entry), .devin/rules/yakcc.md (the discovery prompt, always on); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards${outlived}${kinds}`,
-      };
-    },
+    run: () =>
+      agentSetupStep({
+        ide: "windsurf",
+        mcpFile: ".devin/mcp_config.json",
+        rulesFile: ".devin/rules/yakcc.md",
+        header: /^---\ntrigger: always_on\n---\n/,
+        stray: [".claude", ".windsurf", ".mcp.json"],
+      }),
+  },
+  {
+    id: "cursor-set-up",
+    part: 2,
+    issue: 2793,
+    needs: ["install"],
+    what: "`yakcc init --ide cursor` sets Cursor (Grok Build) up, as docs.grok.com/build said on 2026-12-28; not run in the agent: the yakcc MCP server in `.cursor/mcp.json` as Claude Code's `.mcp.json` has it, and the discovery prompt as an always-applied rule in `.cursor/rules/`; a server started exactly as that file says decides a lookup, writes a fetch and records it kept. No model is called",
+    run: () =>
+      agentSetupStep({
+        ide: "cursor",
+        mcpFile: ".cursor/mcp.json",
+        rulesFile: ".cursor/rules/yakcc.mdc",
+        header: /^---\n(?:.*\n)*?alwaysApply: true\n---\n/,
+        stray: [".claude", ".cursor/settings.json", ".mcp.json"],
+      }),
   },
   {
     id: "init-clean-home",

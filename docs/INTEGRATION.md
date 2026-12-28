@@ -313,13 +313,13 @@ server started from them answers, but no one has watched the agent use them), or
 | IDE | State | What `yakcc hooks <ide> install` writes | Effect |
 |---|---|---|---|
 | **Claude Code** | Supported | `PreToolUse`, `UserPromptSubmit` and `SessionEnd` hooks, MCP entry, `CLAUDE.md` section | Full: hooks run, tools and prompt available; gated on every change |
-| **Cursor** | Not set up | A `hooks.yakcc` entry in `.cursor/settings.json` and a marker file | **None**: Cursor reads no such setting. It reads MCP servers from `.cursor/mcp.json` and rules from `.cursor/rules/*.mdc`, which `init` does not write yet |
+| **Cursor** (now Grok Build) | Set up, not run in the agent ([docs.grok.com/build](https://docs.grok.com/build), read 2026-12-28) | The yakcc MCP server in `.cursor/mcp.json` (merged with any others) and the discovery prompt as an always-applied rule in `.cursor/rules/yakcc.mdc`; no hooks | The gate's `cursor-set-up` checks the files and a session started from them. No cards: no hook is written. Cursor reads Claude Code's hooks by default, but that is not claimed until someone has seen it in the agent (#2793) |
 | **Windsurf** (now Devin Desktop) | Set up, not run in the agent ([docs.devin.ai/desktop](https://docs.devin.ai/desktop), read 2026-12-28) | The yakcc MCP server in `.devin/mcp_config.json` (merged with any others) and the discovery prompt as an always-on rule in `.devin/rules/yakcc.md`; no hooks | The gate's `windsurf-set-up` checks the files and a session started from them. No cards: no hook is written. Devin reads Claude Code's hooks by default, but that is not claimed until someone has seen it in the agent (#2793) |
 | **Cline**, **Continue** | Not set up | A marker file in the user's home directory | **None** yet: add the MCP server in the agent's own settings |
 | **Aider** | Not set up | A marker file in the user's home directory | **None**: Aider has no MCP client; use the CLI (`yakcc query`, `yakcc compile`) |
 | **Codex** | Not set up | No installer | None |
 
-Cursor is next to be set up; Continue, Cline and Aider come later (#2793 P2). Any tool
+Continue, Cline and Aider come later (#2793 P2). Any tool
 that speaks MCP can use the server and the system prompt directly: add the server entry above to
 the agent's MCP settings and the prompt (`.yakcc/discovery-prompt.md`) to its rules.
 

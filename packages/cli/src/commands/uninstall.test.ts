@@ -334,8 +334,10 @@ describe("uninstall --ide claude-code,cline — removes both (EC-S2-T5)", () => 
     expect(claudeCodeHookPresent(tmpDir)).toBe(false);
     // cline marker removed
     expect(existsSync(join(fakeHome, ".config", "cline", "yakcc-cline-hook.json"))).toBe(false);
-    // cursor settings still present
-    expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(true);
+    // cursor's set-up still present (#2793 P2: its MCP file, with the yakcc server)
+    expect(
+      JSON.parse(readFileSync(join(tmpDir, ".cursor", "mcp.json"), "utf-8")).mcpServers.yakcc,
+    ).toBeDefined();
     // continue marker still present
     expect(existsSync(join(fakeHome, ".continue", "yakcc-continue-hook.json"))).toBe(true);
   });
