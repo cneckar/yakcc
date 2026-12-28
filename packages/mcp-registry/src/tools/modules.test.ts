@@ -753,6 +753,7 @@ describe("yakcc_find_modules decides by running the need's examples (#1569)", ()
         http,
       ),
     );
+    // One failed example is a near miss, not a check (#2347 (ii) needs two).
     expect(r.decision).toBe("none");
     for (const c of r.candidates)
       expect(c.got).toEqual([{ example: 1, args: '["7"]', expected: "8", returns: "7" }]);

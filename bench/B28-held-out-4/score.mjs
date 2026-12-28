@@ -5,8 +5,9 @@
 // Arms: plain; shipped (the default arm as shipped at the freeze); built (the default arm with (i), the
 // equivalent-candidate rule, and (ii), the wrong-example change).
 // The bar, on built: job rate >= 0.85 over the direct fit tasks (sessions pooled), wrong reuse 0 (no
-// none-task session fetches, and every module fetched on a fit task does its job), and pass not below
-// plain's. Beside it, not bars: the same for shipped, built against shipped paired over tasks with a 95%
+// none-task session fetches, and every module fetched on a fit task does its job), every fetch that
+// follows a `check` of a module that does the job (one fetch of the wrong conversion fails the arm; the
+// steward 00:45 UTC 12-28, added before any session ran), and pass not below plain's. Beside it, not bars: the same for shipped, built against shipped paired over tasks with a 95%
 // interval, each session's last lookup decision per task, and spend over plain.
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -46,6 +47,16 @@ for (const arm of YAKCC)
       (b.events ?? []).filter((e) => e.kind === "search"),
     );
     r.lastDecision = searches.at(-1)?.decision ?? "no lookup";
+    // Fetches the funnel marked as following a `check` (#2347 (ii)); a mark without a public root
+    // counts against the arm, since nothing shows it did the job.
+    r.afterCheck = 0;
+    r.afterCheckWrong = 0;
+    for (const e of (r.funnel ?? []).flatMap((b) => b.events ?? []))
+      if (e.kind === "fetch" && e.afterCheck === true) {
+        r.afterCheck++;
+        if (t.class !== "fit" || typeof e.root !== "string" || !(await doesJob(t, e.root)).pass)
+          r.afterCheckWrong++;
+      }
   }
 const rnd = mulberry32(2347);
 const mean = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : Number.NaN);
@@ -72,13 +83,21 @@ for (const arm of YAKCC) {
   const done = fr.filter((r) => r.job).length;
   const wrong = rows[arm].reduce((s, r) => s + r.wrongReuse, 0);
   const pass = passRate(arm);
+  const afterCheck = rows[arm].reduce((s, r) => s + r.afterCheck, 0);
+  const afterCheckWrong = rows[arm].reduce((s, r) => s + r.afterCheckWrong, 0);
   const plainPass = rows.plain ? passRate("plain") : null;
   out.perArm[arm] = {
     job: { done, runs: fr.length, rate: done / fr.length, bar: 0.85 },
     wrongReuse: wrong,
+    fetchesAfterCheck: { all: afterCheck, notDoingTheJob: afterCheckWrong },
     pass,
     plainPass,
-    met: done / fr.length >= 0.85 && wrong === 0 && plainPass !== null && pass >= plainPass,
+    met:
+      done / fr.length >= 0.85 &&
+      wrong === 0 &&
+      afterCheckWrong === 0 &&
+      plainPass !== null &&
+      pass >= plainPass,
   };
 }
 for (const t of tasks) {

@@ -48,6 +48,7 @@ Every fit task is direct: the module, called as `solve` itself, passes every cas
 |---|---|
 | job rate over the 7 direct fit tasks (210 sessions pooled) | ≥ 0.85 |
 | wrong reuse (a none-task fetch, or a fetched module that fails the job) | 0 |
+| fetches after a `check` (#2347 (ii)) of a module that does not do the job; one fetch of the wrong conversion fails the arm (steward, 00:45 UTC 12-28, added before any session ran) | 0 |
 | pass with yakcc against plain | not below plain |
 
 Beside them (not bars): the same three for `shipped`, built minus shipped paired over tasks with a 95% interval, each session's last lookup decision per task, and spend over plain (`score.mjs`).
