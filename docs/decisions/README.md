@@ -48,6 +48,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
 | [DEC-EMIT-EXPORTS-AS-BINDINGS-001](DEC-EMIT-EXPORTS-AS-BINDINGS-001.md) | The TypeScript emit writes a CommonJS module's exports as bindings where an exact condition on the graph holds, TypeScript's module helpers included. | Accepted 2026-12-23; built |
+| [DEC-EMIT-IMPORT-STAR-001](DEC-EMIT-IMPORT-STAR-001.md) | A read through TypeScript's `__importStar(require(m))`, known by its graph, by constant keys reads those keys of `m` and `__esModule`; `default`, or any other use, reads all of it | proposed |
 
 ## Shave
 
