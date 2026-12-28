@@ -160,6 +160,66 @@ export function nearMissLine(
 }
 
 /**
+ * One differing example (#2347, steward 21:50 UTC 12-28, ruling 2; the `one-off-check` arm): the
+ * first-ranked candidate reproduces every example but one, and at least two. On set 4, 31 answers
+ * of `none` recalled the right module at rank 1 and showed its value beside the session's under the
+ * headline "write it yourself"; 28 of the 30 shown wrote it. The answer is a `check`: the one
+ * example, the module's value beside the session's, which of the two to verify and how. No reuse
+ * is decided. A value the module answers with `undefined` or a throw where the session expected
+ * `null` or a throw is the same case (ruling 3). Undefined where it does not apply: a failure that
+ * is a postcondition on the expected value has its own line.
+ */
+export function oneOffLead(
+  c:
+    | {
+        id: string;
+        examples?: Run;
+        got?: readonly {
+          args: string;
+          expected: string;
+          returns?: string;
+          throws?: string;
+          postconditions?: readonly number[];
+        }[];
+      }
+    | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): { text: string; outputs: { args: string; expected: string; returns: string }[] } | undefined {
+  const r = c?.examples;
+  if (c === undefined || r === undefined || r.executable !== true) return undefined;
+  const total = r.total ?? 0;
+  const passed = r.passed ?? 0;
+  if (total < 3 || passed !== total - 1 || passed < 2) return undefined;
+  const g = c.got?.[0];
+  if (g === undefined) return undefined;
+  if (g.throws === undefined && g.returns === g.expected) return undefined;
+  const shown = (v: string | undefined) =>
+    v === undefined || v === '{"$type":"undefined"}' ? "undefined" : v;
+  const returns = shown(g.returns);
+  const theirs = g.throws !== undefined ? `throws ${g.throws}` : `returns ${returns}`;
+  // Input the need may not define: one side gives no value (undefined, null, a throw). The input
+  // line comes first then, and where the session expected no value there is no value to verify.
+  const nothing = (v: string) => v === "undefined" || v === "null" || /^throws?\b/.test(v);
+  const expectedNothing = nothing(g.expected);
+  const undefinedInput = expectedNothing || g.throws !== undefined || nothing(returns);
+  const value = `If you worked out ${g.expected} yourself, the module's run is the better evidence: check its value against what the need defines (a reference implementation or a published test vector), not against your own arithmetic.`;
+  const input = `If ${g.args} is input the need does not define (an invalid input), drop that example and handle that input around the module as your need says.`;
+  const verify = expectedNothing
+    ? input
+    : undefinedInput
+      ? `${input} ${value}`
+      : `${value} ${input}`;
+  const write = writeIt(env);
+  const text = [
+    `Decision — check: ${c.id} reproduces ${passed} of your ${total} examples. It differs on one:`,
+    `   on ${g.args} it ${theirs} (you expected ${g.expected})`,
+    `Verify that one example before you decide; nothing was decided for you. ${verify}`,
+    `If the module is right there, fetch it with yakcc_get_module({ id: "${c.id}", into: "<your file>" }). If your value is right and the need defines it, the module does something else: ${write.slice(0, 1).toLowerCase()}${write.slice(1)}`,
+  ].join("\n");
+  return { text, outputs: [{ args: g.args, expected: g.expected, returns: theirs }] };
+}
+
+/**
  * For a candidate whose only failed checks are the session's postconditions (#2634, steward 12-26
  * 13:20): the line naming the first such postcondition and the example it failed on. Undefined when
  * it fails an example's own value, or nothing.
@@ -508,6 +568,33 @@ export function makeLookupTool(
             `(${Date.now() - started} ms)`,
           ].join("\n"),
           { ...inner, decision: "ambiguous", why: "ascii-only", reuseOnAscii: id },
+        );
+      }
+      const oneOff =
+        inner.decision === "none" && projectArm(undefined, env).settings.oneOffCheck
+          ? oneOffLead(candidates[0], env)
+          : undefined;
+      if (oneOff !== undefined && candidates[0] !== undefined) {
+        const first = candidates[0];
+        return answer(
+          [
+            oneOff.text,
+            ...candidates.map((c, i) => card(i + 1, c, byId.get(c.id))),
+            `(${Date.now() - started} ms)`,
+          ].join("\n"),
+          {
+            ...inner,
+            decision: "check",
+            why: "one-off",
+            noneWhy: inner.why,
+            check: [
+              {
+                id: first.id,
+                contract: (first.module.split("\n")[0] ?? first.id).slice(0, 300),
+                outputs: oneOff.outputs,
+              },
+            ],
+          },
         );
       }
       const decision = typeof inner.decision === "string" ? inner.decision : "unverified";

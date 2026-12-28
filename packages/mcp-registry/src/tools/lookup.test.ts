@@ -10,6 +10,7 @@ import {
   makeLookupTool,
   namesEncoding,
   nearMissLine,
+  oneOffLead,
   postconditionOnlyLine,
   reachLabel,
   testsLabel,
@@ -636,5 +637,97 @@ describe("a candidate that fails only the session's postconditions (#2634, stewa
     const off = await ask(makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" }), a);
     expect(off.text).toMatch(/^Decision — none: /);
     expect(off.text).not.toMatch(/fails your postcondition/);
+  });
+});
+
+describe("one differing example answers check (#2347 ruling 2, steward 21:50 UTC 12-28; the one-off-check arm)", () => {
+  const run = (passed: number, total: number) => ({ executable: true as const, passed, total });
+
+  it("applies to a first candidate that reproduces all but one of three or more, and nothing else", () => {
+    const value = oneOffLead({
+      id: "fnv1a#hash",
+      examples: run(5, 6),
+      got: [{ args: '["foobar"]', expected: "2851307223", returns: "3214735720" }],
+    });
+    expect(value?.text).toMatch(/^Decision — check: fnv1a#hash reproduces 5 of your 6 examples\./);
+    expect(value?.text).toContain(
+      '   on ["foobar"] it returns 3214735720 (you expected 2851307223)',
+    );
+    expect(value?.text).toContain("nothing was decided for you");
+    expect(value?.text).toContain('yakcc_get_module({ id: "fnv1a#hash"');
+    // A computed value: the module's run is named first.
+    expect(value?.text.indexOf("If you worked out 2851307223 yourself")).toBeLessThan(
+      value?.text.indexOf("is input the need does not define") ?? -1,
+    );
+    expect(value?.outputs).toEqual([
+      { args: '["foobar"]', expected: "2851307223", returns: "returns 3214735720" },
+    ]);
+    // Ruling 3: undefined where the session expected null is the same case; the input line first.
+    const input = oneOffLead({
+      id: "ms#parse",
+      examples: run(4, 5),
+      got: [{ args: '["1 foo"]', expected: "null", returns: '{"$type":"undefined"}' }],
+    });
+    expect(input?.text).toContain('on ["1 foo"] it returns undefined (you expected null)');
+    expect(input?.text).toContain('If ["1 foo"] is input the need does not define');
+    // The session expected no value there: there is no value of its own to verify.
+    expect(input?.text).not.toContain("If you worked out");
+    // A value expected where the module gives none: the input line first, then the value line.
+    const none = oneOffLead({
+      id: "ms#parse",
+      examples: run(4, 5),
+      got: [{ args: '["1d"]', expected: "86400000", returns: '{"$type":"undefined"}' }],
+    });
+    expect(none?.text.indexOf("is input the need does not define")).toBeLessThan(
+      none?.text.indexOf("If you worked out 86400000 yourself") ?? -1,
+    );
+    const thrown = oneOffLead({
+      id: "semver#minVersion",
+      examples: run(3, 4),
+      got: [{ args: '["junk"]', expected: "null", throws: "TypeError: Invalid" }],
+    });
+    expect(thrown?.text).toContain('on ["junk"] it throws TypeError: Invalid (you expected null)');
+    // Not this case: two examples (one passing), two failures, nothing recorded, a postcondition only.
+    const got = [{ args: "[1]", expected: "2", returns: "3" }];
+    expect(oneOffLead({ id: "a", examples: run(1, 2), got })).toBeUndefined();
+    expect(oneOffLead({ id: "a", examples: run(2, 4), got })).toBeUndefined();
+    expect(oneOffLead({ id: "a", examples: run(2, 3) })).toBeUndefined();
+    expect(
+      oneOffLead({
+        id: "a",
+        examples: run(2, 3),
+        got: [{ args: "[1]", expected: "2", returns: "2", postconditions: [0] }],
+      }),
+    ).toBeUndefined();
+    expect(oneOffLead({ id: "a", examples: { executable: false } })).toBeUndefined();
+    expect(oneOffLead(undefined)).toBeUndefined();
+  });
+
+  it("on the arm a none with one differing example is a check that decides no reuse; off it, the none stands", async () => {
+    const a = {
+      need: "read a number from text",
+      examples: [
+        { args: ["42"], returns: 42 },
+        { args: ["7"], returns: 7 },
+        { args: ["9"], returns: 10 },
+      ],
+      k: 2,
+    };
+    const on = await ask(
+      makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000", YAKCC_ARM: "one-off-check" }),
+      a,
+    );
+    expect(on.text).toMatch(
+      /^Decision — check: lib\/parse(Loose|Strict) reproduces 2 of your 3 examples\./,
+    );
+    expect(on.text).toContain('on ["9"] it returns 9 (you expected 10)');
+    expect(on.text).not.toMatch(/Decision — (reuse|none)/);
+    expect(on.funnel?.decision).toBe("check");
+    expect(on.funnel?.why).toBe("one-off");
+    expect(on.funnel?.noneWhy).toEqual(expect.any(String));
+    expect((on.funnel?.check as { outputs: unknown[] }[])[0]?.outputs).toHaveLength(1);
+    const off = await ask(makeLookupTool(deps(), { YAKCC_LOOKUP_BUDGET_MS: "120000" }), a);
+    expect(off.text).toMatch(/^Decision — none: /);
+    expect(off.funnel?.decision).toBe("none");
   });
 });

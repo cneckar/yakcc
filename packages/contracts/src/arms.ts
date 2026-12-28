@@ -90,6 +90,15 @@ export const ARM_SETTINGS = {
    * output containing "~", so the right module was answered none.
    */
   postconditionLine: false as boolean,
+  /**
+   * One differing example is a `check`, not a `none` (#2347, steward 21:50 UTC 12-28, ruling 2):
+   * where the first-ranked candidate reproduces every example but one (and at least two), the
+   * answer shows that example with the module's value beside the session's and says which to
+   * verify and how; the lookup decides no reuse. On set 4, 31 of the 43 `none-passes` answers
+   * recalled the right module at rank 1 and were vetoed by one wrong example. Judged on set 5,
+   * whose none tasks include near variants that differ from a pinned module on one example.
+   */
+  oneOffCheck: false as boolean,
 } as const;
 
 export type ArmSettings = { -readonly [K in keyof typeof ARM_SETTINGS]: (typeof ARM_SETTINGS)[K] };
@@ -127,6 +136,8 @@ export const ARMS: Readonly<Record<string, Partial<ArmSettings>>> = {
   "ascii-ask": { asciiAsk: true },
   /** The lookup's information lines tried as one (steward 12-26 13:20): ascii-ask's and the postcondition line. */
   "info-lines": { asciiAsk: true, postconditionLine: true },
+  /** #2347 ruling 2 (steward 21:50 UTC 12-28): one differing example answers `check`. Judged on set 5. */
+  "one-off-check": { oneOffCheck: true },
 };
 
 /**

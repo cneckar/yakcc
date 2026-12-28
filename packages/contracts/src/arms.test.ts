@@ -65,6 +65,7 @@ describe("experiment arms (#2034)", () => {
       packFirst: true,
       asciiAsk: false,
       postconditionLine: false,
+      oneOffCheck: false,
     });
     expect(projectArm(d, { YAKCC_ARM: "asks-on" }).settings.checkClaims).toBe(false);
     expect(projectArm(d, {}).settings.checkClaims).toBe(false);
@@ -84,6 +85,7 @@ describe("experiment arms (#2034)", () => {
       packFirst: true,
       asciiAsk: false,
       postconditionLine: false,
+      oneOffCheck: false,
     });
     // The default since 12-24 (steward 10:40, #2346): the arm now sets what the default does.
     expect(projectArm(d, {}).settings.noMarker).toBe(true);
@@ -103,6 +105,7 @@ describe("experiment arms (#2034)", () => {
       packFirst: true,
       asciiAsk: false,
       postconditionLine: false,
+      oneOffCheck: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("hold-once");
   });
@@ -122,6 +125,16 @@ describe("experiment arms (#2034)", () => {
       postconditionLine: true,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("info-lines");
+  });
+
+  it("one-off-check sets oneOffCheck only, and is not offered (#2347 ruling 2, steward 21:50 12-28)", () => {
+    const d = dir();
+    expect(projectArm(d, { YAKCC_ARM: "one-off-check" }).settings).toEqual({
+      ...ARM_SETTINGS,
+      oneOffCheck: true,
+    });
+    expect(projectArm(d, {}).settings.oneOffCheck).toBe(false);
+    expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("one-off-check");
   });
 
   it("ascii-ask sets only asciiAsk, and is not offered (#2634 item 9)", () => {
@@ -146,6 +159,7 @@ describe("experiment arms (#2034)", () => {
       packFirst: true,
       asciiAsk: false,
       postconditionLine: false,
+      oneOffCheck: false,
     });
     expect(projectArm(d, {}).settings.noRoute).toBe(false);
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("no-route");
@@ -169,6 +183,7 @@ describe("experiment arms (#2034)", () => {
       packFirst: true,
       asciiAsk: false,
       postconditionLine: false,
+      oneOffCheck: false,
     });
     expect(OFFERED_ARMS.map((o) => o.arm)).not.toContain("gentle-gate");
   });
