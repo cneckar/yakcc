@@ -8,8 +8,9 @@ something to see, not something to remember: it names where to look.
 
 - [ ] **No hold.** The steward's tracking issue (#1667) has no open hold on the release, and every
       `needs owner` item that names it is answered.
-- [ ] **The version is the one you mean.** The Changesets version pull request is merged, and
-      `version` in `packages/cli/package.json` on `main` is the version you will tag.
+- [ ] **The version is the one you mean.** `version` in `packages/cli/package.json` on `main` is the
+      version you will tag: from the Changesets version pull request, or set by hand where Changesets
+      cannot produce it, as for a prerelease into a new minor ([RELEASE.md §2](RELEASE.md#2-cutting-a-release)).
 - [ ] **Main is green** on its head commit, in [Actions](https://github.com/cneckar/yakcc/actions):
   - `pr-ci`;
   - `ship-gate`: every step as `bench/ship-gate/expected.json` says, and no step still expected
@@ -68,7 +69,8 @@ is published.
 ## After it is published
 
 - [ ] **npm serves it.** `npm view @yakcc/cli dist-tags` shows the new version under `latest` (the
-      `publishConfig.tag` in `packages/cli/package.json`) or the tag you meant; otherwise, see
+      `publishConfig.tag` in `packages/cli/package.json`). For a release candidate, add its own tag
+      beside it (`npm dist-tag add @yakcc/cli@<version> rc`); see
       [RELEASE.md §5](RELEASE.md#5-promoting-versions-between-dist-tags-manual-override).
 - [ ] **It installs for a stranger.** In an empty directory, with no global install:
 
