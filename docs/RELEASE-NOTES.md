@@ -115,6 +115,8 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 **A project's first server after a fresh clone builds its search index first.** `init` builds the index and `yakcc shave` refreshes it, so a server builds it only in a clone of a project (the index file is not committed) or with it deleted: about 20 s per thousand roots on a 4-core machine. Meanwhile `yakcc_lookup` answers at once that the index is being built, with its progress and when to ask again, and decides nothing; the prompt hook says the same in one line and shows no modules.
 
+**Search vectors differ slightly from machine to machine.** The embedding model is quantized to int8, and a CPU's kernel path moves a vector a little, always the same way on the same kind of machine. A query on your machine can sit up to about 0.08 (L2) from the vector the seed stored for the same text; on some machines it is 6e-6. Rankings are not affected at that size: the ship gate's `embedder-matches-seed` holds each of twenty contracts first for its own text at 0.1 (cneckar/yakcc#2772).
+
 ## The starter pack
 
 **200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:

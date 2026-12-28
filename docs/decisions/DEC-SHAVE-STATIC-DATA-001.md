@@ -121,3 +121,65 @@ email-validator's chunk, statements recorded as effects: 6 without the rule (the
 it. On the starter pack (main 92d7adee): `toAsciiDomain` fetches 810 bytes (17,521 before),
 `canonicalEmailKey` 7,821 (18,541); 25 locks move; `$` locals 5,735 to 5,739, unread bindings 83 to
 71, lines 28,992 to 28,949 (bench/starter-pack/README.md).
+
+## Addition, 12-27: `Array.from`, `charAt`, bit operators
+
+From the same queue (the unread bindings, largest first), for fnv1a-64's table:
+
+```js
+const hexDigits = "0123456789abcdef";
+const hexPairs = Array.from({ length: 256 }, (_, i) => hexDigits.charAt(i >> 4) + hexDigits.charAt(i & 15));
+```
+
+The evaluation now also takes:
+- `Array.from(x)` and `Array.from(x, f)`, `Array` the built-in (now among the globals the file must
+  not bind or assign, with `Map`, `Set` and `Object`), where `x` is an array made here, or a plain
+  object made here whose own `length` is an integer from 0 to 65,536, and `f` a static callback. A
+  plain object made here has no accessor, and neither it nor `Object.prototype` has
+  `Symbol.iterator`, so only `length` and indices are read;
+- `charAt` among the string reads, with a string or number argument;
+- `&`, `|`, `^`, `<<`, `>>` and `>>>` on two numbers (ToInt32 and ToUint32 of a number run nothing).
+
+Counterexamples, each still an effect (`static-data-from.test.ts`): `Array.from({ length: 1e9 }, …)`
+(past the bound), a callback that calls the program's function, `Array.from` of an object with a
+getter of the program's, `o | 0` of an object with `valueOf`, and `Array.from` where the file
+assigns `Array`. `literal-operators.test.ts` now turns off both `literal-arithmetic` and
+`static-data` to make `0x9e3779b1 | 0` an effect, as it does for `conditional`.
+
+Stated before the measure: fnv1a-64's three unread `hexPairs` bindings go, no other bar worse.
+
+**Met.** On the starter pack (main 2b5f15f7 with `typed-arrays` and `intrinsic-paths`, all 58 packages shaved
+again with this build, on the fetched text, `readable.json`; 0 refused), the three rules of this
+change together (`new-regexp`, `fresh-iife`, the `static-data` addition) against `intrinsic-paths`:
+
+| Bar | `intrinsic-paths` | with the three |
+|---|---:|---:|
+| Unread bindings | 32 | **22** |
+| Files over the 10% `$` share | 129 | 129 |
+| Empty blocks / `0 as any` / wrappers | 29 / 26 / 23 | 29 / 26 / 23 |
+| Declared surface | 73 | 73 |
+| Lines | 28,462 | 28,417 |
+| `$` locals, of all locals | 5,669 of 9,822 | 5,672 of 9,794 |
+
+The ten that go: path-to-regexp's and cookie-es's `NullObject` (3) and cookie-es's `_nullProto`
+(`fresh-iife`), fnv1a-64's `hexPairs` (3, `static-data`), and semver-parser's three `new RegExp`
+(`new-regexp`). The `$` locals count rises by 3 while all locals fall by 28; the bar on it, files over
+the 10% share, does not move. 9 locks move by emitted bytes (cookie-es `splitSetCookieString`,
+fnv1a-64 ×4, path-to-regexp `parse` and `compile`, semver-parser `isValidSemVer` and
+`parseVersionPart`), re-recorded when this merges.
+
+The 22 left: ip-address's 11 `let`s (`__importStar`, DEC-EMIT-IMPORT-STAR-001, takes 10) and its
+helper, uuid's 4 `REGEX` (an `export default` rule waits for the emitter to read a one-function
+module's imports without entering it), pure-xxhash's 4 `new TextEncoder()` (a host constructor), and
+one each of iso8601-duration's `toSeconds` and @allex/crc32's table IIFE.
+
+## Addition, 12-27 (second): `concat`, `Object.freeze`
+
+For iso8601-duration's `lib/index.js` (DEC-SHAVE-EXPORTS-OBJECT-001 names why it matters): `concat`
+joins the string methods, of string and number arguments only, as every one there; and
+`Object.freeze(o)` of a plain object or array made here gives that object, which nothing else holds
+yet, read-only. Refused, each in `static-data-from.test.ts`: `concat` of an object (its `toString`
+runs) and `Object.freeze` of an object made elsewhere (a host's: it changes what others hold). The
+held-out census of #2128 had removed `concat` for firing in fewer than 2 of its 20 packages, not for
+soundness; `load-purity.test.ts` now reads its `new RegExp("^".concat(seg, "+$"))` as no effect, and
+as one with `static-data` or `new-regexp` off. Measured with DEC-SHAVE-EXPORTS-OBJECT-001.
