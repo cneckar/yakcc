@@ -424,7 +424,6 @@ export async function seedYakccCorpus(
   let graphs = 0;
   let modules = 0;
   let roots = 0;
-  let fingerprinted = 0;
   try {
     if (reuse && opts.vectorCache !== undefined)
       for (const sv of await sourceRegistry.exportDucSignatureVectors())
@@ -471,23 +470,12 @@ export async function seedYakccCorpus(
         if (((await registry.listSources?.(pkg)) ?? []).length === 0)
           await registry.replaceSources(pkg, rows);
     }
-    // Each package's behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001; #2793 P1):
-    // yakcc_check_duplicates compares a new function with these, so without them it could never
-    // find a starter-pack function, and code an agent wrote again was stored as a twin. A package
-    // the project fingerprinted itself keeps its own.
-    if (sourceRegistry.listBehavior !== undefined && registry.replaceBehavior !== undefined) {
-      for (const fragment of await sourceRegistry.listBehavior())
-        if (((await registry.listBehavior?.(fragment.pkg)) ?? []).length === 0) {
-          await registry.replaceBehavior(fragment.pkg, fragment);
-          fingerprinted++;
-        }
-    }
   } catch (err) {
     await sourceRegistry.close();
     throw new Error(`yakcc seed --yakcc: failed to copy the corpus graphs: ${String(err)}`);
   }
   logger.log(
-    `yakcc seed --yakcc: imported ${graphs} graph implementations, ${modules} module records, ${roots} root catalog entries and ${fingerprinted} packages' behavior fingerprints`,
+    `yakcc seed --yakcc: imported ${graphs} graph implementations, ${modules} module records and ${roots} root catalog entries`,
   );
 
   await sourceRegistry.close();

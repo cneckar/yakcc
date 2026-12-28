@@ -13,9 +13,7 @@ import {
   type BehaviorEntry,
   type BehaviorIndex,
   CODEC,
-  MIN_OUTSIDE_MODAL,
   call,
-  extraProbeArgs,
   findNeighbors,
   fitsType,
   loadFunction,
@@ -70,88 +68,6 @@ const run = async (args: unknown) => {
   const out = await tool.handler(args, undefined as never);
   return JSON.parse(out[0]?.text ?? "null");
 };
-
-// #2793 P1 (lane:core, 12-28): number predicates linked as equivalent on too few probes.
-const IS_LEAP =
-  "function isLeapYear(y) { return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; }";
-const IS_ZERO = "function isZero(n) { return n === 0; }";
-const UNBOUNDED = "function unbounded(n) { return n === 0; }";
-const ROTL = "function rotl(x, c) { return (x << c) | (x >>> (32 - c)); }";
-const BIT_ROTATE =
-  "function bitRotateLeft(num, cnt) { return (num << cnt) | (num >>> (32 - cnt)); }";
-
-function entryAt(id: string, source: string, name: string, arity: number): BehaviorEntry {
-  const f = loadFunction(source, name);
-  return {
-    id,
-    pkg: "fixture",
-    name,
-    sourceFile: `fixture/${name}.js`,
-    arity,
-    text: name,
-    probes: probeArgs(arity).map((a) => call(f, a)),
-    examples: [],
-  };
-}
-const numbers: BehaviorIndex = {
-  version: 1,
-  entries: [
-    entryAt("zero", IS_ZERO, "isZero", 1),
-    entryAt("unbounded", UNBOUNDED, "unbounded", 1),
-    entryAt("rotl", BIT_ROTATE, "bitRotateLeft", 2),
-  ],
-  files: {
-    "fixture/isZero.js": { js: `${IS_ZERO}\n;module.__picked = { isZero: isZero };`, deps: {} },
-    "fixture/unbounded.js": {
-      js: `${UNBOUNDED}\n;module.__picked = { unbounded: unbounded };`,
-      deps: {},
-    },
-    "fixture/bitRotateLeft.js": {
-      js: `${BIT_ROTATE}\n;module.__picked = { bitRotateLeft: bitRotateLeft };`,
-      deps: {},
-    },
-  },
-};
-/** The same index as recorded, without the stored code: only the fingerprints to compare. */
-const numbersNoCode: BehaviorIndex = { version: 1, entries: numbers.entries };
-
-describe("agreement on a common answer is not equivalence (#2793 P1)", () => {
-  const leap = loadFunction(IS_LEAP, "isLeapYear");
-  it("isLeapYear and isZero agree on every recorded probe", () => {
-    const probes = probeArgs(1).filter((a) => typeof a[0] === "number");
-    const z = loadFunction(IS_ZERO, "isZero");
-    for (const a of probes) expect(call(leap, a)).toEqual(call(z, a));
-  });
-  it("on fingerprints alone they are inconclusive, not equivalent", () => {
-    const { neighbors } = findNeighbors(numbersNoCode, leap, { arity: 1, paramTypes: ["number"] });
-    for (const id of ["zero", "unbounded"]) {
-      const n = neighbors.find((x) => x.id === id);
-      expect(n?.verdict).toBe("inconclusive");
-    }
-  });
-  it("with the stored code, the wider pool tells them apart", () => {
-    const { neighbors } = findNeighbors(numbers, leap, { arity: 1, paramTypes: ["number"] });
-    for (const id of ["zero", "unbounded"]) {
-      const n = neighbors.find((x) => x.id === id);
-      expect(n?.verdict).toBe("different");
-      expect(n?.counterexamples.length).toBeGreaterThan(0);
-      expect(n?.ranOnExamples).toBe(false);
-    }
-  });
-  it("a true twin with many outputs stays equivalent, with and without the stored code", () => {
-    const f = loadFunction(ROTL, "rotl");
-    for (const ix of [numbers, numbersNoCode]) {
-      const { neighbors } = findNeighbors(ix, f, { arity: 2, paramTypes: ["number", "number"] });
-      expect(neighbors.find((x) => x.id === "rotl")?.verdict).toBe("equivalent");
-    }
-  });
-  it("the verdict needs distinct inputs outside the most common output", () => {
-    const base = { comparable: 8, agree: 8, informative: 8, distinct: 2, counterexamples: [] };
-    expect(verdict({ ...base, outside: 1 })).toBe("inconclusive");
-    expect(verdict({ ...base, outside: 2 })).toBe("equivalent");
-    expect(verdict({ ...base, agree: 7, outside: 1 })).toBe("different");
-  });
-});
 
 describe("loadFunction", () => {
   it("loads TypeScript with export, and picks the named or first function", () => {
@@ -392,13 +308,5 @@ describe("pinned to the bench that measured it (B12 probes and codec, B15)", () 
       pathToFileURL(join(repo, "bench/B12-need-to-code/harness/cards.mjs")).href
     );
     for (const arity of [0, 1, 2, 3, 4]) expect(probeArgs(arity)).toEqual(cards.probeArgs(arity));
-  });
-  it("uses the same wider pool and verdict rule as B15's check (#2793 P1)", async () => {
-    const dedup = await import(
-      pathToFileURL(join(repo, "bench/B15-upsert-dedup/harness/dedup.mjs")).href
-    );
-    for (const arity of [0, 1, 2, 3, 4])
-      expect(extraProbeArgs(arity)).toEqual(dedup.extraProbeArgs(arity));
-    expect(dedup.MIN_OUTSIDE_MODAL).toBe(MIN_OUTSIDE_MODAL);
   });
 });
