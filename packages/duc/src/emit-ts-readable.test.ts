@@ -206,11 +206,9 @@ describe("genericsImplemented: a generic export the checker cannot prove (#2348,
   });
 });
 
-describe("a strict fallback is said (the steward, #1667 12-28 19:45)", () => {
-  // @nodii/retry's applyJitter: the join returned for a strategy the type excludes is
-  // `number | undefined` against `d: number`, so `tsc --strict` refuses the readable text, and the
-  // text without its joins, `any` on the join, is the one written: a fallback.
-  const text = `type JitterStrategy = "none" | "full" | "equal" | "decorrelated" | {
+// @nodii/retry's applyJitter as the emitter writes it: a `switch` over a union, each case
+// returning, the last test a join of `undefined` for the value no case takes.
+const applyJitterText = `type JitterStrategy = "none" | "full" | "equal" | "decorrelated" | {
     kind: "proportional";
     pct: number;
 };
@@ -281,13 +279,33 @@ function applyJitter(d: number, strategy: JitterStrategy, random: RandomFn, ctx:
 }
 export { applyJitter };
 `;
-  const code = text.slice(text.indexOf("function applyJitter"));
+
+describe("a strict fallback is said (the steward, #1667 12-28 19:45)", () => {
+  // A function declared to return a number whose tests on a string do not take every string, as
+  // a JavaScript source's declaration can say (`f("c")` returns undefined): its readable text,
+  // `switch (s) { case "a": return d; case "b": return d * 2; }`, falls off the end, which
+  // `tsc --strict` refuses (TS2366), so the text without its joins, `any` on the join, is the one
+  // written: a fallback.
+  const text = `export function f(d: number, s: string): number {
+  let $v4$ = d;
+  if (s === "a") {
+  } else {
+    let $v30$ = undefined;
+    if (s === "b") {
+      $v30$ = d * 2;
+    }
+    $v4$ = $v30$;
+  }
+  return $v4$;
+}
+`;
+  const code = text;
 
   it("where the readable text is refused, the report says why", () => {
     const report: StrictReport = {};
-    readableText(text, "j.ts", [{ name: "applyJitter", graph: liftAtom(code) }], true, report);
+    readableText(text, "f.ts", [{ name: "f", graph: liftAtom(code) }], true, report);
     expect(report.fallback).toMatch(
-      /^tsc --strict refuses the emitted text: TS2322 at \d+: Type 'number \| undefined'/,
+      /^tsc --strict refuses the emitted text: TS2366 at \d+: Function lacks ending return statement/,
     );
   });
 
@@ -297,5 +315,27 @@ export { applyJitter };
     const report: StrictReport = {};
     readableText(ok, "g.ts", [{ name: "g", graph: liftAtom(ok) }], true, report);
     expect(report).toEqual({});
+  });
+});
+
+describe("an exhaustive switch is written as one (#2348, @nodii/retry's applyJitter)", () => {
+  const code = applyJitterText.slice(applyJitterText.indexOf("function applyJitter"));
+  const stored = [{ name: "applyJitter", graph: liftAtom(code) }];
+
+  it("the run of tests on the strategy is its switch, with nothing after it", () => {
+    const out = readableText(applyJitterText, "j.ts", stored, false);
+    expect(out).toContain(
+      '  switch (strategy) {\n    case "none":\n      return d;\n    case "full":\n      return random() * d;',
+    );
+    expect(out).toContain("      return Math.min(ctx.maxDelayMs, v);\n    }\n  }\n}");
+    expect(out).not.toMatch(/\$v\d+\$/);
+  });
+
+  it("which tsc --strict types, so the strict text is the readable one", () => {
+    const report: StrictReport = {};
+    const out = readableText(applyJitterText, "j.ts", stored, true, report);
+    expect(report).toEqual({});
+    expect(out).toContain("switch (strategy)");
+    expect(out.slice(out.indexOf("function applyJitter"))).not.toContain("any");
   });
 });
