@@ -29,6 +29,7 @@
     "first-fetch-fast": "computed",
     "server-memory": "pass",
     "mcp-exits-on-sigterm": "pass",
+    "readable-heap-floor": "pass",
     "lookup-during-index-build": "pass",
     "card-size-bounds-fetch": "pass",
     "lookup-decides-file": "pass",
