@@ -1068,6 +1068,35 @@ describe("a result carried with a flag is written as the returns it was lifted f
     sameGraph(text, out);
   });
 
+  it("a return alone in its arm, which the lifter writes as selects (pure-xxhash's checkSeed64), is the return", () => {
+    const text = [
+      "function checkSeed(seed) {",
+      "  let $v18$;",
+      '  if ("number" === typeof seed) {',
+      "    $v18$ = (Number.isSafeInteger(seed) && (seed >= 0)) ? true : false;",
+      "  } else {",
+      "    let $v4$ = false;",
+      '    if (typeof seed === "bigint") {',
+      "      $v4$ = ((seed >= 0n) && (seed <= 10n)) ? true : false;",
+      "    }",
+      "    $v18$ = $v4$;",
+      "  }",
+      "  if ($v18$) {",
+      "    return;",
+      "  }",
+      '  throw new RangeError("seed");',
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/\$v(4|18)\$/);
+    // The arm left one `if` is written `else if`: no `else { if … }` (the bar 0).
+    expect(out).toContain(
+      '} else if (typeof seed === "bigint") {\n    if ((seed >= 0n) && (seed <= 10n)) {\n      return;\n    }\n  }',
+    );
+    sameGraph(text, out);
+  });
+
   it("not a flag read anywhere else, or an arm whose code after the return is not under the flag", () => {
     for (const text of [
       // The flag is read again.
