@@ -38,7 +38,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
-import { Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -82,7 +82,7 @@ import {
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
-import { capWorkerHeap } from "./worker-cap.js";
+import { capWorkerHeap, newCappedWorker } from "./worker-cap.js";
 
 /**
  * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
@@ -2036,7 +2036,7 @@ class WarmWorker {
     readonly name: string;
   }): Promise<WarmEmitted | undefined> {
     if (this.worker === undefined) {
-      this.worker = new Worker(this.url, {
+      this.worker = newCappedWorker(this.url, {
         resourceLimits: { maxOldGenerationSizeMb: warmHeapMb() },
         workerData: { path: this.path, cached: [...emittedCache.keys()] },
       });
@@ -2451,7 +2451,7 @@ function readableOnWorker(
   return new Promise((resolve, reject) => {
     // The worker's heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
     // of garbage on a 4,207-line text instead of collecting (lane:native, 03:34).
-    const worker = new Worker(url, {
+    const worker = newCappedWorker(url, {
       resourceLimits: { maxOldGenerationSizeMb: readableHeapMb() },
     });
     // A server that is closing does not wait for a text nobody asked for yet.
