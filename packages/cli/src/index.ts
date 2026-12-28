@@ -696,3 +696,7 @@ async function dispatchCommand(
     }
   }
 }
+
+// For bin.ts, which loads this module only once it runs a command here (lib/mcp-relaunch.ts).
+export { settleCommonsSends } from "./lib/commons-submit.js";
+export { drainTelemetry } from "@yakcc/hooks-base/telemetry.js";
