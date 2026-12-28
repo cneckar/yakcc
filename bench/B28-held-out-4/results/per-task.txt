@@ -1,0 +1,12 @@
+task                   class | shipped job/30 pass  last decisions                     | built job/30 pass  last decisions
+crc32-latin1           fit  | 28 30  no lookup 27, ambiguous 2, none 1  | 27 30  no lookup 24, none 3, ambiguous 3
+fnv1a32                fit  | 19 30  reuse 19, none 11                  | 20 30  reuse 20, none 10
+base64url-utf8         fit  | 17 30  reuse 15, none 14, no lookup 1     | 23 30  reuse 17, none 9, no lookup 3, unverified 1
+uuid-v1-to-v6          fit  |  1 28  none 22, ambiguous 7, unverified 1 | 14 27  reuse 16, check 7, none 7
+duration-to-ms         fit  | 17 28  reuse 17, none 13                  | 18 30  reuse 18, none 12
+ms-to-parts            fit  | 30 30  reuse 30                           | 28 30  reuse 28, none 2
+clock-duration         fit  | 30 30  reuse 30                           | 30 30  reuse 30
+pascal-row             none |  - 30  none 30                            |  - 30  none 30
+max-subarray           none |  - 30  none 26, unverified 4              |  - 30  none 15, unverified 15
+zigzag-rows            none |  - 30  none 30                            |  - 30  none 18, unverified 12
+next-permutation       none |  - 30  none 30                            |  - 30  none 27, unverified 3
