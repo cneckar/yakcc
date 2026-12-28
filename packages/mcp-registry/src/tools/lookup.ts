@@ -250,6 +250,7 @@ const DECISION_WORD: Record<string, string> = {
   none: "none",
   unverified: "unread",
   check: "check",
+  "same-result-examples": "same-result-examples",
 };
 
 /**
@@ -461,17 +462,19 @@ export function makeLookupTool(
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
-              : word === "check" && Array.isArray(inner.check)
-                ? checkLead(
-                    inner.check as Parameters<typeof checkLead>[0],
-                    inner.checkDiffer === true,
-                    env,
-                  )
-                : examples.length === 0
-                  ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
-                  : examples.length < MIN_EXAMPLES && mode === "run"
-                    ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
-                    : `Decision — unread: ${why}`;
+              : word === "same-result-examples"
+                ? `Decision — same-result-examples: ${why}.`
+                : word === "check" && Array.isArray(inner.check)
+                  ? checkLead(
+                      inner.check as Parameters<typeof checkLead>[0],
+                      inner.checkDiffer === true,
+                      env,
+                    )
+                  : examples.length === 0
+                    ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
+                    : examples.length < MIN_EXAMPLES && mode === "run"
+                      ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
+                      : `Decision — unread: ${why}`;
       const shownCards = (word === "reuse" ? candidates.slice(0, 3) : candidates).map((c, i) =>
         card(i + 1, c, byId.get(c.id)),
       );

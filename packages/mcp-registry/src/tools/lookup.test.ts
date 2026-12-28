@@ -116,6 +116,23 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.text).not.toMatch(/Decision — none/);
   });
 
+  it("a reuse with candidates left unrun says it is the only one of those run (#2347, 01:45 UTC 12-28)", async () => {
+    const slow = deps({
+      // parseStrict ranks first; parseLoose's load outlasts the budget.
+      embed: async () => ({ vector: Float32Array.from([0, 1]), model: "test-model" }),
+      loadRunnable: async (e) => {
+        if (e.name !== "parseStrict") await new Promise((r) => setTimeout(r, 3000));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "1500" });
+    const r = await ask(tool, { need: "read a number from text", examples, k: 2 });
+    expect(r.funnel?.decision).toBe("reuse");
+    expect(r.text).toMatch(
+      /the only one of the 1 candidates run that reproduces every example; 1 were not run within the time budget/,
+    );
+  });
+
   it("answers within the budget though a candidate's load would overrun it (#2346 19:15)", async () => {
     const slow = deps({
       loadRunnable: async () => {
