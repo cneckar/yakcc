@@ -61,10 +61,23 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
  */
 const LOG = process.env.YAKCC_DIFFERENTIAL_LOG === "1" ? [] : undefined;
 const fromCli = createRequire(join(REPO, "packages", "cli", "package.json"));
-const RUNS = 200;
+/**
+ * The calls each run of the property makes: 200, the pack's. A harness may give another budget in
+ * YAKCC_DIFFERENTIAL_RUNS (B29's experiment admission draws up to 2,000, cneckar/yakcc#2793); the
+ * floor of exercising calls, EXERCISED, is the same whatever the budget.
+ */
+const RUNS = budget(process.env.YAKCC_DIFFERENTIAL_RUNS);
 const SEED = 2348;
 /** The exercising calls admission needs, of RUNS. */
 const EXERCISED = 50;
+/** A budget of calls given as a whole number of at least EXERCISED, or the pack's 200. */
+function budget(given) {
+  if (given === undefined || given === "") return 200;
+  const n = Number(given);
+  if (!Number.isInteger(n) || n < 50)
+    throw new Error(`YAKCC_DIFFERENTIAL_RUNS must be a whole number of at least 50, not ${given}`);
+  return n;
+}
 /** The event loop's turns a call that answers through a callback is waited for (overloads only). */
 const SETTLE = 20;
 
