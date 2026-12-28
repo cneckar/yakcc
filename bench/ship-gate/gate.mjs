@@ -1723,6 +1723,16 @@ const STEPS = [
       });
       if (i.code !== 0) return { ok: false, detail: `npm install ${failedWith(i, 3)}` };
       const sharp = existsSync(join(dir, "node_modules", "sharp"));
+      // The bundles import the stub in sharp's place, and the bundled code's notices ship.
+      const pkgDir = join(dir, "node_modules", "@yakcc", "cli");
+      const importsSharp = readdirSync(join(pkgDir, "dist"))
+        .filter((f) => f.endsWith(".js"))
+        .some((f) =>
+          /from\s*["']sharp["']|require\(["']sharp["']\)/.test(
+            readFileSync(join(pkgDir, "dist", f), "utf8"),
+          ),
+        );
+      const notices = existsSync(join(pkgDir, "THIRD-PARTY-NOTICES.md"));
       const cli = join(dir, "node_modules", ".bin", "yakcc");
       const made = run(cli, ["init", "--local", "--skip-hooks"], {
         cwd: dir,
@@ -1736,9 +1746,11 @@ const STEPS = [
       });
       const first = q.out.split("\n").find((l) => /similarity=/.test(l)) ?? "";
       return {
-        ok: !sharp && q.code === 0 && first !== "",
+        ok: !sharp && !importsSharp && notices && q.code === 0 && first !== "",
         detail: [
           sharp ? "sharp was installed" : "installed without sharp",
+          importsSharp ? "dist imports sharp" : "dist does not import sharp",
+          notices ? "third-party notices shipped" : "no THIRD-PARTY-NOTICES.md",
           "init ran",
           q.code === 0 && first !== ""
             ? `query: ${first.trim().slice(0, 90)}`
@@ -1885,6 +1897,56 @@ const STEPS = [
       const blocks = db.prepare("select count(*) n from blocks").get().n;
       db.close();
       return { ok: blocks > 0, detail: `${blocks} atoms after init` };
+    },
+  },
+  {
+    id: "embedder-matches-seed",
+    part: 1,
+    issue: 1667,
+    needs: ["init"],
+    what: "The installed CLI's embedder reproduces the pinned seed's stored vectors: for twenty seeded contracts, `yakcc query --atoms` with the contract's own text ranks that contract first, at an L2 distance of at most 0.1",
+    async run() {
+      // The steward, #1667 12-28 07:10, on cneckar/yakcc#2769: the CLI bundles transformers, so if
+      // the bundle ever drifts from the model the seed was built with, search quietly degrades and
+      // nothing else would say so. A contract's vector is the embedding of its canonical JSON text
+      // (`generateEmbedding`), which the registry keeps as `spec_canonical_bytes`; a query with that
+      // text as its whole behavior embeds exactly it. The seed's vectors were made in batches, so
+      // even the unbundled embedder is not exact: over 300 seeded contracts, 12-28, its distance to
+      // the stored vector was at most 0.082 (median 0.004), and the bundle's matched it to 1e-4.
+      // A different model, tokenizer or pooling lands near 1 or more.
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      const specs = db
+        .prepare(
+          "select spec_hash h, spec_canonical_bytes t from blocks group by spec_hash order by spec_hash limit 20",
+        )
+        .all();
+      const specOf = db.prepare("select spec_hash h from blocks where block_merkle_root like ?");
+      const misses = [];
+      let worst = 0;
+      for (const { h, t } of specs) {
+        const text = Buffer.from(t).toString("utf8");
+        const q = yakcc(["query", "--atoms", "--top", "1", text], { timeout: 300_000 });
+        const m = /^1\. cosine=([0-9.]+) .*?block=([0-9a-f]+)/m.exec(q.out);
+        if (q.code !== 0 || m === null) {
+          misses.push(`${h.slice(0, 12)}: ${tail(q.out, 1)}`);
+          continue;
+        }
+        const d = Number(m[1]);
+        const same = specOf.all(`${m[2]}%`).some((r) => r.h === h);
+        worst = Math.max(worst, d);
+        if (!same || d > 0.1)
+          misses.push(`${h.slice(0, 12)}: ${same ? "itself" : `block ${m[2]}`} at ${d}`);
+      }
+      db.close();
+      return {
+        ok: specs.length === 20 && misses.length === 0,
+        detail:
+          misses.length === 0
+            ? `${specs.length} contracts each first for their own text; largest distance ${worst.toFixed(6)} (bar 0.1)`
+            : `${misses.length} of ${specs.length}: ${misses.slice(0, 3).join("; ")}`,
+      };
     },
   },
   {

@@ -10,6 +10,7 @@
     "init": "pass",
     "init-gitignore": "pass",
     "seed-present": "pass",
+    "embedder-matches-seed": "pass",
     "seed-has-graphs": "pass",
     "seed-links-close": "pass",
     "seed-has-catalog": "pass",
