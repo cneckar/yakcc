@@ -150,7 +150,7 @@ export async function hooksContinueInstall(
     }
     logger.log(`yakcc continue hook marker removed: ${markerPath}`);
     // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-    const rcDir = overrideCwd ?? process.cwd();
+    const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
     try {
       removeInstalledHook(rcDir, "continue");
       removeLauncherIfUnused(rcDir, readRc(rcDir)?.installedHooks ?? []);
@@ -192,7 +192,7 @@ export async function hooksContinueInstall(
     "note: Continue.dev tool-call interception API not yet stable — see marker for details.",
   );
   // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-  const rcDir = overrideCwd ?? process.cwd();
+  const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
   try {
     addInstalledHook(rcDir, "continue");
     writeLauncher(rcDir);

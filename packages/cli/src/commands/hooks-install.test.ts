@@ -32,7 +32,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger, runCli } from "../index.js";
 import { hooksClaudeCodeInstall } from "./hooks-install.js";
@@ -388,17 +388,30 @@ describe("runCli dispatch", () => {
 // ---------------------------------------------------------------------------
 
 describe("runCli dispatch -- hooks cline install (Defect B coverage)", () => {
+  // HOME is the test's own directory: the installer's marker goes in `<home>/.config/cline`,
+  // never the runner's home (#1667 12-28 21:50).
+  beforeEach(() => vi.stubEnv("HOME", join(tmpDir, "home")));
+  afterEach(() => vi.unstubAllEnvs());
+
   it("routes hooks cline install correctly via runCli dispatch table", async () => {
     const logger = new CollectingLogger();
-    // hooksClineInstall writes a marker file; use a subdir as the "cline dir" override
-    // by observing that hooksClineInstall uses overrideClineDir when called directly,
-    // but via runCli it writes to ~/.config/cline/ unless overridden.
-    // We test dispatch routing here: the real installer is integration-tested in
-    // hooks-cline-install.test.ts. Here we just confirm the CLI routes and exits 0.
     const code = await runCli(["hooks", "cline", "install", "--target", tmpDir], logger);
-    // hooksClineInstall exits 0 on success (creates marker in ~/.config/cline/)
-    // We accept 0 here; the installer itself is tested elsewhere.
     expect(code).toBe(0);
+    expect(existsSync(join(tmpDir, "home", ".config", "cline", "yakcc-cline-hook.json"))).toBe(
+      true,
+    );
+  });
+
+  it("writes .yakccrc.json and the launcher into --target, not the current directory", async () => {
+    const cwdRc = join(process.cwd(), ".yakccrc.json");
+    const cwdLauncher = join(process.cwd(), ".yakcc", "hook.mjs");
+    const before = [existsSync(cwdRc), existsSync(cwdLauncher)];
+    await runCli(["hooks", "cline", "install", "--target", tmpDir], new CollectingLogger());
+    expect(JSON.parse(readFileSync(join(tmpDir, ".yakccrc.json"), "utf-8")).installedHooks).toEqual(
+      ["cline"],
+    );
+    expect(existsSync(join(tmpDir, ".yakcc", "hook.mjs"))).toBe(true);
+    expect([existsSync(cwdRc), existsSync(cwdLauncher)]).toEqual(before);
   });
 
   it("returns error for unknown hooks cline subcommand", async () => {
@@ -410,10 +423,25 @@ describe("runCli dispatch -- hooks cline install (Defect B coverage)", () => {
 });
 
 describe("runCli dispatch -- hooks continue install (Defect B coverage)", () => {
+  beforeEach(() => vi.stubEnv("HOME", join(tmpDir, "home")));
+  afterEach(() => vi.unstubAllEnvs());
+
   it("routes hooks continue install correctly via runCli dispatch table", async () => {
     const logger = new CollectingLogger();
     const code = await runCli(["hooks", "continue", "install", "--target", tmpDir], logger);
     expect(code).toBe(0);
+    expect(existsSync(join(tmpDir, "home", ".continue", "yakcc-continue-hook.json"))).toBe(true);
+  });
+
+  it("writes .yakccrc.json and the launcher into --target, not the current directory", async () => {
+    const cwdLauncher = join(process.cwd(), ".yakcc", "hook.mjs");
+    const before = existsSync(cwdLauncher);
+    await runCli(["hooks", "continue", "install", "--target", tmpDir], new CollectingLogger());
+    expect(JSON.parse(readFileSync(join(tmpDir, ".yakccrc.json"), "utf-8")).installedHooks).toEqual(
+      ["continue"],
+    );
+    expect(existsSync(join(tmpDir, ".yakcc", "hook.mjs"))).toBe(true);
+    expect(existsSync(cwdLauncher)).toBe(before);
   });
 
   it("returns error for unknown hooks continue subcommand", async () => {

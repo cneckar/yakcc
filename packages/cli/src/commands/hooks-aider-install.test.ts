@@ -50,24 +50,24 @@ function readMarker(dir: string): Record<string, unknown> | null {
 describe("hooksAiderInstall -- install", () => {
   it("exits 0 on fresh install", async () => {
     const logger = new CollectingLogger();
-    const code = await hooksAiderInstall([], logger, fakeAiderDir);
+    const code = await hooksAiderInstall(["--target", tmpDir], logger, fakeAiderDir);
     expect(code).toBe(0);
   });
 
   it("creates the aider config dir if absent", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     expect(existsSync(fakeAiderDir)).toBe(true);
   });
 
   it("writes the marker file with the _yakcc sentinel", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const marker = readMarker(fakeAiderDir);
     expect(marker).not.toBeNull();
     expect(marker?._yakcc).toBe("yakcc-hook-v1-aider");
   });
 
   it("marker file contains the hook command", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const marker = readMarker(fakeAiderDir);
     expect(marker?.command).toBe(
       `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
@@ -75,7 +75,7 @@ describe("hooksAiderInstall -- install", () => {
   });
 
   it("marker file contains installedAt timestamp", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const marker = readMarker(fakeAiderDir);
     expect(typeof marker?.installedAt).toBe("string");
     expect((marker?.installedAt as string).length).toBeGreaterThan(0);
@@ -83,7 +83,7 @@ describe("hooksAiderInstall -- install", () => {
 
   it("logs success message", async () => {
     const logger = new CollectingLogger();
-    await hooksAiderInstall([], logger, fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], logger, fakeAiderDir);
     expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
   });
 });
@@ -94,27 +94,31 @@ describe("hooksAiderInstall -- install", () => {
 
 describe("hooksAiderInstall -- idempotency", () => {
   it("second install exits 0", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
-    const code = await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
+    const code = await hooksAiderInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeAiderDir,
+    );
     expect(code).toBe(0);
   });
 
   it("second install does not overwrite the marker timestamp", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const ts1 = readMarker(fakeAiderDir)?.installedAt as string;
 
     await new Promise((r) => setTimeout(r, 5));
 
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const ts2 = readMarker(fakeAiderDir)?.installedAt as string;
 
     expect(ts1).toBe(ts2);
   });
 
   it("second install logs already installed", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     const logger = new CollectingLogger();
-    await hooksAiderInstall([], logger, fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], logger, fakeAiderDir);
     expect(logger.logLines.some((l) => l.includes("already installed"))).toBe(true);
   });
 });
@@ -125,10 +129,14 @@ describe("hooksAiderInstall -- idempotency", () => {
 
 describe("hooksAiderInstall -- uninstall", () => {
   it("uninstall after install removes the marker file", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
     expect(existsSync(join(fakeAiderDir, MARKER_FILE))).toBe(true);
 
-    const code = await hooksAiderInstall(["--uninstall"], new CollectingLogger(), fakeAiderDir);
+    const code = await hooksAiderInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeAiderDir,
+    );
     expect(code).toBe(0);
     expect(existsSync(join(fakeAiderDir, MARKER_FILE))).toBe(false);
   });
@@ -136,15 +144,23 @@ describe("hooksAiderInstall -- uninstall", () => {
   it("uninstall with no prior install exits 0 with nothing to uninstall", async () => {
     mkdirSync(fakeAiderDir, { recursive: true });
     const logger = new CollectingLogger();
-    const code = await hooksAiderInstall(["--uninstall"], logger, fakeAiderDir);
+    const code = await hooksAiderInstall(["--target", tmpDir, "--uninstall"], logger, fakeAiderDir);
     expect(code).toBe(0);
     expect(logger.logLines.some((l) => l.includes("nothing to uninstall"))).toBe(true);
   });
 
   it("uninstall is idempotent -- second uninstall exits 0", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir);
-    await hooksAiderInstall(["--uninstall"], new CollectingLogger(), fakeAiderDir);
-    const code = await hooksAiderInstall(["--uninstall"], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir);
+    await hooksAiderInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeAiderDir,
+    );
+    const code = await hooksAiderInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeAiderDir,
+    );
     expect(code).toBe(0);
   });
 });
@@ -168,7 +184,12 @@ describe("hooksAiderInstall -- invalid flags", () => {
 
 describe("hooksAiderInstall -- WI-759 rc integration (overrideCwd)", () => {
   it("AC3: creates .yakccrc.json at overrideCwd when absent", async () => {
-    const code = await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir, tmpDir);
+    const code = await hooksAiderInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeAiderDir,
+      tmpDir,
+    );
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
     expect(rc).not.toBeNull();
@@ -176,23 +197,53 @@ describe("hooksAiderInstall -- WI-759 rc integration (overrideCwd)", () => {
   });
 
   it("AC1: install appends aider to installedHooks at overrideCwd", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir, tmpDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir, tmpDir);
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks).toContain("aider");
   });
 
   it("AC4: second install does not duplicate aider in installedHooks", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir, tmpDir);
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir, tmpDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir, tmpDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir, tmpDir);
     const rc = readRc(tmpDir);
     const count = rc?.installedHooks?.filter((h) => h === "aider").length ?? 0;
     expect(count).toBe(1);
   });
 
   it("AC5: uninstall removes aider from installedHooks at overrideCwd", async () => {
-    await hooksAiderInstall([], new CollectingLogger(), fakeAiderDir, tmpDir);
-    await hooksAiderInstall(["--uninstall"], new CollectingLogger(), fakeAiderDir, tmpDir);
+    await hooksAiderInstall(["--target", tmpDir], new CollectingLogger(), fakeAiderDir, tmpDir);
+    await hooksAiderInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeAiderDir,
+      tmpDir,
+    );
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks ?? []).not.toContain("aider");
+  });
+});
+
+describe("hooksAiderInstall -- --target is the project (#1667 12-28 21:50)", () => {
+  it("writes .yakccrc.json and the launcher into --target, not the current directory", async () => {
+    const cwdLauncher = join(process.cwd(), ".yakcc", "hook.mjs");
+    const before = existsSync(cwdLauncher);
+    const project = join(tmpDir, "project");
+    mkdirSync(project);
+    expect(
+      await hooksAiderInstall(["--target", project], new CollectingLogger(), fakeAiderDir),
+    ).toBe(0);
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks,
+    ).toEqual(["aider"]);
+    expect(existsSync(join(project, ".yakcc", "hook.mjs"))).toBe(true);
+    expect(existsSync(cwdLauncher)).toBe(before);
+    await hooksAiderInstall(
+      ["--target", project, "--uninstall"],
+      new CollectingLogger(),
+      fakeAiderDir,
+    );
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks ?? [],
+    ).toEqual([]);
   });
 });

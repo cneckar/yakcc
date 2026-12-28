@@ -154,8 +154,8 @@ export async function hooksClineInstall(
     }
     logger.log(`yakcc cline hook marker removed: ${markerPath}`);
     // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-    // The rc lives at the project root (cwd), not at the cline config dir.
-    const rcDir = overrideCwd ?? process.cwd();
+    // The rc lives at the project root (`--target`, else cwd), not at the cline config dir.
+    const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
     try {
       removeInstalledHook(rcDir, "cline");
       removeLauncherIfUnused(rcDir, readRc(rcDir)?.installedHooks ?? []);
@@ -195,8 +195,8 @@ export async function hooksClineInstall(
   logger.log(`yakcc cline hook marker installed: ${markerPath}`);
   logger.log("note: Cline tool-call interception API not yet stable — see marker for details.");
   // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-  // The rc lives at the project root (cwd), not at the cline config dir.
-  const rcDir = overrideCwd ?? process.cwd();
+  // The rc lives at the project root (`--target`, else cwd), not at the cline config dir.
+  const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
   try {
     addInstalledHook(rcDir, "cline");
     writeLauncher(rcDir);

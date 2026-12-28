@@ -155,7 +155,7 @@ export async function hooksAiderInstall(
     }
     logger.log(`yakcc aider hook marker removed: ${markerPath}`);
     // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-    const rcDir = overrideCwd ?? process.cwd();
+    const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
     try {
       removeInstalledHook(rcDir, "aider");
       removeLauncherIfUnused(rcDir, readRc(rcDir)?.installedHooks ?? []);
@@ -199,7 +199,7 @@ export async function hooksAiderInstall(
     "note: Aider hook wiring via --lint-cmd/--test-cmd deferred — see marker for details.",
   );
   // --- WI-759: update .yakccrc.json.installedHooks (DEC-CLI-YAKCCRC-HOMEHOOK-TARGET-001) ---
-  const rcDir = overrideCwd ?? process.cwd();
+  const rcDir = overrideCwd ?? parsed.values.target ?? process.cwd();
   try {
     addInstalledHook(rcDir, "aider");
     writeLauncher(rcDir);

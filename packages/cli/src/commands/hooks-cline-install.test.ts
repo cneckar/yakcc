@@ -12,7 +12,7 @@
  *   hook wiring yet; idempotent install/uninstall.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,24 +51,24 @@ function readMarker(dir: string): Record<string, unknown> | null {
 describe("hooksClineInstall — install", () => {
   it("exits 0 on fresh install", async () => {
     const logger = new CollectingLogger();
-    const code = await hooksClineInstall([], logger, fakeClineDir);
+    const code = await hooksClineInstall(["--target", tmpDir], logger, fakeClineDir);
     expect(code).toBe(0);
   });
 
   it("creates the cline config dir if absent", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     expect(existsSync(fakeClineDir)).toBe(true);
   });
 
   it("writes the marker file with the _yakcc sentinel", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const marker = readMarker(fakeClineDir);
     expect(marker).not.toBeNull();
     expect(marker?._yakcc).toBe("yakcc-hook-v1-cline");
   });
 
   it("marker file contains the hook command", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const marker = readMarker(fakeClineDir);
     expect(marker?.command).toBe(
       `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
@@ -76,14 +76,14 @@ describe("hooksClineInstall — install", () => {
   });
 
   it("marker file contains installedAt timestamp", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const marker = readMarker(fakeClineDir);
     expect(typeof marker?.installedAt).toBe("string");
     expect((marker?.installedAt as string).length).toBeGreaterThan(0);
   });
 
   it("marker file contains a note about API stability", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const marker = readMarker(fakeClineDir);
     expect(typeof marker?.note).toBe("string");
     expect((marker?.note as string).toLowerCase()).toContain("cline");
@@ -91,7 +91,7 @@ describe("hooksClineInstall — install", () => {
 
   it("logs success message", async () => {
     const logger = new CollectingLogger();
-    await hooksClineInstall([], logger, fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], logger, fakeClineDir);
     expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
   });
 });
@@ -102,28 +102,32 @@ describe("hooksClineInstall — install", () => {
 
 describe("hooksClineInstall — idempotency", () => {
   it("second install exits 0", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
-    const code = await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
+    const code = await hooksClineInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeClineDir,
+    );
     expect(code).toBe(0);
   });
 
   it("second install does not overwrite the marker timestamp", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const ts1 = readMarker(fakeClineDir)?.installedAt as string;
 
     // Small delay to ensure timestamps differ if re-written
     await new Promise((r) => setTimeout(r, 5));
 
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const ts2 = readMarker(fakeClineDir)?.installedAt as string;
 
     expect(ts1).toBe(ts2); // unchanged — idempotent
   });
 
   it("second install logs 'already installed'", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     const logger = new CollectingLogger();
-    await hooksClineInstall([], logger, fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], logger, fakeClineDir);
     expect(logger.logLines.some((l) => l.includes("already installed"))).toBe(true);
   });
 });
@@ -134,10 +138,14 @@ describe("hooksClineInstall — idempotency", () => {
 
 describe("hooksClineInstall — uninstall", () => {
   it("uninstall after install removes the marker file", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
     expect(existsSync(join(fakeClineDir, MARKER_FILE))).toBe(true);
 
-    const code = await hooksClineInstall(["--uninstall"], new CollectingLogger(), fakeClineDir);
+    const code = await hooksClineInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeClineDir,
+    );
     expect(code).toBe(0);
     expect(existsSync(join(fakeClineDir, MARKER_FILE))).toBe(false);
   });
@@ -148,15 +156,23 @@ describe("hooksClineInstall — uninstall", () => {
     mkdirSync(fakeClineDir, { recursive: true });
 
     const logger = new CollectingLogger();
-    const code = await hooksClineInstall(["--uninstall"], logger, fakeClineDir);
+    const code = await hooksClineInstall(["--target", tmpDir, "--uninstall"], logger, fakeClineDir);
     expect(code).toBe(0);
     expect(logger.logLines.some((l) => l.includes("nothing to uninstall"))).toBe(true);
   });
 
   it("uninstall is idempotent — second uninstall exits 0", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir);
-    await hooksClineInstall(["--uninstall"], new CollectingLogger(), fakeClineDir);
-    const code = await hooksClineInstall(["--uninstall"], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir);
+    await hooksClineInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeClineDir,
+    );
+    const code = await hooksClineInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeClineDir,
+    );
     expect(code).toBe(0);
   });
 });
@@ -182,7 +198,12 @@ import { readRc } from "../lib/yakccrc.js";
 
 describe("hooksClineInstall — WI-759 rc integration (overrideCwd)", () => {
   it("AC3: creates .yakccrc.json at overrideCwd when absent", async () => {
-    const code = await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
+    const code = await hooksClineInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeClineDir,
+      tmpDir,
+    );
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
     expect(rc).not.toBeNull();
@@ -190,28 +211,33 @@ describe("hooksClineInstall — WI-759 rc integration (overrideCwd)", () => {
   });
 
   it("AC1: install appends cline to installedHooks at overrideCwd", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir, tmpDir);
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks).toContain("cline");
   });
 
   it("AC4: second install does not duplicate cline in installedHooks", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir, tmpDir);
     const rc = readRc(tmpDir);
     const count = rc?.installedHooks?.filter((h) => h === "cline").length ?? 0;
     expect(count).toBe(1);
   });
 
   it("AC5: uninstall removes cline from installedHooks at overrideCwd", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
-    await hooksClineInstall(["--uninstall"], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeClineDir,
+      tmpDir,
+    );
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks ?? []).not.toContain("cline");
   });
 
   it("compound: install+uninstall via overrideCwd leaves rc at overrideCwd not at process.cwd()", async () => {
-    await hooksClineInstall([], new CollectingLogger(), fakeClineDir, tmpDir);
+    await hooksClineInstall(["--target", tmpDir], new CollectingLogger(), fakeClineDir, tmpDir);
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks).toContain("cline");
     // Verify no rc was written to process.cwd() — only tmpDir got the rc
@@ -219,5 +245,30 @@ describe("hooksClineInstall — WI-759 rc integration (overrideCwd)", () => {
     const { join: pathJoin } = await import("node:path");
     // process.cwd() is the repo root; we can only assert the tmpDir rc is consistent
     expect(fsExists(pathJoin(tmpDir, ".yakccrc.json"))).toBe(true);
+  });
+});
+
+describe("hooksClineInstall -- --target is the project (#1667 12-28 21:50)", () => {
+  it("writes .yakccrc.json and the launcher into --target, not the current directory", async () => {
+    const cwdLauncher = join(process.cwd(), ".yakcc", "hook.mjs");
+    const before = existsSync(cwdLauncher);
+    const project = join(tmpDir, "project");
+    mkdirSync(project);
+    expect(
+      await hooksClineInstall(["--target", project], new CollectingLogger(), fakeClineDir),
+    ).toBe(0);
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks,
+    ).toEqual(["cline"]);
+    expect(existsSync(join(project, ".yakcc", "hook.mjs"))).toBe(true);
+    expect(existsSync(cwdLauncher)).toBe(before);
+    await hooksClineInstall(
+      ["--target", project, "--uninstall"],
+      new CollectingLogger(),
+      fakeClineDir,
+    );
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks ?? [],
+    ).toEqual([]);
   });
 });
