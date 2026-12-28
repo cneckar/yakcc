@@ -506,15 +506,23 @@ describe("init — --ide flag", () => {
     mkdirSync(join(fakeHome, ".config", "Cursor"), { recursive: true });
 
     // noOpMirror: this test cares about --ide multi-selection, not mirror
+    const logger = new CollectingLogger();
     const code = await init(
       ["--target", tmpDir, "--ide", "claude-code,cursor", "--no-seed"],
-      new CollectingLogger(),
+      logger,
       { overrideHome: fakeHome, runFederation: noOpMirror },
     );
 
     expect(code).toBe(0);
     expect(existsSync(join(tmpDir, ".claude", "settings.json"))).toBe(true);
     expect(existsSync(join(tmpDir, ".cursor", "settings.json"))).toBe(true);
+    // Only Claude Code is said to look in the registry; Cursor is said not to be set up yet
+    // (#2793 P2): init writes no MCP or rules file Cursor reads.
+    const out = logger.logLines.join("\n");
+    expect(out).toContain("Your coding agent (claude-code) now looks there");
+    expect(out).toMatch(
+      /Not yet set up for cursor: yakcc does not yet write the MCP and rules files that agent reads/,
+    );
   });
 
   it("--ide bogus exits 1 with a message listing the four known IDE names", async () => {

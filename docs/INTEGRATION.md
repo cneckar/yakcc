@@ -308,14 +308,16 @@ it was in before `init`.
 
 | IDE | What `yakcc hooks <ide> install` writes | Effect |
 |---|---|---|
-| **Claude Code** | `PreToolUse` and `UserPromptSubmit` hooks, MCP entry, `CLAUDE.md` section | Full: hook runs, tools and prompt available |
-| **Cursor** | A `hooks.yakcc` entry in `.cursor/settings.json` | Config written; depends on Cursor invoking it |
-| **Windsurf** | The same in `.windsurf/settings.json` | Same |
-| **Cline**, **Continue**, **Aider** | A marker file in the user's home directory | None yet: these tools expose no interception point |
+| **Claude Code** | `PreToolUse`, `UserPromptSubmit` and `SessionEnd` hooks, MCP entry, `CLAUDE.md` section | Full: hooks run, tools and prompt available; gated on every change |
+| **Cursor** | A `hooks.yakcc` entry in `.cursor/settings.json` and a marker file | **None**: Cursor reads no such setting. It reads MCP servers from `.cursor/mcp.json` and rules from `.cursor/rules/*.mdc`, which `init` does not write yet |
+| **Windsurf** (now Devin Desktop) | The same in `.windsurf/settings.json` | **None**: it reads `.devin/mcp_config.json` and `.devin/rules/` (and still the legacy `.windsurf/rules/`) |
+| **Cline**, **Continue** | A marker file in the user's home directory | **None** yet: add the MCP server in the agent's own settings |
+| **Aider** | A marker file in the user's home directory | **None**: Aider has no MCP client; use the CLI (`yakcc query`, `yakcc compile`) |
 | **Codex** | No installer | None |
 
-Any tool that speaks MCP can use the server and the system prompt directly, whatever its hook
-support. That is the recommended route for everything except Claude Code.
+Until each of these has its gate step (#2793 P2), only Claude Code is set up by `init`. Any tool
+that speaks MCP can use the server and the system prompt directly: add the server entry above to
+the agent's MCP settings and the prompt (`.yakcc/discovery-prompt.md`) to its rules.
 
 ## Adopting one piece
 

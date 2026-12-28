@@ -1203,9 +1203,23 @@ export async function init(
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
   // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
   const self = selfCommand(process.argv[1], targetDir);
+  // Only Claude Code's set-up is complete and gated; the other agents' installers write markers
+  // and stubs their agents do not read (#2793 P2, lane:c 12-28 16:45 on #1667). Said so, not
+  // claimed, until each has its gate step.
+  const working = installedHooks.filter((n) => n === "claude-code");
+  const unfinished = installedHooks.filter((n) => n !== "claude-code");
   const agentLine =
     installedHooks.length > 0
-      ? `Your coding agent (${installedHooks.join(", ")}) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.`
+      ? [
+          working.length > 0
+            ? `Your coding agent (${working.join(", ")}) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.`
+            : "",
+          unfinished.length > 0
+            ? `Not yet set up for ${unfinished.join(", ")}: yakcc does not yet write the MCP and rules files ${unfinished.length > 1 ? "those agents read" : "that agent reads"}. Add the MCP server by hand (\`${self} mcp\`), as docs/INTEGRATION.md says.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
       : skipHooks
         ? `No coding agent was set up (--skip-hooks): nothing changes in how it works until you run \`${self} init --ide <name>\`.`
         : "No coding agent was found to set up: see the tip below.";
