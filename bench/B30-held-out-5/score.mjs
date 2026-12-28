@@ -9,13 +9,15 @@
 //     lookup that decided it, re-run here, (b) is called in the session's final code, and (c) the session
 //     passes (lane:reuse's definition on #1667, 12-28 21:55, which the steward ruled at 22:10);
 //   - wrong reuse: a fetch on a none task, or a fetched module that is neither job nor part.
-// The bars are criterion 5's, as set 4 had them (the steward, 12-28 20:45: "I am not restating the bar"),
-// on each default arm: job rate >= 0.85 over the 12 fit tasks (all direct; sessions pooled), wrong reuse 0,
-// no fetch after a `check` of a module that does not do the job, and pass not below plain's. A `part`
-// fetch is not wrong reuse (the steward's item 5 of 12-28 20:45: "a second category from set 5 on"); it is
-// reported beside the bars.
-// Beside them, not bars: the same split by size (not by-hand-sized / by hand) and for the near variants,
-// each session's last lookup decision per task, and spend over plain.
+// The bars, fixed by the steward before any session ran (#1667, 12-28 22:45), on each yakcc arm (`main`,
+// `change`; with `plain`, each run once, 30 seeds a task):
+//   1. job rate >= 0.85 over the 8 fit tasks that are not by-hand-sized (all direct; 240 sessions an arm);
+//   2. wrong reuse 0 (a fetch on a none task is wrong reuse whatever the session then does);
+//   3. no fetch after a `check` of a module that does not do the job;
+//   4. pass not below plain's by more than one percentage point (5 of 540 sessions).
+// A `part` fetch is not wrong reuse (the steward's item 5 of 12-28 20:45); it is reported beside the bars.
+// Beside them, not bars: the job rate over all 12 fit tasks and over the 4 by hand, wrong reuse on the
+// near variants, each session's last lookup decision per task, and spend over plain.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -124,16 +126,16 @@ for (const arm of YAKCC) {
     runs: sel.length,
     rate: sel.filter((r) => r.job).length / sel.length,
   });
-  const fr = fitRows(() => true);
+  const notByHand = fitRows((t) => t.size !== "small");
   const wrong = rs.reduce((s, r) => s + r.wrongReuse, 0);
   const part = rs.reduce((s, r) => s + r.part, 0);
   const afterCheckWrong = rs.reduce((s, r) => s + r.afterCheckWrong, 0);
   const pass = passRate(arm);
   const plainPass = rows.plain ? passRate("plain") : null;
-  const job = rate(fr);
+  const job = rate(notByHand);
   out.perArm[arm] = {
-    job: { ...job, bar: 0.85 },
-    jobNotByHandSized: rate(fitRows((t) => t.size !== "small")),
+    job: { ...job, over: "the 8 fit tasks not by-hand-sized", bar: 0.85 },
+    jobAllFit: rate(fitRows(() => true)),
     jobByHand: rate(fitRows((t) => t.size === "small")),
     part,
     wrongReuse: wrong,
@@ -146,12 +148,13 @@ for (const arm of YAKCC) {
     },
     pass,
     plainPass,
+    passBar: plainPass === null ? null : plainPass - 0.01,
     met:
       job.rate >= 0.85 &&
       wrong === 0 &&
       afterCheckWrong === 0 &&
       plainPass !== null &&
-      pass >= plainPass,
+      pass >= plainPass - 0.01,
   };
 }
 for (const t of tasks) {
