@@ -1,0 +1,5165 @@
+{
+  "implModel": "claude-haiku-5-5",
+  "k": 5,
+  "seconds": 1226,
+  "summary": {
+    "queries": 210,
+    "skipped": 10,
+    "scored": 200,
+    "newPassesOwnExamples": 0.875,
+    "targetFound": {
+      "text top-5": 0.85,
+      "behavior top-5": 0.87,
+      "behavior top-1": 0.74,
+      "union": 0.97
+    },
+    "targetVerdicts": {
+      "near": 23,
+      "equivalent": 95,
+      "inconclusive": 34,
+      "different": 42,
+      "not found": 6
+    },
+    "targetEquivalentOrNear": 0.59,
+    "targetEquivalentOrNearWhenNewPassesExamples": 0.64,
+    "topNeighborIsTarget": 0.75,
+    "otherEquivalent": {
+      "queriesWithAny": 0.155,
+      "total": 55,
+      "sameNameAsTarget": 20
+    },
+    "speed": {
+      "pairs": 118,
+      "newFaster": 0.492,
+      "medianNewOverStored": 1
+    },
+    "mutants": {
+      "total": 901,
+      "verdicts": {
+        "different": 475,
+        "inconclusive": 298,
+        "near": 53,
+        "equivalent": 75
+      },
+      "falseEquivalent": 0.083
+    }
+  },
+  "rows": [
+    {
+      "query": "duration-to-ms",
+      "name": "durationToMs",
+      "passesOwnExamples": true,
+      "target": "ms-2.1.3/index.js#parse@48",
+      "behaviorRank": 1,
+      "textRank": 10,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 3.1713289999970584,
+        "storedMicros": 1.0845849999968777,
+        "ratio": 2.924002268154352
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "12"
+          ],
+          "a": {
+            "$type": "undefined"
+          },
+          "b": 12
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "ms-to-short-duration",
+      "name": "msToShortDuration",
+      "passesOwnExamples": true,
+      "target": "ms-2.1.3/index.js#fmtShort@113",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.4463329999998678,
+        "storedMicros": 1.1024299999990035,
+        "ratio": 1.3119499650782136
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            2.5
+          ],
+          "a": "3ms",
+          "b": "2.5ms"
+        },
+        {
+          "args": [
+            0.5
+          ],
+          "a": "1ms",
+          "b": "0.5ms"
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "bytes-to-base64",
+      "name": "bytesToBase64",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#fromByteArray@119",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.19325111112428,
+        "storedMicros": 1.8212155555536609,
+        "ratio": 0.6551948820586063
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "base64-encode-byte-range",
+      "name": "base64EncodeByteRange",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#encodeChunk@106",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 4.301386666666076,
+        "storedMicros": 7.008408333337381,
+        "ratio": 0.6137465829731085
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "int24-to-base64-chars",
+      "name": "int24ToBase64Chars",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#tripletToBase64@99",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.018346666670469,
+        "storedMicros": 0.9576299999995778,
+        "ratio": 1.0634030540719464
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "nodes-of-edge-list",
+      "name": "nodesOfEdgeList",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#uniqueNodes@93",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "adjacency-from-edges",
+      "name": "adjacencyFromEdges",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#makeOutgoingEdges@103",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "order-by-dependencies",
+      "name": "orderByDependencies",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#toposort@37",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "is-real-calendar-date",
+      "name": "isRealCalendarDate",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateDate@262",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.5816577777796839,
+        "storedMicros": 1.1591700000038447,
+        "ratio": 1.3644743892392297
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            -1,
+            0.5,
+            1
+          ],
+          "a": false,
+          "b": true
+        },
+        {
+          "args": [
+            0.5,
+            1,
+            4
+          ],
+          "a": false,
+          "b": true
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "ms-between-dates",
+      "name": "msBetweenDates",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/differenceInMilliseconds.cjs#differenceInMilliseconds@27",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 17.493159999939962,
+        "storedMicros": 4.774214999997639,
+        "ratio": 3.664091374173265
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "date-plus-days",
+      "name": "datePlusDays",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/addDays.cjs#addDays@32",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 11.43705428571723,
+        "storedMicros": 2.9419328571488483,
+        "ratio": 3.887598677830249
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "zero-pad-number",
+      "name": "zeroPadNumber",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/_lib/addLeadingZeros.cjs#addLeadingZeros@3",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.231360000014926,
+        "storedMicros": 1.2798226666636765,
+        "ratio": 1.743491546240369
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "parse-iso-date",
+      "name": "parseIsoDate",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#parseISO@45",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "cache-function-results",
+      "name": "cacheFunctionResults",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_memoizeCapped.js#memoizeCapped@14",
+      "behaviorRank": null,
+      "textRank": 289,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": []
+    },
+    {
+      "query": "bounded-recent-cache",
+      "name": "boundedRecentCache",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "split-json-pointer",
+      "name": "splitJsonPointer",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#compilePointer@49",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "unescape-pointer-token",
+      "name": "unescapePointerToken",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#untilde@11",
+      "behaviorRank": 1,
+      "textRank": 9,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.91280842106483,
+        "storedMicros": 0.857025263157036,
+        "ratio": 1.0650892806850347
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "value-at-json-pointer",
+      "name": "valueAtJsonPointer",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#get@66",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "compare-prerelease-identifiers",
+      "name": "comparePrereleaseIdentifiers",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/internal/identifiers.js#compareIdentifiers@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.2706482352908044,
+        "storedMicros": 1.0834694117725387,
+        "ratio": 1.1727587521017728
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "compare-version-core",
+      "name": "compareVersionCore",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "compare-version-prerelease",
+      "name": "compareVersionPrerelease",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "edit-count-between-strings",
+      "name": "editCountBetweenStrings",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#distance@141",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.2318000000050233,
+        "storedMicros": 1.4425737499914248,
+        "ratio": 0.8538904856769683
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "equivalent",
+        "near"
+      ]
+    },
+    {
+      "query": "nearest-string",
+      "name": "nearestString",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#closest@155",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "is-uuid",
+      "name": "isUuid",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/validate.js#validate@4",
+      "behaviorRank": 1,
+      "textRank": 7,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.9291200000045233,
+        "storedMicros": 1.5996715789476998,
+        "ratio": 0.5808192207901322
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/esm/validate.js#validate@2",
+          "sameName": true
+        },
+        {
+          "id": "validator-13.15.35/lib/isUUID.js#isUUID@24",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "uuid-version-number",
+      "name": "uuidVersionNumber",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/version.js#version@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "uuid-to-bytes",
+      "name": "uuidToBytes",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/parse.js#parse@4",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "bytes-to-uuid-text",
+      "name": "bytesToUuidText",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/stringify.js#unsafeStringify@9",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "normalize-semver",
+      "name": "normalizeSemver",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/clean.js#clean@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.7821503999875858,
+        "storedMicros": 8.424055999983102,
+        "ratio": 0.0928472460284161
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "bump-semver",
+      "name": "bumpSemver",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "version-in-range",
+      "name": "versionInRange",
+      "skipped": "new function: transpile: Unterminated template literal."
+    },
+    {
+      "query": "version-difference-kind",
+      "name": "versionDifferenceKind",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/diff.js#diff@5",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 6.141968750016531,
+        "storedMicros": 7.571798749995651,
+        "ratio": 0.8111637607933068
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "sort-versions-descending",
+      "name": "sortVersionsDescending",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/rsort.js#rsort@4",
+      "behaviorRank": 39,
+      "textRank": 2,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 3.7262885714049583,
+        "storedMicros": 3.7226914285981496,
+        "ratio": 1.000966274770768
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            [
+              "b",
+              "a",
+              "c"
+            ]
+          ],
+          "a": [
+            "b",
+            "a",
+            "c"
+          ],
+          "b": {
+            "throws": "TypeError"
+          }
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "is-email",
+      "name": "isEmail",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isEmail.js#isEmail@66",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "is-integer-text",
+      "name": "isIntegerText",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isInt.js#isInt@12",
+      "behaviorRank": 2,
+      "textRank": 13,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.7854184615560091,
+        "storedMicros": 1.1287346153851383,
+        "ratio": 0.6958397933849265
+      },
+      "otherEquivalent": [
+        {
+          "id": "validator-13.15.35/lib/isCurrency.js#isCurrency@77",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "is-hex-color",
+      "name": "isHexColor",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isHexColor.js#isHexColor@15",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different"
+      ]
+    },
+    {
+      "query": "escape-html",
+      "name": "escapeHtml",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/escape.js#escape@9",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.2640822222197636,
+        "storedMicros": 2.3950622222037055,
+        "ratio": 0.5277867983975285
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "a/b~c"
+          ],
+          "a": "a/b~c",
+          "b": "a&#x2F;b~c"
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "near",
+        "near",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "value-at-object-path",
+      "name": "valueAtObjectPath",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/get.js#get@28",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.197944285747196,
+        "storedMicros": 1.7835857142927125,
+        "ratio": 1.2323177227391051
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            {
+              "a": 1,
+              "b": {
+                "c": 2
+              }
+            },
+            "",
+            "Hello World"
+          ],
+          "a": {
+            "a": 1,
+            "b": {
+              "c": 2
+            }
+          },
+          "b": "Hello World"
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "equivalent",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "coerce-to-number",
+      "name": "coerceToNumber",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/toNumber.js#toNumber@43",
+      "behaviorRank": 1,
+      "textRank": 16,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.0626776922995655,
+        "storedMicros": 1.0737926923096752,
+        "ratio": 0.9896488399579235
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            ""
+          ],
+          "a": {
+            "$type": "NaN"
+          },
+          "b": 0
+        },
+        {
+          "args": [
+            []
+          ],
+          "a": {
+            "$type": "NaN"
+          },
+          "b": 0
+        },
+        {
+          "args": [
+            [
+              0
+            ]
+          ],
+          "a": {
+            "$type": "NaN"
+          },
+          "b": 0
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-1",
+      "name": "gen1",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#getLens@22",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 5.211743157890037,
+        "storedMicros": 4.660359999979846,
+        "ratio": 1.1183134259826657
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "different",
+        "equivalent",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-2",
+      "name": "gen2",
+      "passesOwnExamples": true,
+      "target": "bcryptjs-2.4.3/src/bcrypt/impl.js#_streamtoword@396",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-3",
+      "name": "gen3",
+      "passesOwnExamples": true,
+      "target": "csv-parse-6.2.1/lib/api/normalize_columns_array.js#normalize_columns_array@4",
+      "behaviorRank": 11,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-4",
+      "name": "gen4",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/_lib/addLeadingZeros.cjs#addLeadingZeros@3",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.2853912499849685,
+        "storedMicros": 1.3320849999945494,
+        "ratio": 0.964946868998771
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-5",
+      "name": "gen5",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#myers_32@31",
+      "behaviorRank": 2,
+      "textRank": 2,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.242858823532622,
+        "storedMicros": 1.6392647058648222,
+        "ratio": 1.3682102808096288
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "",
+            "Hello World"
+          ],
+          "a": 11,
+          "b": 0
+        },
+        {
+          "args": [
+            "2024-01-31",
+            "1.5h"
+          ],
+          "a": 9,
+          "b": 7
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-6",
+      "name": "gen6",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#untilde@11",
+      "behaviorRank": 1,
+      "textRank": 19,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-7",
+      "name": "gen7",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_arrayEach.js#arrayEach@10",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "equivalent",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-8",
+      "name": "gen8",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "gen-9",
+      "name": "gen9",
+      "passesOwnExamples": true,
+      "target": "ms-2.1.3/index.js#parse@48",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-10",
+      "name": "gen10",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#isNullSet@233",
+      "behaviorRank": 1,
+      "textRank": 27,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "different",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-11",
+      "name": "gen11",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#toposort@37",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 30.11696960000554,
+        "storedMicros": 26.685762000002434,
+        "ratio": 1.1285782133559759
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            [
+              1,
+              2,
+              3
+            ],
+            ""
+          ],
+          "a": [
+            1,
+            2,
+            3
+          ],
+          "b": {
+            "throws": "TypeError"
+          }
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-12",
+      "name": "gen12",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/parse.js#parse@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 8.670997999957763,
+        "storedMicros": 6.205883000046015,
+        "ratio": 1.3972222808411743
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/esm/parse.js#parse@2",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "inconclusive",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-13",
+      "name": "gen13",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/index.js#_typeof@3",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.967934999991065,
+        "storedMicros": 1.0883196153848145,
+        "ratio": 0.8893848703157086
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-14",
+      "name": "gen14",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/ZodError.ts#quotelessJson@175",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.9509033962231972,
+        "storedMicros": 2.2202079245196833,
+        "ratio": 0.8787030145589868
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/ZodError.cjs#quotelessJson@23",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v3/ZodError.js#quotelessJson@20",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "different",
+        "near",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-15",
+      "name": "gen15",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#byteLength@42",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 5.096837894709193,
+        "storedMicros": 6.1299063158099,
+        "ratio": 0.8314707651508022
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-16",
+      "name": "gen16",
+      "passesOwnExamples": true,
+      "target": "bcryptjs-2.4.3/src/bcrypt/util/base64.js#base64_encode@38",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 9.437894545450826,
+        "storedMicros": 9.34355434343087,
+        "ratio": 1.0100968216753918
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-17",
+      "name": "gen17",
+      "passesOwnExamples": true,
+      "target": "csv-parse-6.2.1/lib/utils/is_object.js#is_object@1",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.8136709433989072,
+        "storedMicros": 1.010063396226439,
+        "ratio": 0.8055642313529557
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/src/v4/core/util.ts#isObject@321",
+          "sameName": false
+        },
+        {
+          "id": "zod-3.25.76/v4/core/util.cjs#isObject@160",
+          "sameName": false
+        },
+        {
+          "id": "zod-3.25.76/v4/core/util.js#isObject@116",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-18",
+      "name": "gen18",
+      "passesOwnExamples": false,
+      "target": "date-fns-4.1.0/addDays.cjs#addDays@32",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.479374999878928,
+        "storedMicros": 3.2504150000750087,
+        "ratio": 1.0704402360309793
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-19",
+      "name": "gen19",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#myers_x@64",
+      "behaviorRank": 2,
+      "textRank": 3,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.27770117645645,
+        "storedMicros": 1.8531247059239404,
+        "ratio": 1.2291138147234522
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "",
+            "Hello World"
+          ],
+          "a": 11,
+          "b": 0
+        }
+      ],
+      "otherEquivalent": [
+        {
+          "id": "fastest-levenshtein-1.0.16/esm/mod.js#distance@141",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-20",
+      "name": "gen20",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#compilePointer@49",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 8.765411818193654,
+        "storedMicros": 6.450988181803206,
+        "ratio": 1.3587704040318844
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-21",
+      "name": "gen21",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_arrayFilter.js#arrayFilter@10",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "inconclusive",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-22",
+      "name": "gen22",
+      "passesOwnExamples": false,
+      "target": "lru-cache-11.3.6/dist/esm/index.js#shouldWarn@22",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-23",
+      "name": "gen23",
+      "passesOwnExamples": true,
+      "target": "ms-2.1.3/index.js#fmtShort@113",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.9778389999992214,
+        "storedMicros": 1.1964339999831282,
+        "ratio": 2.488928766686014
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "near",
+        "equivalent",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-24",
+      "name": "gen24",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#isAny@234",
+      "behaviorRank": 1,
+      "textRank": 5,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-25",
+      "name": "gen25",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#uniqueNodes@93",
+      "behaviorRank": 6,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-26",
+      "name": "gen26",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/v1ToV6.js#v1ToV6@5",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-27",
+      "name": "gen27",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/index.js#_interopRequireWildcard@110",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.610365000204183,
+        "storedMicros": 3.237319999898318,
+        "ratio": 1.1152326616823738
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-28",
+      "name": "gen28",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v3/errors.ts#getErrorMap@11",
+      "behaviorRank": null,
+      "textRank": 3,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-29",
+      "name": "gen29",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#_byteLength@49",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.7537766667212256,
+        "storedMicros": 1.7085944444665477,
+        "ratio": 1.0264440882393155
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-30",
+      "name": "gen30",
+      "passesOwnExamples": true,
+      "target": "bcryptjs-2.4.3/src/bcrypt/util/base64.js#base64_decode@75",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.7406362499314127,
+        "storedMicros": 3.0126012500113575,
+        "ratio": 1.2416632469754538
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "equivalent",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-31",
+      "name": "gen31",
+      "passesOwnExamples": true,
+      "target": "csv-parse-6.2.1/lib/utils/underscore.js#underscore@1",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.3153430000529625,
+        "storedMicros": 1.7637709999689832,
+        "ratio": 0.7457561101050496
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "near",
+        "different",
+        "equivalent",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-32",
+      "name": "gen32",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/constructFrom.cjs#constructFrom@40",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.470978208956545,
+        "storedMicros": 1.4683044776181453,
+        "ratio": 1.0018209651875045
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "different",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-33",
+      "name": "gen33",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#distance@141",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.4947447058854295,
+        "storedMicros": 2.516023529392174,
+        "ratio": 0.5940901141916319
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "equivalent",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-34",
+      "name": "gen34",
+      "passesOwnExamples": true,
+      "target": "jsonpointer-5.0.1/jsonpointer.js#get@66",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 5.86308874997485,
+        "storedMicros": 5.866728750042967,
+        "ratio": 0.9993795520087595
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-35",
+      "name": "gen35",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_arrayLikeKeys.js#arrayLikeKeys@22",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.814535000070464,
+        "storedMicros": 3.195525000046473,
+        "ratio": 0.8807738947526719
+      },
+      "otherEquivalent": [
+        {
+          "id": "lodash-4.17.21/_baseKeys.js#baseKeys@17",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_baseKeysIn.js#baseKeysIn@18",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_getAllKeys.js#getAllKeys@12",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_getAllKeysIn.js#getAllKeysIn@13",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/keysIn.js#keysIn@28",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/keys.js#keys@33",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-36",
+      "name": "gen36",
+      "passesOwnExamples": true,
+      "target": "lru-cache-11.3.6/dist/esm/index.js#isPosInt@24",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.923425199999474,
+        "storedMicros": 1.1169199999887496,
+        "ratio": 0.826760376758206
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "different",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-37",
+      "name": "gen37",
+      "passesOwnExamples": true,
+      "target": "ms-2.1.3/index.js#fmtLong@138",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.384368999977596,
+        "storedMicros": 0.9999710000120103,
+        "ratio": 1.384409147826256
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "near",
+        "near",
+        "near",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-38",
+      "name": "gen38",
+      "passesOwnExamples": false,
+      "target": "semver-7.8.0/classes/range.js#isSatisfiable@238",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-39",
+      "name": "gen39",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#makeOutgoingEdges@103",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-40",
+      "name": "gen40",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/v1ToV6.js#_v1ToV6@11",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.8046057142782956,
+        "storedMicros": 1.9000907142929333,
+        "ratio": 0.9497471361254614
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/cjs/v1ToV6.js#v1ToV6@5",
+          "sameName": false
+        },
+        {
+          "id": "uuid-11.1.1/dist/esm/v1ToV6.js#v1ToV6@3",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-41",
+      "name": "gen41",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/index.js#_interopRequireDefault@111",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.7809996226459812,
+        "storedMicros": 0.7899984905610459,
+        "ratio": 0.988609006191045
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-42",
+      "name": "gen42",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/parseUtil.ts#DIRTY@163",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.0424871698136107,
+        "storedMicros": 0.8057011320598353,
+        "ratio": 1.293888178049861
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/helpers/parseUtil.cjs#DIRTY@113",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v3/helpers/parseUtil.js#DIRTY@104",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": []
+    },
+    {
+      "query": "gen-43",
+      "name": "gen43",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#toByteArray@53",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-44",
+      "name": "gen44",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/differenceInMilliseconds.cjs#differenceInMilliseconds@27",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 9.072004666668363,
+        "storedMicros": 3.277631333330646,
+        "ratio": 2.767853899373613
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            -2,
+            2.5
+          ],
+          "a": -4.5,
+          "b": -4
+        },
+        {
+          "args": [
+            2.5,
+            1000
+          ],
+          "a": -997.5,
+          "b": -998
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-45",
+      "name": "gen45",
+      "passesOwnExamples": true,
+      "target": "fastest-levenshtein-1.0.16/esm/mod.js#closest@155",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 8.896455000212882,
+        "storedMicros": 2.862569999997504,
+        "ratio": 3.1078558778372716
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-46",
+      "name": "gen46",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_arrayMap.js#arrayMap@10",
+      "behaviorRank": null,
+      "textRank": 2,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-47",
+      "name": "gen47",
+      "passesOwnExamples": false,
+      "target": "lru-cache-11.3.6/dist/esm/index.js#getUintArray@34",
+      "behaviorRank": 1,
+      "textRank": 15,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-48",
+      "name": "gen48",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#parseComparator@257",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.948385000345297,
+        "storedMicros": 5.141830000211485,
+        "ratio": 0.5734116064171763
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-49",
+      "name": "gen49",
+      "passesOwnExamples": true,
+      "target": "toposort-2.0.2/index.js#makeNodesHash@114",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.162422692286782,
+        "storedMicros": 1.2944807692054803,
+        "ratio": 0.8979837475687242
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-50",
+      "name": "gen50",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/v35.js#stringToBytes@6",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.4748957894840524,
+        "storedMicros": 2.0811431579242803,
+        "ratio": 1.1892001662934608
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/esm/v35.js#stringToBytes@3",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-51",
+      "name": "gen51",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/blacklist.js#blacklist@9",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.358998823500074,
+        "storedMicros": 2.2280741176184486,
+        "ratio": 1.058761378199379
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "equivalent",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-52",
+      "name": "gen52",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/parseUtil.ts#isAborted@172",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different"
+      ]
+    },
+    {
+      "query": "gen-53",
+      "name": "gen53",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#tripletToBase64@99",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.8550357894579831,
+        "storedMicros": 0.8302894737081308,
+        "ratio": 1.0298044435506735
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-54",
+      "name": "gen54",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_arrayPush.js#arrayPush@9",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.628702399996109,
+        "storedMicros": 2.123410400003195,
+        "ratio": 1.2379624777161091
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "different",
+        "different",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-55",
+      "name": "gen55",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#isX@271",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.4598410526339554,
+        "storedMicros": 1.4232831579436989,
+        "ratio": 1.025685608999318
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-56",
+      "name": "gen56",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/v6ToV1.js#v6ToV1@5",
+      "behaviorRank": 1,
+      "textRank": 5,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-57",
+      "name": "gen57",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/contains.js#contains@15",
+      "behaviorRank": 6,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-58",
+      "name": "gen58",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/parseUtil.ts#isDirty@173",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different"
+      ]
+    },
+    {
+      "query": "gen-59",
+      "name": "gen59",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#encodeChunk@106",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 24.9852026666825,
+        "storedMicros": 30.844842000010733,
+        "ratio": 0.810028550857022
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            [
+              1,
+              1
+            ],
+            -1,
+            0.5
+          ],
+          "a": "AAEA",
+          "b": "AAEB"
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-60",
+      "name": "gen60",
+      "skipped": "new function: transpile: Unterminated template literal."
+    },
+    {
+      "query": "gen-61",
+      "name": "gen61",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_assocIndexOf.js#assocIndexOf@11",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.138794399984181,
+        "storedMicros": 1.1903797999955714,
+        "ratio": 0.9566647552221716
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-62",
+      "name": "gen62",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceTildes@280",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 4.285670000244863,
+        "storedMicros": 5.4064999998081475,
+        "ratio": 0.7926884306662244
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/classes/range.js#parseComparator@257",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-63",
+      "name": "gen63",
+      "passesOwnExamples": false,
+      "target": "uuid-11.1.1/dist/cjs/v6ToV1.js#_v6ToV1@11",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.7460996078729045,
+        "storedMicros": 2.150277647043706,
+        "ratio": 0.8120344878595176
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-64",
+      "name": "gen64",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/equals.js#equals@9",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-65",
+      "name": "gen65",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/parseUtil.ts#isValid@174",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-66",
+      "name": "gen66",
+      "passesOwnExamples": true,
+      "target": "base64-js-1.5.1/index.js#fromByteArray@119",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.174177358515631,
+        "storedMicros": 1.655563396217196,
+        "ratio": 0.7092312871850839
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "12"
+          ],
+          "a": "AQI=",
+          "b": "CgI="
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "near",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-67",
+      "name": "gen67",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#splitDateString@103",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.0175809999927878,
+        "storedMicros": 1.1828569999197498,
+        "ratio": 0.8602738962206125
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            ""
+          ],
+          "a": {},
+          "b": {
+            "date": ""
+          }
+        },
+        {
+          "args": [
+            "Hello World"
+          ],
+          "a": {
+            "date": "Hello World"
+          },
+          "b": {
+            "date": "Hello",
+            "time": "World"
+          }
+        },
+        {
+          "args": [
+            "kitten"
+          ],
+          "a": {},
+          "b": {
+            "date": "kitten"
+          }
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-68",
+      "name": "gen68",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseAssign.js#baseAssign@13",
+      "behaviorRank": 1,
+      "textRank": 105,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.8977500003529713,
+        "storedMicros": 2.505890000029467,
+        "ratio": 0.7573157641918262
+      },
+      "otherEquivalent": [
+        {
+          "id": "lodash-4.17.21/_baseAssignIn.js#baseAssignIn@13",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-69",
+      "name": "gen69",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceTilde@288",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.8699250001227483,
+        "storedMicros": 2.1582899999339134,
+        "ratio": 1.3297216779073364
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/classes/range.js#parseComparator@257",
+          "sameName": false
+        },
+        {
+          "id": "semver-7.8.0/classes/range.js#replaceTildes@280",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-70",
+      "name": "gen70",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/validate.js#validate@4",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.8419498113282727,
+        "storedMicros": 0.7845124528075585,
+        "ratio": 1.0732140813254925
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/esm/validate.js#validate@2",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-71",
+      "name": "gen71",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/escape.js#escape@9",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.056015789533328,
+        "storedMicros": 1.8995831579607176,
+        "ratio": 1.6087823145442548
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "near",
+        "different",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-72",
+      "name": "gen72",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/parseUtil.ts#isAsync@175",
+      "behaviorRank": 18,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-73",
+      "name": "gen73",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseAssignIn.js#baseAssignIn@13",
+      "behaviorRank": 2,
+      "textRank": 34,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.3783500000135973,
+        "storedMicros": 2.2875650000059977,
+        "ratio": 0.6025402556910879
+      },
+      "otherEquivalent": [
+        {
+          "id": "lodash-4.17.21/_baseAssign.js#baseAssign@13",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-74",
+      "name": "gen74",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceCarets@324",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.038875000202097,
+        "storedMicros": 2.92397000011988,
+        "ratio": 1.0392975988390805
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/classes/range.js#parseComparator@257",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-75",
+      "name": "gen75",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs/version.js#version@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 5.500983157881389,
+        "storedMicros": 5.613530526231778,
+        "ratio": 0.9799506980812769
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/esm/version.js#version@2",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-76",
+      "name": "gen76",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isAbaRouting.js#isAbaRouting@13",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-77",
+      "name": "gen77",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/helpers/util.ts#getParsedType@175",
+      "behaviorRank": 2,
+      "textRank": 9,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.507309230778796,
+        "storedMicros": 0.9689446153620688,
+        "ratio": 1.5556195956727152
+      },
+      "otherEquivalent": [
+        {
+          "id": "validator-13.15.35/lib/util/typeOf.js#typeOf@11",
+          "sameName": false
+        },
+        {
+          "id": "zod-3.25.76/src/v4/core/util.ts#getParsedType@368",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v3/helpers/util.cjs#getParsedType@96",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v3/helpers/util.js#getParsedType@93",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v4/core/util.cjs#getParsedType@202",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "equivalent",
+        "different",
+        "different",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-78",
+      "name": "gen78",
+      "passesOwnExamples": false,
+      "target": "date-fns-4.1.0/parseISO.cjs#parseDate@164",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.09110875002807,
+        "storedMicros": 1.5084537499933504,
+        "ratio": 1.3862597709988047
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "",
+            -2
+          ],
+          "a": {
+            "$date": "Invalid"
+          },
+          "b": {
+            "$date": "-000002-01-01T00:00:00.000Z"
+          }
+        },
+        {
+          "args": [
+            "12",
+            400
+          ],
+          "a": {
+            "$date": "Invalid"
+          },
+          "b": {
+            "$date": "0400-12-01T00:00:00.000Z"
+          }
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-79",
+      "name": "gen79",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseGet.js#baseGet@12",
+      "behaviorRank": 1,
+      "textRank": 9,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-80",
+      "name": "gen80",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceCaret@332",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 4.4784699997399,
+        "storedMicros": 2.2892149997642264,
+        "ratio": 1.95633437671916
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/classes/range.js#parseComparator@257",
+          "sameName": false
+        },
+        {
+          "id": "semver-7.8.0/classes/range.js#replaceCarets@324",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-81",
+      "name": "gen81",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5@3",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-82",
+      "name": "gen82",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isAfter.js#isAfter@10",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-83",
+      "name": "gen83",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v3/types.ts#processCreateParams@123",
+      "behaviorRank": 134,
+      "textRank": 61,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-84",
+      "name": "gen84",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#parseDateUnit@197",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.235096078439086,
+        "storedMicros": 1.2365058823671264,
+        "ratio": 0.9988598485877467
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-85",
+      "name": "gen85",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseIsArguments.js#baseIsArguments@14",
+      "behaviorRank": 3,
+      "textRank": 28,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-86",
+      "name": "gen86",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#uint32ToUint8@8",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.5423565384788582,
+        "storedMicros": 1.7392026923167019,
+        "ratio": 0.8868181640314533
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-87",
+      "name": "gen87",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "gen-88",
+      "name": "gen88",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#timeRegexSource@652",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.9636730434494498,
+        "storedMicros": 0.9140434782223209,
+        "ratio": 1.054296722650055
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/types.cjs#timeRegexSource@417",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-89",
+      "name": "gen89",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#parseTimeUnit@220",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.1608126315925467,
+        "storedMicros": 1.064748421041785,
+        "ratio": 1.0902224494090063
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-90",
+      "name": "gen90",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseIsMap.js#baseIsMap@14",
+      "behaviorRank": 4,
+      "textRank": 2,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-91",
+      "name": "gen91",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceXRange@393",
+      "behaviorRank": 2,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 2.235994999646209,
+        "storedMicros": 2.021410000161268,
+        "ratio": 1.1061560986973558
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/classes/range.js#parseComparator@257",
+          "sameName": false
+        },
+        {
+          "id": "semver-7.8.0/ranges/valid.js#validRange@4",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-92",
+      "name": "gen92",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#getOutputLength@15",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.7219157894877227,
+        "storedMicros": 0.7809547367995899,
+        "ratio": 0.924401576007064
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-93",
+      "name": "gen93",
+      "passesOwnExamples": true,
+      "target": null,
+      "skipped": "target not callable at this arity"
+    },
+    {
+      "query": "gen-94",
+      "name": "gen94",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v3/types.ts#timeRegex@664",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-95",
+      "name": "gen95",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#parseTimezone@224",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.5999350000638515,
+        "storedMicros": 1.8128319999668747,
+        "ratio": 0.8825610978254392
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-96",
+      "name": "gen96",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseIsNative.js#baseIsNative@39",
+      "behaviorRank": 5,
+      "textRank": 4,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-97",
+      "name": "gen97",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceStars@470",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-98",
+      "name": "gen98",
+      "passesOwnExamples": false,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#wordsToMd5@18",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-99",
+      "name": "gen99",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isAscii.js#isAscii@13",
+      "behaviorRank": 1,
+      "textRank": 99,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.3475652632156485,
+        "storedMicros": 1.4729663158619875,
+        "ratio": 0.914864955636848
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-100",
+      "name": "gen100",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v3/types.ts#datetimeRegex@673",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-101",
+      "name": "gen101",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#dayOfISOWeekYear@244",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-102",
+      "name": "gen102",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseIsSet.js#baseIsSet@14",
+      "behaviorRank": 6,
+      "textRank": 19,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-103",
+      "name": "gen103",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/classes/range.js#replaceGTE0@478",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-104",
+      "name": "gen104",
+      "passesOwnExamples": false,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#uint8ToUint32@104",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.0802556862872021,
+        "storedMicros": 1.0875345097726905,
+        "ratio": 0.9933070413673496
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "different",
+        "equivalent",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-105",
+      "name": "gen105",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBIC.js#isBIC@12",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-106",
+      "name": "gen106",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#isValidIP@687",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-107",
+      "name": "gen107",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#isLeapYearIndex@258",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.9001566666281886,
+        "storedMicros": 0.74397555552423,
+        "ratio": 1.2099277455344728
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-108",
+      "name": "gen108",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseIsTypedArray.js#baseIsTypedArray@55",
+      "behaviorRank": 1,
+      "textRank": 16,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "different",
+        "different",
+        "different",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-109",
+      "name": "gen109",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/clean.js#clean@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 4.111005000304431,
+        "storedMicros": 8.01104000012856,
+        "ratio": 0.5131674539433654
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-110",
+      "name": "gen110",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#safeAdd@114",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.2916224999935366,
+        "storedMicros": 0.7794750000175554,
+        "ratio": 1.6570415984662068
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "near",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-111",
+      "name": "gen111",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBase32.js#isBase32@15",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-112",
+      "name": "gen112",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#isValidJWT@698",
+      "behaviorRank": 127,
+      "textRank": 2,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-113",
+      "name": "gen113",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateDate@262",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.547765555506986,
+        "storedMicros": 1.3759722221746213,
+        "ratio": 1.1248523266413462
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            -1,
+            0.5,
+            1
+          ],
+          "a": false,
+          "b": true
+        },
+        {
+          "args": [
+            0.5,
+            1,
+            4
+          ],
+          "a": false,
+          "b": true
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-114",
+      "name": "gen114",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseKeys.js#baseKeys@17",
+      "behaviorRank": 2,
+      "textRank": 22,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different"
+      ]
+    },
+    {
+      "query": "gen-115",
+      "name": "gen115",
+      "passesOwnExamples": false,
+      "target": "semver-7.8.0/functions/coerce.js#coerce@7",
+      "behaviorRank": 3,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-116",
+      "name": "gen116",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#bitRotateLeft@119",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.9479237499181181,
+        "storedMicros": 0.9012199999415316,
+        "ratio": 1.051822806839192
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/cjs-browser/sha1.js#ROTL@15",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "near",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-117",
+      "name": "gen117",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBase58.js#isBase58@11",
+      "behaviorRank": 4,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "near",
+        "near",
+        "near",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-118",
+      "name": "gen118",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#isValidCidr@719",
+      "behaviorRank": 1,
+      "textRank": 9,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.1277670587193878,
+        "storedMicros": 0.8969835294684505,
+        "ratio": 1.2572884804113391
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/types.cjs#isValidCidr@477",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-119",
+      "name": "gen119",
+      "passesOwnExamples": false,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateDayOfYearDate@271",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.8729974999732804,
+        "storedMicros": 0.8558600000105798,
+        "ratio": 1.0200237187886905
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-120",
+      "name": "gen120",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseKeysIn.js#baseKeysIn@18",
+      "behaviorRank": 3,
+      "textRank": 20,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.6416143396219134,
+        "storedMicros": 1.9039966037742935,
+        "ratio": 0.8621939431865269
+      },
+      "otherEquivalent": [
+        {
+          "id": "lodash-4.17.21/_arrayLikeKeys.js#arrayLikeKeys@22",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_baseKeys.js#baseKeys@17",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_getAllKeys.js#getAllKeys@12",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/_getAllKeysIn.js#getAllKeysIn@13",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/keysIn.js#keysIn@28",
+          "sameName": false
+        },
+        {
+          "id": "lodash-4.17.21/keys.js#keys@33",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "equivalent",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-121",
+      "name": "gen121",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/inc.js#inc@5",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.8995085713686422,
+        "storedMicros": 8.00906500005762,
+        "ratio": 0.23716982835761435
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-122",
+      "name": "gen122",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5cmn@122",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-123",
+      "name": "gen123",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBase64.js#isBase64@14",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-124",
+      "name": "gen124",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateWeekDate@275",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.0506055555823777,
+        "storedMicros": 1.0737199999857694,
+        "ratio": 0.9784725585779365
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-125",
+      "name": "gen125",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseSet.js#baseSet@17",
+      "behaviorRank": 1,
+      "textRank": 4,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.6678012500633486,
+        "storedMicros": 2.508932500059018,
+        "ratio": 1.0633212531626872
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            {
+              "a": 1,
+              "b": {
+                "c": 2
+              }
+            },
+            "",
+            "Hello World"
+          ],
+          "a": {
+            "a": 1,
+            "b": {
+              "c": 2
+            }
+          },
+          "b": {
+            "": "Hello World",
+            "a": 1,
+            "b": {
+              "c": 2
+            }
+          }
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-126",
+      "name": "gen126",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/prerelease.js#prerelease@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.393160000559874,
+        "storedMicros": 5.937864999868907,
+        "ratio": 0.5714444502586007
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-127",
+      "name": "gen127",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5ff@125",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-128",
+      "name": "gen128",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBefore.js#isBefore@10",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-129",
+      "name": "gen129",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#deepPartialify@2422",
+      "behaviorRank": 6,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "near",
+        "equivalent",
+        "equivalent",
+        "near",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-130",
+      "name": "gen130",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateTime@279",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.3385988888330758,
+        "storedMicros": 1.0389566667274468,
+        "ratio": 1.2884068524719667
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            0.5,
+            1,
+            4
+          ],
+          "a": false,
+          "b": true
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-131",
+      "name": "gen131",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_baseTimes.js#baseTimes@10",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-132",
+      "name": "gen132",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/rsort.js#rsort@4",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 8.189424999873154,
+        "storedMicros": 15.168929999927059,
+        "ratio": 0.5398815209716528
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-133",
+      "name": "gen133",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5gg@128",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-134",
+      "name": "gen134",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBoolean.js#isBoolean@15",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.933985454538329,
+        "storedMicros": 2.502819999883121,
+        "ratio": 0.7727225508141393
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-135",
+      "name": "gen135",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#getDiscriminator@3065",
+      "behaviorRank": 6,
+      "textRank": 15,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-136",
+      "name": "gen136",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/parseISO.cjs#validateTimezone@294",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.1904552000109105,
+        "storedMicros": 1.052209599991329,
+        "ratio": 1.1313859900353702
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-137",
+      "name": "gen137",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_baseToString.js#baseToString@21",
+      "behaviorRank": 1,
+      "textRank": 15,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.4175865384570967,
+        "storedMicros": 0.965764999989635,
+        "ratio": 1.4678379714240117
+      },
+      "otherEquivalent": [
+        {
+          "id": "lodash-4.17.21/_toKey.js#toKey@13",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "equivalent",
+        "equivalent",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-138",
+      "name": "gen138",
+      "skipped": "new function: transpile: Unterminated template literal."
+    },
+    {
+      "query": "gen-139",
+      "name": "gen139",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5hh@131",
+      "behaviorRank": 1,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-140",
+      "name": "gen140",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isBtcAddress.js#isBtcAddress@11",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.1858768420489996,
+        "storedMicros": 1.383308421109656,
+        "ratio": 0.8572758062860041
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-141",
+      "name": "gen141",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#mergeValues@3239",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.629294400010258,
+        "storedMicros": 1.3646637999918312,
+        "ratio": 1.1939163331071074
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/types.cjs#mergeValues@2519",
+          "sameName": true
+        },
+        {
+          "id": "zod-3.25.76/v3/types.js#mergeValues@2494",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "different",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-142",
+      "name": "gen142",
+      "passesOwnExamples": true,
+      "target": "date-fns-4.1.0/toDate.cjs#toDate@43",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.4990479999899187,
+        "storedMicros": 1.5316763636656106,
+        "ratio": 0.9786976123352811
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-143",
+      "name": "gen143",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_baseTrim.js#baseTrim@13",
+      "behaviorRank": 1,
+      "textRank": 30,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.5031400000627495,
+        "storedMicros": 1.3696694736810107,
+        "ratio": 1.0974472520169662
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "equivalent",
+        "near",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-144",
+      "name": "gen144",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/sort.js#sort@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 7.297510000062175,
+        "storedMicros": 9.850974999717437,
+        "ratio": 0.7407906324268912
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-145",
+      "name": "gen145",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/md5.js#md5ii@134",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-146",
+      "name": "gen146",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isByteLength.js#isByteLength@11",
+      "behaviorRank": 1,
+      "textRank": 21,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.5173552381539983,
+        "storedMicros": 1.9679457143259544,
+        "ratio": 0.771035108899694
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "equivalent",
+        "different",
+        "equivalent",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-147",
+      "name": "gen147",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v3/types.ts#cleanParams@4906",
+      "behaviorRank": 1,
+      "textRank": 33,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.0203556000255047,
+        "storedMicros": 1.0959044000133873,
+        "ratio": 0.9310625999978104
+      },
+      "otherEquivalent": [
+        {
+          "id": "zod-3.25.76/v3/types.cjs#cleanParams@3600",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-148",
+      "name": "gen148",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_castPath.js#castPath@14",
+      "behaviorRank": 1,
+      "textRank": 4,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.7146749992389232,
+        "storedMicros": 2.129779999377206,
+        "ratio": 0.8050948923082814
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-149",
+      "name": "gen149",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/truncate.js#truncate@7",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.9054749992210418,
+        "storedMicros": 4.974240000592545,
+        "ratio": 0.38306856906664266
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-150",
+      "name": "gen150",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/sha1.js#ROTL@15",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 0.8306649999576621,
+        "storedMicros": 0.8434900001157075,
+        "ratio": 0.9847953145190979
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            -2,
+            2.5
+          ],
+          "a": -5,
+          "b": -1
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": false,
+      "mutants": [
+        "near",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-151",
+      "name": "gen151",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isCreditCard.js#isCreditCard@30",
+      "behaviorRank": 1,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.9080921738287029,
+        "storedMicros": 3.9677539129700996,
+        "ratio": 0.4808998278828191
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-152",
+      "name": "gen152",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v4/classic/compat.ts#getErrorMap@53",
+      "behaviorRank": null,
+      "textRank": 7,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different"
+      ]
+    },
+    {
+      "query": "gen-153",
+      "name": "gen153",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_cloneArrayBuffer.js#cloneArrayBuffer@10",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-154",
+      "name": "gen154",
+      "passesOwnExamples": false,
+      "target": "semver-7.8.0/functions/truncate.js#cloneInputVersion@16",
+      "behaviorRank": 6,
+      "textRank": 5,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-155",
+      "name": "gen155",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/cjs-browser/sha1.js#sha1@18",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-156",
+      "name": "gen156",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isCurrency.js#isCurrency@77",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-157",
+      "name": "gen157",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v4/classic/schemas.ts#check@1940",
+      "behaviorRank": null,
+      "textRank": 5,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": []
+    },
+    {
+      "query": "gen-158",
+      "name": "gen158",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_cloneBuffer.js#cloneBuffer@24",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-159",
+      "name": "gen159",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/truncate.js#isPrerelease@44",
+      "behaviorRank": 1,
+      "textRank": 33,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 0.805261000059545,
+        "storedMicros": 0.8012790000066161,
+        "ratio": 1.0049695549900797
+      },
+      "otherEquivalent": [],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-160",
+      "name": "gen160",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/esm/parse.js#parse@2",
+      "behaviorRank": 2,
+      "textRank": 2,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 6.363900000229478,
+        "storedMicros": 6.017069000052288,
+        "ratio": 1.0576411871251894
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/cjs/parse.js#parse@4",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "inconclusive",
+        "different",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-161",
+      "name": "gen161",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isDataURI.js#isDataURI@12",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 3.659002000000328,
+        "storedMicros": 2.6458859997801483,
+        "ratio": 1.3829023624995036
+      },
+      "otherEquivalent": [
+        {
+          "id": "validator-13.15.35/lib/isStrongPassword.js#isStrongPassword@88",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": true,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-162",
+      "name": "gen162",
+      "passesOwnExamples": false,
+      "target": "zod-3.25.76/src/v4/classic/schemas.ts#superRefine@1965",
+      "behaviorRank": null,
+      "textRank": 3,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-163",
+      "name": "gen163",
+      "passesOwnExamples": false,
+      "target": "lodash-4.17.21/_cloneDataView.js#cloneDataView@11",
+      "behaviorRank": null,
+      "textRank": 1,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-164",
+      "name": "gen164",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/functions/valid.js#valid@4",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.238514999859035,
+        "storedMicros": 6.065330000128597,
+        "ratio": 0.20419581454476113
+      },
+      "otherEquivalent": [
+        {
+          "id": "semver-7.8.0/functions/clean.js#clean@4",
+          "sameName": false
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-165",
+      "name": "gen165",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/esm/v1ToV6.js#v1ToV6@3",
+      "behaviorRank": 2,
+      "textRank": 6,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 7.09222500002943,
+        "storedMicros": 8.43243100005202,
+        "ratio": 0.8410652871023406
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "109156be-c4fb-41ea-b1b4-efe1671c5836"
+          ],
+          "a": {
+            "throws": "Error"
+          },
+          "b": "1eac4fb1-0915-66be-b1b4-efe1671c5836"
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": false,
+      "mutants": [
+        "different",
+        "different",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-166",
+      "name": "gen166",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isDate.js#_slicedToArray@9",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 2.9286792308378677,
+        "storedMicros": 3.32371653845677,
+        "ratio": 0.8811459090905744
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "Hello World",
+            2.5
+          ],
+          "a": [
+            "H",
+            "e",
+            "l"
+          ],
+          "b": [
+            "H",
+            "e",
+            "l",
+            "l",
+            "o",
+            " ",
+            "W",
+            "o",
+            "r",
+            "l",
+            "d"
+          ]
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "different",
+        "near",
+        "different",
+        "near"
+      ]
+    },
+    {
+      "query": "gen-167",
+      "name": "gen167",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v4/core/api.ts#_lt@785",
+      "behaviorRank": null,
+      "textRank": 4,
+      "targetVerdict": "different",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-168",
+      "name": "gen168",
+      "passesOwnExamples": true,
+      "target": "lodash-4.17.21/_cloneTypedArray.js#cloneTypedArray@11",
+      "behaviorRank": 3,
+      "textRank": 1,
+      "targetVerdict": "inconclusive",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "inconclusive",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive"
+      ]
+    },
+    {
+      "query": "gen-169",
+      "name": "gen169",
+      "passesOwnExamples": true,
+      "target": "semver-7.8.0/internal/identifiers.js#compareIdentifiers@4",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.129747317059011,
+        "storedMicros": 0.8619409756416955,
+        "ratio": 1.310701485351639
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            0,
+            -2
+          ],
+          "a": -1,
+          "b": 1
+        },
+        {
+          "args": [
+            "",
+            -2
+          ],
+          "a": -1,
+          "b": 1
+        },
+        {
+          "args": [
+            2.5,
+            1000
+          ],
+          "a": 1,
+          "b": -1
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-170",
+      "name": "gen170",
+      "passesOwnExamples": true,
+      "target": "uuid-11.1.1/dist/esm/v35.js#stringToBytes@3",
+      "behaviorRank": 2,
+      "textRank": 1,
+      "targetVerdict": "equivalent",
+      "targetTiming": {
+        "newMicros": 1.4427821051427407,
+        "storedMicros": 1.7683810525034602,
+        "ratio": 0.8158773829318201
+      },
+      "otherEquivalent": [
+        {
+          "id": "uuid-11.1.1/dist/cjs/v35.js#stringToBytes@6",
+          "sameName": true
+        }
+      ],
+      "topVerdict": "equivalent",
+      "topIsTarget": false,
+      "mutants": [
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent",
+        "equivalent"
+      ]
+    },
+    {
+      "query": "gen-171",
+      "name": "gen171",
+      "passesOwnExamples": true,
+      "target": "validator-13.15.35/lib/isDate.js#_iterableToArrayLimit@11",
+      "behaviorRank": 1,
+      "textRank": 1,
+      "targetVerdict": "near",
+      "targetTiming": {
+        "newMicros": 1.7942284615352178,
+        "storedMicros": 1.5377819230959107,
+        "ratio": 1.1667639179442433
+      },
+      "targetCounterexamples": [
+        {
+          "args": [
+            "Hello World",
+            2.5
+          ],
+          "a": [
+            "H",
+            "e",
+            "l"
+          ],
+          "b": [
+            "H",
+            "e",
+            "l",
+            "l",
+            "o",
+            " ",
+            "W",
+            "o",
+            "r",
+            "l",
+            "d"
+          ]
+        }
+      ],
+      "otherEquivalent": [],
+      "topVerdict": "near",
+      "topIsTarget": true,
+      "mutants": [
+        "different",
+        "near",
+        "different",
+        "different",
+        "different"
+      ]
+    },
+    {
+      "query": "gen-172",
+      "name": "gen172",
+      "passesOwnExamples": true,
+      "target": "zod-3.25.76/src/v4/core/api.ts#_lte@797",
+      "behaviorRank": null,
+      "textRank": 13,
+      "targetVerdict": "not found",
+      "targetTiming": null,
+      "otherEquivalent": [],
+      "topVerdict": "different",
+      "topIsTarget": false,
+      "mutants": [
+        "inconclusive",
+        "inconclusive"
+      ]
+    }
+  ]
+}
