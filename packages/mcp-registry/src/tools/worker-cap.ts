@@ -6,7 +6,60 @@
 // passes on a 4,207-line text used 1,066 MB of it (the server at 1,425 MB) where, capped, they use
 // 415 (758) and make the same text. Where V8 has not applied the cap, this reads the worker's heap
 // and ends it past the cap, as V8 would have.
-import type { Worker } from "node:worker_threads";
+//
+// Watching was not enough (lane:native, #1667 12-28 07:20): with no limit in force V8 does not
+// collect, so a worker on `xxh64`'s 1,387 lines reached 1,135 MB, mostly garbage, and was ended as
+// too large, where under its limit it peaks at 416 MB and makes the text. So `newCappedWorker` lets
+// the worker's `resourceLimits` apply: V8 reads `--max-old-space-size` when it creates an isolate,
+// and a value of 0 means none, so the flag is 0 while a capped worker starts and is put back once it
+// runs. The main thread's heap was sized when it started and does not change. The watch stays,
+// for a limit V8 still does not apply.
+import v8 from "node:v8";
+import { Worker, type WorkerOptions } from "node:worker_threads";
+
+/** The last `--max-old-space-size` among `node`'s own arguments and NODE_OPTIONS, in MB. */
+export function heapFlagMb(
+  execArgv: readonly string[] = process.execArgv,
+  nodeOptions: string | undefined = process.env.NODE_OPTIONS,
+): number | undefined {
+  let mb: number | undefined;
+  for (const arg of [...(nodeOptions ?? "").split(/\s+/), ...execArgv]) {
+    const m = /^--max[-_]old[-_]space[-_]size=(\d+)$/.exec(arg);
+    if (m !== null) mb = Number(m[1]);
+  }
+  return mb;
+}
+
+let starting = 0;
+
+/**
+ * `new Worker(url, options)`, with `options.resourceLimits` in force even where a
+ * `--max-old-space-size` in NODE_OPTIONS or `node`'s arguments would override it.
+ */
+export function newCappedWorker(url: string | URL, options: WorkerOptions): Worker {
+  const flag = heapFlagMb();
+  if (flag === undefined || options.resourceLimits?.maxOldGenerationSizeMb === undefined)
+    return new Worker(url, options);
+  if (starting++ === 0) v8.setFlagsFromString("--max-old-space-size=0");
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    if (--starting === 0) v8.setFlagsFromString(`--max-old-space-size=${flag}`);
+  };
+  let worker: Worker;
+  try {
+    worker = new Worker(url, options);
+  } catch (err) {
+    release();
+    throw err;
+  }
+  // The isolate exists once the worker runs; an error or exit before that also ends the start.
+  worker.once("online", release);
+  worker.once("error", release);
+  worker.once("exit", release);
+  return worker;
+}
 
 /**
  * Watches `worker`'s heap while it runs: if V8's own limit for it is above `capMb` (the cap was not
