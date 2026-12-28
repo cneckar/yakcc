@@ -36,6 +36,11 @@ export interface AgentSetup {
   readonly rulesFile: string;
   /** What the rules file starts with, so the agent applies it to every request. */
   readonly rulesHeader: string;
+  /**
+   * The vendor documentation the paths rest on, and the date it was read (the steward, #1667
+   * 12-28 17:45: an agent set up by its files is "set up, not run in the agent", with its source).
+   */
+  readonly docs: { readonly url: string; readonly read: string };
 }
 
 /**
@@ -49,7 +54,15 @@ export const WINDSURF_SETUP: AgentSetup = {
   mcpFile: join(".devin", "mcp_config.json"),
   rulesFile: join(".devin", "rules", "yakcc.md"),
   rulesHeader: "---\ntrigger: always_on\n---\n",
+  docs: { url: "https://docs.devin.ai/desktop", read: "2026-12-28" },
 };
+
+/**
+ * The agents set up by their files, by `--ide` name: "set up, not run in the agent". Claude Code
+ * is supported (run in the agent on every change) and set up by its own installer; the others are
+ * not set up (#2793 P2).
+ */
+export const AGENT_SETUPS: Readonly<Record<string, AgentSetup>> = { windsurf: WINDSURF_SETUP };
 
 /** The rules text an agent is given: the project's discovery prompt, as Claude Code reads it. */
 export function agentRulesText(setup: AgentSetup, settings: ArmSettings = ARM_SETTINGS): string {

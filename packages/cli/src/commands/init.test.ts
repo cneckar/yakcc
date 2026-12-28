@@ -1183,14 +1183,19 @@ describe("init — auto-detect-through-init: windsurf", () => {
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
     expect((rc?.installedHooks as string[]).includes("windsurf")).toBe(false);
+    const logger = new CollectingLogger();
     expect(
-      await init(
-        ["--target", tmpDir, "--no-seed", "--local", "--ide", "windsurf"],
-        new CollectingLogger(),
-        { overrideHome: fakeHome },
-      ),
+      await init(["--target", tmpDir, "--no-seed", "--local", "--ide", "windsurf"], logger, {
+        overrideHome: fakeHome,
+      }),
     ).toBe(0);
     expect((readRc(tmpDir)?.installedHooks as string[]).includes("windsurf")).toBe(true);
+    // Set up, not run in the agent (the steward, #1667 12-28 17:45): said so, with its source.
+    const out = logger.logLines.join("\n");
+    expect(out).toContain(
+      "Set up for windsurf: the MCP server and the rules are where Windsurf (Devin Desktop) reads them, as its documentation (https://docs.devin.ai/desktop) said on 2026-12-28. yakcc has not been run in Windsurf (Devin Desktop) yet.",
+    );
+    expect(out).not.toMatch(/\(windsurf\) now looks there/);
   });
 });
 

@@ -11635,11 +11635,11 @@ const STEPS = [
     },
   },
   {
-    id: "agent-windsurf",
+    id: "windsurf-set-up",
     part: 2,
     issue: 2793,
     needs: ["install"],
-    what: "`yakcc init --ide windsurf` writes the files Windsurf (Devin Desktop) reads: the yakcc MCP server in `.devin/mcp_config.json` as Claude Code's `.mcp.json` has it, and the discovery prompt as an always-on rule in `.devin/rules/`; a server started exactly as that file says decides a lookup, writes a fetch and records it kept. No model is called",
+    what: "`yakcc init --ide windsurf` sets Windsurf (Devin Desktop) up, as docs.devin.ai/desktop said on 2026-12-28; not run in the agent: the yakcc MCP server in `.devin/mcp_config.json` as Claude Code's `.mcp.json` has it, and the discovery prompt as an always-on rule in `.devin/rules/`; a server started exactly as that file says decides a lookup, writes a fetch and records it kept. No model is called",
     async run() {
       // #2793 P2 (the steward, #1667 12-28 16:45): each agent `init --ide` supports gets a step
       // with no model call. The first installer wrote a stub Windsurf never read (lane:c's report,
@@ -11647,7 +11647,7 @@ const STEPS = [
       // `.devin/mcp_config.json` and project rules from `.devin/rules/*.md`. Its prompt hook is not
       // written (none is shown to work for this agent), so it shows no cards; the rules carry the
       // routing, as the step's detail says.
-      const dir = join(scratch, "agent-windsurf");
+      const dir = join(scratch, "windsurf-set-up");
       mkdirSync(dir, { recursive: true });
       writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
       symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
@@ -11748,9 +11748,15 @@ const STEPS = [
         .flatMap((l) => JSON.parse(l).events ?? []);
       const kept = events.filter((e) => e.kind === "kept");
       const ok = kept.some((k) => k.verdict === "unchanged" && k.called === true);
+      const outlived = sessionOutlived
+        ? "; the server outlived its SIGTERM by 10 s and was killed"
+        : "";
+      const kinds = ok
+        ? ""
+        : `; events: ${events.map((e) => e.kind).join(", ") || "none"}; ledger left: ${existsSync(join(dir, ".yakcc", "fetched.jsonl"))}`;
       return {
         ok,
-        detail: `${ok ? "" : "no kept fetch recorded; "}files: .devin/mcp_config.json (the .mcp.json entry), .devin/rules/yakcc.md (the discovery prompt, always on); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards`,
+        detail: `${ok ? "" : "no kept fetch recorded; "}files: .devin/mcp_config.json (the .mcp.json entry), .devin/rules/yakcc.md (the discovery prompt, always on); the session decided reuse ${got.id}, wrote src/bytes.ts, kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}; no prompt hook for this agent, so no cards${outlived}${kinds}`,
       };
     },
   },
