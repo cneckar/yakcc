@@ -27,7 +27,7 @@ import { bodyPathOf, isPrefix, joinOwners, printLineForm, sidePath } from "./lin
 import { MinHeap } from "./min-heap.js";
 import { operationReference } from "./operations.js";
 import { ecmaScriptView } from "./ops.js";
-import { loweringView } from "./ordering.js";
+import { firstReadOrder, loweringView } from "./ordering.js";
 import {
   PRIMITIVE_COMMENT,
   isDefaultedParam,
@@ -803,7 +803,11 @@ function emitFunction(
   className = "Self_",
 ): { params: string[]; body: string[] } {
   // The heap token orders the statements and is not written (#1285).
-  const { graph: g, after } = loweringView(source);
+  const { graph: g, after: heapAfter } = loweringView(source);
+  // Reads the types made unordered keep the order the stored graph's token names (#2793).
+  const after = new Map<NodeId, readonly ValueId[]>(heapAfter);
+  for (const [id, values] of firstReadOrder(source))
+    after.set(id, [...new Set([...(after.get(id) ?? []), ...values])]);
   if (g.obs.length > 1 && !asModule) throw new EmitError("more than one observation");
 
   const branches = g.branches ?? [];

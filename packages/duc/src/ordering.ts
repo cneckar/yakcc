@@ -6,6 +6,8 @@
  * it writes. `loweringView` gives the graph a lowering reads, the same graph without the token, and
  * for each heap operation the values it must come after.
  */
+import { isHeapLabel } from "./heap-labels.js";
+import { ecmaScriptLabel } from "./ops.js";
 import type { DucGraph, DucLoop, DucNode, NodeId, ValueId } from "./types.js";
 
 /** Whether a node is the heap token's: a select or a carry that computes nothing. */
@@ -114,4 +116,55 @@ export function loweringView(g: DucGraph): LoweringView {
     nodes.push(node);
   }
   return { graph: { ...g, nodes }, after };
+}
+
+/**
+ * The order a lowering keeps among reads its contract's types made unordered (#2793). The lifter
+ * writes a function's first heap operation with no token, and what follows reads its value as the
+ * token. Where the types make that first one unordered (a string's `.length`; `byMeaning`), the
+ * operation after it still reads its value: the graph's identity names which read came first. Lifted
+ * again, the first heap read written is the one the token names, so each other heap read the types
+ * left unordered in the same region (the lifter orders every heap read but the first) is written
+ * after it. A lowering whose text already has that order is written as before.
+ */
+export function firstReadOrder(g: DucGraph): Map<NodeId, ValueId[]> {
+  const out = new Map<NodeId, ValueId[]>();
+  const producer = new Map<ValueId, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) producer.set(v, n);
+  const tokens = new Set<ValueId>();
+  for (const n of g.nodes) {
+    if (n.order === 1 && n.inputs.length > 0) tokens.add(n.inputs[n.inputs.length - 1] as ValueId);
+    if (n.kind === "sel" && n.label === "heap") for (const v of n.inputs.slice(1)) tokens.add(v);
+    if (n.loop !== undefined) {
+      const l = n.loop;
+      l.carry.forEach((c, i) => {
+        const p = producer.get(c);
+        if (p === undefined || !isHeapToken(p)) return;
+        const first = n.inputs[i];
+        if (first !== undefined) tokens.add(first);
+      });
+    }
+  }
+  const unorderedRead = (n: DucNode): boolean =>
+    n.kind === "op" && n.order !== 1 && isHeapLabel(ecmaScriptLabel(n.label ?? ""));
+  const heads = g.nodes.filter((n) => unorderedRead(n) && n.outputs.some((v) => tokens.has(v)));
+  for (const head of heads) {
+    const value = head.outputs[0] as ValueId;
+    // What the first read is made from comes before it.
+    const before = new Set<NodeId>();
+    const stack = [...head.inputs];
+    for (let v = stack.pop(); v !== undefined; v = stack.pop()) {
+      const p = producer.get(v);
+      if (p === undefined || before.has(p.id)) continue;
+      before.add(p.id);
+      stack.push(...p.inputs);
+    }
+    for (const n of g.nodes) {
+      if (n === head || before.has(n.id) || n.region !== head.region || !unorderedRead(n)) continue;
+      const at = out.get(n.id);
+      if (at === undefined) out.set(n.id, [value]);
+      else if (!at.includes(value)) at.push(value);
+    }
+  }
+  return out;
 }
