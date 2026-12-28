@@ -121,7 +121,7 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
       // parseStrict ranks first; parseLoose's load outlasts the budget.
       embed: async () => ({ vector: Float32Array.from([0, 1]), model: "test-model" }),
       loadRunnable: async (e) => {
-        if (e.id !== "lib/parseStrict") await new Promise((r) => setTimeout(r, 3000));
+        if (e.name !== "parseStrict") await new Promise((r) => setTimeout(r, 3000));
         return null;
       },
     });
