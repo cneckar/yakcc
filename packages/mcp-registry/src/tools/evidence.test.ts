@@ -84,3 +84,51 @@ describe("evidenceOf and the reuse answer", () => {
     );
   });
 });
+
+describe("evidence on a module with no description, returning an object (#2762's pairing, 12-28)", () => {
+  // semver's coerce as B16's sessions saw it: a card whose second line is its structure, and an
+  // output (a SemVer) whose JSON is longer than a key.
+  const COERCE = `class SemVer { constructor(v) { this.options = {}; this.loose = false; this.includePrerelease = false; this.raw = v; this.major = 3; this.minor = 4; this.patch = 0; this.prerelease = []; this.build = []; this.version = "3.4.0"; } }
+function coerce(s) { return /\\d/.test(s) ? new SemVer(s) : null; }`;
+  const card =
+    "semver › coerce(version, options) [entry]\ncalls SemVer, parse; closure 4 definitions, 1909 nodes; used by 1\nno host APIs";
+  const examples: ModuleExample[] = [
+    { args: ["v1.2"], returns: { version: "1.2.0" } },
+    { args: ["3"], returns: { version: "3.0.0" } },
+    { args: ["x"], returns: null },
+  ];
+  const ev = evidenceOf(loadFunction(COERCE, "coerce"), card, "coerce", examples, 5);
+
+  it("says nothing of itself when the card's second line is its structure", () => {
+    expect(ev.line).toBe("");
+  });
+  it("shows an output too large for its key by its start", () => {
+    expect(ev.outputs.length).toBeGreaterThan(0);
+    for (const o of ev.outputs) expect(o.returns).not.toMatch(/too large to show/);
+    expect(ev.outputs.some((o) => o.returns.includes('"version":"3.4.0"'))).toBe(true);
+  });
+  it("renders the outputs alone, under the head the readers read", () => {
+    const text = reuseLead(
+      "semver@7.8.0/functions/coerce.js#coerce",
+      "the only candidate",
+      "F",
+      ev,
+      "coerce",
+    );
+    expect(text).toMatch(
+      /^Decision — reuse semver@7\.8\.0\/functions\/coerce\.js#coerce: the only candidate\n/,
+    );
+    expect(text).not.toMatch(/says of itself/);
+    expect(text).toMatch(/Fetch it only if those outputs are what your need says: F\./);
+  });
+  it("keeps a description that starts like a structure word", () => {
+    const own = evidenceOf(
+      loadFunction(COERCE, "coerce"),
+      "semver › coerce(v)\nUses a loose parse to read a version out of any text.\nno host APIs",
+      "coerce",
+      examples,
+      5,
+    );
+    expect(own.line).toBe("Uses a loose parse to read a version out of any text.");
+  });
+});

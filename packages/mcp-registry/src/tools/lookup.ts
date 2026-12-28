@@ -271,18 +271,29 @@ export function reuseLead(
   evidence: Evidence | undefined,
   name: string,
 ): string {
-  if (evidence === undefined || evidence.line === "")
+  if (evidence === undefined || (evidence.line === "" && evidence.outputs.length === 0))
     return `Decision — reuse ${id}: ${why}\nFetch it: ${fetch}`;
   // "Decision — reuse <id>: " stays as it was: the edit hook's reuse gate, the ship gate and the
-  // benches read the id from it.
-  const lines = [`Decision — reuse ${id}: it says of itself: ${evidence.line}`, `Why: ${why}`];
-  if (evidence.outputs.length > 0)
+  // benches read the id from it. "It says of itself" only where the module has a description.
+  const said = evidence.line !== "";
+  const outs = evidence.outputs.length > 0;
+  const lines = [
+    said
+      ? `Decision — reuse ${id}: it says of itself: ${evidence.line}`
+      : `Decision — reuse ${id}: ${why}`,
+    ...(said ? [`Why: ${why}`] : []),
+  ];
+  if (outs)
     lines.push(
       `On inputs made from your examples it returns: ${evidence.outputs.map((o) => `${name}(${o.args.replace(/^\[|\]$/g, "")}) → ${o.returns}`).join("; ")}`,
     );
-  lines.push(
-    `Fetch it only if what it says of itself${evidence.outputs.length > 0 ? " and those outputs are" : " is"} what your need says: ${fetch}. If not, write it yourself.`,
-  );
+  const check =
+    said && outs
+      ? "what it says of itself and those outputs are"
+      : said
+        ? "what it says of itself is"
+        : "those outputs are";
+  lines.push(`Fetch it only if ${check} what your need says: ${fetch}. If not, write it yourself.`);
   return lines.join("\n");
 }
 

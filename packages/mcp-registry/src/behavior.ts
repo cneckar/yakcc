@@ -33,6 +33,8 @@ export const MIN_INFORMATIVE = 3;
 export const NEAR_AGREEMENT = 0.8;
 /** Output keys longer than this are stored as a hash. */
 export const MAX_KEY_CHARS = 120;
+/** The most characters of a hashed output a `reuse` answer shows of it (#2347). */
+export const SHOWN_JSON_CHARS = 200;
 
 // The tagged-value codec (identical to bench/B12-need-to-code/harness/sandbox.mjs).
 export const CODEC = `
@@ -240,7 +242,15 @@ export function valueKey(value: unknown): string {
 }
 
 /** A recorded call: the output's key and whether it is informative, or the error name. */
-export type Run = { ok: true; key: string; informative: boolean } | { ok: false; error: string };
+export type Run =
+  | {
+      ok: true;
+      key: string;
+      informative: boolean;
+      /** The output's JSON, cut short, where the key is a hash of it (#2347's evidence lines). */
+      shown?: string;
+    }
+  | { ok: false; error: string };
 
 /** A function loaded in a sandbox. */
 export interface Loaded {
@@ -386,9 +396,16 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
     ) as { ok: true; value: Tagged } | { ok: false; error: string };
-    return out.ok
-      ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
-      : out;
+    if (!out.ok) return out;
+    const key = outputKey(out.value);
+    if (!key.startsWith("#")) return { ok: true, key, informative: !degenerate(out.value) };
+    const json = JSON.stringify(out.value) ?? "";
+    return {
+      ok: true,
+      key,
+      informative: !degenerate(out.value),
+      shown: json.length <= SHOWN_JSON_CHARS ? json : `${json.slice(0, SHOWN_JSON_CHARS)}…`,
+    };
   } catch (err) {
     return {
       ok: false,

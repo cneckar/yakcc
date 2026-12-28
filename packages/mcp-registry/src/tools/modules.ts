@@ -539,12 +539,17 @@ export function shownValue(value: unknown): string {
 export function callShown(
   loaded: Loaded,
   args: readonly unknown[],
+  { start = false }: { readonly start?: boolean } = {},
 ): { readonly returns: string; readonly key: string } | { readonly throws: string } {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
     const r = call(loaded, args);
-    return r.ok ? { returns: shownKey(r.key), key: r.key } : { throws: r.error };
+    // `start`: a value too large for its key is shown by its start (a `reuse` answer's evidence,
+    // #2347: a SemVer instance is 150 characters, and "too large to show" told a session nothing).
+    return r.ok
+      ? { returns: start && r.shown !== undefined ? r.shown : shownKey(r.key), key: r.key }
+      : { throws: r.error };
   } finally {
     // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
     if (prev === undefined) delete process.env.TZ;
@@ -568,6 +573,12 @@ export interface Evidence {
   readonly outputs: readonly { readonly args: string; readonly returns: string }[];
 }
 export const EVIDENCE_SHOWN = 3;
+/**
+ * A card's second line when the module has no description: shave's composition line or its effects
+ * line (`root-names.ts`), matched whole, so a description that starts "calls" or "uses" is kept.
+ */
+const STRUCTURE_LINE =
+  /^(?:calls .*; closure \d+ definitions, \d+ nodes; used by \d+|(?:no host APIs|uses [^;]+)(?:; throws)?(?:; async)?)$/;
 
 /** A seeded generator (mulberry32), so an answer is the same for the same need and examples. */
 function seeded(seed: number): () => number {
@@ -655,11 +666,15 @@ export function evidenceOf(
   examples: readonly ModuleExample[],
   seed: number,
 ): Evidence {
-  const line = (text.split("\n")[1] ?? text.split("\n")[0] ?? "").trim().slice(0, 400);
+  // The card's second line is the module's own description only when it has one: without a doc
+  // comment it is the card's structure ("calls SemVer, parse; closure 4 definitions, …"), which
+  // is not what the module says of itself (57 of 58 answers in #2762's pairing, 12-28).
+  const second = (text.split("\n")[1] ?? "").trim();
+  const line = STRUCTURE_LINE.test(second) ? "" : second.slice(0, 400);
   const outputs: { args: string; returns: string }[] = [];
   for (const args of evidenceInputs(examples, seed)) {
     if (outputs.length >= EVIDENCE_SHOWN) break;
-    const got = callShown(loaded, args);
+    const got = callShown(loaded, args, { start: true });
     if (!("key" in got)) continue;
     outputs.push({ args: shownKey(JSON.stringify(args) ?? "[]"), returns: got.returns });
   }
