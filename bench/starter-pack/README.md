@@ -2184,7 +2184,7 @@ parse-ms' `parseMilliseconds` (`TimeComponents<T>`: TS2322, an object of numbers
 `TimeComponents<T>`) and @justwant/cookie's `defineCookie` (a parser's result assigned to a `T` field).
 `genericsImplemented`, the last candidate before that fallback, writes the declared signature as the
 export's overload and its implementation over `unknown` (no `any`, no cast); callers see the
-declaration unchanged. **Bar, stated before the measure (#1667, 12-28 17:5x): `defineCookie` and
+declaration unchanged. **Bar, stated before the measure (#1667, 12-28 17:50): `defineCookie` and
 `parseMilliseconds` each keep at most 2 `$` locals; `elseIf` stays 0; fetch-is-emit 200 of 200, 0
 and 0; no other root's row changes; each lock that moves is named.** Measured against main at
 bed8d5fc on the same fresh shave of the 58 packages:
