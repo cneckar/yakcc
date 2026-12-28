@@ -22,11 +22,11 @@ npx @yakcc/cli init
    finds. Each agent is one of three things ([INTEGRATION](docs/INTEGRATION.md#ide-support)):
    - **Supported:** Claude Code. `init` writes the MCP server, the hooks and a short set of rules
      in the project, and yakcc is run in Claude Code on every change.
-   - **Set up, not run in the agent:** Windsurf (now Devin Desktop), with `init --ide windsurf`.
-     The MCP server and the same rules are written where its documentation of 2026-12-28 says it
-     reads them, and a server started from those files answers. No one has watched the agent use
-     them yet.
-   - **Not set up:** Cursor, Cline, Continue and Aider. `init` does not write the MCP and rules
+   - **Set up, not run in the agent:** Windsurf (now Devin Desktop) and Cursor (now Grok Build),
+     with `init --ide windsurf` or `--ide cursor`. The MCP server and the same rules are written
+     where each one's documentation of 2026-12-28 says it reads them, and a server started from
+     those files answers. No one has watched the agents use them yet.
+   - **Not set up:** Cline, Continue and Aider. `init` does not write the MCP and rules
      files they read: add the MCP server to them by hand.
 2. Open your agent and ask for something generic: format a byte count, format a duration, escape
    a JSON Pointer token.
