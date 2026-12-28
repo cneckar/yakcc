@@ -298,7 +298,7 @@ SQLite.
   module kept whole keeps what each of its imports reads. A default import of a CommonJS module reads
   the keys its uses read by constant keys, as a `require` binding does (below). Where every read of a module's exports is a
   member read by a constant key (`(0, m.unsafeStringify)(x)`, `m.default`, through the module's
-  binding of its `require`), only the writes of those keys are kept (`exports.k = …`,
+  binding of its `require`, or through TypeScript's `__importStar` of it, which reads `__esModule` too and all of it for `default`, DEC-EMIT-IMPORT-STAR-001), only the writes of those keys are kept (`exports.k = …`,
   `Object.defineProperty(exports, "k", …)`), with any write whose key is not known
   (`module.exports = …`) (#2128, ship gate `emit-exports-by-key`). A statement reading the module's
   own `exports.k` (`module.exports = exports.default`, or a function's `exports.pattern`, in a

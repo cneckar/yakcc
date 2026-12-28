@@ -31,6 +31,7 @@ import {
   requireSpecifiers,
   staticKeys,
   staticsFromRecord,
+  typeScriptHelperOf,
   unpackGraph,
 } from "@yakcc/duc";
 import type { DucImplementationRow, Registry } from "@yakcc/registry";
@@ -267,11 +268,18 @@ export function memberKeysOfName(
 /**
  * How a statement uses the result of its `require(specifier)` (#2128): read by constant keys, or
  * bound to one name it declares (whose readers say which keys), or used any other way ("all").
+ *
+ * `star` says whether a module name is TypeScript's `__importStar` helper, known by its graph
+ * (DEC-EMIT-IMPORT-STAR-001). The result passed to it alone, its result is read as the module's
+ * exports are: a read of key `k` off it reads `k` of the exports (the helper returns the exports
+ * themselves, or an object whose getters read them), and the helper itself reads `__esModule`.
+ * A read of `default` off it is the exports object itself: "all". Such a use says `star: true`.
  */
-function requireUse(
+export function requireUse(
   g: DucGraph,
   specifier: string,
-): { keys: Set<string> } | { binding: string } | "all" {
+  star: (symbol: string) => boolean = () => false,
+): { keys: Set<string>; star?: true } | { binding: string; star?: true } | "all" {
   const requireValues = new Set<string>();
   const literal = new Map<string, string>();
   for (const n of g.nodes) {
@@ -294,16 +302,53 @@ function requireUse(
       literal.get(n.inputs[1] as string) === specifier,
   );
   if (calls.length !== 1) return "all";
-  const result = (calls[0] as DucGraph["nodes"][number]).outputs[0] as string;
+  let result = (calls[0] as DucGraph["nodes"][number]).outputs[0] as string;
+  let viaStar = false;
+  {
+    // `__importStar(require(specifier))`: the result's one use is the helper's one argument (a
+    // call's inputs are its callee, its arguments, then `order` inputs that sequence it).
+    const all = uses.get(result) ?? [];
+    const call = all.find((u) => u.at === 1)?.node;
+    const args =
+      call === undefined ? [] : call.inputs.slice(1, call.inputs.length - (call.order ?? 0));
+    const callee = call?.inputs[0];
+    const source = g.nodes.find((n) => callee !== undefined && n.outputs[0] === callee);
+    if (
+      call !== undefined &&
+      call.kind === "op" &&
+      call.label === "CallExpression" &&
+      args.length === 1 &&
+      args[0] === result &&
+      all.every((u) => u.node === call) &&
+      source?.kind === "diamond-source" &&
+      source.diamond?.symbol !== undefined &&
+      star(source.diamond.symbol)
+    ) {
+      result = call.outputs[0] as string;
+      viaStar = true;
+    }
+  }
+  const marked = viaStar ? ({ star: true } as const) : {};
   const all = uses.get(result) ?? [];
   const only = all.length === 1 ? all[0] : undefined;
   if (only !== undefined && only.node.kind === "op" && only.node.label?.startsWith("declares:")) {
     const names = JSON.parse(only.node.label.slice("declares:".length)) as string[];
     const name = names[only.at];
-    return typeof name === "string" ? { binding: name } : "all";
+    return typeof name === "string" ? { binding: name, ...marked } : "all";
   }
   const keys = memberKeysOfValue(uses, result);
-  return keys === undefined ? "all" : { keys };
+  if (keys === undefined) return "all";
+  return viaStar ? starKeys(keys) : { keys };
+}
+
+/**
+ * The keys of a module's exports read through `__importStar` of it (DEC-EMIT-IMPORT-STAR-001):
+ * those read off its result, and `__esModule`, which the helper reads; "all" for `default`, which
+ * is the exports object itself.
+ */
+export function starKeys(keys: ReadonlySet<string>): { keys: Set<string>; star: true } | "all" {
+  if (keys.has("default")) return "all";
+  return { keys: new Set([...keys, "__esModule"]), star: true };
 }
 
 type Node = DucGraph["nodes"][number];
@@ -1923,10 +1968,11 @@ export async function collectClosure(
     specifier: string,
     target: string,
   ): Promise<true | Set<string>> => {
-    const use = requireUse(graph, specifier);
+    const mod = (await recordsOf()).split.get(within) as SplitModule;
+    const isStar = await importStarIn(within, mod);
+    const use = requireUse(graph, specifier, (symbol) => isStar && symbol === "__importStar");
     if (use === "all") return true;
     if ("keys" in use) return use.keys;
-    const mod = (await recordsOf()).split.get(within) as SplitModule;
     // One statement binds it, and none writes it.
     if (
       mod.statements.filter((x) => x.declares.includes(use.binding)).length !== 1 ||
@@ -1934,6 +1980,7 @@ export async function collectClosure(
     )
       return true;
     requireBindings.set(`${within}\0${use.binding}`, target);
+    if (use.star === true) starBindings.add(`${within}\0${use.binding}`);
     const keys = new Set<string>();
     for (const { graph: g } of splits.get(within)?.kept.values() ?? []) {
       if (!diamondsOf(g).some((d) => d.symbol === use.binding)) continue;
@@ -1941,7 +1988,48 @@ export async function collectClosure(
       if (k === undefined) return true;
       for (const x of k) keys.add(x);
     }
-    return keys;
+    if (use.star !== true) return keys;
+    const star = starKeys(keys);
+    return star === "all" ? true : star.keys;
+  };
+  /** The bindings of `requireBindings` made by `__importStar` (DEC-EMIT-IMPORT-STAR-001). */
+  const starBindings = new Set<string>();
+  /** What a graph reads of the module a binding requires: its member keys, or all of it. */
+  const bindingRead = (key: string, g: DucGraph, symbol: string): true | Set<string> => {
+    const keys = memberKeysOfName(g, symbol);
+    if (keys === undefined) return true;
+    if (!starBindings.has(key)) return keys;
+    const star = starKeys(keys);
+    return star === "all" ? true : star.keys;
+  };
+  /**
+   * Whether `symbol` in module `within` is TypeScript's `__importStar`, with the two helpers it
+   * calls (DEC-EMIT-IMPORT-STAR-001): each the one statement that binds its name, none written,
+   * known by its graph (duc's `typeScriptHelperOf`), as the shave knows them
+   * (DEC-SHAVE-TYPESCRIPT-HELPERS-001). Cached.
+   */
+  const importStarCache = new Map<string, boolean>();
+  const importStarIn = async (within: string, mod: SplitModule): Promise<boolean> => {
+    const cached = importStarCache.get(within);
+    if (cached !== undefined) return cached;
+    const helper = async (name: string): Promise<boolean> => {
+      const binders = mod.statements.filter((x) => x.declares.includes(name));
+      const st = binders.length === 1 ? binders[0] : undefined;
+      if (st === undefined || st.declares.length !== 1) return false;
+      if (mod.statements.some((x) => x.writes.includes(name))) return false;
+      const impl = (await implementationsOf(registry, st.specHash)).find(
+        (x) => x.row.graphIdentity === st.identity,
+      );
+      return impl !== undefined && typeScriptHelperOf(impl.graph, [name], within)?.name === name;
+    };
+    let known = true;
+    for (const name of ["__importStar", "__createBinding", "__setModuleDefault"])
+      if (!(await helper(name))) {
+        known = false;
+        break;
+      }
+    importStarCache.set(within, known);
+    return known;
   };
   /** The keys a statement writes to its module's exports, by its graph (#2128); cached. */
   const exportKeysCache = new Map<string, Set<string> | undefined>();
@@ -2378,7 +2466,7 @@ export async function collectClosure(
     for (const symbol of new Set(diamondsOf(impl.graph).map((d) => d.symbol))) {
       const target = requireBindings.get(`${id}\0${symbol}`);
       if (target === undefined) continue;
-      await enterSplit(target, self, memberKeysOfName(impl.graph, symbol) ?? true);
+      await enterSplit(target, self, bindingRead(`${id}\0${symbol}`, impl.graph, symbol));
     }
     // A statement that reads the module's `module` or `exports` (validator's `module.exports =
     // exports.default`, a function reading `exports.x`) reads what its writes to them set: those
@@ -2637,7 +2725,7 @@ export async function collectClosure(
         // as a statement of the module reading the binding would.
         const target = exportsOnly ? undefined : requireBindings.get(`${part.id}\0${symbol}`);
         if (target !== undefined)
-          await enterSplit(target, self, memberKeysOfName(graph, symbol) ?? true);
+          await enterSplit(target, self, bindingRead(`${part.id}\0${symbol}`, graph, symbol));
         readFrom(
           key,
           symbol,

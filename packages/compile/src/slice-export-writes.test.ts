@@ -2,7 +2,13 @@
 // that nothing in the closure reads are left out, and nothing with an effect goes with them.
 import { liftAtom } from "@yakcc/duc";
 import { describe, expect, it } from "vitest";
-import { memberKeysOfName, sliceExportWrites, writesOnlyOwnExports } from "./emit-root.js";
+import {
+  memberKeysOfName,
+  requireUse,
+  sliceExportWrites,
+  starKeys,
+  writesOnlyOwnExports,
+} from "./emit-root.js";
 
 const writes = (g: ReturnType<typeof liftAtom>): string[] =>
   g.nodes.flatMap((n) =>
@@ -88,5 +94,41 @@ describe("memberKeysOfName", () => {
     expect(
       memberKeysOfName(liftAtom("function f(xs) { for (const x of xs) g(util_1, x); }"), "util_1"),
     ).toBeUndefined();
+  });
+});
+
+// DEC-EMIT-IMPORT-STAR-001: TypeScript's `__importStar(require("./m"))` is read as the module's
+// exports are, so a constant-key read of its result keeps only that key of `m` (ip-address's
+// `constants.GROUPS` kept all eleven of its constants).
+describe("requireUse through __importStar", () => {
+  const star = (s: string): boolean => s === "__importStar";
+  it("passes the binding through the helper, marked", () => {
+    const g = liftAtom('const constants = __importStar(require("./constants"));');
+    expect(requireUse(g, "./constants", star)).toEqual({ binding: "constants", star: true });
+    // Not the helper (the module's `__importStar` is not TypeScript's): read wholly.
+    expect(requireUse(g, "./constants")).toBe("all");
+  });
+
+  it("reads the keys read off its result, and `__esModule`, which the helper reads", () => {
+    const g = liftAtom('const n = __importStar(require("./constants")).GROUPS + 1;');
+    const use = requireUse(g, "./constants", star);
+    expect(use).not.toBe("all");
+    expect([...((use as { keys: Set<string> }).keys ?? [])].sort()).toEqual([
+      "GROUPS",
+      "__esModule",
+    ]);
+  });
+
+  it("reads all of it where `default` is read, or the helper takes more than the module", () => {
+    // `default` is the exports object itself.
+    const d = liftAtom('const m = __importStar(require("./constants")).default;');
+    expect(requireUse(d, "./constants", star)).toBe("all");
+    expect(starKeys(new Set(["default", "A"]))).toBe("all");
+    // A second argument: not the helper's form.
+    const two = liftAtom('const c = __importStar(require("./constants"), 1);');
+    expect(requireUse(two, "./constants", star)).toBe("all");
+    // The require's result used again beside the call.
+    const twice = liftAtom('const r = require("./constants"); const c = __importStar(r); g(r);');
+    expect(requireUse(twice, "./constants", star)).toBe("all");
   });
 });

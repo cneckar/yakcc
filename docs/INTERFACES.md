@@ -147,7 +147,7 @@ defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope v
   declares the name) or `gone`; and `called`, whether the file calls the name outside what was
   written; and `written`, which text the fetch wrote (`readable`, `types-unchecked` or `emitter`), which `session.end` counts as `fetchedTypesUnchecked` and `fetchedEmitter`, with `fetchedNotReady` for the fetches answered `ready: false` (counted from the transcript, since nothing was written). A module the model wrote itself, with no `into`, is looked for in the files the session
   wrote. A client with no SessionEnd hook is settled when the MCP server closes, for modules written
-  with `into`. Each is settled once; one left unsettled for a day is dropped. Limits: only the file
+  with `into`. Each is settled once: a settler (the hook, or the server as it ends) claims the ledger by renaming it, records each `kept` before an entry leaves the ledger, and puts back what it could not settle; a claim left by a settler that was killed is settled by the next once its process is gone. One left unsettled for a day is dropped. Limits: only the file
   it was written to is read for calls, and once the text is changed, a call inside it (recursion)
   counts as a call.
 

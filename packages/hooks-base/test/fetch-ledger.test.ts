@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // What became of a fetched module (#2031): each verdict on a fixture project, settled once.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -114,5 +122,77 @@ describe("the fetch ledger (#2031)", () => {
     ]);
     rmSync(dir, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
+  });
+});
+
+describe("settling claims the ledger (#2763's kept: none, 12-28)", () => {
+  const ledger = (dir: string) => join(dir, FETCH_LEDGER);
+
+  it("a second settler while the first holds the claim settles nothing, and nothing is lost", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\nexport const r = compare(1, 2);\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    let inner: unknown[] | undefined;
+    const outer = settleFetches(dir, {
+      emit: () => {
+        inner = settleFetches(dir); // the other settler, at the same moment
+      },
+    });
+    expect(outer).toEqual([{ root: ROOT, verdict: "unchanged", called: true }]);
+    expect(inner).toEqual([]);
+    expect(settleFetches(dir)).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("emit sees what was settled before the ledger loses it", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    let atEmit = "";
+    settleFetches(dir, {
+      emit: (kept) => {
+        expect(kept).toHaveLength(1);
+        // The entry is held in the claim, not dropped: no settler finds it, none has lost it.
+        atEmit = String(readFileSync(ledger(dir), { flag: "a+" }));
+      },
+    });
+    expect(atEmit).toBe("");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a fetch noted while a settle holds the claim is kept for the next settler", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    settleFetches(dir, {
+      emit: () => recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/b.ts", root: ROOT })),
+    });
+    const next = settleFetches(dir);
+    expect(next).toEqual([{ root: ROOT, verdict: "gone", called: false }]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a claim left by a settler that was killed is settled by the next one (lane:c, 12-28)", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\nexport const r = compare(1, 2);\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    // As a server ended by SIGKILL while it held the claim leaves it: its process is gone.
+    const dead = 2 ** 22 + 12345;
+    renameSync(ledger(dir), `${ledger(dir)}.settling.${dead}.1`);
+    expect(settleFetches(dir)).toEqual([{ root: ROOT, verdict: "unchanged", called: true }]);
+    expect(readdirSync(join(dir, ".yakcc")).filter((f) => f.includes(".settling."))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a claim held by a running settler is left to it", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    // This test's parent process stands for another settler that is still running.
+    const held = `${ledger(dir)}.settling.${process.ppid}.1`;
+    renameSync(ledger(dir), held);
+    expect(settleFetches(dir)).toEqual([]);
+    expect(readFileSync(held, "utf8")).toContain('"compare"');
+    rmSync(dir, { recursive: true, force: true });
   });
 });

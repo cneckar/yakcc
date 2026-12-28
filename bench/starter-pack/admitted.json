@@ -690,7 +690,7 @@
       "licence": "MIT",
       "integrity": "sha512-He15rAs4jip5AEAz7XM9L+S6Y8LBMIDj6YewbYuJfmDnOCKWb+3TLOGnHFBTAIW7wpm5ohtZ+Xyo5PEaG+O2vQ==",
       "lock": {
-        "sha256": "bd4a17b2d88aaaac5ec13445c222f7e2b759e861153f50bd1af7d65c446feece",
+        "sha256": "b77feed7823fce2a0bb43c97a978c8003501d60a83211d05bf5dd0939d656de2",
         "roots": [
           {
             "root": "ip-address/dist/v6/regular-expressions.js#simpleRegularExpression",
