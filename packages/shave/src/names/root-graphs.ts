@@ -178,6 +178,10 @@ export const PURITY_RULES = [
   "static-data",
   "typed-arrays",
   "intrinsic-paths",
+  "export-default",
+  "new-regexp",
+  "fresh-iife",
+  "exports-object",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -699,7 +703,10 @@ function splitStatements(
         assigned,
       )
     : new Set<string>();
-  const globalsBound = intrinsicsBoundIn(sf, new Set(["Map", "Set", "Object", "undefined"]));
+  const globalsBound = intrinsicsBoundIn(
+    sf,
+    new Set(["Map", "Set", "Object", "Array", "undefined"]),
+  );
   const effectNames: Names = Object.assign(new Set([...moduleNames, ...(pure?.reads ?? [])]), {
     calls: pure?.calls ?? new Set<string>(),
     news: pure?.news ?? new Set<string>(),
@@ -858,6 +865,8 @@ function effectOf(
         continue;
       }
       if (init === undefined || pureExpression(init, moduleNames)) continue;
+      if (newRegExpPure(init, moduleNames)) continue;
+      if (freshIifePure(init, moduleNames)) continue;
       // `static-data` (DEC-SHAVE-STATIC-DATA-001): what it makes, computed at shave from data the
       // statements before bound, with built-ins that only read it.
       if (
@@ -1009,8 +1018,10 @@ function effectOf(
     if (writes.size === 0) return undefined;
     // The module's own exports read into its exports (`module.exports = exports.default`): no code
     // runs while neither can have an accessor yet. The slicer keeps what set them when it keeps this.
-    const exportsRead = readOfExports(e, clean);
-    if (!exportsRead && !pureExpression(e, moduleNames)) return undefined;
+    const exportsRead = readOfExports(e, clean) || objectOfExportsReads(e, clean, moduleNames);
+    // `exports.pattern = new RegExp(iso8601)` (DEC-SHAVE-NEW-REGEXP-001): as in a declaration.
+    if (!exportsRead && !pureExpression(e, moduleNames) && !newRegExpPure(e, moduleNames))
+      return undefined;
     if (writes.has("module.exports") && replaced !== undefined) {
       let v = replaced;
       while (
@@ -1028,6 +1039,29 @@ function effectOf(
           v.getProperties().every((p) => Node.isPropertyAssignment(p)));
     }
     return { runs: [], writes: [...writes].sort() };
+  }
+  // `export default <expression>` (DEC-SHAVE-EXPORT-DEFAULT-001): it binds `default` to the value,
+  // as `const` does, so it has no effect where a declaration's initializer would have none and every
+  // module name it reads is bound by a statement before it.
+  if (ruleOn("export-default") && Node.isExportAssignment(st) && !st.isExportEquals()) {
+    const e = st.getExpression();
+    const bound = moduleNames.bound;
+    const readsBound = Node.isIdentifier(e)
+      ? !moduleNames.has(e.getText()) || bound?.has(e.getText()) === true
+      : readsOnlyBound(e, moduleNames);
+    if (
+      readsBound &&
+      (pureExpression(e, moduleNames) ||
+        (ruleOn("static-data") &&
+          moduleNames.staticData !== undefined &&
+          moduleNames.globalsBound !== undefined &&
+          staticValue(e, {
+            moduleNames,
+            data: moduleNames.staticData,
+            globalsBound: moduleNames.globalsBound,
+          }) !== UNKNOWN))
+    )
+      return none;
   }
   return undefined;
 }
@@ -1294,6 +1328,38 @@ function isExportsObject(e: Node): boolean {
  * a data property or one a plain object or function inherits that runs nothing. Not `caller` or
  * `arguments`, which a function inherits as accessors.
  */
+/**
+ * `exports.default = { end: exports.end, toSeconds: exports.toSeconds }` (`exports-object`,
+ * DEC-SHAVE-EXPORTS-OBJECT-001; iso8601-duration's `lib/index.js`, as TypeScript writes a default
+ * export of its named ones): an object literal of plain keys, each value a read of the module's own
+ * exports while neither can have an accessor (`readOfExports`) or a pure expression. Making it runs
+ * no code: no getter, setter, spread or computed key is in it, and no `__proto__` key sets its
+ * prototype.
+ */
+function objectOfExportsReads(
+  e: Node,
+  clean: { exports: boolean; moduleExports: boolean },
+  moduleNames: Names,
+): boolean {
+  if (!ruleOn("exports-object")) return false;
+  let o = e;
+  while (Node.isParenthesizedExpression(o)) o = o.getExpression();
+  if (!Node.isObjectLiteralExpression(o)) return false;
+  let readsExports = false;
+  for (const p of o.getProperties()) {
+    if (!Node.isPropertyAssignment(p)) return false;
+    const key = p.getNameNode();
+    if (!Node.isIdentifier(key) && !Node.isStringLiteral(key)) return false;
+    const name = Node.isIdentifier(key) ? key.getText() : key.getLiteralValue();
+    if (name === "__proto__") return false;
+    const value = p.getInitializer();
+    if (value === undefined) return false;
+    if (readOfExports(value, clean)) readsExports = true;
+    else if (!pureExpression(value, moduleNames)) return false;
+  }
+  return readsExports;
+}
+
 function readOfExports(read: Node, clean: { exports: boolean; moduleExports: boolean }): boolean {
   let e = read;
   while (Node.isParenthesizedExpression(e)) e = e.getExpression();
@@ -1910,7 +1976,13 @@ function intrinsicPath(e: Node, names: Names): PathValue | undefined {
     )
       return undefined;
     const args = e.getArguments();
-    const target = args[0] === undefined ? undefined : intrinsicPath(args[0], names);
+    // `{}`: a fresh ordinary object, whose prototype is Object.prototype and which owns nothing.
+    const target =
+      args[0] === undefined
+        ? undefined
+        : Node.isObjectLiteralExpression(args[0]) && args[0].getProperties().length === 0
+          ? ({ kind: "intrinsic", value: {} } as const)
+          : intrinsicPath(args[0], names);
     if (target?.kind !== "intrinsic") return undefined;
     if (callee.getName() === "getPrototypeOf" && args.length === 1) {
       const p = Object.getPrototypeOf(target.value) as unknown;
@@ -1988,6 +2060,126 @@ function numberOfLiterals(e: Node): boolean {
     );
   return false;
 }
+/**
+ * `new-regexp` (DEC-SHAVE-NEW-REGEXP-001): `new RegExp(p)` or `new RegExp(p, f)`, `RegExp` the
+ * built-in (the file binds or assigns it nowhere), where `static-data` computes `p` and `f` as strings and the shave makes the RegExp of
+ * them without a throw. It runs no code of the program's: a string argument has no `toString` to
+ * call, and a valid pattern with valid flags does not throw.
+ */
+function newRegExpPure(given: Node, names: Names): boolean {
+  if (!ruleOn("new-regexp") || !ruleOn("static-data")) return false;
+  let e = given;
+  while (Node.isParenthesizedExpression(e)) e = e.getExpression();
+  if (!Node.isNewExpression(e)) return false;
+  const callee = e.getExpression();
+  const args = e.getArguments() ?? [];
+  if (
+    names.staticData === undefined ||
+    names.globalsBound === undefined ||
+    !Node.isIdentifier(callee) ||
+    callee.getText() !== "RegExp" ||
+    names.has("RegExp") ||
+    names.pathsBound === undefined ||
+    names.pathsBound.has("RegExp") ||
+    args.length < 1 ||
+    args.length > 2 ||
+    args.some((a) => Node.isSpreadElement(a) || !readsOnlyBound(a, names))
+  )
+    return false;
+  const scope = { moduleNames: names, data: names.staticData, globalsBound: names.globalsBound };
+  const values = args.map((a) => staticValue(a, scope));
+  if (values.some((v) => typeof v !== "string")) return false;
+  try {
+    new RegExp(values[0] as string, values[1] as string | undefined);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * `fresh-iife` (DEC-SHAVE-FRESH-IIFE-001): `(() => { … })()` or `(function () { … })()`, with no
+ * parameters and no arguments, whose body only makes functions and sets their `prototype`:
+ * - `const|let C = function () { … }` or an arrow: a fresh function, whose body does not run;
+ * - `C.prototype = Object.create(null)` or `= {}`, `C` such a function declared before (a data
+ *   property of a fresh function, and no setter on its prototype chain), `Object` the built-in;
+ * - last, `return C` of such a name, or `return`.
+ * Nothing of the program's runs and nothing outside the call is written.
+ */
+function freshIifePure(given: Node, names: Names): boolean {
+  if (!ruleOn("fresh-iife")) return false;
+  const unwrap = (x: Node): Node => {
+    let y = x;
+    while (Node.isParenthesizedExpression(y)) y = y.getExpression();
+    return y;
+  };
+  const e = unwrap(given);
+  if (!Node.isCallExpression(e) || e.hasQuestionDotToken() || e.getArguments().length > 0)
+    return false;
+  const f = unwrap(e.getExpression());
+  if (!Node.isArrowFunction(f) && !Node.isFunctionExpression(f)) return false;
+  if (f.isAsync() || f.getParameters().length > 0) return false;
+  if (Node.isFunctionExpression(f) && (f.isGenerator() || f.getName() !== undefined)) return false;
+  const body = f.getBody();
+  if (!Node.isBlock(body)) return false;
+  const objectBuiltin =
+    !names.has("Object") && names.globalsBound !== undefined && !names.globalsBound.has("Object");
+  const made = new Set<string>();
+  const statements = body.getStatements();
+  for (const [i, st] of statements.entries()) {
+    if (Node.isVariableStatement(st)) {
+      for (const d of st.getDeclarations()) {
+        const n = d.getNameNode();
+        const init = d.getInitializer();
+        if (!Node.isIdentifier(n) || made.has(n.getText()) || init === undefined) return false;
+        const v = unwrap(init);
+        if (!Node.isFunctionExpression(v) && !Node.isArrowFunction(v)) return false;
+        made.add(n.getText());
+      }
+      continue;
+    }
+    if (Node.isExpressionStatement(st)) {
+      const a = st.getExpression();
+      if (!Node.isBinaryExpression(a) || a.getOperatorToken().getKind() !== SyntaxKind.EqualsToken)
+        return false;
+      const left = a.getLeft();
+      if (
+        !Node.isPropertyAccessExpression(left) ||
+        left.hasQuestionDotToken() ||
+        left.getName() !== "prototype" ||
+        !Node.isIdentifier(left.getExpression()) ||
+        !made.has(left.getExpression().getText())
+      )
+        return false;
+      const right = unwrap(a.getRight());
+      const emptyObject =
+        Node.isObjectLiteralExpression(right) && right.getProperties().length === 0;
+      const create = Node.isCallExpression(right) ? right.getExpression() : undefined;
+      const nullObject =
+        objectBuiltin &&
+        Node.isCallExpression(right) &&
+        !right.hasQuestionDotToken() &&
+        create !== undefined &&
+        Node.isPropertyAccessExpression(create) &&
+        !create.hasQuestionDotToken() &&
+        create.getName() === "create" &&
+        Node.isIdentifier(create.getExpression()) &&
+        create.getExpression().getText() === "Object" &&
+        right.getArguments().length === 1 &&
+        Node.isNullLiteral(right.getArguments()[0] as Node);
+      if (!emptyObject && !nullObject) return false;
+      continue;
+    }
+    if (Node.isReturnStatement(st) && i === statements.length - 1) {
+      const r = st.getExpression();
+      if (r === undefined || (Node.isIdentifier(r) && made.has(r.getText()))) continue;
+      return false;
+    }
+    return false;
+  }
+  return true;
+}
+
 /** Whether every module name `e` reads is one a statement before it declares. */
 function readsOnlyBound(e: Node, moduleNames: Names): boolean {
   const bound = moduleNames.bound;

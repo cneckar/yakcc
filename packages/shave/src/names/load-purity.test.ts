@@ -216,10 +216,12 @@ describe("load-time purity (#2128)", () => {
     expect(e.keys).toEqual(["none", [], ["module.exports"]]);
     expect(e.codes).toEqual(["none", [], []]);
     // String `+` of two literals: removed by the census, and back by soundness as static data
-    // (DEC-SHAVE-STATIC-DATA-001); an effect with that rule off. `concat` and `new RegExp` stay
-    // effects.
+    // (DEC-SHAVE-STATIC-DATA-001); an effect with that rule off. `new RegExp` of a `concat` of
+    // strings: removed by the census too, and back by soundness (`concat` in static data,
+    // `new-regexp`, DEC-SHAVE-NEW-REGEXP-001); an effect with either off. One of a RegExp's
+    // `source` stays an effect: the shave does not compute a RegExp's members.
     expect(e.part?.[0]).toBe("none");
-    expect(e.re?.[0]).toBe("some");
+    expect(e.re?.[0]).toBe("none");
     expect(e.re2?.[0]).toBe("some");
   });
 
@@ -301,15 +303,19 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     }
   };
 
-  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001, DEC-SHAVE-STATIC-DATA-001, DEC-SHAVE-TYPED-ARRAYS-001, DEC-SHAVE-INTRINSIC-PATHS-001), once each", () => {
+  it("names the four rules the census kept, and those decided by soundness (DEC-SHAVE-INTRINSIC-READ-001, DEC-SHAVE-LITERAL-OPERATORS-001, DEC-SHAVE-TYPESCRIPT-HELPERS-001, DEC-SHAVE-INTEROP-WILDCARD-001, DEC-SHAVE-STATIC-DATA-001, DEC-SHAVE-TYPED-ARRAYS-001, DEC-SHAVE-INTRINSIC-PATHS-001, DEC-SHAVE-EXPORT-DEFAULT-001, DEC-SHAVE-NEW-REGEXP-001, DEC-SHAVE-FRESH-IIFE-001, DEC-SHAVE-EXPORTS-OBJECT-001), once each", () => {
     expect([...PURITY_RULES].sort()).toEqual([
       "conditional",
+      "export-default",
       "exports-chain",
+      "exports-object",
+      "fresh-iife",
       "interop-default",
       "interop-wildcard",
       "intrinsic-paths",
       "intrinsic-read",
       "literal-arithmetic",
+      "new-regexp",
       "new-set",
       "object-keys",
       "static-data",
@@ -324,6 +330,8 @@ describe("each purity rule can be turned off by name, for the held-out census (#
     expect(effectOf("new-set", "clean.js", "codes")).toBe("none");
     expect(effectOf("new-set,static-data", "clean.js", "codes")).toBe("some");
     expect(effectOf("static-data", "clean.js", "part")).toBe("some");
+    expect(effectOf("new-regexp", "clean.js", "re")).toBe("some");
+    expect(effectOf("static-data", "clean.js", "re")).toBe("some");
     expect(effectOf("new-set", "clean.js", "keys")).toBe("none");
     expect(effectOf("object-keys", "clean.js", "keys")).toBe("some");
     expect(effectOf("interop-default", "user.js", "_clean")).toBe("some");

@@ -35,7 +35,8 @@ root of the module kept it.
    - `C.prototype` of such a constructor, where the property is a data property neither writable
      nor configurable;
    - `Symbol.<well-known>`, one of the thirteen well-known symbols;
-   - `Object.getPrototypeOf(x)`, `x` such a value, where the prototype is an object;
+   - `Object.getPrototypeOf(x)`, `x` such a value or `{}` (a fresh object with no property;
+     [DEC-SHAVE-FRESH-IIFE-001](DEC-SHAVE-FRESH-IIFE-001.md)), where the prototype is an object;
    - `Object.getOwnPropertyDescriptor(x, Symbol.<well-known>)`, `x` such a value, where `x` has the
      property as its own (so the descriptor is an object, and a read off it cannot throw);
    - a descriptor's own `get`, `set` or `value` where it is an object.

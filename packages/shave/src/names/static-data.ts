@@ -32,6 +32,9 @@ export interface StaticScope {
 
 class Refused extends Error {}
 
+/** The most entries `Array.from({ length: n })` may make. */
+const MAX_FROM_LENGTH = 65_536;
+
 /** Steps an evaluation may take: a table of a few thousand entries is far under it. */
 const BUDGET = 2_000_000;
 
@@ -72,6 +75,9 @@ const STRING_READS = new Set([
   "includes",
   "indexOf",
   "charCodeAt",
+  "charAt",
+  // Of strings and numbers only, as every string method here: nothing of the program's runs.
+  "concat",
 ]);
 const MAP_READS = new Set(["keys", "values", "entries", "get", "has"]);
 const SET_READS = new Set(["keys", "values", "entries", "has"]);
@@ -314,6 +320,19 @@ function binary(e: Node & { getOperatorToken(): Node }, ev: (x: Node) => unknown
       return a / b;
     case SyntaxKind.PercentToken:
       return a % b;
+    // On two numbers a bit operator converts each with ToInt32 or ToUint32, which runs nothing.
+    case SyntaxKind.AmpersandToken:
+      return a & b;
+    case SyntaxKind.BarToken:
+      return a | b;
+    case SyntaxKind.CaretToken:
+      return a ^ b;
+    case SyntaxKind.LessThanLessThanToken:
+      return a << b;
+    case SyntaxKind.GreaterThanGreaterThanToken:
+      return a >> b;
+    case SyntaxKind.GreaterThanGreaterThanGreaterThanToken:
+      return a >>> b;
   }
   throw new Refused("operator");
 }
@@ -358,12 +377,15 @@ function call(
   const argNodes = e.getArguments();
   if (argNodes.some((a) => Node.isSpreadElement(a))) throw new Refused("spread argument");
   // `Object.keys(o)`, `Object.values(o)`, `Object.entries(o)` of a plain object made here.
+  // `Object.freeze(o)` of one made here (iso8601-duration's `defaultDuration`): the same object,
+  // which nothing else holds yet, made read-only.
   if (builtin(callee.getExpression(), "Object", scope, locals)) {
-    if (!["keys", "values", "entries"].includes(method) || argNodes.length !== 1)
+    if (!["keys", "values", "entries", "freeze"].includes(method) || argNodes.length !== 1)
       throw new Refused("Object method");
     const o = ev(argNodes[0] as Node);
     if (!isPlainObject(o, made) && !(Array.isArray(o) && made.objects.has(o)))
       throw new Refused("not made here");
+    if (method === "freeze") return Object.freeze(o);
     const out =
       method === "keys"
         ? Object.keys(o)
@@ -374,7 +396,6 @@ function call(
     if (method === "entries") for (const x of out) made.objects.add(x as object);
     return out;
   }
-  const recv = ev(callee.getExpression());
   // A callback is a function written here whose body is an expression (or one `return`) that is
   // itself static data of its parameters: no statement of it runs anything else.
   const callback = (a: Node): ((...xs: unknown[]) => unknown) => {
@@ -403,6 +424,27 @@ function call(
       return result === undefined ? undefined : evaluate(result, scope, made, inner);
     };
   };
+  // `Array.from({ length: n }, f)` or `Array.from(a, f)`: an array of `n` entries, or of an array
+  // made here, each mapped by a static callback. A plain object made here has no accessor, and
+  // neither it nor Object.prototype has `Symbol.iterator`, so only `length` and indices are read.
+  if (builtin(callee.getExpression(), "Array", scope, locals) && method === "from") {
+    if (argNodes.length < 1 || argNodes.length > 2) throw new Refused("arguments");
+    const items = ev(argNodes[0] as Node);
+    let source: unknown[];
+    if (Array.isArray(items) && made.objects.has(items)) source = items;
+    else if (isPlainObject(items, made)) {
+      const n = Object.hasOwn(items, "length") ? items.length : undefined;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX_FROM_LENGTH)
+        throw new Refused("length");
+      source = Array.from(items as unknown as ArrayLike<unknown>);
+    } else throw new Refused("not made here");
+    made.left -= source.length;
+    const f = argNodes[1] === undefined ? undefined : callback(argNodes[1]);
+    const r = f === undefined ? [...source] : source.map((v, i) => f(v, i));
+    made.objects.add(r);
+    return r;
+  }
+  const recv = ev(callee.getExpression());
   const out = (v: unknown): unknown => {
     if (typeof v === "object" && v !== null) made.objects.add(v);
     return v;
