@@ -179,7 +179,7 @@ function statementLists(file: SourceFile): Node[][] {
 }
 
 /** Whether `ref`, inside statement `stmt`, is evaluated once, unconditionally, by the statement itself. */
-function evaluatedOnce(ref: Node, stmt: Node): boolean {
+function evaluatedOnce(ref: Node, stmt: Node, shortCircuits = false): boolean {
   let child: Node = ref;
   for (let n = ref.getParent(); n !== undefined; child = n, n = n.getParent()) {
     if (
@@ -193,16 +193,18 @@ function evaluatedOnce(ref: Node, stmt: Node): boolean {
     if (Node.isBinaryExpression(n) && n.getRight() === child) {
       const op = n.getOperatorToken().getKind();
       if (
-        op === ts.SyntaxKind.AmpersandAmpersandToken ||
-        op === ts.SyntaxKind.BarBarToken ||
-        op === ts.SyntaxKind.QuestionQuestionToken ||
+        (!shortCircuits &&
+          (op === ts.SyntaxKind.AmpersandAmpersandToken ||
+            op === ts.SyntaxKind.BarBarToken ||
+            op === ts.SyntaxKind.QuestionQuestionToken)) ||
         (op >= ts.SyntaxKind.FirstCompoundAssignment &&
           op <= ts.SyntaxKind.LastAssignment &&
           op !== ts.SyntaxKind.EqualsToken)
       )
         return false;
     }
-    if (Node.isConditionalExpression(n) && n.getCondition() !== child) return false;
+    if (!shortCircuits && Node.isConditionalExpression(n) && n.getCondition() !== child)
+      return false;
     // An optional chain skips what follows it when its head is nullish.
     if (
       (Node.isPropertyAccessExpression(n) ||
@@ -291,6 +293,54 @@ function inert(n: Node, assigned: Set<string>): boolean {
   if (Node.isVariableDeclarationList(n) || Node.isVariableDeclaration(n))
     return n.getChildren().every((c) => inert(c, assigned));
   if (Node.isSyntaxList(n)) return n.getChildren().every((c) => inert(c, assigned));
+  return false;
+}
+
+/**
+ * Whether evaluating `e` can do nothing but give its value: names, literals, member reads of
+ * them, and the operators of comparison, arithmetic and `typeof` over those. Such a value is
+ * the same where it is evaluated only when a short circuit takes its side (narrowedMoves).
+ */
+function effectFree(e: Node): boolean {
+  if (Node.isParenthesizedExpression(e)) return effectFree(e.getExpression());
+  if (
+    Node.isIdentifier(e) ||
+    Node.isStringLiteral(e) ||
+    Node.isNumericLiteral(e) ||
+    Node.isNoSubstitutionTemplateLiteral(e) ||
+    Node.isTrueLiteral(e) ||
+    Node.isFalseLiteral(e) ||
+    Node.isNullLiteral(e) ||
+    Node.isBigIntLiteral(e)
+  )
+    return true;
+  if (Node.isPropertyAccessExpression(e)) return effectFree(e.getExpression());
+  if (Node.isTypeOfExpression(e)) return effectFree(e.getExpression());
+  if (Node.isPrefixUnaryExpression(e))
+    return (
+      [ts.SyntaxKind.ExclamationToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken].includes(
+        e.getOperatorToken(),
+      ) && effectFree(e.getOperand())
+    );
+  if (Node.isBinaryExpression(e)) {
+    const op = e.getOperatorToken().getKind();
+    const ops = [
+      ts.SyntaxKind.LessThanToken,
+      ts.SyntaxKind.LessThanEqualsToken,
+      ts.SyntaxKind.GreaterThanToken,
+      ts.SyntaxKind.GreaterThanEqualsToken,
+      ts.SyntaxKind.EqualsEqualsEqualsToken,
+      ts.SyntaxKind.ExclamationEqualsEqualsToken,
+      ts.SyntaxKind.EqualsEqualsToken,
+      ts.SyntaxKind.ExclamationEqualsToken,
+      ts.SyntaxKind.PlusToken,
+      ts.SyntaxKind.MinusToken,
+      ts.SyntaxKind.AsteriskToken,
+      ts.SyntaxKind.SlashToken,
+      ts.SyntaxKind.PercentToken,
+    ];
+    return ops.includes(op) && effectFree(e.getLeft()) && effectFree(e.getRight());
+  }
   return false;
 }
 
@@ -2587,8 +2637,9 @@ function withConstantsFree(text: string, names: ReadonlySet<string>): string {
  * (arithmetic on a parameter typed a primitive is ordered against nothing; a member read is ordered
  * against a call), so no rule on the text alone is exact: the moves are kept where the lift keeps
  * the graph (`keptByLift`). Only a value read in its own block, by a statement that evaluates the
- * read once (not in a loop, a function, an arm, or the right of `&&`), and whose value holds no
- * function, is tried.
+ * read once (not in a loop, a function or an arm), and whose value holds no function, is tried;
+ * or read on the side of a short circuit (`&&`, `||`, `??`, `?:`) that may not be taken, where
+ * evaluating the value can do nothing but give it (effectFree).
  */
 function liftedMoves(project: Project, code: string): string {
   let text = code;
@@ -2624,7 +2675,10 @@ function liftedMoves(project: Project, code: string): string {
       const list = parent.getStatements();
       const at = list.find((x) => x.getStart() <= use.getStart() && use.getEnd() <= x.getEnd());
       if (at === undefined || at === st || at.getStart() < st.getEnd()) continue;
-      if (!evaluatedOnce(use, at)) continue;
+      // A value only a short circuit's taken side reads moves there too where it can do nothing
+      // but give its value (the lift then reads a value the test narrows where the source wrote
+      // it: `ch !== undefined && ch >= "0"`, #2348 B29's `isDigit`).
+      if (!evaluatedOnce(use, at) && !(evaluatedOnce(use, at, true) && effectFree(init))) continue;
       const rep = replacement(use, init);
       const key = `${name.getText()}\u0000${init.getText()}`;
       if (rep === undefined || refused.has(key)) continue;
