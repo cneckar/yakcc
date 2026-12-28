@@ -9,7 +9,14 @@
 // loadable, and the root is not admitted. The definition in the file's source, run with its
 // module, is still compared as a weaker check (`sourceCheck`), which decides nothing. The atom is
 // the emitted closure's export. fast-check draws the arguments from the contract's input types, with a fixed
-// seed: both give the same value (deep equality, a function compared as a function), or both throw.
+// seed: both give the same value (deep equality, a function compared as a function), or both throw
+// an error of the same kind with the same message. An error is known by its constructor's name and
+// its message wherever it is compared or counted (the steward's ruling of 19:45 UTC 12-28 on
+// #1667): two functions whose errors say different things do not agree. The one exception is an
+// error the engine raises (`engineMessage`), whose message quotes how the code is written (`op is
+// not iterable` for a destructuring, `op[Symbol.iterator] is not a function` for the protocol it
+// stands for): two such errors of one kind agree whatever they quote, as the emit may write the
+// same operation another way.
 //
 // The property must exercise the function (the steward's ruling of 21:30 UTC 12-21 on #2348): a
 // call exercises it when neither side throws and its result is not the most frequent result of
@@ -792,6 +799,8 @@ function key(value) {
       // A regular expression or a date is told apart by what it holds, which `JSON.stringify`
       // drops (every RegExp writes `{}`): a function that builds one is exercised by the ones it builds.
       if (v instanceof RegExp) return `[RegExp ${String(v)}]`;
+      // An error, by its kind and message, which `JSON.stringify` drops too (every one writes `{}`).
+      if (v instanceof Error) return `[${errorName(v)}: ${v.message}]`;
       if (v instanceof Date) return `[Date ${v.getTime()}]`;
       if (v instanceof Map) return ["[Map]", ...v];
       if (v instanceof Set) return ["[Set]", ...v];
@@ -830,8 +839,69 @@ function comparable(value, seen = new Map()) {
   if (proto !== Object.prototype && proto !== null && BUILTIN.has(proto)) return value;
   const out = {};
   seen.set(value, out);
+  // An error of a class the package defines: its message is its own property but not enumerable.
+  if (value instanceof Error) out["[error]"] = `${errorName(value)}: ${value.message}`;
   for (const k of Object.keys(value)) out[k] = comparable(value[k], seen);
   return out;
+}
+
+/** An error's kind: its constructor's name, as a thrown error is known by. */
+function errorName(e) {
+  return e?.constructor?.name ?? "Error";
+}
+
+/** What a thrown value says: an error's message, or the value itself as text. */
+function thrownMessage(e) {
+  if (e instanceof Error) return e.message;
+  try {
+    return String(e);
+  } catch {
+    return typeof e;
+  }
+}
+
+/**
+ * The messages V8 gives the errors it raises itself, which quote the code that failed rather than
+ * anything the function chose to say. A message not listed here is compared as written, so a
+ * template missing from the list refuses a root and admits none.
+ */
+const ENGINE_MESSAGES = [
+  /^.+ is not iterable( \(cannot read property Symbol\(Symbol\.iterator\)\))?$/,
+  /^.+ is not a function( or its return value is not iterable)?$/,
+  /^.+ is not a constructor$/,
+  /^.+ is not defined$/,
+  /^Cannot read properties of (undefined|null) \(reading '.*'\)$/s,
+  /^Cannot set properties of (undefined|null) \(setting '.*'\)$/s,
+  /^Cannot destructure /,
+  /^Cannot create property '.*' on /s,
+  /^Cannot access '.*' before initialization$/,
+  /^Assignment to constant variable\.$/,
+  /^Cannot convert (undefined or null|a Symbol value|a BigInt value|object) to /,
+  /^Cannot mix BigInt and other types/,
+  /^Cannot use 'in' operator to search for /,
+  /^Right-hand side of 'instanceof' /,
+  /^Spread syntax requires /,
+  /^Found non-callable @@iterator$/,
+  /^Result of the Symbol\.iterator method is not an object$/,
+  /^Iterator result .* is not an object$/s,
+  /^Reduce of empty array with no initial value$/,
+  /^Invalid array length$/,
+  /^Maximum call stack size exceeded$/,
+  /^Division by zero$/,
+  /^Invalid time value$/,
+];
+
+/** Whether a thrown message is one the engine gives an error it raises (ENGINE_MESSAGES). */
+function engineMessage(message) {
+  return typeof message === "string" && ENGINE_MESSAGES.some((m) => m.test(message));
+}
+
+/** Whether two thrown outcomes say the same: one message, or two the engine gives, of one kind. */
+function sameThrow(x, y) {
+  return (
+    x.threw === y.threw &&
+    (x.message === y.message || (engineMessage(x.message) && engineMessage(y.message)))
+  );
 }
 
 /** Whether an object is a plain one: the language's object prototype, or none. */
@@ -996,7 +1066,7 @@ function functionParams(t) {
 }
 
 /**
- * What a call gives: its value (awaited when it is a promise) or the kind of error it throws; the
+ * What a call gives: its value (awaited when it is a promise) or the kind and message of what it throws; the
  * calls it made of the functions it was given; and, when it returns a function and the declaration
  * says how to call it, what that function gives on `then`.
  */
@@ -1021,7 +1091,11 @@ const outcome = async (f, args, rest, then, settle = false) => {
       raw: value,
     };
   } catch (e) {
-    return { threw: e?.constructor?.name ?? typeof e, ...(calls.length > 0 ? { calls } : {}) };
+    return {
+      threw: e?.constructor?.name ?? typeof e,
+      message: thrownMessage(e),
+      ...(calls.length > 0 ? { calls } : {}),
+    };
   }
 };
 
@@ -1087,10 +1161,10 @@ const decided = await (async () => {
       fc.asyncProperty(fc.tuple(args, thenArgs), async ([xs, then]) => {
         const x = await outcome(reference, xs, rest, then, settle);
         const y = await outcome(b, xs, rest, then, settle);
-        LOG?.push([key(xs), "threw" in y ? `threw ${y.threw}` : key(y.value)]);
+        LOG?.push([key(xs), "threw" in y ? `threw ${y.threw}: ${y.message}` : key(y.value)]);
         const same =
           "threw" in x
-            ? "threw" in y && x.threw === y.threw && isDeepStrictEqual(x.calls, y.calls)
+            ? "threw" in y && sameThrow(x, y) && isDeepStrictEqual(x.calls, y.calls)
             : "value" in y && isDeepStrictEqual(x.value, y.value);
         if (!same) counterexample = { args: xs, package: shown(x), emitted: shown(y) };
         else if (!("threw" in x)) {
