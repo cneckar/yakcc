@@ -12,7 +12,7 @@
  *   hook wiring yet; idempotent install/uninstall.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -51,24 +51,24 @@ function readMarker(dir: string): Record<string, unknown> | null {
 describe("hooksContinueInstall — install", () => {
   it("exits 0 on fresh install", async () => {
     const logger = new CollectingLogger();
-    const code = await hooksContinueInstall([], logger, fakeContinueDir);
+    const code = await hooksContinueInstall(["--target", tmpDir], logger, fakeContinueDir);
     expect(code).toBe(0);
   });
 
   it("creates the continue config dir if absent", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     expect(existsSync(fakeContinueDir)).toBe(true);
   });
 
   it("writes the marker file with the _yakcc sentinel", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
     expect(marker).not.toBeNull();
     expect(marker?._yakcc).toBe("yakcc-hook-v1-continue");
   });
 
   it("marker file contains the hook command", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
     expect(marker?.command).toBe(
       `node .yakcc/hook.mjs hook-intercept || npx -y --prefer-offline @yakcc/cli@${pkg.version} hook-intercept`,
@@ -76,14 +76,14 @@ describe("hooksContinueInstall — install", () => {
   });
 
   it("marker file contains installedAt timestamp", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
     expect(typeof marker?.installedAt).toBe("string");
     expect((marker?.installedAt as string).length).toBeGreaterThan(0);
   });
 
   it("marker file contains a note about API stability", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const marker = readMarker(fakeContinueDir);
     expect(typeof marker?.note).toBe("string");
     expect((marker?.note as string).toLowerCase()).toContain("continue");
@@ -91,7 +91,7 @@ describe("hooksContinueInstall — install", () => {
 
   it("logs success message", async () => {
     const logger = new CollectingLogger();
-    await hooksContinueInstall([], logger, fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], logger, fakeContinueDir);
     expect(logger.logLines.some((l) => l.includes("installed"))).toBe(true);
   });
 });
@@ -102,27 +102,31 @@ describe("hooksContinueInstall — install", () => {
 
 describe("hooksContinueInstall — idempotency", () => {
   it("second install exits 0", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
-    const code = await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
+    const code = await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+    );
     expect(code).toBe(0);
   });
 
   it("second install does not overwrite the marker timestamp", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const ts1 = readMarker(fakeContinueDir)?.installedAt as string;
 
     await new Promise((r) => setTimeout(r, 5));
 
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const ts2 = readMarker(fakeContinueDir)?.installedAt as string;
 
     expect(ts1).toBe(ts2); // unchanged — idempotent
   });
 
   it("second install logs 'already installed'", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     const logger = new CollectingLogger();
-    await hooksContinueInstall([], logger, fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], logger, fakeContinueDir);
     expect(logger.logLines.some((l) => l.includes("already installed"))).toBe(true);
   });
 });
@@ -133,7 +137,7 @@ describe("hooksContinueInstall — idempotency", () => {
 
 describe("hooksContinueInstall — uninstall", () => {
   it("uninstall after install removes the marker file", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
     expect(existsSync(join(fakeContinueDir, MARKER_FILE))).toBe(true);
 
     const code = await hooksContinueInstall(
@@ -150,14 +154,22 @@ describe("hooksContinueInstall — uninstall", () => {
     mkdirSync(fakeContinueDir, { recursive: true });
 
     const logger = new CollectingLogger();
-    const code = await hooksContinueInstall(["--uninstall"], logger, fakeContinueDir);
+    const code = await hooksContinueInstall(
+      ["--target", tmpDir, "--uninstall"],
+      logger,
+      fakeContinueDir,
+    );
     expect(code).toBe(0);
     expect(logger.logLines.some((l) => l.includes("nothing to uninstall"))).toBe(true);
   });
 
   it("uninstall is idempotent — second uninstall exits 0", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir);
-    await hooksContinueInstall(["--uninstall"], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(["--target", tmpDir], new CollectingLogger(), fakeContinueDir);
+    await hooksContinueInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeContinueDir,
+    );
     const code = await hooksContinueInstall(
       ["--uninstall"],
       new CollectingLogger(),
@@ -188,7 +200,12 @@ import { readRc } from "../lib/yakccrc.js";
 
 describe("hooksContinueInstall — WI-759 rc integration (overrideCwd)", () => {
   it("AC3: creates .yakccrc.json at overrideCwd when absent", async () => {
-    const code = await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir, tmpDir);
+    const code = await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
     expect(code).toBe(0);
     const rc = readRc(tmpDir);
     expect(rc).not.toBeNull();
@@ -196,23 +213,73 @@ describe("hooksContinueInstall — WI-759 rc integration (overrideCwd)", () => {
   });
 
   it("AC1: install appends continue to installedHooks at overrideCwd", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir, tmpDir);
+    await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks).toContain("continue");
   });
 
   it("AC4: second install does not duplicate continue in installedHooks", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir, tmpDir);
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir, tmpDir);
+    await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
+    await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
     const rc = readRc(tmpDir);
     const count = rc?.installedHooks?.filter((h) => h === "continue").length ?? 0;
     expect(count).toBe(1);
   });
 
   it("AC5: uninstall removes continue from installedHooks at overrideCwd", async () => {
-    await hooksContinueInstall([], new CollectingLogger(), fakeContinueDir, tmpDir);
-    await hooksContinueInstall(["--uninstall"], new CollectingLogger(), fakeContinueDir, tmpDir);
+    await hooksContinueInstall(
+      ["--target", tmpDir],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
+    await hooksContinueInstall(
+      ["--target", tmpDir, "--uninstall"],
+      new CollectingLogger(),
+      fakeContinueDir,
+      tmpDir,
+    );
     const rc = readRc(tmpDir);
     expect(rc?.installedHooks ?? []).not.toContain("continue");
+  });
+});
+
+describe("hooksContinueInstall -- --target is the project (#1667 12-28 21:50)", () => {
+  it("writes .yakccrc.json and the launcher into --target, not the current directory", async () => {
+    const cwdLauncher = join(process.cwd(), ".yakcc", "hook.mjs");
+    const before = existsSync(cwdLauncher);
+    const project = join(tmpDir, "project");
+    mkdirSync(project);
+    expect(
+      await hooksContinueInstall(["--target", project], new CollectingLogger(), fakeContinueDir),
+    ).toBe(0);
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks,
+    ).toEqual(["continue"]);
+    expect(existsSync(join(project, ".yakcc", "hook.mjs"))).toBe(true);
+    expect(existsSync(cwdLauncher)).toBe(before);
+    await hooksContinueInstall(
+      ["--target", project, "--uninstall"],
+      new CollectingLogger(),
+      fakeContinueDir,
+    );
+    expect(
+      JSON.parse(readFileSync(join(project, ".yakccrc.json"), "utf-8")).installedHooks ?? [],
+    ).toEqual([]);
   });
 });
