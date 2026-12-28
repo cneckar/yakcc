@@ -35,6 +35,8 @@ const { values } = parseArgs({
     "pack-budget": { type: "boolean" },
     // P1's contribution path (#2793): only an admitted root with no equivalent stored enters.
     promote: { type: "boolean" },
+    // The second run (README): set 4's sessions join, by the same rule.
+    "with-set-4": { type: "boolean" },
   },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
@@ -51,6 +53,14 @@ export const SETS = [
   { set: "B27", dir: "B27-held-out-3", tasks: "B27-held-out-3/tasks.mjs", take: 3 },
 ];
 
+/** Set 4, which joins in the second run (`--with-set-4`): 4 tasks, as B18, B25 and B26 give. */
+export const SET_4 = {
+  set: "B28",
+  dir: "B28-held-out-4",
+  tasks: "B28-held-out-4/tasks.mjs",
+  take: 4,
+};
+
 const rank = (id) => createHash("sha256").update(`p1:${id}`).digest("hex");
 
 /** Code the agent wrote: the session passed, fetched nothing, and its file is not a served bundle. */
@@ -64,10 +74,10 @@ export function agentWrote(r) {
   );
 }
 
-export async function selectSessions(repo = REPO) {
+export async function selectSessions(repo = REPO, sets = SETS) {
   const firsts = [];
   const seconds = [];
-  for (const s of SETS) {
+  for (const s of sets) {
     const { tasks } = await import(pathToFileURL(join(repo, "bench", s.tasks)).href);
     const files = execFileSync(
       "git",
@@ -138,7 +148,7 @@ export const needOf = (spec) =>
 
 // ---------------------------------------------------------------------------------------------
 
-const sessions = await selectSessions();
+const sessions = await selectSessions(REPO, values["with-set-4"] ? [...SETS, SET_4] : SETS);
 if (values["select-only"]) {
   for (const s of sessions)
     console.log(
