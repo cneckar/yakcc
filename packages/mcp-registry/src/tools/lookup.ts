@@ -249,7 +249,40 @@ const DECISION_WORD: Record<string, string> = {
   ambiguous: "ambiguous",
   none: "none",
   unverified: "unread",
+  check: "check",
 };
+
+/**
+ * The `check` answer's lead (#2347 (ii), the steward 00:45 UTC 12-28): each candidate's contract line
+ * and its outputs beside the session's expected values. Where two give different outputs on the same
+ * arguments the answer says so, so that the choice is made by what each function is, not by shape.
+ */
+export function checkLead(
+  check: readonly {
+    id: string;
+    contract: string;
+    outputs: readonly { args: string; expected: string; returns: string }[];
+  }[],
+  differ: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const lines = [
+    `Decision — check: no candidate reproduces your expected values, but ${check.length === 1 ? "this one returns values" : `these ${check.length} return values`} of the same shape on your arguments. Your expected values may be the wrong ones.`,
+  ];
+  check.forEach((c, i) => {
+    lines.push(`${i + 1}. ${c.id}: ${c.contract}`);
+    for (const o of c.outputs.slice(0, 4))
+      lines.push(`   on ${o.args} it returns ${o.returns} (you expected ${o.expected})`);
+  });
+  if (differ)
+    lines.push(
+      "These candidates give different outputs on the same arguments: they do different things. Choose by what each function is (its contract line above), not by the shape of its output.",
+    );
+  lines.push(
+    `If one candidate's outputs are what the need describes, your expected values are wrong: fetch it with yakcc_get_module({ id: "<its id>", into: "<your file>" }). Otherwise ${writeIt(env).slice(0, 1).toLowerCase()}${writeIt(env).slice(1)}`,
+  );
+  return lines.join("\n");
+}
 
 /**
  * The answer. It opens with "Decision" (a capital letter, so the server never reads it as an
@@ -428,11 +461,17 @@ export function makeLookupTool(
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
               ? `Decision — ambiguous: ${why}`
-              : examples.length === 0
-                ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
-                : examples.length < MIN_EXAMPLES && mode === "run"
-                  ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
-                  : `Decision — unread: ${why}`;
+              : word === "check" && Array.isArray(inner.check)
+                ? checkLead(
+                    inner.check as Parameters<typeof checkLead>[0],
+                    inner.checkDiffer === true,
+                    env,
+                  )
+                : examples.length === 0
+                  ? "Decision — unread: no examples, so nothing was run. Reuse a candidate only if its card states your need; or call again with two example calls."
+                  : examples.length < MIN_EXAMPLES && mode === "run"
+                    ? `Decision — unread: ${examples.length} example, so nothing was run; one example is matched by too much to decide. Reuse a candidate only if its card states your need; or call again with at least ${MIN_EXAMPLES} example calls.`
+                    : `Decision — unread: ${why}`;
       const shownCards = (word === "reuse" ? candidates.slice(0, 3) : candidates).map((c, i) =>
         card(i + 1, c, byId.get(c.id)),
       );

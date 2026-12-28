@@ -194,13 +194,29 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     const tool = makeLookupTool(deps(), unhurried);
     const r = await ask(tool, {
       need: "read a number from text",
+      // Not integers: no candidate's output has their shape, so this is none and not check (#2347 (ii)).
+      examples: [
+        { args: ["42"], returns: 43.5 },
+        { args: ["7"], returns: 8.5 },
+      ],
+      k: 2,
+    });
+    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+  });
+
+  it("answers check when the expected values look wrong: integers off by one (#2347 (ii))", async () => {
+    const tool = makeLookupTool(deps(), unhurried);
+    const r = await ask(tool, {
+      need: "read a number from text",
       examples: [
         { args: ["42"], returns: 43 },
         { args: ["7"], returns: 8 },
       ],
       k: 2,
     });
-    expect(r.text).toMatch(/^Decision — none: .*Write it yourself, with no comment about yakcc/);
+    expect(r.text).toMatch(/^Decision — check: /);
+    expect(r.text).toContain('on ["42"] it returns 42 (you expected 43)');
+    expect(r.funnel?.decision).toBe("check");
   });
 
   describe("the fast arm (YAKCC_LOOKUP_MODE=fast)", () => {

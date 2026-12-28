@@ -602,6 +602,131 @@ export function failuresShown(
 }
 
 /**
+ * The shape of a call's output, from its comparison key (#2347 (ii), the steward 00:45 UTC 12-28): a
+ * string's length and, at each position, its character's class (a hex digit, another letter, or the
+ * character itself); a number's sign, integer-ness and count of integer digits; an array's or object's keys and lengths, recursively.
+ * Null where nothing can be said: a boolean (any boolean has the shape of any other), a key too long
+ * to hold its value, or a value of another kind.
+ */
+export function shapeOf(key: string): string | null {
+  if (key.startsWith("#")) return null;
+  let v: unknown;
+  try {
+    v = JSON.parse(key);
+  } catch {
+    return null;
+  }
+  const of = (x: unknown): string | null => {
+    if (typeof x === "string")
+      return `s:${x.replace(/[0-9a-fA-F]|[g-zG-Z]/g, (c) => (/[0-9a-fA-F]/.test(c) ? "h" : "a"))}`;
+    // A number's sign, integer-ness and count of integer digits: a CRC-32 (ten digits) is not the
+    // shape of a Roman numeral's value (four at most).
+    if (typeof x === "number")
+      return Number.isFinite(x)
+        ? `${Number.isInteger(x) ? "int" : "num"}:${x < 0 ? "-" : "+"}${String(Math.trunc(Math.abs(x))).length}`
+        : null;
+    if (x === null) return "null";
+    if (Array.isArray(x)) {
+      const parts = x.map(of);
+      return parts.includes(null) ? null : `[${parts.join(",")}]`;
+    }
+    if (typeof x === "object") {
+      const parts = Object.keys(x as object)
+        .sort()
+        .map((k) => [k, of((x as Record<string, unknown>)[k])] as const);
+      return parts.some(([, t]) => t === null)
+        ? null
+        : `{${parts.map(([k, t]) => `${JSON.stringify(k)}:${t}`).join(",")}}`;
+    }
+    return null;
+  };
+  return of(v);
+}
+
+/** A candidate a `check` shows (#2347 (ii)): its contract line and its outputs on the failed examples. */
+export interface CheckShown {
+  readonly id: string;
+  readonly contract: string;
+  readonly outputs: readonly {
+    readonly args: string;
+    readonly expected: string;
+    readonly returns: string;
+  }[];
+}
+
+/** How many candidates a `check` shows. */
+export const CHECK_SHOWN = 3;
+
+/**
+ * When no candidate reproduces every example (#2347 (ii), approved as `check` at 00:45 UTC 12-28):
+ * the candidates that, on every example they fail, return a value of the same shape as the one
+ * expected, where a value was expected, without throwing, without returning an argument as it was
+ * given, and without one value for expected values that differ. Their outputs are shown beside the session's own, which may be the wrong ones; nothing is
+ * decided or fetched. A candidate that fails a postcondition, or fails an example that expects a
+ * throw, is not one.
+ */
+export function checkCandidates(
+  ordered: readonly { readonly id: string; readonly contract: string }[],
+  runs: ReadonlyMap<string, ExampleRun>,
+  loadedById: ReadonlyMap<string, Loaded>,
+  examples: readonly ModuleExample[],
+): CheckShown[] {
+  const shown: CheckShown[] = [];
+  for (const { id, contract } of ordered) {
+    if (shown.length >= CHECK_SHOWN) break;
+    const run = runs.get(id);
+    const loaded = loadedById.get(id);
+    if (run?.executable !== true || loaded === undefined || run.passed === run.total) continue;
+    // A candidate that fails a postcondition fails on more than a value: it is not one.
+    if ((run.failed ?? []).some((l) => l.startsWith("postconditions"))) continue;
+    const outputs: { args: string; expected: string; returns: string }[] = [];
+    let fits = true;
+    // Every example, not only the failures the run recorded: a run may stop at its first failure.
+    for (const ex of examples) {
+      if (ex.throws === true || !("returns" in ex)) {
+        // An example that expects a throw: the candidate must throw there too.
+        const got = ex.throws === true ? callShown(loaded, ex.args) : undefined;
+        if (got !== undefined && !("throws" in got)) {
+          fits = false;
+          break;
+        }
+        continue;
+      }
+      const got = callShown(loaded, ex.args);
+      if (!("key" in got)) {
+        fits = false;
+        break;
+      }
+      const wantKey = valueKey(ex.returns);
+      if (got.key === wantKey) continue;
+      const want = shapeOf(wantKey);
+      if (want === null || want !== shapeOf(got.key)) {
+        fits = false;
+        break;
+      }
+      if (ex.args.some((a) => valueKey(a) === got.key)) {
+        fits = false;
+        break;
+      }
+      outputs.push({
+        args: shownKey(JSON.stringify(ex.args) ?? "[]"),
+        expected: shownValue(ex.returns),
+        returns: got.returns,
+      });
+    }
+    // A constant output has the shape of anything: where the expected values differ and the
+    // candidate gives one value on all of them, it is not one.
+    const constant =
+      outputs.length > 1 &&
+      new Set(outputs.map((o) => o.expected)).size > 1 &&
+      new Set(outputs.map((o) => o.returns)).size === 1;
+    // One failed example is a near miss, which has its own line (nearMissLine): a check needs two.
+    if (fits && !constant && outputs.length >= 2) shown.push({ id, contract, outputs });
+  }
+  return shown;
+}
+
+/**
  * A run that reproduces all but one of three or more examples (#2347). Its one failure is shown
  * with what the module returned even when claims are not checked: the example a session wrote may
  * be the wrong one, and only the module's own answer shows that.
@@ -3492,6 +3617,37 @@ export function makeFindModulesTool(
               decision: "unverified",
               why: `none of the candidates was run: the time budget ran out first (${notRun} not run). Decide by reading, or write it yourself`,
             } as typeof decided;
+          // Nothing reproduces the examples, but some return values of the same shape on every one
+          // they fail (#2347 (ii)): the session's expected values may be the wrong ones. Their outputs
+          // are shown beside them, with each one's contract line; nothing is decided.
+          if (decided.decision === "none" && examples.length >= MIN_EXAMPLES) {
+            const shown = checkCandidates(
+              ordered.map((h) => ({
+                id: h.entry.id,
+                contract: (h.entry.text.split("\n")[0] ?? h.entry.id).slice(0, 300),
+              })),
+              runs,
+              loadedById,
+              examples,
+            );
+            if (shown.length > 0) {
+              const differ = shown.some((x, i) =>
+                shown
+                  .slice(i + 1)
+                  .some((y) =>
+                    x.outputs.some((o) =>
+                      y.outputs.some((p) => p.args === o.args && p.returns !== o.returns),
+                    ),
+                  ),
+              );
+              decided = {
+                decision: "check",
+                check: shown,
+                ...(differ ? { checkDiffer: true } : {}),
+                why: `no candidate reproduces your expected values, but ${shown.length === 1 ? "one returns values" : `${shown.length} return values`} of the same shape on your arguments: your expected values may be wrong`,
+              } as unknown as typeof decided;
+            }
+          }
           const askParts =
             !answering && decided.decision !== "reuse" ? partsAsk(a.need as string) : undefined;
           const ask =

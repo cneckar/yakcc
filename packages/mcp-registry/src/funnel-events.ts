@@ -46,6 +46,7 @@ export function rootFields(
 export function whyCode(why: unknown): string | undefined {
   if (typeof why !== "string") return undefined;
   if (/give at least/.test(why)) return "too-few-examples";
+  if (/of the same shape/.test(why)) return "check";
   if (/the only candidate/.test(why)) return "only-one-passes";
   if (/the need names it/.test(why)) return "named";
   if (/calls every other candidate/.test(why)) return "entry-point";
