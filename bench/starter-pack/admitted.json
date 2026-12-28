@@ -3493,7 +3493,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "2e2298e0f32efd49627c876340c2a6741769b0d9078b6a0e800e2dda0552bcc8",
+        "sha256": "1b7363d08852cece897c7788a8b2d17835d763ad75933518951503dfbbf4b4d1",
         "roots": [
           {
             "root": "uuid/dist-node/v7.js#updateV7State",
@@ -3661,7 +3661,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "cb856205d03e0519f6c88a6ad4845839c7981c2a3c8acb79c375f55d8f76f3e2",
+        "sha256": "2f40b294d1e8c334e759685ba739e6cad3d9a826eed4a2a4d914f3b79a40323a",
         "roots": [
           {
             "root": "uuid/dist-node/v1.js#updateV1State",
