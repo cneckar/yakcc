@@ -8149,7 +8149,7 @@ const STEPS = [
     part: 1,
     issue: 1652,
     needs: ["init"],
-    what: "`yakcc shave` of llhttp.c (64 functions) finishes inside 300 s, every function stored",
+    what: "`yakcc shave` of llhttp.c (64 functions), under `--max-old-space-size=4096` as the release notes advise for C (#2764), finishes inside 300 s, every function stored",
     async run() {
       // The bar stated on #1652: Node's vendored llhttp.c, through a compilation database, into an
       // empty registry, offline, in under 300 s. The step stops the shave at the bar.
@@ -8170,9 +8170,16 @@ const STEPS = [
       const registry = join(scratch, "budget.sqlite");
       yakcc(["registry", "init", "--path", registry]);
       const started = Date.now();
+      // Under the heap limit the release notes name for shaving C (#2764): Node's default, about
+      // 2 GB on a machine with under 16 GB, runs out of heap on this file (a 3,576 MB peak at a
+      // 3 GB limit), and the step's result must not depend on the runner's default (the steward,
+      // #1667 12-28 04:10).
       const r = yakcc(["shave", "compile_commands.json", "--offline", "--registry", registry], {
         cwd: dir,
         timeout: BUDGET_MS,
+        env: {
+          NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=4096`.trim(),
+        },
       });
       const seconds = Math.round((Date.now() - started) / 1000);
       if (r.code !== 0) {
