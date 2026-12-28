@@ -5,6 +5,7 @@
  *
  *   node scripts/bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> \
  *     [--write <path>] [--summary <file>] [--previous <last-night.json>]
+ *     [--window-prs <prs.jsonl>] [--enforce]
  *
  * Each shave is the manifest a `yakcc bootstrap` wrote from an empty manifest, in a clean checkout
  * with no registry or shave cache of its own. The two must be byte-identical: the same sources
@@ -18,10 +19,13 @@
  * nightly can propose it as a pull request.
  *
  * With --previous (the previous night's shave), rule 2 is reported too: roots that vanished since
- * then with their source text unchanged (sinceLastNight).
+ * then with their source text unchanged (sinceLastNight). With --window-prs (the pull requests merged
+ * between the previous night's commit and tonight's, one JSON object `{ number, body }` a line), the
+ * night is judged claimed or not by the whole-window rule (claimNight); with --enforce as well, an
+ * unclaimed night, or one whose window could not be read, exits 3 (the steward, #1667 12-28 10:40).
  *
- * Writes agree, missing, archived and changed (and with --previous, vanished and same_text) to
- * $GITHUB_OUTPUT when it is set.
+ * Writes agree, missing, archived and changed (and with --previous, vanished and same_text, and
+ * with --window-prs, claimed) to $GITHUB_OUTPUT when it is set.
  */
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -72,8 +76,7 @@ export function against(committedText, shavedText) {
  * and tonight's does not, those whose source text tonight's shave still holds (by
  * `implSourceHash`) under another root. A source edit is not one of them: that is the morning
  * refresh's (rule 3). Each is split by what moved: its contract (`specHash`), else its parent
- * (`parentBlockRoot`), else its graph alone. Reported, never an exit code: advisory until three
- * nights on which every such root is claimed by a pull request that says "shave output changes".
+ * (`parentBlockRoot`), else its graph alone. Whether the night is claimed is claimNight's.
  */
 export function sinceLastNight(previousText, tonightText) {
   const previous = JSON.parse(previousText);
@@ -110,6 +113,44 @@ export function sinceLastNight(previousText, tonightText) {
   return out;
 }
 
+/**
+ * A pull request's claim, as `scripts/pre-pr-check.sh` asks for it: a line of its own that says
+ * `Shave output changes: <which kind>` (or `Shave output does not change`).
+ */
+export function claimOf(body) {
+  for (const line of String(body ?? "").split(/\r?\n/)) {
+    const m = /^\s*shave output (does not change|changes\s*[:(\u2013\u2014-]\s*\S)/i.exec(line);
+    if (m !== null) return m[1].toLowerCase().startsWith("changes") ? "changes" : "does not change";
+  }
+  return undefined;
+}
+
+/**
+ * Rule 2's claim, by the whole window (the steward, #1667 12-28 10:40): a night is claimed when no
+ * root kept its source text under a new identity, or when at least one pull request merged in its
+ * window says `Shave output changes`; unclaimed when some root did and none says so. Coarser than
+ * root by root, and enforceable without a shave at every merge.
+ */
+export function claimNight(sameText, prs) {
+  const by = [
+    ...new Set(prs.filter((p) => claimOf(p.body) === "changes").map((p) => p.number)),
+  ].sort((a, b) => a - b);
+  return { claimed: sameText === 0 || by.length > 0, by };
+}
+
+/** The window's pull requests from a JSON-lines file, one `{ number, body }` an entry, once each. */
+export function readWindow(text) {
+  const seen = new Map();
+  for (const line of text.split("\n")) {
+    if (line.trim() === "") continue;
+    const p = JSON.parse(line);
+    if (typeof p.number !== "number")
+      throw new Error(`a window entry has no number: ${line.slice(0, 80)}`);
+    seen.set(p.number, { number: p.number, body: p.body ?? "" });
+  }
+  return [...seen.values()];
+}
+
 function main(argv) {
   const flag = (name) => {
     const i = argv.indexOf(name);
@@ -118,10 +159,15 @@ function main(argv) {
   const write = flag("--write");
   const summary = flag("--summary");
   const previous = flag("--previous");
+  const windowPrs = flag("--window-prs");
+  const enforceAt = argv.indexOf("--enforce");
+  const enforce = enforceAt !== -1;
+  if (enforce) argv.splice(enforceAt, 1);
+  let refused = false;
   const [fileA, fileB, fileCommitted] = argv;
   if (fileCommitted === undefined) {
     console.error(
-      "usage: bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> [--write <path>] [--summary <file>] [--previous <last-night.json>]",
+      "usage: bootstrap-twins.mjs <shave-1.json> <shave-2.json> <committed.json> [--write <path>] [--summary <file>] [--previous <last-night.json>] [--window-prs <prs.jsonl>] [--enforce]",
     );
     return 1;
   }
@@ -163,14 +209,42 @@ function main(argv) {
       Object.assign(out, { vanished: String(n.vanished), same_text: String(n.sameText) });
       lines.push(
         "",
-        `Since the previous night's shave (DEC-VERIFY-CI-GATE-001 rule 2, advisory): ${n.vanished} roots vanished; ${n.edited} with their source text edited (the refresh's), ${n.sameText} with the same source text under a new identity (${n.contract} a new contract, ${n.parent} a new parent, ${n.graph} a new graph alone).`,
-        ...(n.sameText === 0
-          ? []
-          : [
-              'Each of those is claimed by a pull request that says "shave output changes"; the first 20:',
-              ...n.roots.slice(0, 20).map((r) => `- \`${r.root}\` (${r.kind})`),
-            ]),
+        `Since the previous night's shave (DEC-VERIFY-CI-GATE-001 rule 2, ${enforce ? "enforced" : "advisory"}): ${n.vanished} roots vanished; ${n.edited} with their source text edited (the refresh's), ${n.sameText} with the same source text under a new identity (${n.contract} a new contract, ${n.parent} a new parent, ${n.graph} a new graph alone).`,
       );
+      let verdict;
+      if (windowPrs !== undefined) {
+        try {
+          const prs = readWindow(readFileSync(windowPrs, "utf8"));
+          const c = claimNight(n.sameText, prs);
+          out.claimed = String(c.claimed);
+          verdict =
+            n.sameText === 0
+              ? "Claimed: nothing to claim."
+              : c.claimed
+                ? `Claimed, by the whole window (${prs.length} pull requests merged since the previous night): ${c.by.map((x) => `#${x}`).join(", ")} ${c.by.length === 1 ? "says" : "say"} "Shave output changes".`
+                : `**Unclaimed:** none of the ${prs.length} pull requests merged since the previous night says "Shave output changes".`;
+          if (!c.claimed && enforce) refused = true;
+        } catch (err) {
+          out.claimed = "unknown";
+          verdict = `**The window's pull requests could not be read** (${err instanceof Error ? err.message : String(err)}), so the night's claim is not known.`;
+          if (enforce && n.sameText > 0) refused = true;
+        }
+      } else if (n.sameText > 0) {
+        verdict = "The window's pull requests were not given, so the night's claim is not judged.";
+        if (enforce) refused = true;
+      }
+      if (verdict !== undefined) lines.push(verdict);
+      if (n.sameText > 0)
+        lines.push(
+          "The first 20 of those roots:",
+          ...n.roots.slice(0, 20).map((r) => `- \`${r.root}\` (${r.kind})`),
+        );
+    } else if (enforce) {
+      lines.push(
+        "",
+        "**No previous night's shave**, so rule 2 (enforced) cannot be asked tonight: that fails, as an unclaimed night would.",
+      );
+      refused = true;
     }
     if (write !== undefined && v.changed) writeFileSync(write, v.merged);
   }
@@ -184,7 +258,7 @@ function main(argv) {
         .join(""),
     );
   }
-  return cmp.agree ? 0 : 2;
+  return !cmp.agree ? 2 : refused ? 3 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url))
