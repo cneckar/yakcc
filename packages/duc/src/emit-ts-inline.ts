@@ -708,14 +708,18 @@ function inlineStages(
           ),
         );
   return r(true)(
-    joins(
-      r(true)(
-        p(negatedBranches)(
-          p(elseIfChains)(
-            p(armStarts)(
-              p(onceBindings)(
-                p(keyNamedFunctions)(
-                  p(moduleBindings)(p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once)))))),
+    p(selfAssignments)(
+      joins(
+        r(true)(
+          p(negatedBranches)(
+            p(elseIfChains)(
+              p(armStarts)(
+                p(onceBindings)(
+                  p(keyNamedFunctions)(
+                    p(moduleBindings)(
+                      p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -2638,6 +2642,40 @@ function liftedMoves(project: Project, code: string): string {
     text = edited(text, 0, kept);
   }
   return text;
+}
+
+/**
+ * A name assigned its own value, `x = x;` (#2348, the steward's 18:40 on #1667): the statement a
+ * join leaves when the rounds have written its value and the name's as one. It does nothing, but
+ * the checker reads it as a new value of `x`'s declared type, so what an `if` had narrowed
+ * (`state.msecs` given a number when it was `undefined`, uuid's `updateV7State`) is widened
+ * again and `tsc --strict` refuses the read after it. The statement goes, where the lift keeps the
+ * function's graph.
+ */
+function selfAssignments(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const s of file.getDescendantsOfKind(ts.SyntaxKind.ExpressionStatement)) {
+    const e = s.getExpression();
+    if (!Node.isBinaryExpression(e) || e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+      continue;
+    const left = e.getLeft();
+    const right = e.getRight();
+    if (!Node.isIdentifier(left) || !Node.isIdentifier(right) || left.getText() !== right.getText())
+      continue;
+    const fn = enclosingFunction(s);
+    if (functionAtom(fn, "") === undefined) continue;
+    // The line goes with it, where the statement is alone on it.
+    const nl = code.lastIndexOf("\n", s.getStart() - 1);
+    const pos = nl >= 0 && code.slice(nl, s.getStart()).trim() === "" ? nl : s.getStart();
+    const item: Checked = {
+      key: String(s.getStart()),
+      edits: [{ pos, end: s.getEnd(), text: "" }],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
 
 /**

@@ -1109,3 +1109,41 @@ describe("a result carried with a flag is written as the returns it was lifted f
     }
   });
 });
+
+describe("a name assigned its own value (#2348, uuid's updateV7State)", () => {
+  it("`x = x;`, which a join leaves once its value and the name's are one, is not written", () => {
+    // The emitter's text of uuid's updateV7State, its types left out.
+    const text = [
+      "export function updateV7State(state, now, rnds) {",
+      "  let $v4$ = state;",
+      "  if (state.msecs == null) {",
+      "    state.msecs = -Infinity;",
+      "    $v4$ = state;",
+      "  }",
+      "  let $v20$ = $v4$;",
+      "  if ($v4$.seq == null) {",
+      "    $v4$.seq = 0;",
+      "    $v20$ = $v4$;",
+      "  }",
+      "  let $v15$;",
+      "  if (now > $v20$.msecs) {",
+      "    let $v5$ = $v20$;",
+      "    $v5$.seq = rnds[6];",
+      "    $v5$.msecs = now;",
+      "    $v15$ = $v5$;",
+      "  } else {",
+      "    $v20$.seq = ($v20$.seq + 1) | 0;",
+      "    $v15$ = $v20$;",
+      "  }",
+      "  return $v15$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/\b(\w+) = \1;/);
+    expect(out).toContain("if (state.msecs == null) {\n    state.msecs = -Infinity;\n  }");
+    expect(out).toContain("if (state.seq == null) {\n    state.seq = 0;\n  }");
+    const back = (x: string) => graphIdentity(undoNegatedBranches(liftAtom(x)).graph);
+    expect(back(out)).toBe(back(text));
+  });
+});
