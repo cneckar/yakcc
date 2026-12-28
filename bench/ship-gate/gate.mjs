@@ -1697,6 +1697,57 @@ const STEPS = [
     },
   },
   {
+    id: "install-without-sharp",
+    part: "all",
+    issue: 1667,
+    needs: ["install"],
+    what: "Where `sharp`'s binaries cannot be downloaded (its hosts at a closed port, a fresh npm cache), the packed CLI installs with npm, without `sharp`, and `init` and a query that embeds work",
+    async run(ctx) {
+      // The steward, #1667 12-28 06:45: the gate's `install` failed once because sharp's install
+      // script could not download its binary from GitHub, and its fallback build failed; that is
+      // what a user behind a proxy gets from `npx @yakcc/cli init`. sharp came with transformers,
+      // which only its image pipelines use; the CLI bundles transformers with sharp replaced.
+      // A fresh npm cache: sharp keeps libvips in it, and a cached copy would install it anyway.
+      const dir = join(scratch, "no-sharp");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"no-sharp","version":"1.0.0"}');
+      const blocked = {
+        npm_config_cache: join(scratch, "no-sharp-npm"),
+        npm_config_sharp_binary_host: "http://127.0.0.1:9",
+        npm_config_sharp_libvips_binary_host: "http://127.0.0.1:9",
+      };
+      const i = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
+        cwd: dir,
+        timeout: 900_000,
+        env: blocked,
+      });
+      if (i.code !== 0) return { ok: false, detail: `npm install ${failedWith(i, 3)}` };
+      const sharp = existsSync(join(dir, "node_modules", "sharp"));
+      const cli = join(dir, "node_modules", ".bin", "yakcc");
+      const made = run(cli, ["init", "--local", "--skip-hooks"], {
+        cwd: dir,
+        timeout: 600_000,
+        input: "",
+      });
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const q = run(cli, ["query", "format a number of bytes as a human-readable string"], {
+        cwd: dir,
+        timeout: 600_000,
+      });
+      const first = q.out.split("\n").find((l) => /similarity=/.test(l)) ?? "";
+      return {
+        ok: !sharp && q.code === 0 && first !== "",
+        detail: [
+          sharp ? "sharp was installed" : "installed without sharp",
+          "init ran",
+          q.code === 0 && first !== ""
+            ? `query: ${first.trim().slice(0, 90)}`
+            : `query ${failedWith(q, 2)}`,
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "types",
     part: "all",
     issue: 1128,
@@ -3006,7 +3057,11 @@ const STEPS = [
       const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(
+          got.at,
+        )
+          .map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`)
+          .join(", ")}`,
       };
     },
   },
