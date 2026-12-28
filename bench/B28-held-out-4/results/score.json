@@ -1,0 +1,301 @@
+{
+  "frozen": {
+    "commit": "ecfc0beea616829334e16930ba0f980b4c386ea7",
+    "pin": "starter-pack-2026-12-27-2fb50d96a6f4",
+    "roots": 200
+  },
+  "arms": [
+    "plain",
+    "shipped",
+    "built"
+  ],
+  "perArm": {
+    "shipped": {
+      "job": {
+        "done": 142,
+        "runs": 210,
+        "rate": 0.6761904761904762,
+        "bar": 0.85
+      },
+      "wrongReuse": 0,
+      "fetchesAfterCheck": {
+        "all": 0,
+        "notDoingTheJob": 0
+      },
+      "pass": 0.9878787878787879,
+      "plainPass": 0.9939393939393939,
+      "met": false
+    },
+    "built": {
+      "job": {
+        "done": 160,
+        "runs": 210,
+        "rate": 0.7619047619047619,
+        "bar": 0.85
+      },
+      "wrongReuse": 1,
+      "fetchesAfterCheck": {
+        "all": 0,
+        "notDoingTheJob": 0
+      },
+      "pass": 0.990909090909091,
+      "plainPass": 0.9939393939393939,
+      "met": false
+    }
+  },
+  "perTask": {
+    "crc32-latin1": {
+      "shipped": {
+        "runs": 30,
+        "job": 28,
+        "fetched": 28,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 27,
+          "none": 1,
+          "ambiguous": 2
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 27,
+        "fetched": 27,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 24,
+          "none": 3,
+          "ambiguous": 3
+        }
+      }
+    },
+    "fnv1a32": {
+      "shipped": {
+        "runs": 30,
+        "job": 19,
+        "fetched": 19,
+        "pass": 30,
+        "decisions": {
+          "reuse": 19,
+          "none": 11
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 20,
+        "fetched": 20,
+        "pass": 30,
+        "decisions": {
+          "reuse": 20,
+          "none": 10
+        }
+      }
+    },
+    "base64url-utf8": {
+      "shipped": {
+        "runs": 30,
+        "job": 17,
+        "fetched": 17,
+        "pass": 30,
+        "decisions": {
+          "none": 14,
+          "no lookup": 1,
+          "reuse": 15
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 23,
+        "fetched": 23,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 3,
+          "reuse": 17,
+          "none": 9,
+          "unverified": 1
+        }
+      }
+    },
+    "uuid-v1-to-v6": {
+      "shipped": {
+        "runs": 30,
+        "job": 1,
+        "fetched": 1,
+        "pass": 28,
+        "decisions": {
+          "none": 22,
+          "unverified": 1,
+          "ambiguous": 7
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 14,
+        "fetched": 15,
+        "pass": 27,
+        "decisions": {
+          "reuse": 16,
+          "check": 7,
+          "none": 7
+        }
+      }
+    },
+    "duration-to-ms": {
+      "shipped": {
+        "runs": 30,
+        "job": 17,
+        "fetched": 17,
+        "pass": 28,
+        "decisions": {
+          "none": 13,
+          "reuse": 17
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 18,
+        "fetched": 18,
+        "pass": 30,
+        "decisions": {
+          "none": 12,
+          "reuse": 18
+        }
+      }
+    },
+    "ms-to-parts": {
+      "shipped": {
+        "runs": 30,
+        "job": 30,
+        "fetched": 30,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 28,
+        "fetched": 28,
+        "pass": 30,
+        "decisions": {
+          "reuse": 28,
+          "none": 2
+        }
+      }
+    },
+    "clock-duration": {
+      "shipped": {
+        "runs": 30,
+        "job": 30,
+        "fetched": 30,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": 30,
+        "fetched": 30,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      }
+    },
+    "pascal-row": {
+      "shipped": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 30
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 30
+        }
+      }
+    },
+    "max-subarray": {
+      "shipped": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 26,
+          "unverified": 4
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 15,
+          "unverified": 15
+        }
+      }
+    },
+    "zigzag-rows": {
+      "shipped": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 30
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 12,
+          "none": 18
+        }
+      }
+    },
+    "next-permutation": {
+      "shipped": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 30
+        }
+      },
+      "built": {
+        "runs": 30,
+        "job": null,
+        "fetched": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 27,
+          "unverified": 3
+        }
+      }
+    }
+  },
+  "builtAgainstShipped": {
+    "jobDiff": 0.08571428571428573,
+    "ci95OverTasks": [
+      -0.014285714285714282,
+      0.21428571428571436
+    ]
+  },
+  "spendOverPlain": {
+    "shipped": 1.5937661760920092,
+    "built": 1.609806616732924
+  }
+}
