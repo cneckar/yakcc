@@ -46,7 +46,15 @@ export interface FieldRule {
 }
 
 // `check` (#2347 (ii)): no candidate reproduces the examples, but some return values of their shape.
-const DECISIONS = ["reuse", "ambiguous", "none", "unverified", "error", "check"] as const;
+const DECISIONS = [
+  "reuse",
+  "ambiguous",
+  "none",
+  "unverified",
+  "error",
+  "check",
+  "same-result-examples",
+] as const;
 
 /**
  * The registry: every event kind and its fields. `root` is a registry root's public id

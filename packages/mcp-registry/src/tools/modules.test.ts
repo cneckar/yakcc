@@ -2775,9 +2775,11 @@ describe("fixed arguments when nothing reproduces the examples as called (#2022 
         {
           spec: {
             need: spec.need,
+            // A false one too: examples that all expect true decide nothing (#2347, 01:45 UTC 12-28).
             examples: [
               { args: ["+9"], returns: true },
               { args: ["9.5"], returns: true },
+              { args: ["x"], returns: false },
             ],
           },
         },
