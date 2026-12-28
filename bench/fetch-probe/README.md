@@ -10,6 +10,8 @@ node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <starter pack
 node bench/fetch-probe/probe.mjs --registry <dir> --root 'diff@9.0.0/libcjs/patch/apply.js#applyPatches'
 ```
 
+The memory is the server's and its descendants' resident size together: `yakcc mcp` relaunches itself with a heap limit, so the server is a child of the process started. `--again` fetches once more after the `--idle` wait: `readable` there says the readable text was made in the background, `emitter` that it was not.
+
 `--registry` is a directory with `registry.sqlite`, plus `readable-seed.json` when the pack has
 readable texts. B25's `make-registry` writes both. A B18 fixture shave (`.cache/` after
 `run.mjs --build-registry`) has no texts, which is the unseeded path.

@@ -1697,6 +1697,69 @@ const STEPS = [
     },
   },
   {
+    id: "install-without-sharp",
+    part: "all",
+    issue: 1667,
+    needs: ["install"],
+    what: "Where `sharp`'s binaries cannot be downloaded (its hosts at a closed port, a fresh npm cache), the packed CLI installs with npm, without `sharp`, and `init` and a query that embeds work",
+    async run(ctx) {
+      // The steward, #1667 12-28 06:45: the gate's `install` failed once because sharp's install
+      // script could not download its binary from GitHub, and its fallback build failed; that is
+      // what a user behind a proxy gets from `npx @yakcc/cli init`. sharp came with transformers,
+      // which only its image pipelines use; the CLI bundles transformers with sharp replaced.
+      // A fresh npm cache: sharp keeps libvips in it, and a cached copy would install it anyway.
+      const dir = join(scratch, "no-sharp");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"no-sharp","version":"1.0.0"}');
+      const blocked = {
+        npm_config_cache: join(scratch, "no-sharp-npm"),
+        npm_config_sharp_binary_host: "http://127.0.0.1:9",
+        npm_config_sharp_libvips_binary_host: "http://127.0.0.1:9",
+      };
+      const i = run("npm", ["install", "--no-audit", "--no-fund", ctx.tarball], {
+        cwd: dir,
+        timeout: 900_000,
+        env: blocked,
+      });
+      if (i.code !== 0) return { ok: false, detail: `npm install ${failedWith(i, 3)}` };
+      const sharp = existsSync(join(dir, "node_modules", "sharp"));
+      // The bundles import the stub in sharp's place, and the bundled code's notices ship.
+      const pkgDir = join(dir, "node_modules", "@yakcc", "cli");
+      const importsSharp = readdirSync(join(pkgDir, "dist"))
+        .filter((f) => f.endsWith(".js"))
+        .some((f) =>
+          /from\s*["']sharp["']|require\(["']sharp["']\)/.test(
+            readFileSync(join(pkgDir, "dist", f), "utf8"),
+          ),
+        );
+      const notices = existsSync(join(pkgDir, "THIRD-PARTY-NOTICES.md"));
+      const cli = join(dir, "node_modules", ".bin", "yakcc");
+      const made = run(cli, ["init", "--local", "--skip-hooks"], {
+        cwd: dir,
+        timeout: 600_000,
+        input: "",
+      });
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const q = run(cli, ["query", "format a number of bytes as a human-readable string"], {
+        cwd: dir,
+        timeout: 600_000,
+      });
+      const first = q.out.split("\n").find((l) => /similarity=/.test(l)) ?? "";
+      return {
+        ok: !sharp && !importsSharp && notices && q.code === 0 && first !== "",
+        detail: [
+          sharp ? "sharp was installed" : "installed without sharp",
+          importsSharp ? "dist imports sharp" : "dist does not import sharp",
+          notices ? "third-party notices shipped" : "no THIRD-PARTY-NOTICES.md",
+          "init ran",
+          q.code === 0 && first !== ""
+            ? `query: ${first.trim().slice(0, 90)}`
+            : `query ${failedWith(q, 2)}`,
+        ].join("; "),
+      };
+    },
+  },
+  {
     id: "types",
     part: "all",
     issue: 1128,
@@ -1834,6 +1897,56 @@ const STEPS = [
       const blocks = db.prepare("select count(*) n from blocks").get().n;
       db.close();
       return { ok: blocks > 0, detail: `${blocks} atoms after init` };
+    },
+  },
+  {
+    id: "embedder-matches-seed",
+    part: 1,
+    issue: 1667,
+    needs: ["init"],
+    what: "The installed CLI's embedder reproduces the pinned seed's stored vectors: for twenty seeded contracts, `yakcc query --atoms` with the contract's own text ranks that contract first, at an L2 distance of at most 0.1",
+    async run() {
+      // The steward, #1667 12-28 07:10, on cneckar/yakcc#2769: the CLI bundles transformers, so if
+      // the bundle ever drifts from the model the seed was built with, search quietly degrades and
+      // nothing else would say so. A contract's vector is the embedding of its canonical JSON text
+      // (`generateEmbedding`), which the registry keeps as `spec_canonical_bytes`; a query with that
+      // text as its whole behavior embeds exactly it. The seed's vectors were made in batches, so
+      // even the unbundled embedder is not exact: over 300 seeded contracts, 12-28, its distance to
+      // the stored vector was at most 0.082 (median 0.004), and the bundle's matched it to 1e-4.
+      // A different model, tokenizer or pooling lands near 1 or more.
+      const require = createRequire(join(project, "package.json"));
+      const Database = require("better-sqlite3");
+      const db = new Database(join(project, ".yakcc", "registry.sqlite"), { readonly: true });
+      const specs = db
+        .prepare(
+          "select spec_hash h, spec_canonical_bytes t from blocks group by spec_hash order by spec_hash limit 20",
+        )
+        .all();
+      const specOf = db.prepare("select spec_hash h from blocks where block_merkle_root like ?");
+      const misses = [];
+      let worst = 0;
+      for (const { h, t } of specs) {
+        const text = Buffer.from(t).toString("utf8");
+        const q = yakcc(["query", "--atoms", "--top", "1", text], { timeout: 300_000 });
+        const m = /^1\. cosine=([0-9.]+) .*?block=([0-9a-f]+)/m.exec(q.out);
+        if (q.code !== 0 || m === null) {
+          misses.push(`${h.slice(0, 12)}: ${tail(q.out, 1)}`);
+          continue;
+        }
+        const d = Number(m[1]);
+        const same = specOf.all(`${m[2]}%`).some((r) => r.h === h);
+        worst = Math.max(worst, d);
+        if (!same || d > 0.1)
+          misses.push(`${h.slice(0, 12)}: ${same ? "itself" : `block ${m[2]}`} at ${d}`);
+      }
+      db.close();
+      return {
+        ok: specs.length === 20 && misses.length === 0,
+        detail:
+          misses.length === 0
+            ? `${specs.length} contracts each first for their own text; largest distance ${worst.toFixed(6)} (bar 0.1)`
+            : `${misses.length} of ${specs.length}: ${misses.slice(0, 3).join("; ")}`,
+      };
     },
   },
   {
@@ -3006,7 +3119,11 @@ const STEPS = [
       const ok = got.n > 0 && got.idle < 600 && got.peak < 1536 && wrote && during;
       return {
         ok,
-        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(got.at).map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`).join(", ")}`,
+        detail: `peak ${got.peak.toFixed(0)} MB (bar 1,536), idle ${got.idle.toFixed(0)} MB (bar 600); the warm-up ended at ${(got.warmed / 1000).toFixed(0)} s, the fetches at ${(got.fetched / 1000).toFixed(0)} s, their readable passes by ${(got.passed / 1000).toFixed(0)} s; ${got.fetches.map((f) => `${f.id.slice(f.id.lastIndexOf("#") + 1)} ${f.wrote ? "written" : f.notReady ? "not ready" : "not written"} in ${(f.ms / 1000).toFixed(1)} s ${f.during ? "during" : "after"} the warm-up`).join(", ")}; ${got.n} samples; peak at ${(got.peakAt / 1000).toFixed(0)} s; ${Object.entries(
+          got.at,
+        )
+          .map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`)
+          .join(", ")}`,
       };
     },
   },
@@ -7586,7 +7703,7 @@ const STEPS = [
     part: 2,
     issue: 2029,
     needs: ["mcp-starts", "shave-ts"],
-    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path",
+    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path, each naming the CLI's version",
     async run(ctx) {
       // DEC-FIELD-FEEDBACK-001: a search that decides the shaved clamp, then its fetch.
       const NEED = "Clamp a number into the closed range between a low and a high bound";
@@ -7701,6 +7818,18 @@ const STEPS = [
           return { ok: false, detail: `search event: ${JSON.stringify(search)}` };
         if (leaks(localText).length > 0)
           return { ok: false, detail: `the local file holds: ${leaks(localText).join(", ")}` };
+        // One version, the CLI's (#2457's fix found on the way: hook events once carried
+        // hooks-base's own package version while the server's carried the CLI's).
+        const cliVersion = JSON.parse(
+          readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+        ).version;
+        const otherVersion = (envelopes) =>
+          envelopes.map((e) => e.source?.cliVersion).filter((v) => v !== cliVersion);
+        if (otherVersion(local).length > 0)
+          return {
+            ok: false,
+            detail: `local envelopes name ${[...new Set(otherVersion(local))].join(", ")}, not the CLI's ${cliVersion}`,
+          };
         // 2. Global: the same session, sent to a listener as version-3 envelopes of wire fields.
         const globalDir = join(scratch, "funnel-global");
         mkdirSync(globalDir, { recursive: true });
@@ -7731,11 +7860,16 @@ const STEPS = [
           if (!want.every((k) => sentKinds.includes(k)))
             return { ok: false, detail: `sent events: ${sentKinds.join(", ") || "none"}` };
           if (sent.some(badFrame)) return { ok: false, detail: "a sent envelope is malformed" };
+          if (otherVersion(sent).length > 0)
+            return {
+              ok: false,
+              detail: `sent envelopes name ${[...new Set(otherVersion(sent))].join(", ")}, not the CLI's ${cliVersion}`,
+            };
           if (leaks(sentText).length > 0)
             return { ok: false, detail: `what was sent holds: ${leaks(sentText).join(", ")}` };
           return {
             ok: true,
-            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}`,
+            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}; every envelope names the CLI's ${cliVersion}`,
           };
         });
       } catch (e) {

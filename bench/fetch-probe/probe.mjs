@@ -17,7 +17,7 @@
 // overall, and one JSON line at the end.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -30,6 +30,9 @@ const { values } = parseArgs({
     root: { type: "string" },
     cli: { type: "string", default: join(REPO, "packages", "cli", "dist", "bin.js") },
     idle: { type: "string", default: "20" },
+    // After the idle wait, fetch once more: `readable` says the readable text was made in the
+    // background, `emitter` that it was not (for example its worker ran past its heap cap).
+    again: { type: "boolean", default: false },
   },
 });
 if (!values.registry || !values.root)
@@ -85,13 +88,31 @@ try {
   await client.connect(transport);
   const pid = transport.pid;
   let peak = 0;
-  const sample = () => {
+  // The server and its descendants: since cneckar/yakcc#2752 `yakcc mcp` relaunches itself with a
+  // heap limit, so the process the transport started is a 50 MB parent and the server is its child.
+  const tree = (p) => {
+    let kids = [];
     try {
-      const m = /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"));
-      if (m) peak = Math.max(peak, Number(m[1]));
+      for (const t of readdirSync(`/proc/${p}/task`))
+        kids = kids.concat(
+          readFileSync(`/proc/${p}/task/${t}/children`, "utf8").split(/\s+/).filter(Boolean),
+        );
     } catch {
-      // The server exited, or this is not Linux: no sample.
+      // Gone, or not Linux.
     }
+    return [p, ...kids.flatMap(tree)];
+  };
+  const sample = () => {
+    let kb = 0;
+    for (const p of tree(pid)) {
+      try {
+        const m = /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${p}/status`, "utf8"));
+        if (m) kb += Number(m[1]);
+      } catch {
+        // The process exited, or this is not Linux: no sample.
+      }
+    }
+    peak = Math.max(peak, kb);
   };
   const timer = setInterval(sample, 200);
   const answers = [];
@@ -129,6 +150,30 @@ try {
     const atFetch = peak;
     await new Promise((r) => setTimeout(r, Number(values.idle) * 1000));
     sample();
+    if (values.again) {
+      const t0 = Date.now();
+      const res = await client.callTool(
+        { name: "yakcc_get_module", arguments: { id: values.root, into: "src/again.ts" } },
+        undefined,
+        { timeout: 600_000 },
+      );
+      let body = {};
+      try {
+        body = JSON.parse(res.content?.map((c) => c.text ?? "").join("\n") ?? "");
+      } catch {
+        // Not JSON.
+      }
+      const a = {
+        seconds: (Date.now() - t0) / 1000,
+        kind: body.error ? `refused: ${body.error}` : (body.written ?? "wrote"),
+        lines: body.lines ?? null,
+        again: true,
+      };
+      answers.push(a);
+      console.log(
+        `fetch again after ${values.idle} s: ${a.seconds.toFixed(1)} s, ${a.kind}, ${a.lines} lines`,
+      );
+    }
     console.log(
       `peak during the fetches ${(atFetch / 1024).toFixed(0)} MB; overall ${(peak / 1024).toFixed(0)} MB`,
     );

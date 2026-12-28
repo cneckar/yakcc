@@ -56,3 +56,6 @@ default project still sends the atoms you shave.
 
 The engine (this package) is under the [Apache License 2.0](./LICENSE). Atom content in a registry
 is public domain under [The Unlicense](./LICENSE-ATOMS).
+
+`dist/` bundles three third-party packages: `@xenova/transformers` (Apache-2.0), `@huggingface/jinja`
+(MIT) and `@noble/hashes` (MIT). Their notices are in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md).
