@@ -2513,6 +2513,22 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
       expect(readableHeapMb()).toBe(512);
       process.env.YAKCC_READABLE_HEAP_MB = "1024";
       expect(readableHeapMb()).toBe(1024);
+      // A floor of 64 (#1667 12-28 09:45): smaller is raised, and said on stderr.
+      const said: string[] = [];
+      const write = process.stderr.write;
+      process.stderr.write = ((t: string) => {
+        said.push(String(t));
+        return true;
+      }) as typeof process.stderr.write;
+      try {
+        process.env.YAKCC_READABLE_HEAP_MB = "16";
+        expect(readableHeapMb()).toBe(64);
+        process.env.YAKCC_READABLE_HEAP_MB = "64";
+        expect(readableHeapMb()).toBe(64);
+      } finally {
+        process.stderr.write = write;
+      }
+      expect(said.join("")).toContain("YAKCC_READABLE_HEAP_MB=16 is under the floor; raised to 64 MB");
       for (const bad of ["", "0", "-5", "lots"]) {
         process.env.YAKCC_READABLE_HEAP_MB = bad;
         expect(readableHeapMb()).toBe(512);
