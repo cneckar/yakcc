@@ -372,8 +372,8 @@ logic. Each root goes through six stages in order and stops at the first it fail
    root no source types is refused.
 5. **differential**: the emitted function against the package's published one: 200 runs of
    fast-check (seed 2348) on arguments drawn from the declared types (else the contract's). Both get
-   the same cloned arguments, and their results, or the fact that both throw, must agree, as must
-   the calls each makes of a function it is given. A call that does not return within two minutes
+   the same cloned arguments, and their results, or the fact that both throw an error of the same
+   kind with the same message, must agree, as must the calls each makes of a function it is given. A call that does not return within two minutes
    fails. The published function is the root's file loaded as a user loads it (`require`, or
    `import` for an ES module) and the function it exports by the root's name, or under another name
    by the function's own name, or the module itself where the module is the function (the
@@ -516,6 +516,17 @@ were faults in the harness, not in the functions; each made a whole class unreac
 - **Every regular expression compared as `{}`.** A function that builds one (`cidr-regex`,
   `glob-to-regex.js`, `node-match-path`) gave 200 results with one key, so it never had 50
   exercising calls. A RegExp is now keyed by its source and flags, and a date by its time.
+- **Every error compared as `{}`, and a thrown one by its kind alone** (#2793, the steward's ruling
+  of 19:45 UTC 12-28 on #1667). A function that returns errors (P1's `invalid`, which names its
+  input) gave one key for every call, so none exercised it; one that throws was compared by its
+  constructor's name, whatever the message said; an error of a class the package defines, whose
+  message is not an enumerable property, compared as `{}`. An error is now keyed and compared by its
+  kind and its message, thrown or returned, except an error the engine raises itself: its message
+  quotes how the code is written (`op is not iterable` for a destructuring, `op[Symbol.iterator]
+  is not a function` for the protocol the emit writes in its place), so two such errors of one kind
+  agree. The engine's messages are a listed set (`ENGINE_MESSAGES`); one not listed is compared as
+  written, which refuses a root and admits none. On the 200 admitted roots nothing moved: 55 of
+  them throw on some call, 26 with two or more messages, and every message agrees.
 - **A case-insensitive pattern was dropped.** fast-check's `stringMatching` refuses the `i` flag;
   the pattern was left out, so uuid's `validate` saw only random strings. The flag is dropped for
   drawing: a string the pattern matches as written, it matches case-insensitively too.
