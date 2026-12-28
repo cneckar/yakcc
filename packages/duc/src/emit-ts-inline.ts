@@ -2652,14 +2652,6 @@ function liftedMoves(project: Project, code: string): string {
 }
 
 /**
- * A name assigned its own value, `x = x;` (#2348, the steward's 18:40 on #1667): the statement a
- * join leaves when the rounds have written its value and the name's as one. It does nothing, but
- * the checker reads it as a new value of `x`'s declared type, so what an `if` had narrowed
- * (`state.msecs` given a number when it was `undefined`, uuid's `updateV7State`) is widened
- * again and `tsc --strict` refuses the read after it. The statement goes, where the lift keeps the
- * function's graph.
- */
-/**
  * A `switch` whose cases each return and that has no `default` (@nodii/retry's `applyJitter`,
  * `switch (strategy) { case "none": return d; … }` over a union it covers), which the lift writes
  * as a run of tests on the name, the last a join of `undefined` for the value none of them takes:
@@ -2777,6 +2769,14 @@ function exhaustiveSwitches(project: Project, code: string): string {
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
 
+/**
+ * A name assigned its own value, `x = x;` (#2348, the steward's 18:40 on #1667): the statement a
+ * join leaves when the rounds have written its value and the name's as one. It does nothing, but
+ * the checker reads it as a new value of `x`'s declared type, so what an `if` had narrowed
+ * (`state.msecs` given a number when it was `undefined`, uuid's `updateV7State`) is widened
+ * again and `tsc --strict` refuses the read after it. The statement goes, where the lift keeps the
+ * function's graph.
+ */
 function selfAssignments(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const byFn = new Map<Node, Checked[]>();
