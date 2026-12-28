@@ -90,6 +90,9 @@ Before pushing, aim for under ten minutes:
    #2664's change to the lift turned red with no pull request running it; #1667, 12-27). The
    heavy suites below are still left out. A change to `scripts/pr-tests.mjs` runs its own tests
    (`node --test scripts/pr-tests.test.mjs`). `--list` shows the selection without running.
+   CI runs the selection in two parts on two runners (`--shard 1/2`, `--shard 2/2`: every second
+   file in path order), and a package's part over 40 files runs with two vitest workers, each
+   fork's heap capped at 6 GB (#2763).
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
    V8's built-ins on Node's heap `raise-turbofan-node`, Rust's std `raise-llvm-std`,

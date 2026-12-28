@@ -8,10 +8,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   LARGE_SELECTION,
+  LARGE_SELECTION_HEAP_MB,
   WATCHES,
   importedPaths,
   pkgOf,
   selectTests,
+  shardArg,
+  shardOf,
   testCommand,
 } from "./pr-tests.mjs";
 
@@ -231,20 +234,59 @@ test("importedPaths resolves a test's relative imports to repository paths witho
   );
 });
 
-test("a package's large selection runs with two workers; a small one and the scripts as before (#2738)", () => {
+test("a package's large selection runs with two workers, each fork's heap capped; a small one and the scripts as before (#2738, #2763)", () => {
   const files = (n) => Array.from({ length: n }, (_, i) => `packages/duc/src/t${i}.test.ts`);
-  const [cmd, small] = testCommand("packages/duc", files(3));
+  const [cmd, small, smallEnv] = testCommand("packages/duc", files(3));
   assert.equal(cmd, "npx");
   assert.deepEqual(small, ["vitest", "run", "src/t0.test.ts", "src/t1.test.ts", "src/t2.test.ts"]);
-  const [, large] = testCommand("packages/duc", files(LARGE_SELECTION + 1));
+  assert.deepEqual(smallEnv, {});
+  const [, large, largeEnv] = testCommand("packages/duc", files(LARGE_SELECTION + 1));
   assert.deepEqual(large.slice(0, 3), ["vitest", "run", "--maxWorkers=2"]);
   assert.equal(large.length, LARGE_SELECTION + 4);
-  assert.deepEqual(
-    testCommand("packages/duc", files(LARGE_SELECTION))[1].includes("--maxWorkers=2"),
-    false,
+  assert.deepEqual(largeEnv, { NODE_OPTIONS: `--max-old-space-size=${LARGE_SELECTION_HEAP_MB}` });
+  // Two forks and vitest's own process inside a 16 GB runner.
+  assert.ok(
+    3 * LARGE_SELECTION_HEAP_MB <= 16 * 1024 + 2048 && 2 * LARGE_SELECTION_HEAP_MB < 14 * 1024,
   );
+  const [, atLimit, atLimitEnv] = testCommand("packages/duc", files(LARGE_SELECTION));
+  assert.equal(atLimit.includes("--maxWorkers=2"), false);
+  assert.deepEqual(atLimitEnv, {});
   assert.deepEqual(testCommand("scripts", ["scripts/b.test.mjs", "scripts/a.test.mjs"]), [
     "node",
     ["--test", "scripts/a.test.mjs", "scripts/b.test.mjs"],
+    {},
   ]);
+});
+
+test("the selection in parts: every n-th file in path order, together the selection, none in two (#2763)", () => {
+  const duc = Array.from(
+    { length: 97 },
+    (_, i) => `packages/duc/src/t${String(i).padStart(2, "0")}.test.ts`,
+  );
+  const selected = new Map([
+    ["packages/duc", new Set(duc)],
+    ["packages/cli", new Set(["packages/cli/src/a.test.ts", "packages/cli/src/b.test.ts"])],
+    ["scripts", new Set(["scripts/pr-tests.test.mjs"])],
+  ]);
+  const flat = (m) => [...m.values()].flatMap((s) => [...s]);
+  const one = shardOf(selected, 1, 2);
+  const two = shardOf(selected, 2, 2);
+  const all = [...flat(one), ...flat(two)].sort();
+  assert.deepEqual(all, flat(selected).sort());
+  assert.equal(new Set(all).size, all.length);
+  // Path order: packages/cli/src/a, packages/cli/src/b, packages/duc/src/t00, … , scripts/….
+  assert.deepEqual([...one.get("packages/cli")], ["packages/cli/src/a.test.ts"]);
+  assert.deepEqual([...two.get("packages/cli")], ["packages/cli/src/b.test.ts"]);
+  assert.equal(one.get("packages/duc").size, 49);
+  assert.equal(two.get("packages/duc").size, 48);
+  assert.ok(one.get("packages/duc").has("packages/duc/src/t00.test.ts"));
+  assert.ok(two.get("packages/duc").has("packages/duc/src/t01.test.ts"));
+  // A part with nothing of a package leaves the package out.
+  assert.deepEqual([...shardOf(new Map([["scripts", new Set(["scripts/x.test.mjs"])]]), 2, 2)], []);
+  assert.deepEqual(flat(shardOf(selected, 1, 1)).sort(), flat(selected).sort());
+  assert.throws(() => shardOf(selected, 3, 2), /1 <= i <= n/);
+  assert.throws(() => shardOf(selected, 0, 2), /1 <= i <= n/);
+  assert.deepEqual(shardArg(["node", "pr-tests.mjs", "--shard", "2/2"]), [2, 2]);
+  assert.equal(shardArg(["node", "pr-tests.mjs"]), undefined);
+  assert.throws(() => shardArg(["node", "pr-tests.mjs", "--shard", "half"]), /takes i\/n/);
 });

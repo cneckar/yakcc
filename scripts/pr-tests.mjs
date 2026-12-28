@@ -54,12 +54,61 @@ const isHeavy = (f) => HEAVY.some((r) => r.test(f));
  */
 export const LARGE_SELECTION = 40;
 
-/** The command that runs a package's selected tests, from the package's directory. */
+/**
+ * The heap each fork of a large selection may take, in MB: two forks and vitest's own process on a
+ * 16 GB runner (the steward, #1667 12-28 04:40). The two-worker limit alone did not hold: the runner
+ * was shut down a third time under a `lift.ts` selection (#2763), every test passing, because each
+ * fork was still allowed the job's 12 GB.
+ */
+export const LARGE_SELECTION_HEAP_MB = 6144;
+
+/**
+ * The command that runs a package's selected tests, from the package's directory: the program, its
+ * arguments, and the environment it adds (a large selection's heap limit, which its forks inherit).
+ */
 export function testCommand(pkg, files) {
-  if (pkg === "scripts") return ["node", ["--test", ...[...files].sort()]];
+  if (pkg === "scripts") return ["node", ["--test", ...[...files].sort()], {}];
   const rel = [...files].sort().map((f) => relative(pkg, f));
-  const workers = rel.length > LARGE_SELECTION ? ["--maxWorkers=2"] : [];
-  return ["npx", ["vitest", "run", ...workers, ...rel]];
+  if (rel.length <= LARGE_SELECTION) return ["npx", ["vitest", "run", ...rel], {}];
+  return [
+    "npx",
+    ["vitest", "run", "--maxWorkers=2", ...rel],
+    { NODE_OPTIONS: `--max-old-space-size=${LARGE_SELECTION_HEAP_MB}` },
+  ];
+}
+
+/**
+ * Part `i` of `n` of a selection, each part on a runner of its own (the steward, #1667 12-27 13:45
+ * and 12-28 04:40): every n-th file of the whole selection in path order, as the nightly's duc
+ * shards are dealt, so a package's files are spread over the parts. The parts together are the
+ * selection, and no file is in two.
+ */
+export function shardOf(selected, i, n) {
+  if (!Number.isInteger(i) || !Number.isInteger(n) || n < 1 || i < 1 || i > n)
+    throw new Error(`a part is i/n with 1 <= i <= n, not ${i}/${n}`);
+  const all = [...selected]
+    .flatMap(([pkg, files]) => [...files].map((f) => [pkg, f]))
+    .sort((a, b) => (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0));
+  const out = new Map();
+  all.forEach(([pkg, f], k) => {
+    if (k % n !== i - 1) return;
+    let s = out.get(pkg);
+    if (s === undefined) {
+      s = new Set();
+      out.set(pkg, s);
+    }
+    s.add(f);
+  });
+  return out;
+}
+
+/** `--shard i/n` from the arguments, or undefined. */
+export function shardArg(argv) {
+  const k = argv.indexOf("--shard");
+  if (k === -1) return undefined;
+  const m = /^(\d+)\/(\d+)$/.exec(argv[k + 1] ?? "");
+  if (m === null) throw new Error(`--shard takes i/n, not ${argv[k + 1]}`);
+  return [Number(m[1]), Number(m[2])];
 }
 
 /** The packages whose changed sources select every test of the package that imports them. */
@@ -357,6 +406,16 @@ function main() {
     console.log(`No tests selected: the changes since ${base} touch no package source or test.`);
     process.exit(0);
   }
+  const part = shardArg(process.argv);
+  if (part !== undefined) {
+    const total = [...selected.values()].reduce((a, s) => a + s.size, 0);
+    const mine = shardOf(selected, part[0], part[1]);
+    const count = [...mine.values()].reduce((a, s) => a + s.size, 0);
+    console.log(`Part ${part[0]} of ${part[1]}: ${count} of the ${total} selected test files.`);
+    if (mine.size === 0) process.exit(0);
+    selected.clear();
+    for (const [pkg, files] of mine) selected.set(pkg, files);
+  }
   for (const [pkg, files] of selected) {
     console.log(`${pkg}:`);
     for (const f of [...files].sort()) console.log(`  ${relative(pkg, f)}  (${why.get(f)})`);
@@ -365,10 +424,13 @@ function main() {
   let failed = false;
   for (const [pkg, files] of selected) {
     // The repository's own scripts are tested with node:test; a package's with vitest.
-    const [cmd, args] = testCommand(pkg, files);
+    const [cmd, args, env] = testCommand(pkg, files);
     const cwd = pkg === "scripts" ? root : join(root, pkg);
-    console.log(`\n$ (cd ${pkg === "scripts" ? "." : pkg} && ${cmd} ${args.join(" ")})`);
-    const r = spawnSync(cmd, args, { cwd, stdio: "inherit" });
+    const shown = Object.entries(env)
+      .map(([k, v]) => `${k}=${v} `)
+      .join("");
+    console.log(`\n$ (cd ${pkg === "scripts" ? "." : pkg} && ${shown}${cmd} ${args.join(" ")})`);
+    const r = spawnSync(cmd, args, { cwd, stdio: "inherit", env: { ...process.env, ...env } });
     if (r.status !== 0) failed = true;
   }
   process.exit(failed ? 1 : 0);
