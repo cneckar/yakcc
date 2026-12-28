@@ -1089,9 +1089,14 @@ export async function init(
   // The MCP server's entry, run as `registry check` (#2346, steward 12-24 10:10): a server that
   // starts but cannot open the registry (a native module that did not install) cannot search,
   // and is said here instead of by a session's empty lookups. Reported, never fatal.
+  // Claude Code's `.mcp.json`, or else the MCP file of the first agent set up by its files: every
+  // one holds the same entry, so one check covers them (#2793 P2).
+  const mcpFile = installedHooks.includes("claude-code")
+    ? ".mcp.json"
+    : installedHooks.map((n) => AGENT_SETUPS[n]?.mcpFile).find((f) => f !== undefined);
   const mcpCheck =
-    installedHooks.includes("claude-code") && process.env.YAKCC_HOOK_VERIFY !== "off"
-      ? verifyMcpEntry(targetDir, opts?.runHook)
+    mcpFile !== undefined && process.env.YAKCC_HOOK_VERIFY !== "off"
+      ? verifyMcpEntry(targetDir, opts?.runHook, mcpFile)
       : null;
 
   // -------------------------------------------------------------------------
@@ -1257,7 +1262,7 @@ export async function init(
     );
   else if (mcpCheck)
     logger.error(
-      `warning: the MCP server in .mcp.json could not open the registry: \`${mcpCheck.command}\` ${mcpCheck.said}. Your agent's lookups will say they cannot search until it can. If a native module (better-sqlite3) did not install, check free disk space and your network, then run \`yakcc init\` again.`,
+      `warning: the MCP server in ${mcpFile} could not open the registry: \`${mcpCheck.command}\` ${mcpCheck.said}. Your agent's lookups will say they cannot search until it can. If a native module (better-sqlite3) did not install, check free disk space and your network, then run \`yakcc init\` again.`,
     );
   // A hook that ran only through npx: it works, at npx's cost per call (0.2 s to 0.7 s).
   for (const c of new Map(hookChecks.filter((x) => x.fellBack).map((x) => [x.command, x])).values())
