@@ -2158,21 +2158,25 @@ DEC-SHAVE-TYPED-ARRAYS-001.
 **A return alone in its arm (12-27).** The lifter writes `if (c) return [X];` with nothing else in
 its arm as selects with no `if`: `F = c ? true : G;` and, where it returns a value,
 `T = c ? X : U;` beside it. `returnStates` takes that point as it takes an `if`: `if (c) { return X; }`,
-then `F = G;` and `T = U;`, and the fold that follows. **Bar, stated before the measure (#1667,
-12-27 14:40): of the 14 `$` true/false lets left after the return states, at least 6 of the 8
-select-form returns go; fetch-is-emit 200 of 200, 0 and 0; nothing the return states took comes
-back. Met: 6 go (14 to 8)**, on the same shave: pure-xxhash's `checkSeed64` reads
-`if ((seed >= 0n) && (seed <= 0xffffffffffffffffn)) { return; }` (2 roots) and is-ip's
-`readSeparator` `if (undefined === self.readGivenChar(sep)) { return; }` (4 roots). diff's two in
+then `F = G;` and `T = U;`, and the fold that follows. Where that leaves an `else` arm one `if`, it
+is written `else if` (`elseIfChains` runs again after the joins; without it `checkSeed64` read
+`} else { if (…) }`, the `elseIf` bar 0, caught by the first measure). **Bar, stated before the
+measure (#1667, 12-27 14:40): at least 6 of the 8 select-form returns go; fetch-is-emit 200 of 200,
+0 and 0; nothing the return states took comes back. Met: 6 go**, measured against main at 9e344e51
+on the same fresh shave of the 58 packages: pure-xxhash's `checkSeed64` reads
+`} else if (typeof seed === "bigint") { if ((seed >= 0n) && (seed <= 0xffffffffffffffffn)) { return; } }`
+(2 roots, `$v18$` and `$v4$` go) and is-ip's `readSeparator`
+`if (undefined === self.readGivenChar(sep)) { return; }` (4 roots, one `$` let each). diff's two in
 `applyPatches` stay: that function is kept or refused whole, and something else in it lifts apart.
-The 8 left are those two and the 6 iteration-protocol flags. 6 locks move, re-recorded;
-fetch-is-emit 200 of 200 the same, 0 and 0.
+Only those 6 roots' text changes; 6 locks move, re-recorded; fetch-is-emit 200 of 200 the same, 0
+and 0, on both sides.
 
-| Readable (`readable.json`) | After the return states | This change |
+| Readable (`readable.json`), same shave | main (9e344e51) | This change |
 |---|---:|---:|
-| `$` lets holding only `true`/`false` | 14 | 8 |
-| `$` locals | 5,355 | 5,347 |
-| Lines | 27,918 | 27,906 |
+| `$` locals | 5,400 | 5,392 |
+| Locals | 9,529 | 9,521 |
+| Lines | 28,807 | 28,791 |
+| `else { if … }` | 0 | 0 |
 
 ## Recall by a description (#1309)
 
