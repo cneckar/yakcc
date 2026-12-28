@@ -84,12 +84,21 @@ Before pushing, aim for under ten minutes:
    test, the math atoms' roots and the format and lifter versions select `operations.test.ts`, and
    a change to duc's `lift*`, `canonical*` or `emit-*` selects the tests that assert the shape they
    produce, `branch-line-form`, `exits`, `line-form`, `line-form-leniency` and compile's
-   `emit-root`, about 15 s together, #2131). In duc, registry, contracts and compile, the packages
-   the others build on, a changed source file also selects every test of its package that imports
-   it (a change to `lift.ts` selects 78 of duc's test files, among them `store.test.ts`, which
-   #2664's change to the lift turned red with no pull request running it; #1667, 12-27). The
+   `emit-root`, about 15 s together, #2131; a change under shave's `src/names`, the purity rules,
+   the slicer's records and root graphs, selects every `packages/cli` emit test that shaves a
+   fixture and compile's `emit-root` and `emit-roundtrip`, #1667 12-27 22:10). In duc, registry,
+   contracts, compile and shave, the packages the others build on, a changed source file also
+   selects every test that imports it: in its own package by its path (a change to `lift.ts`
+   selects 97 of duc's test files, among them `store.test.ts`, which #2664's change to the lift
+   turned red with no pull request running it; #1667, 12-27), and in any other package through
+   the package's name, where the entry takes an imported name from that file (`import { slice }
+   from "@yakcc/shave"` names `universalize/slicer.ts`; a whole-module import names every file
+   the entry re-exports; type-only imports name none). The
    heavy suites below are still left out. A change to `scripts/pr-tests.mjs` runs its own tests
    (`node --test scripts/pr-tests.test.mjs`). `--list` shows the selection without running.
+   CI runs the selection in two parts on two runners (`--shard 1/2`, `--shard 2/2`: every second
+   file in path order), and a package's part over 40 files runs with two vitest workers, each
+   fork's heap capped at 6 GB (#2763).
 
 3. If your change needs a heavy suite (the C and C++ shaves `raise-c-*` and `raise-cpp-*`,
    V8's built-ins on Node's heap `raise-turbofan-node`, Rust's std `raise-llvm-std`,
