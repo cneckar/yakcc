@@ -289,6 +289,11 @@ export function checkLead(
  * The answer. It opens with "Decision" (a capital letter, so the server never reads it as an
  * error code) and carries find_modules' own result, unserialized, for the funnel (#2029).
  */
+/** How long a lookup waits for the module index before it says the index is being built. */
+export const BUILDING_WAIT_MS = 3_500;
+/** A build seen under way is given this long to finish before the lookup says it is building. */
+export const BUILDING_GRACE_MS = 1_000;
+
 function answer(textOut: string, inner: unknown): MCPContent[] {
   const block: MCPContent = { type: "text", text: textOut };
   Object.defineProperty(block, "funnel", { value: inner, enumerable: false });
@@ -382,6 +387,43 @@ export function makeLookupTool(
           }
         : { need };
       if (k !== undefined) innerArgs.k = k;
+      // An index still being built is not waited for (the steward, #1667 12-28 13:40): the lookup
+      // says so at once, with when to ask again and how far the build is, and decides nothing. A
+      // root missing from a partial index would read as "nothing fits", and waiting out a build
+      // (11 s on two packages) is how a client's limit is hit. An index that loads within the
+      // wait (a file, or the build's last roots) is searched as usual.
+      if (deps.indexBuilding !== undefined) {
+        const loaded = deps.loadIndex(http).then(
+          () => true,
+          () => true,
+        );
+        let done = false;
+        void loaded.then(() => {
+          done = true;
+        });
+        // Until the index loads, or a build is seen under way (the catalog is read before it
+        // starts), within the wait.
+        const waited = Date.now();
+        let build: ReturnType<NonNullable<typeof deps.indexBuilding>> = null;
+        while (!done && Date.now() - waited < BUILDING_WAIT_MS) {
+          await Promise.race([loaded, new Promise((res) => setTimeout(res, 100))]);
+          build = done ? null : deps.indexBuilding();
+          if (build !== null && Date.now() - waited >= BUILDING_GRACE_MS) break;
+        }
+        if (build !== null) {
+          const retryAfterSeconds = build.secondsLeft;
+          const progress = { done: build.done, total: build.total };
+          return answer(
+            JSON.stringify({
+              index: "building",
+              retryAfterSeconds,
+              progress,
+              note: `This project's module index is being built (${build.done} of ${build.total} roots embedded), so nothing was searched and nothing decided. Ask again in about ${retryAfterSeconds} s, with the same arguments.`,
+            }),
+            { decision: "building", why: "index-building", candidates: [], progress },
+          );
+        }
+      }
       const r = await find.handler(innerArgs, http);
       const raw = (r[0] as MCPContent | undefined)?.text ?? "";
       let inner: Record<string, unknown>;

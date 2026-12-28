@@ -76,6 +76,15 @@ describe("yakcc stats --funnel (#2032)", () => {
     expect(out).toMatch(/cheaper\.kept-per-fetch\s+— \(no kept events\)/);
   });
 
+  it("counts a lookup answered 'building' as its own outcome, outside every per-search rate (#1667 12-28 13:40)", async () => {
+    session("a", {}, [search(NOW - DAY, "building"), search(NOW - DAY + 1, "reuse")]);
+    const logger = new CollectingLogger();
+    expect(await runCli(["stats", "--funnel"], logger)).toBe(0);
+    const out = logger.logLines.join("\n");
+    expect(out).toMatch(/building 1/);
+    expect(out).toMatch(/reuse\.decided-per-search\s+100\.0% \(1\/1\)/);
+  });
+
   it("gives JSON with the same numbers, and keeps to --since", async () => {
     session("a", { arm: "default" }, [search(NOW - 10 * DAY, "reuse"), search(NOW - DAY, "none")]);
     const logger = new CollectingLogger();

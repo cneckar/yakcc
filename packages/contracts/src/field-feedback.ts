@@ -54,6 +54,9 @@ const DECISIONS = [
   "error",
   "check",
   "same-result-examples",
+  // The module index was still being built: nothing searched, nothing decided; ask again
+  // (the steward, #1667 12-28 13:40). Its own outcome, never `none` or `unverified`.
+  "building",
 ] as const;
 
 /**
