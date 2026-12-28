@@ -48,6 +48,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-DUC-WASM-MEMORY-001](DEC-DUC-WASM-MEMORY-001.md) | WasmGC with runtime atoms; linear memory is transitional. | Decided |
 | [DEC-DUC-BYTECODE-TARGETS-001](DEC-DUC-BYTECODE-TARGETS-001.md) | The bytecode targets are WasmGC and the JVM. | Decided |
 | [DEC-EMIT-EXPORTS-AS-BINDINGS-001](DEC-EMIT-EXPORTS-AS-BINDINGS-001.md) | The TypeScript emit writes a CommonJS module's exports as bindings where an exact condition on the graph holds, TypeScript's module helpers included. | Accepted 2026-12-23; built |
+| [DEC-EMIT-IMPORT-STAR-001](DEC-EMIT-IMPORT-STAR-001.md) | A read through TypeScript's `__importStar(require(m))`, known by its graph, by constant keys reads those keys of `m` and `__esModule`; `default`, or any other use, reads all of it | proposed |
 
 ## Shave
 
@@ -74,7 +75,7 @@ where the note says so, built, without a formal sign-off.
 | [DEC-CLI-NETWORK-MODES-001](DEC-CLI-NETWORK-MODES-001.md) | Three network modes: `global` sends and fetches, `local` sends nothing, `airgapped` also fetches nothing. One function decides. | Accepted 2026-12-05; built |
 | [DEC-FIELD-FEEDBACK-001](DEC-FIELD-FEEDBACK-001.md) | Clients report the reuse funnel as events from one registry; each north star is a ratio over them, the same in the lab and the field. Nothing a user wrote is sent. | Accepted; schema and emitters built (the hooks, the MCP server); the collector does not serve the commons' view yet |
 | [DEC-BOOTSTRAP-SEED-ASSET-001](DEC-BOOTSTRAP-SEED-ASSET-001.md) | `yakcc init` seeds from a pinned release asset. | Accepted 2026-12-03 |
-| [DEC-VERIFY-CI-GATE-001](DEC-VERIFY-CI-GATE-001.md) | The nightly fails when its two shaves differ, and (after three claimed nights) when a root keeps its source text under a new identity that no pull request's "shave output changes" claims; a root gained or a source edit is the morning refresh's. Supersedes DEC-VERIFY-CI-ADVISORY-001. | Accepted 2026-12-23, revised 2026-12-26 |
+| [DEC-VERIFY-CI-GATE-001](DEC-VERIFY-CI-GATE-001.md) | The nightly fails when its two shaves differ, and (from the 12-30 run) on a night when roots keep their source text under a new identity and no pull request merged since the previous night says "shave output changes"; a root gained or a source edit is the morning refresh's. Supersedes DEC-VERIFY-CI-ADVISORY-001. | Accepted 2026-12-23, revised 2026-12-26 and 2026-12-28 |
 | [DEC-COMMONS-BREADTH-001](DEC-COMMONS-BREADTH-001.md) | The commons' next packages by a rule fixed before it ran: npm's most-depended-on packages in 16 utility categories, permissively licensed, with no native code, at most 1 MB with their dependencies; admitted in rank order if the shave refuses at most 20% of their functions. | Accepted; list committed |
 | [DEC-NEED-SPEC-001](DEC-NEED-SPEC-001.md) | Search is decided by an executable need-spec (`yakcc_find_modules({ spec })`); prose only recalls. | Accepted 2026-12-06 |
 | [DEC-SPECIALIZE-001](DEC-SPECIALIZE-001.md) | A specialized root is a stored root with parameters bound to literals and reduced, which a receiver re-derives. | Accepted 2026-12-13; derivation, search and the emit of a specialized root built |
