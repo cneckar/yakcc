@@ -122,6 +122,11 @@ import {
 import { recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 
 /**
+ * The agents yakcc is run in on every change (the steward, #1667 12-28 17:45): "supported". The
+ * agents in `AGENT_SETUPS` are "set up, not run in the agent"; the others are not set up.
+ */
+export const SUPPORTED_AGENTS: readonly string[] = ["claude-code"];
+/**
  * `.yakcc/.gitignore`, written by init when there is none: the files under .yakcc/ that are this
  * machine's (the registry, its caches, what `yakcc build` materializes). `manifest.json` is not
  * listed: it is the project's.
@@ -180,6 +185,7 @@ export const YAKCC_GITIGNORE = [
   "compile-cache/",
   "",
 ].join("\n");
+import { AGENT_SETUPS, type AgentSetup } from "../lib/agent-setup.js";
 import { writeProjectPrompt } from "../lib/discovery-prompt.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { YAKCC_MCP_ENTRY, writeMcpJsonEntry } from "../lib/mcp-config.js";
@@ -1203,17 +1209,24 @@ export async function init(
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
   // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
   const self = selfCommand(process.argv[1], targetDir);
-  // Only Claude Code's set-up is complete and gated; the other agents' installers write markers
+  // Only Claude Code is supported (SUPPORTED_AGENTS); an agent in AGENT_SETUPS is set up by its files, not run; the others' installers write markers
   // and stubs their agents do not read (#2793 P2, lane:c 12-28 16:45 on #1667). Said so, not
   // claimed, until each has its gate step.
-  const working = installedHooks.filter((n) => n === "claude-code");
-  const unfinished = installedHooks.filter((n) => n !== "claude-code");
+  const working = installedHooks.filter((n) => SUPPORTED_AGENTS.includes(n));
+  const setUp = installedHooks.filter((n) => AGENT_SETUPS[n] !== undefined);
+  const unfinished = installedHooks.filter(
+    (n) => !SUPPORTED_AGENTS.includes(n) && AGENT_SETUPS[n] === undefined,
+  );
   const agentLine =
     installedHooks.length > 0
       ? [
           working.length > 0
             ? `Your coding agent (${working.join(", ")}) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.`
             : "",
+          ...setUp.map((n) => {
+            const a = AGENT_SETUPS[n] as AgentSetup;
+            return `Set up for ${n}: the MCP server and the rules are where ${a.label} reads them, as its documentation (${a.docs.url}) said on ${a.docs.read}. yakcc has not been run in ${a.label} yet.`;
+          }),
           unfinished.length > 0
             ? `Not yet set up for ${unfinished.join(", ")}: yakcc does not yet write the MCP and rules files ${unfinished.length > 1 ? "those agents read" : "that agent reads"}. Add the MCP server by hand (\`${self} mcp\`), as docs/INTEGRATION.md says.`
             : "",
