@@ -2531,6 +2531,11 @@ function startReadable(
       notReadyTold.delete(key);
       if (e instanceof Error && e.name === "ReadableTooLarge") {
         tooLarge.add(key);
+        // The verdict is not saved (tooLarge), but the cache file is still written as each root's
+        // passes end, whatever their outcome: the ship gate's `server-memory` counts those writes
+        // to know the passes are over (lane:c, #1667 12-28, after cneckar/yakcc#2773).
+        if (emittedDisk !== undefined) emittedDisk.dirty = true;
+        void saveEmittedRoots();
       }
     },
   );

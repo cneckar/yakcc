@@ -340,7 +340,17 @@ async function mcpSession(entry, calls, cwd = project) {
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
     );
-    return await calls(request, child.pid);
+    let code;
+    void exited.then((c) => {
+      code = c;
+    });
+    // The server's state, for a step that reports why it stopped hearing from it.
+    const server = () => ({
+      alive: code === undefined,
+      code,
+      stderr: tail(stderr, 4),
+    });
+    return await calls(request, child.pid, server);
   } finally {
     const alive = () => {
       try {
@@ -3010,7 +3020,7 @@ const STEPS = [
         const before = written();
         got = await mcpSession(
           entry,
-          async (request, pgid) => {
+          async (request, pgid, server) => {
             const t0 = Date.now();
             const samples = [];
             const timer = setInterval(
@@ -3066,6 +3076,9 @@ const STEPS = [
               if (writes.length < ids.length + 1)
                 return {
                   warmUpUnfinished: true,
+                  server: server(),
+                  writesAt: writes.map((w) => Math.round(w.t / 1000)),
+                  fetches,
                   writes: writes.length,
                   n: samples.length,
                   most: Math.max(0, ...samples.map((x) => x.mb)),
@@ -3110,7 +3123,7 @@ const STEPS = [
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end)`,
+          detail: `${got.server.alive ? "the server was running" : `the server had exited (${got.server.code})`}; the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s, at ${got.writesAt.join(", ") || "-"} s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end); fetches: ${got.fetches.map((f) => `${f.id.split("#")[1]} ${f.wrote ? "written" : f.notReady ? "not ready" : "other"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}${got.server.stderr ? `; stderr: ${got.server.stderr}` : ""}`,
         };
       const wrote = got.fetches.every((f) => f.wrote || f.notReady);
       // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
