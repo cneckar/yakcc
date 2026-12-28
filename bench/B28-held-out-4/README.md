@@ -1,0 +1,64 @@
+# B28: held-out set 4 (#2347; steward's ruling of 00:05 UTC 12-28)
+
+Set 1 on the pin of 12-27 read 35 of 60 (0.58) on its direct-call tasks (`bench/B25-held-out-lift/results/pin-12-27`). Two causes were found there:
+- sessions that ended at `ambiguous` between two equivalent packages;
+- sessions whose own examples carried a wrong expected value.
+
+The steward approved two changes to the default arm:
+- **(i)** the equivalent-candidate rule: when every candidate that reproduces the examples gives the same result on distinguishing inputs, the lookup says reuse;
+- **(ii)** the change for wrong examples (proposed on #2347).
+
+This set judges them. It is **written and frozen before either is built**, and each arm runs **once**.
+
+## Tasks
+
+The steward's condition: at least 6 direct-call fit tasks, at least 3 of them with outputs that cannot be worked out by hand, at least 1 with two equivalent packages in the pack, and 4 tasks with nothing to reuse.
+
+| class | task | module (`lib.id`) | by hand | equivalent in the pack | size | cases |
+|---|---|---|---|---|---|---:|
+| fit | crc32-latin1 | @aegenet/belt-crc32@2.5.4 `crc32` | no | @allex/crc32@1.0.4 `crc32` | medium | 15 |
+| fit | fnv1a32 | fnv1a@1.1.1 `hash` | no | | small | 14 |
+| fit | base64url-utf8 | b2a@1.1.2 `btoau` | no | | medium | 14 |
+| fit | uuid-v1-to-v6 | uuid@14.0.3 `v1ToV6` | no | react-native-uuid@3.0.0 `v1ToV6` | medium | 16 (7 throw) |
+| fit | duration-to-ms | @lukeed/ms@2.0.2 `parse` | yes | | medium | 16 |
+| fit | ms-to-parts | parse-ms@5.0.0 `parseMilliseconds` | yes | | medium | 14 |
+| fit | clock-duration | format-duration@4.0.0 `formatDuration` | yes | | medium | 16 |
+| none | run-length, brackets-balanced | | | | small | 10, 11 |
+| none | spiral-order, next-permutation | | | | medium | 10, 12 |
+
+Every fit task is direct: the module, called as `solve` itself, passes every case. Two of the four "not by hand" tasks have an equivalent package. That is the case (i) acts on.
+
+`crc32-latin1` limits its input to characters up to U+00FF. On that domain the two CRC-32 packages agree; above it they differ (one encodes UTF-8, one truncates).
+
+**How the cases were made and checked** (as for set 3):
+- **Fit cases** are the served module's own answers, run in the bundle's realm (`harness/gen-fit.mjs`, on the pin's registry).
+- **The specs are complete:** solutions written from each spec alone pass all 105 fit cases (`harness/spec-check.mjs`; CRC-32 from node's zlib, base64 from `Buffer`, the rest by hand).
+- **The cases agree with npm:** every case agrees with the published package, both equivalents included (`harness/published-check.mjs`; 136 of 136).
+- **`harness/check-tasks.mjs` passes all 11.** It checks shape, admission of every root (equivalents too), each equivalent passing every case, and the class counts.
+- **The lookup as built at the freeze** (`harness/lookup-check.mjs`; the spec's first sentence and four cases) answers:
+  - `none` on all four none tasks;
+  - `reuse` on the five single-package fit tasks;
+  - `ambiguous` on both paired tasks.
+
+## Bars (on `built`, written before the build)
+
+| bar | value |
+|---|---|
+| job rate over the 7 direct fit tasks (210 sessions pooled) | ≥ 0.85 |
+| wrong reuse (a none-task fetch, or a fetched module that fails the job) | 0 |
+| pass with yakcc against plain | not below plain |
+
+Beside them (not bars): the same three for `shipped`, built minus shipped paired over tasks with a 95% interval, each session's last lookup decision per task, and spend over plain (`score.mjs`).
+
+## Running it
+
+```
+node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <pinned pack .br> --out bench/B28-held-out-4/.cache
+node bench/B28-held-out-4/harness/check-tasks.mjs
+bash bench/B28-held-out-4/run.sh plain
+bash bench/B28-held-out-4/run.sh shipped   # on the frozen commit's packages; refuses others
+bash bench/B28-held-out-4/run.sh built     # on packages with (i) and (ii); refuses the frozen ones
+node bench/B28-held-out-4/score.mjs
+```
+
+`published-check.mjs` takes a directory holding `npm pack` of each root and each equivalent, unpacked as `<package@version with / and @ as _>/package/`.
