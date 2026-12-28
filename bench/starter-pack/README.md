@@ -2037,7 +2037,7 @@ fresh shave of the 58 packages with main at c2d113ab (#2734); fetch-is-emit 200 
 **The declarations record written (12-27, the steward's 18:45 and 20:45 rulings).** Bar, from the
 steward's 18:45: at least 138 of 200 surfaces read `declared`, the surface test being the
 emitted signature and the admitted surface each assignable to the other under `--strict`.
-**Met: 168.** On a fresh shave of the 58 packages with main at 251fc060, against main measured on
+**Met: 168.** On a fresh shave of the 58 packages with main at 7dbc3957, against main measured on
 the same shave:
 - A root with a declarations record is written with its signature, overloads, names and the
   types it names (DEC-CONTRACT-DECLARATIONS-001 point 6). 75 of the 76 with a record read
@@ -2059,7 +2059,7 @@ the same shave:
 | Not a function | 1 | 1 |
 | No declared signature | 3 | 0 |
 | `$` locals | 5,355 | 5,400 |
-| Lines | 27,853 | 28,784 |
+| Lines | 27,807 | 28,738 |
 
 The 32 left: 15 whose `.d.ts` names a parameter otherwise than the source, and 16 from `.ts`
 sources whose types no record carries yet (pure-xxhash ×11, exponential-backoff ×2, diff ×2,
