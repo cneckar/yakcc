@@ -1607,7 +1607,17 @@ export async function indexFromRoots(
   const entries = roots;
   const vectors: Float32Array[] = [];
   let model = "";
+  // onnxruntime-node runs each inference synchronously in a `process.nextTick`, and every await
+  // here resolves on the microtask queue: a whole catalog's embedding never returned to the event
+  // loop, so neither a signal nor a JSON-RPC request was handled until it ended. A server ended
+  // during it took 7.4 s to go idle and 15 s loaded (Claude Code and the ship gate's `mcpSession`
+  // do not wait that long), and a lookup sent during it waited for all of it (lane:c, #1667 12-28).
+  let yielded = Date.now();
   for (const r of entries) {
+    if (Date.now() - yielded > 50) {
+      await new Promise((res) => setImmediate(res));
+      yielded = Date.now();
+    }
     const e = await embed(r.rendered);
     vectors.push(e.vector);
     model = e.model;

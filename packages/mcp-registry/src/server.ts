@@ -317,7 +317,14 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
   // whichever of the two comes first settles an entry, once.
   const settle = () => {
     try {
-      for (const k of settleFetches(process.cwd())) funnel.record("kept", { ...k });
+      // Recorded and written before the ledger loses the entries (#2763's `kept: none`, 12-28):
+      // a server stopped between the two would otherwise leave neither the entries nor events.
+      settleFetches(process.cwd(), {
+        emit: (kept) => {
+          for (const k of kept) funnel.record("kept", { ...k });
+          void funnel.flush(0);
+        },
+      });
     } catch {
       // Feedback never fails the server.
     }
