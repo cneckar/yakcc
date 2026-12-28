@@ -380,8 +380,23 @@ async function mcpSession(entry, calls, cwd = project) {
       group && child.pid !== undefined && alive() && Date.now() - t < 5_000;
     )
       await new Promise((res) => setTimeout(res, 100));
+    // A server still alive here (its event loop busy on a loaded runner) went on beside what the
+    // step did next: `kept-after-fetch`'s `hook-end` then settled the fetch ledger at the same time
+    // as the server's own close, and read the events before the server wrote them ("kept: none" on
+    // cneckar/yakcc#2763; lane:c, #1667 12-28). It is ended, and the step can say so.
+    sessionOutlived = group && child.pid !== undefined && alive();
+    if (sessionOutlived) {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        // Gone between the check and the kill.
+      }
+    }
   }
 }
+
+/** Whether the last `mcpSession`'s server outlived its SIGTERM and the wait, and was killed. */
+let sessionOutlived = false;
 
 /** The processes, other than this one, whose command line names the scratch directory. */
 function scratchProcesses() {
@@ -2952,6 +2967,131 @@ const STEPS = [
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
       }
+    },
+  },
+  {
+    id: "mcp-exits-on-sigterm",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "An MCP server ended by SIGTERM, as a client ends it, is gone, its whole process group, within 2 s: while its warm-up builds the project's search index, and while a fetched root's readable passes run",
+    async run() {
+      // The steward, #1667 12-28 11:40: "a server still alive ten seconds after SIGTERM is itself a
+      // finding. Claude Code ends its servers the same way and will not wait longer." It was: the
+      // index build embedded a whole catalog without returning to the event loop (onnxruntime-node
+      // runs each inference synchronously in a nextTick), so the server handled SIGTERM 7.5 s late
+      // idle and 15 s on a loaded machine, and `kept-after-fetch`'s `hook-end` then settled the
+      // fetch ledger beside it ("kept: none" on cneckar/yakcc#2763). Bar stated before the fix:
+      // 2 s; with the fix, 0.03 to 0.19 s here, idle or with four busy cores.
+      if (process.platform === "win32") return { ok: false, detail: "needs process groups" };
+      const dir = join(scratch, "mcp-exit");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+      const made = go(["init", "--local", "--ide", "claude-code"]);
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      // A user's own packages, so the server has roots to embed and readable passes to run.
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
+        const sh = go(["shave", join(fixture, pkg), "--offline"]);
+        if (sh.code !== 0) return { ok: false, detail: `shave ${pkg} ${failedWith(sh, 3)}` };
+      }
+      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      // The processes of a group, named by what they run.
+      const groupMembers = (pgid) => {
+        const out = [];
+        for (const pid of readdirSync("/proc")) {
+          if (!/^\d+$/.test(pid)) continue;
+          try {
+            const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+            if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !== pgid) continue;
+            const cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
+            const what = cmd.some((a) => a.endsWith("npm-cli.js") || a === "exec")
+              ? "npm exec"
+              : /node/.test(cmd[0] ?? "") && cmd.includes("mcp")
+                ? readFileSync(`/proc/${pid}/environ`, "utf8").includes("YAKCC_MCP_RELAUNCHED=1")
+                  ? "the server (yakcc mcp, run again)"
+                  : "yakcc mcp's first process"
+                : (cmd[0] ?? "?").split("/").pop();
+            out.push({ pid: Number(pid), what });
+          } catch {
+            // Ended between the listing and the read.
+          }
+        }
+        return out;
+      };
+      const ended = {};
+      for (const when of ["warm-up", "readable pass"]) {
+        // The index as a clone of the project has it, not built here yet: the warm-up builds it.
+        rmSync(join(dir, ".yakcc", "module-index.cache.json"), { force: true });
+        try {
+          ended[when] = await mcpSession(
+            entry,
+            async (request, pgid) => {
+              if (when === "warm-up") await sleep(5_000);
+              else {
+                await request(
+                  "tools/call",
+                  {
+                    name: "yakcc_get_module",
+                    arguments: {
+                      id: "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+                      into: "src/exit.ts",
+                    },
+                  },
+                  240_000,
+                );
+                // Its readable passes run in their worker now.
+                await sleep(3_000);
+              }
+              // Each process of the group, by its command, and when it ended: the server itself,
+              // and \`npx\`'s \`npm exec\` and shell around it.
+              const members = groupMembers(pgid);
+              const t0 = Date.now();
+              process.kill(-pgid, "SIGTERM");
+              // Ended means exited: a process whose shell parent ended first is a zombie until
+              // something reaps it, still in /proc and still answering kill(0), for 1.6 s here.
+              const ended = (pid) => {
+                try {
+                  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+                  return stat.slice(stat.lastIndexOf(")") + 2).startsWith("Z");
+                } catch {
+                  return true;
+                }
+              };
+              const gone = new Map();
+              while (gone.size < members.length && Date.now() - t0 < 30_000) {
+                for (const m of members)
+                  if (!gone.has(m.pid) && ended(m.pid)) gone.set(m.pid, Date.now() - t0);
+                await sleep(20);
+              }
+              const all = Date.now() - t0;
+              const each = members.map((m) => `${m.what} ${gone.get(m.pid) ?? all} ms`);
+              // Measured on the server itself, or not at all.
+              const server = members.some((m) => m.what.startsWith("the server"));
+              return { all, each, server };
+            },
+            dir,
+          );
+        } catch (e) {
+          return { ok: false, detail: `${when}: ${e.message}` };
+        }
+      }
+      const said = Object.entries(ended)
+        .map(
+          ([when, r]) =>
+            `during the ${when} in ${r.all >= 30_000 ? "over 30 s" : `${r.all} ms`} (${r.each.join(", ")})`,
+        )
+        .join("; ");
+      if (!Object.values(ended).every((r) => r.server))
+        return { ok: false, detail: `the server's own process was not in the group: ${said}` };
+      return {
+        ok: Object.values(ended).every((r) => r.all < 2_000),
+        detail: `gone after SIGTERM ${said} (bar 2,000 ms)`,
+      };
     },
   },
   {
@@ -8007,6 +8147,9 @@ const STEPS = [
           input: JSON.stringify({ transcript_path: transcript, cwd: dir }),
         });
         if (ended.code !== 0) return { ok: false, detail: `hook-end exited ${ended.code}` };
+        const outlived = sessionOutlived
+          ? "; the server outlived its SIGTERM by 10 s and was killed"
+          : "";
         const funnel = join(telemetry, "funnel");
         const text = (existsSync(funnel) ? readdirSync(funnel) : [])
           .map((f) => readFileSync(join(funnel, f), "utf8"))
@@ -8019,7 +8162,7 @@ const STEPS = [
         const end = events.find((e) => e.kind === "session.end");
         const says = kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).sort();
         if (says.join("; ") !== "gone; unchanged, called")
-          return { ok: false, detail: `kept: ${says.join("; ") || "none"}` };
+          return { ok: false, detail: `kept: ${says.join("; ") || "none"}${outlived}` };
         if (end?.fetched !== 2)
           return { ok: false, detail: `session.end: ${JSON.stringify(end ?? null)}` };
         const leaked = ["src/kept.ts", "dropped.ts", dir, picked.name].filter((f) =>

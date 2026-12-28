@@ -170,6 +170,7 @@
   "shave-refreshes-index": 60,
   "fetch-within-budget": 235,
   "server-memory": 125,
+  "mcp-exits-on-sigterm": 190,
   "card-size-bounds-fetch": 150,
   "first-fetch-fast": 3
 }

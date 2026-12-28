@@ -187,10 +187,16 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     // Spend and work (#2457): the same function the collector's and the lab's analyses use.
     const spend = record !== undefined ? transcriptSpend(record.text) : undefined;
     const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
-    const kept = settleFetches(projectRoot, read ? { written: read.written } : {});
     const recorder =
       options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
-    for (const k of kept) recorder.record("kept", { ...k });
+    // Recorded before the entries leave the ledger (the steward, #1667 12-28 11:40): nothing is
+    // removed from it before what it stood for is written down.
+    const kept = settleFetches(projectRoot, {
+      ...(read ? { written: read.written } : {}),
+      emit: (settled) => {
+        for (const k of settled) recorder.record("kept", { ...k });
+      },
+    });
     // The fetches the session kept and the ones it removed (#2634 item 10): the spend report counts
     // reuse from this event, so a module fetched and then removed is not counted as reused.
     const removedCount = kept.filter((k) => k.verdict === "gone").length;
