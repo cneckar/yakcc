@@ -1937,9 +1937,11 @@ const STEPS = [
       // the bundle ever drifts from the model the seed was built with, search quietly degrades and
       // nothing else would say so. A contract's vector is the embedding of its canonical JSON text
       // (`generateEmbedding`), which the registry keeps as `spec_canonical_bytes`; a query with that
-      // text as its whole behavior embeds exactly it. The seed's vectors were made in batches, so
-      // even the unbundled embedder is not exact: over 300 seeded contracts, 12-28, its distance to
-      // the stored vector was at most 0.082 (median 0.004), and the bundle's matched it to 1e-4.
+      // text as its whole behavior embeds exactly it. Machine variance, not drift (cneckar/yakcc#2772):
+      // the model is int8, and a CPU's kernel path moves the vector a little and always the same
+      // way. On one kind of CI runner the stored vectors come back to 6e-6; on the other kind, and
+      // here, the largest of these twenty is 0.081776 every time (over 300 contracts at most 0.082,
+      // median 0.004), and the bundle matches the unbundled embedder to 1e-4. Hence 0.1.
       // A different model, tokenizer or pooling lands near 1 or more.
       const require = createRequire(join(project, "package.json"));
       const Database = require("better-sqlite3");
