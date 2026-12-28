@@ -2984,21 +2984,9 @@ const STEPS = [
       // fetch ledger beside it ("kept: none" on cneckar/yakcc#2763). Bar stated before the fix:
       // 2 s; with the fix, 0.03 to 0.19 s here, idle or with four busy cores.
       if (process.platform === "win32") return { ok: false, detail: "needs process groups" };
-      const dir = join(scratch, "mcp-exit");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
-      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
-      const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
-      const made = go(["init", "--local", "--ide", "claude-code"]);
-      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
-      // A user's own packages, so the server has roots to embed and readable passes to run.
-      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
-      for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
-        const sh = go(["shave", join(fixture, pkg), "--offline"]);
-        if (sh.code !== 0) return { ok: false, detail: `shave ${pkg} ${failedWith(sh, 3)}` };
-      }
-      const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
-      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const made = shavedServerProject();
+      if (made.error) return { ok: false, detail: made.error };
+      const { dir, entry } = made;
       const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
       // The processes of a group, named by what they run.
       const groupMembers = (pgid) => {
@@ -3091,6 +3079,57 @@ const STEPS = [
       return {
         ok: Object.values(ended).every((r) => r.all < 2_000),
         detail: `gone after SIGTERM ${said} (bar 2,000 ms)`,
+      };
+    },
+  },
+  {
+    id: "lookup-during-index-build",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "A lookup sent while a new server builds the project's search index is answered within the first lookup's bar, 5 s, not after the build",
+    async run() {
+      // The steward, #1667 12-28 12:40: the index build held the server's main thread, so "a
+      // lookup sent while a project's index is building waited for the whole build, which is what
+      // a user does in the first minute after `init` or a shave". The project is
+      // shavedServerProject's, its index removed as a clone of it has it, so the warm-up builds it.
+      const made = shavedServerProject();
+      if (made.error) return { ok: false, detail: made.error };
+      const { dir, entry } = made;
+      const index = join(dir, ".yakcc", "module-index.cache.json");
+      rmSync(index, { force: true });
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      let got;
+      try {
+        got = await mcpSession(
+          entry,
+          async (request) => {
+            const t0 = Date.now();
+            // When the index is written, watched while the lookup runs.
+            let builtAt = null;
+            const watch = setInterval(() => {
+              if (builtAt === null && existsSync(index)) builtAt = Date.now() - t0;
+            }, 50);
+            try {
+              // Into the warm-up: the index build starts once the server is up.
+              await sleep(3_000);
+              const sent = Date.now() - t0;
+              const building = !existsSync(index);
+              const ms = await timedLookup(request, LOOKUP_NEEDS[0]);
+              while (builtAt === null && Date.now() - t0 < 300_000) await sleep(100);
+              return { ms, sent, building, builtAt };
+            } finally {
+              clearInterval(watch);
+            }
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+      return {
+        ok: got.building && got.ms <= 5_000,
+        detail: `${got.building ? "" : "the index was already built when the lookup was sent, so it was not measured during a build; "}sent at ${(got.sent / 1000).toFixed(1)} s, answered in ${(got.ms / 1000).toFixed(1)} s (bar 5 s); the index was written at ${got.builtAt === null ? "no time within 300 s" : `${(got.builtAt / 1000).toFixed(1)} s`}`,
       };
     },
   },
@@ -11808,6 +11847,31 @@ const STEPS = [
 ];
 
 // ---------------------------------------------------------------------------
+
+/**
+ * A project with a user's own packages shaved into it (a seeded `init --local`, then `yakcc shave`
+ * of semver and of validator), so a new server there has roots to embed and readable passes to
+ * run: `mcp-exits-on-sigterm` and `lookup-during-index-build`. Made once per run.
+ */
+let shavedServer;
+function shavedServerProject() {
+  if (shavedServer !== undefined) return shavedServer;
+  const dir = join(scratch, "shaved-server");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+  symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+  const go = (args) => yakcc(args, { cwd: dir, timeout: 900_000 });
+  const made = go(["init", "--local", "--ide", "claude-code"]);
+  if (made.code !== 0) return (shavedServer = { error: `init ${failedWith(made, 3)}` });
+  const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+  for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
+    const sh = go(["shave", join(fixture, pkg), "--offline"]);
+    if (sh.code !== 0) return (shavedServer = { error: `shave ${pkg} ${failedWith(sh, 3)}` });
+  }
+  const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+  if (entry === undefined) return (shavedServer = { error: ".mcp.json has no yakcc server" });
+  return (shavedServer = { dir, entry });
+}
 
 function pack() {
   const given = flag("--tarball");
