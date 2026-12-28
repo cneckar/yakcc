@@ -3775,6 +3775,38 @@ export function makeFindModulesTool(
               decision: "unverified",
               why: `none of the candidates was run: the time budget ran out first (${notRun} not run). Decide by reading, or write it yourself`,
             } as typeof decided;
+          // Examples that all expect one result (#2347, the steward 01:45 UTC 12-28) show nothing a
+          // candidate that returns that result anywhere would not also show: on set 1's iban-valid,
+          // four valid IBANs expecting true decided reuse of semver-parser's isString. No reuse or
+          // ambiguous is decided from them; the answer asks for an example whose result differs (a
+          // throw counts as one). The cards still show.
+          const results = new Set(
+            examples.map((e) =>
+              e.throws === true ? "throws" : "returns" in e ? valueKey(e.returns) : "?",
+            ),
+          );
+          if (
+            (decided.decision === "reuse" || decided.decision === "ambiguous") &&
+            examples.length >= MIN_EXAMPLES &&
+            results.size === 1 &&
+            // A function given the same arguments each time (a nullary one) has one result to give.
+            new Set(examples.map((e) => JSON.stringify(e.args))).size > 1 &&
+            !results.has("throws") &&
+            !results.has("?")
+          )
+            decided = {
+              decision: "same-result-examples",
+              why: `every example expects the same result (${shownKey([...results][0] as string)}), so a candidate that reproduces them shows nothing about your need. Add an example whose result differs (for a check, one that fails) and call again`,
+            } as unknown as typeof decided;
+          // A reuse decided while the budget left candidates unrun says how many ran and how many
+          // did not (the steward 01:45 UTC 12-28): "the only one of those run", not "the only one".
+          else if (decided.decision === "reuse" && notRun > 0) {
+            const ran = [...runs.values()].filter((r) => r.executable === true).length;
+            decided = {
+              ...decided,
+              why: `${String(decided.why).replace("the only candidate that reproduces every example", `the only one of the ${ran} candidates run that reproduces every example`)}; ${notRun} were not run within the time budget`,
+            } as typeof decided;
+          }
           // Nothing reproduces the examples, but some return values of the same shape on every one
           // they fail (#2347 (ii)): the session's expected values may be the wrong ones. Their outputs
           // are shown beside them, with each one's contract line; nothing is decided.
