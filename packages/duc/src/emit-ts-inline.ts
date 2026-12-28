@@ -704,20 +704,27 @@ function inlineStages(
       : p(elseAfterExit)(
           p(resultReturns)(p(returnStates)(p(resultReturns)(p(updatesOnName)(text)))),
         );
+  const earlyJoins = (text: string): string =>
+    options.joins === false ? text : p(earlyReturns)(p(elseAfterExit)(p(resultReturns)(text)));
   // A return state taken in an `else` arm, once the rounds have written its condition's value in
   // place, leaves that arm one `if`: written `else if`.
   return p(elseIfChains)(
     r(true)(
-    p(selfAssignments)(
-      joins(
-        r(true)(
-          p(negatedBranches)(
-            p(elseIfChains)(
-              p(armStarts)(
-                p(onceBindings)(
-                  p(keyNamedFunctions)(
-                    p(moduleBindings)(
-                      p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+      p(selfAssignments)(
+        p(exhaustiveSwitches)(
+          joins(
+            r(true)(
+              p(negatedBranches)(
+                earlyJoins(
+                  p(elseIfChains)(
+                    p(armStarts)(
+                      p(onceBindings)(
+                        p(keyNamedFunctions)(
+                          p(moduleBindings)(
+                            p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -727,7 +734,6 @@ function inlineStages(
         ),
       ),
     ),
-    )
   );
 }
 
@@ -2653,6 +2659,124 @@ function liftedMoves(project: Project, code: string): string {
  * again and `tsc --strict` refuses the read after it. The statement goes, where the lift keeps the
  * function's graph.
  */
+/**
+ * A `switch` whose cases each return and that has no `default` (@nodii/retry's `applyJitter`,
+ * `switch (strategy) { case "none": return d; … }` over a union it covers), which the lift writes
+ * as a run of tests on the name, the last a join of `undefined` for the value none of them takes:
+ *
+ *     if (x === L1) { …; return A; }
+ *     …
+ *     let r = undefined;
+ *     if (x === Ln) { …; r = B; }
+ *     return r;
+ *
+ * written again as the `switch`, its last case `{ …; return B; }` and nothing after it, as the
+ * source wrote it (#2348). The checker then knows a `switch` over all of a union's members leaves
+ * no way out without a return, which it does not know of the run of `if`s, whose join it types
+ * `B | undefined`. Where the run ends the function's body, has two or more tests, each `x === L`
+ * on the same name with a different literal, each arm before the last ends in a return, nothing
+ * else reads or writes `r`, and the function lifts to the same graph (keptByLift).
+ */
+function exhaustiveSwitches(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const tested = (st: Node): { name: string; literal: string; arm: Node[] } | undefined => {
+    if (!Node.isIfStatement(st) || st.getElseStatement() !== undefined) return undefined;
+    const c = st.getExpression();
+    const then = st.getThenStatement();
+    if (!Node.isBlock(then) || !Node.isBinaryExpression(c)) return undefined;
+    if (c.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken) return undefined;
+    const l = c.getLeft();
+    const r = c.getRight();
+    if (!Node.isIdentifier(l) || !(Node.isStringLiteral(r) || Node.isNumericLiteral(r)))
+      return undefined;
+    return { name: l.getText(), literal: r.getText(), arm: then.getStatements() };
+  };
+  for (const body of file.getDescendantsOfKind(ts.SyntaxKind.Block)) {
+    const fn = body.getParent();
+    if (
+      fn === undefined ||
+      !(
+        Node.isFunctionDeclaration(fn) ||
+        Node.isFunctionExpression(fn) ||
+        Node.isArrowFunction(fn) ||
+        Node.isMethodDeclaration(fn)
+      )
+    )
+      continue;
+    if (functionAtom(fn, "") === undefined) continue;
+    const list = body.getStatements();
+    const [decl, last, ret] = list.slice(-3);
+    if (decl === undefined || last === undefined || ret === undefined) continue;
+    if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") continue;
+    const [d, ...more] = decl.getDeclarations();
+    if (d === undefined || more.length > 0 || !Node.isIdentifier(d.getNameNode())) continue;
+    if (d.getInitializer()?.getText() !== "undefined" || d.getTypeNode() !== undefined) continue;
+    const r = d.getName();
+    if (!Node.isReturnStatement(ret) || ret.getExpression()?.getText() !== r) continue;
+    const tail = tested(last);
+    if (tail === undefined) continue;
+    const set = tail.arm[tail.arm.length - 1];
+    if (set === undefined || !Node.isExpressionStatement(set)) continue;
+    const e = set.getExpression();
+    if (
+      !Node.isBinaryExpression(e) ||
+      e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      e.getLeft().getText() !== r
+    )
+      continue;
+    if (identifiersNamed(fn, r).length !== 3) continue;
+    // The run before it: tests on the same name, each arm ending in a return.
+    const run: { literal: string; arm: Node[] }[] = [];
+    for (let k = list.length - 4; k >= 0; k--) {
+      const t = tested(list[k] as Node);
+      if (t === undefined || t.name !== tail.name) break;
+      const end = t.arm[t.arm.length - 1];
+      if (end === undefined || !Node.isReturnStatement(end)) break;
+      run.unshift(t);
+    }
+    if (run.length === 0) continue;
+    const literals = [...run.map((t) => t.literal), tail.literal];
+    if (new Set(literals).size !== literals.length) continue;
+    const first = list[list.length - 3 - run.length] as Node;
+    const indent = " ".repeat(first.getStart() - first.getStartLinePos());
+    const lines = (arm: Node[], at: string): string =>
+      arm
+        .map((st) => {
+          const ls = st.getText().split("\n");
+          const base = " ".repeat(st.getStart() - st.getStartLinePos());
+          return ls
+            .map((l, n) =>
+              n === 0
+                ? `${at}${l}`
+                : `${at}${l.startsWith(base) ? l.slice(base.length) : l.trimStart()}`,
+            )
+            .join("\n");
+        })
+        .join("\n");
+    const caseOf = (literal: string, arm: Node[]): string =>
+      arm.length === 1
+        ? `${indent}  case ${literal}:\n${lines(arm, `${indent}    `)}`
+        : `${indent}  case ${literal}: {\n${lines(arm, `${indent}    `)}\n${indent}  }`;
+    const lastArm = [
+      ...tail.arm.slice(0, -1),
+      {
+        getText: () => `return ${e.getRight().getText()};`,
+        getStart: () => 0,
+        getStartLinePos: () => 0,
+      },
+    ] as unknown as Node[];
+    const text = `switch (${tail.name}) {\n${[...run.map((t) => caseOf(t.literal, t.arm)), caseOf(tail.literal, lastArm)].join("\n")}\n${indent}}`;
+    const item: Checked = {
+      key: String(first.getStart()),
+      edits: [{ pos: first.getStart(), end: ret.getEnd(), text }],
+    };
+    byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
 function selfAssignments(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const byFn = new Map<Node, Checked[]>();
