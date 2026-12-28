@@ -189,7 +189,9 @@ jobs:
       - name: Packed install works out of the box (#1653)
         # A gate, unlike the walkthrough: init writes a working MCP entry, an MCP client lists the
         # yakcc tools, yakcc_resolve returns a seeded atom, and uninstall --purge returns the
-        # project to its starting tree.
+        # project to its starting tree. Since 12-28 (the steward, #1667 15:40) also on every
+        # system: `yakcc query`, yakcc_find_modules with examples, the session-end hook recording a
+        # kept fetch, and `yakcc stats --funnel`; the seconds each takes go to the job's summary.
         run: node bench/v0-release-smoke/packed-install.mjs
 
   # @decision DEC-V0-RELEASE-SMOKE-CI-WINDOWS-001

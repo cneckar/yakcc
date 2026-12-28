@@ -10,6 +10,9 @@
  *   4. `yakcc --version` is the packed build's, and `roots` and `emit` run: a small file shaved
  *      offline is listed as a root, and emits to TypeScript (#2346, exit criterion 1);
  *   5. `yakcc uninstall --purge` returns the project to its starting tree.
+ * And on every system (the steward, #1667 12-28 15:40): `yakcc query` finds the README's bytes
+ * function, `yakcc_find_modules` with examples decides, the session-end hook records a fetched
+ * module kept and called, and `yakcc stats --funnel` reports that session.
  * Unlike smoke.mjs, a failure here exits 1: this is the gate the issue asks for.
  *
  * Expects `packages/cli` built for publishing (tsup, copy-seed-blocks, sync-publish-assets).
@@ -49,7 +52,19 @@ mkdirSync(project);
 mkdirSync(join(home, ".claude"), { recursive: true });
 // A fresh install fetches its embedding model once (seed); the MCP client is air-gapped so that
 // yakcc_lookup answers from the project's registry alone, not the commons.
-const env = { ...process.env, HOME: home, USERPROFILE: home };
+// The funnel's events go to a directory of this run's own, read back by the kept and stats checks.
+const telemetry = join(work, "telemetry");
+const env = { ...process.env, HOME: home, USERPROFILE: home, YAKCC_TELEMETRY_DIR: telemetry };
+/** Seconds each added check takes, for the job's summary (the steward, #1667 12-28 15:40). */
+const added = [];
+const timed = async (name, f) => {
+  const t0 = performance.now();
+  try {
+    return await f();
+  } finally {
+    added.push([name, (performance.now() - t0) / 1000]);
+  }
+};
 // On Windows npm and npx are .cmd shims, which only a shell runs (the macOS, Linux and Windows
 // jobs all run this, #2346).
 const run = (cmd, args, opts = {}) =>
@@ -127,6 +142,38 @@ check(
   readFileSync(join(project, ".yakcc", "discovery-prompt.md"), "utf8").includes("yakcc_lookup"),
 );
 
+// A stranger's first command, from the README (#2346): roots by default, the bytes formatter in
+// the first three. The ship gate's query-finds-roots checks all three requests on Linux.
+await timed("yakcc query", () => {
+  const readme = readFileSync(resolve(here, "..", "..", "README.md"), "utf8");
+  const asked = [...readme.matchAll(/^yakcc query "([^"]+)"$/gm)]
+    .map((m) => m[1])
+    .find((q) => /bytes/.test(q));
+  let out = "";
+  try {
+    out =
+      asked === undefined
+        ? ""
+        : // Through the shell on Windows (run), which joins the arguments unquoted.
+          run(
+            "npx",
+            ["yakcc", "query", process.platform === "win32" ? `"${asked}"` : asked, "--top", "3"],
+            { timeout: 300_000 },
+          );
+  } catch (e) {
+    out = String(e.stdout ?? "") + String(e.stderr ?? e.message);
+  }
+  const top = out.split("\n").filter((l) => /^\d+\. /.test(l));
+  check(
+    "yakcc query finds the README's bytes formatter in its first three",
+    top.some((l) => /root=bytes@[^/]+\/index\.js#(format|bytes)\b/.test(l)),
+    asked === undefined
+      ? "the README has no query about bytes"
+      : top.map((l) => /root=(\S+)/.exec(l)?.[1] ?? l.slice(0, 40)).join(", ") ||
+          out.trim().split("\n").at(-1)?.slice(0, 200),
+  );
+});
+
 const client = new Client({ name: "packed-install-smoke", version: "0" });
 await client.connect(
   new StdioClientTransport({
@@ -197,6 +244,72 @@ check(
           .slice(0, 200)
       : `${written.length} characters in ${into}`,
 );
+// The full surface's search with examples (YAKCC_MCP_TOOLS=all serves it; the default serves the
+// lookup above): it runs the candidates and decides. A second server, as a client that asks for
+// every tool starts it.
+await timed("yakcc_find_modules with examples", async () => {
+  const full = new Client({ name: "packed-install-smoke-all", version: "0" });
+  await full.connect(
+    new StdioClientTransport({
+      command: mcp.command,
+      args: mcp.args,
+      cwd: project,
+      env: { ...env, YAKCC_MCP_TOOLS: "all" },
+      stderr: "ignore",
+    }),
+  );
+  try {
+    const found = await full.callTool(
+      {
+        name: "yakcc_find_modules",
+        arguments: {
+          need: "Format a number of bytes as a human-readable string like 1.31KB.",
+          examples: [
+            { args: [1337], returns: "1.31KB" },
+            { args: [0], returns: "0B" },
+          ],
+        },
+      },
+      undefined,
+      { timeout: 300_000 },
+    );
+    const said = (found.content ?? []).map((c) => c.text ?? "").join("");
+    let r = {};
+    try {
+      r = JSON.parse(said);
+    } catch {
+      r = { error: said.slice(0, 200) };
+    }
+    check(
+      "yakcc_find_modules with examples runs the candidates and decides reuse of a seeded atom",
+      !found.isError && r.decision === "reuse" && String(r.id).startsWith("bytes@"),
+      `${r.decision ?? r.error} ${r.id ?? ""}`.trim(),
+    );
+  } finally {
+    await full.close();
+  }
+});
+// A module handed over as text (no `into`), which the model writes itself: only the session-end
+// hook, reading what was written from the transcript, can say what became of it (#2031).
+const keptFile = join(project, "lib", "kept.ts");
+const handed = decided
+  ? await client.callTool({ name: "yakcc_get_module", arguments: { id: decided } }, undefined, {
+      timeout: 300_000,
+    })
+  : undefined;
+const handedSource = (() => {
+  try {
+    return JSON.parse((handed?.content ?? []).map((c) => c.text ?? "").join("")).definitions?.[0]
+      ?.source;
+  } catch {
+    return undefined;
+  }
+})();
+const calledName = decided?.split("#").at(-1) ?? "none";
+if (typeof handedSource === "string") {
+  mkdirSync(dirname(keptFile), { recursive: true });
+  writeFileSync(keptFile, `${handedSource}\nexport const shown = ${calledName}(1337);\n`);
+}
 await client.close();
 rmSync(join(project, "src"), { recursive: true, force: true });
 
@@ -264,6 +377,87 @@ check(
   ended.code === 0,
   ended.code === 0 ? "" : why(ended),
 );
+/** Every funnel event this run recorded. */
+const funnelEvents = () => {
+  const dir = join(telemetry, "funnel");
+  return (existsSync(dir) ? readdirSync(dir) : [])
+    .flatMap((f) => readFileSync(join(dir, f), "utf8").split("\n"))
+    .filter(Boolean)
+    .flatMap((l) => {
+      try {
+        return JSON.parse(l).events ?? [];
+      } catch {
+        return [];
+      }
+    });
+};
+// The module handed over as text, written by the model into lib/kept.ts and called there: the
+// session-end hook reads the write from the transcript and records it kept (#2031).
+await timed("hook-end records a kept fetch", () => {
+  const transcriptKept = join(work, "transcript-kept.jsonl");
+  writeFileSync(
+    transcriptKept,
+    `${JSON.stringify({
+      type: "assistant",
+      message: {
+        content: [
+          {
+            type: "tool_use",
+            id: "g1",
+            name: "mcp__yakcc__yakcc_get_module",
+            input: { id: decided },
+          },
+          {
+            type: "tool_use",
+            id: "w1",
+            name: "Write",
+            input: {
+              file_path: keptFile,
+              content: existsSync(keptFile) ? readFileSync(keptFile, "utf8") : "",
+            },
+          },
+        ],
+      },
+    })}\n`,
+  );
+  const settled = hook("SessionEnd", {
+    hook_event_name: "SessionEnd",
+    reason: "exit",
+    transcript_path: transcriptKept,
+  });
+  const kept = funnelEvents().filter((e) => e.kind === "kept");
+  check(
+    "the session-end hook records a module the model wrote and called as kept",
+    settled.code === 0 && kept.some((k) => k.verdict === "unchanged" && k.called === true),
+    settled.code !== 0
+      ? why(settled)
+      : typeof handedSource !== "string"
+        ? `the fetch without into gave no source: ${JSON.stringify(handed?.content ?? null).slice(0, 160)}`
+        : `kept: ${kept.map((k) => `${k.verdict}${k.called ? ", called" : ""}`).join("; ") || "none"}`,
+  );
+});
+rmSync(join(project, "lib"), { recursive: true, force: true });
+// What this run recorded, as `yakcc stats --funnel` reports it (#2032).
+await timed("yakcc stats --funnel", () => {
+  let report;
+  let said = "";
+  try {
+    said = run("npx", ["yakcc", "stats", "--funnel", "--json"]);
+    report = JSON.parse(said).groups?.[0]?.report;
+  } catch (e) {
+    said = String(e.stderr ?? e.message);
+  }
+  const m = report?.metrics ?? {};
+  const decidedRate = m["reuse.decided-per-search"];
+  const keptRate = m["cheaper.kept-per-fetch"];
+  check(
+    "yakcc stats --funnel reports the session: its searches decided and its fetch kept",
+    report !== undefined && report.sessions >= 1 && decidedRate?.num >= 1 && keptRate?.num >= 1,
+    report === undefined
+      ? said.trim().slice(0, 200)
+      : `sessions ${report.sessions}; decided ${decidedRate?.num}/${decidedRate?.den}; kept ${keptRate?.num}/${keptRate?.den}`,
+  );
+});
 
 // The launcher where the CLI is not installed (the steward's ruling 2 of 12-23 20:40): a teammate
 // who cloned the project and installed nothing. `.yakcc/hook.mjs` finds no @yakcc/cli and runs
@@ -483,5 +677,18 @@ check(
     ? (globalInit.stderr.split("\n").find((l) => l.includes("global mode")) ?? "no notice")
     : `exit ${globalInit.status}`,
 );
+
+const addedTable = [
+  `Time the checks added on 12-28 take on ${process.platform}-${process.arch}:`,
+  "",
+  "| Check | Seconds |",
+  "|---|---:|",
+  ...added.map(([name, s]) => `| ${name} | ${s.toFixed(1)} |`),
+  `| all four | ${added.reduce((a, [, s]) => a + s, 0).toFixed(1)} |`,
+  "",
+].join("\n");
+console.log(addedTable);
+if (process.env.GITHUB_STEP_SUMMARY)
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${addedTable}\n`);
 
 process.exit(failures.length === 0 ? 0 : 1);
