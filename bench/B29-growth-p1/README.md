@@ -39,6 +39,13 @@ The registry is what a user starts with: `yakcc init --local` in a fresh git rep
    - the machine stage (other time zones and locales).
 
    The licence, integrity and catalog stages are a package's, so a session has none.
+
+   **The experiment's admission** (the steward's agreement of 19:45 UTC 12-28 on #1667) differs from the pack's in one named constant, `BUDGET` in `measure.mjs`:
+   - The session's own examples come first: the four the lookup is given are the published module's test file, which the differential seeds from.
+   - Up to 2,000 generated calls are checked against the session's module (`YAKCC_DIFFERENTIAL_RUNS`), where the pack draws 200. The floor of 50 exercising calls is unchanged.
+   - An admitted root keeps a sample of its agreed calls as its tests (`tests.json` beside its emit in the work directory), each call once, at most 200, taken in turn from each distinct answer, so the most common answer cannot fill the set. The row records `tests` and `answers`.
+
+   `--pack-budget` admits as the pack does, as the 12-28 results below were measured.
 4. **`yakcc_check_duplicates`** runs on each root, with the session's code, the root's name, the need as its description, and the stored root. Equivalent and near neighbors are recorded as links, as the tool records them for a user. We note whether each neighbor is a starter-pack root or an earlier session's.
 
 ## Results
@@ -58,10 +65,10 @@ The full report is on #2793. In short:
 - **Duplicate check, links to an earlier session:** 26 today (19 of them the same task).
 - **Lookup:** each second session's names the first session's function, 15 of 15, and decides `reuse` on it in 14. Two first sessions reused another task's session code.
 
-**Since then, on main:**
-- #2797 is merged: a verdict needs agreement outside the most common answer. Rerun over the same 56 roots, it turns the 4 wrong links to `different`, with counterexamples 4, 16 and 400. All 24 correct starter-pack links and all 25 session links are kept.
-- #2795 is merged after it.
+**Since then:**
+- #2797 merged, as a verdict needing agreement outside the most common answer. Rerun over the same 56 roots, it turned the 4 wrong links to `different` (counterexamples 4, 16 and 400) and kept all 24 correct starter-pack links and all 25 session links. #2795 merged after it.
+- **Both are being reverted by #2805:** B15's replay lost detections (137 targets found equivalent or near, against 118). The rule that removed `isLeapYear`≡`isZero` also removed true matches between predicates that answer one value on almost every input (lane:reuse, #1667 20:55). With the revert, a seeded project again has no fingerprints for the pack, as in `results/today.json`.
 - s12's emit refusal is fixed by #2799.
-- The exercise refusals and a proposal for what seeds an experiment atom's tests are on #2793: 14 of the 15 pass the same floor at 2,000 calls.
+- The exercise refusals: 14 of the 15 pass the same floor at 2,000 calls (#2793). That is the experiment's admission above.
 
 `results/today-no-examples.json` is the first pass, without the sessions' examples as tests: almost every `solve` reached 0 of 200 calls.

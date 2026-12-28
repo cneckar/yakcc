@@ -11,10 +11,11 @@
 // YAKCC_AIRGAP=1.
 //
 // Usage: node bench/B29-growth-p1/measure.mjs [--work <dir>] [--out results/run.json] [--select-only]
+//          [--pack-budget]
 //   (after `pnpm -r --filter '!@yakcc/website' build`)
 
-import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +31,8 @@ const { values } = parseArgs({
     work: { type: "string" },
     out: { type: "string" },
     "select-only": { type: "boolean" },
+    // Admit as the starter pack does (200 calls), as the 12-28 results were.
+    "pack-budget": { type: "boolean" },
   },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
@@ -136,11 +139,21 @@ export const needOf = (spec) =>
 const sessions = await selectSessions();
 if (values["select-only"]) {
   for (const s of sessions)
-    console.log(`${s.pkg}  ${s.arm} seed ${s.seed} ${s.model}  ${s.code.split("\n").length} lines  ${s.from}`);
+    console.log(
+      `${s.pkg}  ${s.arm} seed ${s.seed} ${s.model}  ${s.code.split("\n").length} lines  ${s.from}`,
+    );
   process.exit(0);
 }
 
 const env = { ...process.env, YAKCC_AIRGAP: "1" };
+/**
+ * The experiment's admission (the steward's agreement of 19:45 UTC 12-28 on #1667): the calls the
+ * differential may draw against the session's own module, where the pack draws 200. The floor of 50
+ * exercising calls is the pack's. A run with `--pack-budget` admits as the pack does.
+ */
+const BUDGET = 2000;
+/** The most tests an admitted root keeps: a sample of its agreed calls, balanced across answers. */
+const STORED_TESTS = 200;
 const ts = createRequire(join(REPO, "packages", "cli", "package.json"))("typescript");
 const { strictTypeScript } = await import(
   pathToFileURL(join(REPO, "packages", "duc", "dist", "index.js")).href
@@ -163,7 +176,12 @@ if (init.status !== 0) throw new Error(`init: ${init.stderr || init.stdout}`);
 const registryPath = join(project, ".yakcc", "registry.sqlite");
 const toolEnv = { ...env, YAKCC_REGISTRY_PATH: registryPath };
 const yakcc = (args, cwd = project) =>
-  spawnSync(process.execPath, [BIN, ...args], { cwd, env: toolEnv, encoding: "utf8", maxBuffer: 1 << 28 });
+  spawnSync(process.execPath, [BIN, ...args], {
+    cwd,
+    env: toolEnv,
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+  });
 const firstLine = (s) => (s ?? "").trim().split("\n")[0]?.slice(0, 240);
 
 /** One MCP tool call, in its own process with the project as its directory, as the server makes it. */
@@ -186,15 +204,44 @@ function tool(name, args) {
   }
 }
 
+/**
+ * The tests an admitted root keeps: its agreed calls (the differential's log, each call's arguments
+ * and outcome), each call once, at most STORED_TESTS, taken in turn from each distinct outcome so
+ * the most common one cannot fill the set (#2774, #2797). In the order the calls were made.
+ */
+function storedTests(log) {
+  const byOutcome = new Map();
+  const seen = new Set();
+  for (const [args, outcome] of log) {
+    if (seen.has(args)) continue;
+    seen.add(args);
+    if (!byOutcome.has(outcome)) byOutcome.set(outcome, []);
+    byOutcome.get(outcome).push({ args, outcome });
+  }
+  const groups = [...byOutcome.values()];
+  const tests = [];
+  for (let i = 0; tests.length < STORED_TESTS; i++) {
+    const before = tests.length;
+    for (const g of groups) if (i < g.length && tests.length < STORED_TESTS) tests.push(g[i]);
+    if (tests.length === before) break;
+  }
+  return tests;
+}
+
 /** The differential (and the machine stage) in its own process, as emit-check.mjs runs it. */
 function differential(file, name, closure, params, extraEnv) {
   const args = [join(SP, "differential.mjs"), file, name, closure];
   if (params !== undefined) args.push(params);
   const run = spawnSync(process.execPath, args, {
     encoding: "utf8",
-    timeout: 120_000,
-    maxBuffer: 1 << 28,
-    env: extraEnv === undefined ? env : { ...env, ...extraEnv, YAKCC_DIFFERENTIAL_LOG: "1" },
+    timeout: values["pack-budget"] ? 120_000 : 900_000,
+    maxBuffer: 1 << 30,
+    env: {
+      ...env,
+      ...(values["pack-budget"] ? {} : { YAKCC_DIFFERENTIAL_RUNS: String(BUDGET) }),
+      ...extraEnv,
+      YAKCC_DIFFERENTIAL_LOG: "1",
+    },
   });
   if (run.error !== undefined) return { ok: false, why: `did not finish: ${run.error.code}` };
   try {
@@ -216,7 +263,10 @@ function publish(dir, code, examples) {
   const src = join(dir, "declared");
   mkdirSync(pub, { recursive: true });
   mkdirSync(src, { recursive: true });
-  writeFileSync(join(src, "solution.ts"), code.replace(/^(?!export\b)((?:async\s+)?function\b|const\b|let\b)/gm, "export $1"));
+  writeFileSync(
+    join(src, "solution.ts"),
+    code.replace(/^(?!export\b)((?:async\s+)?function\b|const\b|let\b)/gm, "export $1"),
+  );
   mkdirSync(join(pub, "test"), { recursive: true });
   writeFileSync(
     join(pub, "test", "examples.test.js"),
@@ -244,10 +294,17 @@ function paramTypesOf(code) {
     if (ts.isFunctionDeclaration(st) && st.name) fns.push([st.name.text, st]);
     if (ts.isVariableStatement(st))
       for (const d of st.declarationList.declarations)
-        if (ts.isIdentifier(d.name) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer)))
+        if (
+          ts.isIdentifier(d.name) &&
+          d.initializer &&
+          (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))
+        )
           fns.push([d.name.text, d.initializer]);
     for (const [name, f] of fns)
-      out.set(name, f.parameters.map((q) => (q.type ? q.type.getText(sf) : "unknown")));
+      out.set(
+        name,
+        f.parameters.map((q) => (q.type ? q.type.getText(sf) : "unknown")),
+      );
   }
   return out;
 }
@@ -314,12 +371,14 @@ for (const s of sessions) {
     const emit = (d) => yakcc(["emit", rootId, "--target", "ts", "-o", d]);
     const first = emit(join(out, "a"));
     const admit = () => {
-      if (first.status !== 0) return { stage: "emit", why: firstLine(first.stderr || first.stdout) };
+      if (first.status !== 0)
+        return { stage: "emit", why: firstLine(first.stderr || first.stdout) };
       const text = readFileSync(join(out, "a", "closure.ts"), "utf8");
       const again = emit(join(out, "b"));
       if (again.status !== 0 || readFileSync(join(out, "b", "closure.ts"), "utf8") !== text)
         return { stage: "deterministic", why: "a second emit differs" };
-      if (/^\s*import\b/m.test(text)) return { stage: "imports", why: firstLine(text.match(/^\s*import\b.*$/m)?.[0]) };
+      if (/^\s*import\b/m.test(text))
+        return { stage: "imports", why: firstLine(text.match(/^\s*import\b.*$/m)?.[0]) };
       let typed;
       try {
         typed = strictTypeScript(text);
@@ -336,12 +395,20 @@ for (const s of sessions) {
         contractTyped: true,
         work,
       });
-      if (surface.signature === undefined) return { stage: "untyped surface", why: "no declaration of it" };
-      const against = checkAgainstDeclaration(typed, r.name, surface.signature, join(out, "declared.ts")).error;
-      if (against !== undefined) return { stage: "untyped surface", why: String(against).slice(0, 240) };
+      if (surface.signature === undefined)
+        return { stage: "untyped surface", why: "no declaration of it" };
+      const against = checkAgainstDeclaration(
+        typed,
+        r.name,
+        surface.signature,
+        join(out, "declared.ts"),
+      ).error;
+      if (against !== undefined)
+        return { stage: "untyped surface", why: String(against).slice(0, 240) };
       const params = differentialParams(surface.signature);
       const agrees = differential(file, r.name, join(out, "a", "closure.ts"), params);
       one.exercised = agrees.exercised;
+      one.calls = agrees.log?.length;
       if (agrees.loadable === false) return { stage: "not loadable", why: agrees.why };
       if (!agrees.ok) {
         const exercise = agrees.exercised !== undefined && /^exercised by/.test(agrees.why ?? "");
@@ -350,8 +417,14 @@ for (const s of sessions) {
           why: [agrees.why, agrees.counterexample].filter(Boolean).join(": ").slice(0, 240),
         };
       }
-      const machine = machineCheck((e) => differential(file, r.name, join(out, "a", "closure.ts"), params, e));
+      const machine = machineCheck((e) =>
+        differential(file, r.name, join(out, "a", "closure.ts"), params, e),
+      );
       if (!machine.ok) return { stage: "machine", why: machine.why.slice(0, 240) };
+      const tests = storedTests(agrees.log ?? []);
+      writeFileSync(join(out, "tests.json"), `${JSON.stringify(tests, null, 1)}\n`);
+      one.tests = tests.length;
+      one.answers = new Set(tests.map((t) => t.outcome)).size;
       return undefined;
     };
     const refused = admit();
@@ -397,8 +470,12 @@ for (const s of sessions) {
       roots: row.roots,
       admitted: row.perRoot.filter((p) => p.admitted).length,
       refused: row.perRoot.filter((p) => p.refused).map((p) => `${p.name}:${p.refused.stage}`),
-      dupErrors: row.perRoot.filter((p) => p.duplicates.error).map((p) => `${p.name}:${String(p.duplicates.error).slice(0, 80)}`),
-      dups: row.perRoot.flatMap((p) => p.duplicates.neighbors.map((n) => `${p.name}~${n.id}:${n.verdict}`)),
+      dupErrors: row.perRoot
+        .filter((p) => p.duplicates.error)
+        .map((p) => `${p.name}:${String(p.duplicates.error).slice(0, 80)}`),
+      dups: row.perRoot.flatMap((p) =>
+        p.duplicates.neighbors.map((n) => `${p.name}~${n.id}:${n.verdict}`),
+      ),
     }),
   );
 }
