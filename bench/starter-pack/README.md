@@ -2155,6 +2155,29 @@ each build, on the fetched text (`readable.json`; 0 refused):
 18 locks move by emitted bytes, re-recorded; no other bar moves. The 38 left are listed by class in
 DEC-SHAVE-TYPED-ARRAYS-001.
 
+**A return alone in its arm (12-27).** The lifter writes `if (c) return [X];` with nothing else in
+its arm as selects with no `if`: `F = c ? true : G;` and, where it returns a value,
+`T = c ? X : U;` beside it. `returnStates` takes that point as it takes an `if`: `if (c) { return X; }`,
+then `F = G;` and `T = U;`, and the fold that follows. Where that leaves an `else` arm one `if`, it
+is written `else if` (`elseIfChains` runs again after the joins; without it `checkSeed64` read
+`} else { if (…) }`, the `elseIf` bar 0, caught by the first measure). **Bar, stated before the
+measure (#1667, 12-27 14:40): at least 6 of the 8 select-form returns go; fetch-is-emit 200 of 200,
+0 and 0; nothing the return states took comes back. Met: 6 go**, measured against main at 9e344e51
+on the same fresh shave of the 58 packages: pure-xxhash's `checkSeed64` reads
+`} else if (typeof seed === "bigint") { if ((seed >= 0n) && (seed <= 0xffffffffffffffffn)) { return; } }`
+(2 roots, `$v18$` and `$v4$` go) and is-ip's `readSeparator`
+`if (undefined === self.readGivenChar(sep)) { return; }` (4 roots, one `$` let each). diff's two in
+`applyPatches` stay: that function is kept or refused whole, and something else in it lifts apart.
+Only those 6 roots' text changes; 6 locks move, re-recorded; fetch-is-emit 200 of 200 the same, 0
+and 0, on both sides.
+
+| Readable (`readable.json`), same shave | main (9e344e51) | This change |
+|---|---:|---:|
+| `$` locals | 5,400 | 5,392 |
+| Locals | 9,529 | 9,521 |
+| Lines | 28,807 | 28,791 |
+| `else { if … }` | 0 | 0 |
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
