@@ -8979,7 +8979,7 @@ const RUNTIME_PRIMITIVES = new Set([
  * Whether a parameter is declared a primitive (#1370): its type is one (primitiveType), or a
  * lowering marked it so (PRIMITIVE_COMMENT). A rest parameter is an array.
  */
-function declaredPrimitive(param: import("ts-morph").ParameterDeclaration): boolean {
+export function declaredPrimitive(param: import("ts-morph").ParameterDeclaration): boolean {
   if (param.isRestParameter()) return false;
   return (
     primitiveType(param.getTypeNode()) ||

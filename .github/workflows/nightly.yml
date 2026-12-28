@@ -106,6 +106,41 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # none-replay: every none task of held-out sets 1-4 looked up against the pinned pack, each `reuse`
+  # judged on the task's cases; fails on a wrong reuse not in its known list, and prints that list's
+  # length in the summary so it can only be seen to grow (the steward, #2347 12-28 01:45 and 03:40).
+  # About 6 minutes on 4 cores (12-28): init, then 44 unhurried lookups.
+  none-replay:
+    name: no held-out none task is answered with a wrong reuse on the pinned pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - name: A project seeded with the pinned pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/nr"
+          cd "$RUNNER_TEMP/nr"
+          echo '{"mode":"local"}' > .yakccrc.json
+          node "$GITHUB_WORKSPACE/packages/cli/dist/bin.js" init --local --skip-hooks
+      - run: node bench/none-replay/replay.mjs --out "$RUNNER_TEMP/nr/none-replay.json" --summary "$GITHUB_STEP_SUMMARY"
+        env:
+          YAKCC_REGISTRY_PATH: ${{ runner.temp }}/nr/.yakcc/registry.sqlite
+      - name: Keep the rows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-none-replay
+          path: ${{ runner.temp }}/nr/none-replay.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ---------------------------------------------------------------------------
   # full-test — build, then every package's tests in turn (full suite, no numRuns reduction)
   # Tier-2 counterpart to pr-ci.yml's affected-package build-and-test job.
@@ -472,7 +507,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
+    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, none-replay, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
