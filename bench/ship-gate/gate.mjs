@@ -340,15 +340,17 @@ async function mcpSession(entry, calls, cwd = project) {
     child.stdin.write(
       `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
     );
-    let code;
-    void exited.then((c) => {
-      code = c;
+    let ended;
+    child.once("exit", (code, signal) => {
+      ended = { code, signal };
     });
     // The server's state, for a step that reports why it stopped hearing from it.
     const server = () => ({
-      alive: code === undefined,
-      code,
+      alive: ended === undefined,
+      how:
+        ended === undefined ? "" : ended.signal ? `signal ${ended.signal}` : `code ${ended.code}`,
       stderr: tail(stderr, 4),
+      said: stderr,
     });
     return await calls(request, child.pid, server);
   } finally {
@@ -2974,6 +2976,12 @@ const STEPS = [
         "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
         "validator@13.15.35/lib/isTaxID.js#csCzCheck",
       ];
+      // What the server says when a root's readable passes run past the worker's heap:
+      // `[mcp-registry] readable: <id> too large, the readable passes ran past the worker's N MB heap`.
+      const tooLargeIn = (said) =>
+        [...said.matchAll(/\[mcp-registry\] readable: (\S+) too large, (.*)/g)].map(
+          (m) => `${m[1]} (${m[2]})`,
+        );
       // The heaviest start a user meets: a project whose registry holds roots no server has made
       // runnable yet, and a fetch while it makes them. Right after `init` the warm-up has nothing to
       // do (init made the pack's roots runnable), and the server idles near 340 MB; after a shave of
@@ -3076,6 +3084,7 @@ const STEPS = [
               if (writes.length < ids.length + 1)
                 return {
                   warmUpUnfinished: true,
+                  tooLargeRoots: tooLargeIn(server().said),
                   server: server(),
                   writesAt: writes.map((w) => Math.round(w.t / 1000)),
                   fetches,
@@ -3109,6 +3118,7 @@ const STEPS = [
                   ]),
                 ),
                 fetches,
+                tooLargeRoots: tooLargeIn(server().said),
                 n: samples.length,
               };
             } finally {
@@ -3120,10 +3130,24 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: e.message };
       }
+      // Each cause by name (the steward, #1667 12-28 10:10): a root ended as too large is a failure
+      // (since cneckar/yakcc#2770 the worker's limit is real, and these roots were measured as
+      // affordable), the server gone is a crash, and only a running server still in its passes at
+      // the limit is slow.
+      if (got.tooLargeRoots.length > 0)
+        return {
+          ok: false,
+          detail: `ended as too large: ${got.tooLargeRoots.join("; ")}`,
+        };
+      if (got.warmUpUnfinished && !got.server.alive)
+        return {
+          ok: false,
+          detail: `the server exited (${got.server.how}) before the passes and the warm-up ended; stderr: ${got.server.stderr || "none"}; the cache was written ${got.writes} times of the ${ids.length + 1} expected, at ${got.writesAt.join(", ") || "-"} s (at most ${got.most.toFixed(0)} MB)`,
+        };
       if (got.warmUpUnfinished)
         return {
           ok: false,
-          detail: `${got.server.alive ? "the server was running" : `the server had exited (${got.server.code})`}; the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s, at ${got.writesAt.join(", ") || "-"} s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end); fetches: ${got.fetches.map((f) => `${f.id.split("#")[1]} ${f.wrote ? "written" : f.notReady ? "not ready" : "other"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}${got.server.stderr ? `; stderr: ${got.server.stderr}` : ""}`,
+          detail: `the passes or the warm-up were still running at 600 s; the cache was written ${got.writes} times of the ${ids.length + 1} expected (each fetched root's passes, then the warm-up) within 600 s, at ${got.writesAt.join(", ") || "-"} s (${got.n} samples; the server held at most ${got.most.toFixed(0)} MB, ${got.last.toFixed(0)} MB at the end); fetches: ${got.fetches.map((f) => `${f.id.split("#")[1]} ${f.wrote ? "written" : f.notReady ? "not ready" : "other"} in ${(f.ms / 1000).toFixed(1)} s`).join(", ")}${got.server.stderr ? `; stderr: ${got.server.stderr}` : ""}`,
         };
       const wrote = got.fetches.every((f) => f.wrote || f.notReady);
       // The step measures a fetch inside the warm-up: a warm-up over before the first fetch began
