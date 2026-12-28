@@ -188,3 +188,28 @@ rule. Plain records the receive check refused, so left out: react-native-uuid `v
 place). No lock moves on main: main's emit does not yet write a record's surface (lane:native's
 pull request does). A first measure missed `btoau`: a root a module statement holds has no function
 row, and its surface is now read from the contract its catalog entry names.
+
+**On the emit that writes a record's surface** (cneckar/yakcc#2763; `readable.mjs`, a fresh shave of
+the 58 packages):
+
+| | #2763 | with this change |
+|---|---:|---:|
+| surface reads `declared` | 168 | **196** |
+| `any` or `unknown` the declaration does not state | 16 | 0 |
+| other names | 15 | 0 |
+| other types | 0 | 3 |
+| not a function (act-patch `patch`, which leaves with its replacement) | 1 | 1 |
+| locks re-recorded, all by emitted bytes | | 55 |
+
+The 55: pure-xxhash 11, react-native-uuid 7, is-uuid 7, @chainsafe/is-ip 4, uuid 3, two each of
+semver-parser, exponential-backoff, diff, @tkh44/bytes, @suchipi/femver, @lukeed/ms and
+@js-fns/xxhash, one each of nine more. The three `other types` are the readable measure's, not the
+record's: `xxh32`, `xxh64` and `toHex` are declared `Uint8Array` and `seed?: T` where the admitted
+surface writes `Uint8Array<ArrayBufferLike>` and `seed: T | undefined`, the same type; the
+measure's mutual-assignability test is lane:native's to widen (the steward, 06:45 12-28).
+
+**The admitted surface follows a record that differs from it only by names** (the steward, 06:45
+12-28): the declaration's names are the surface a user reads. On the pack, one root:
+`@aegenet/belt-crc32`'s `l`, admitted as `l(r: string): number` from its minified source, whose
+`dist/bundle.d.ts` declares `(input: string) => number`; its surface is now `l(input: string):
+number`.
