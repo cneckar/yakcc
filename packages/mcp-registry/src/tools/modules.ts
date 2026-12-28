@@ -2510,6 +2510,7 @@ async function readableBy(
  * the same run); when they finish, `onDone` stores their text for the fetches after.
  */
 function startReadable(
+  id: string,
   key: string,
   text: string,
   path: string,
@@ -2531,6 +2532,9 @@ function startReadable(
       notReadyTold.delete(key);
       if (e instanceof Error && e.name === "ReadableTooLarge") {
         tooLarge.add(key);
+        // Said where it can be read (the steward, #1667 12-28 10:10): the ship gate's
+        // `server-memory` fails by name on a pinned root ended as too large.
+        process.stderr.write(`[mcp-registry] readable: ${id} too large, ${e.message}\n`);
         // The verdict is not saved (tooLarge), but the cache file is still written as each root's
         // passes end, whatever their outcome: the ship gate's `server-memory` counts those writes
         // to know the passes are over (lane:c, #1667 12-28, after cneckar/yakcc#2773).
@@ -2606,7 +2610,7 @@ export async function prepareFetch(
       const stored = storedFunctions(lowered.from ?? closure);
       if ((await seededTexts(path)).has(readableKey(entry.name, lowered.contents, stored, closure)))
         return;
-      startReadable(key, lowered.contents, lowered.path, stored, (done) =>
+      startReadable(id, key, lowered.contents, lowered.path, stored, (done) =>
         storeReadable(key, done, exportedInPlace),
       ).catch(() => {});
     } finally {
@@ -2714,7 +2718,7 @@ export async function emittedRoot(
         else if (tooLarge.has(key)) made = "too large";
         else {
           const contents = lowered.contents;
-          const job = startReadable(key, contents, lowered.path, stored, (done) =>
+          const job = startReadable(id, key, contents, lowered.path, stored, (done) =>
             storeReadable(key, done, exportedInPlace),
           );
           // The emitter's text, and its check that it lifts back, while the passes run on their
