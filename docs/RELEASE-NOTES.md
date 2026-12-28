@@ -109,6 +109,8 @@ The readable text is now most of what a fetch writes here (16 of 26 answers, aga
 
 The paired run after the morning's changes was the one this item waited on, and the item stays, with its number. What remains is the first fetch's wait on a large root and the size of a whole-module text, above.
 
+**Shaving a large C file can exceed Node's default heap; set `--max-old-space-size`.** Shaving C is outside this release (TypeScript first). Where Node's default heap limit is about 2 GB, which is what it picks on a machine with less than 16 GB of memory, `yakcc shave` of Node's `llhttp.c` (64 functions) runs out of heap after about a minute. With `NODE_OPTIONS=--max-old-space-size=4096` it stores all 64 in 211 s, peaking at about 4 GB (#2764, steward 04:10 UTC 12-28, #1667).
+
 ## The starter pack
 
 **200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
