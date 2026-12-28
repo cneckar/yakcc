@@ -7703,7 +7703,7 @@ const STEPS = [
     part: 2,
     issue: 2029,
     needs: ["mcp-starts", "shave-ts"],
-    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path",
+    what: "A scripted MCP session records its funnel events on this machine, and in a global project sends version-3 envelopes with no need text, source or path, each naming the CLI's version",
     async run(ctx) {
       // DEC-FIELD-FEEDBACK-001: a search that decides the shaved clamp, then its fetch.
       const NEED = "Clamp a number into the closed range between a low and a high bound";
@@ -7818,6 +7818,18 @@ const STEPS = [
           return { ok: false, detail: `search event: ${JSON.stringify(search)}` };
         if (leaks(localText).length > 0)
           return { ok: false, detail: `the local file holds: ${leaks(localText).join(", ")}` };
+        // One version, the CLI's (#2457's fix found on the way: hook events once carried
+        // hooks-base's own package version while the server's carried the CLI's).
+        const cliVersion = JSON.parse(
+          readFileSync(join(project, "node_modules", "@yakcc", "cli", "package.json"), "utf8"),
+        ).version;
+        const otherVersion = (envelopes) =>
+          envelopes.map((e) => e.source?.cliVersion).filter((v) => v !== cliVersion);
+        if (otherVersion(local).length > 0)
+          return {
+            ok: false,
+            detail: `local envelopes name ${[...new Set(otherVersion(local))].join(", ")}, not the CLI's ${cliVersion}`,
+          };
         // 2. Global: the same session, sent to a listener as version-3 envelopes of wire fields.
         const globalDir = join(scratch, "funnel-global");
         mkdirSync(globalDir, { recursive: true });
@@ -7848,11 +7860,16 @@ const STEPS = [
           if (!want.every((k) => sentKinds.includes(k)))
             return { ok: false, detail: `sent events: ${sentKinds.join(", ") || "none"}` };
           if (sent.some(badFrame)) return { ok: false, detail: "a sent envelope is malformed" };
+          if (otherVersion(sent).length > 0)
+            return {
+              ok: false,
+              detail: `sent envelopes name ${[...new Set(otherVersion(sent))].join(", ")}, not the CLI's ${cliVersion}`,
+            };
           if (leaks(sentText).length > 0)
             return { ok: false, detail: `what was sent holds: ${leaks(sentText).join(", ")}` };
           return {
             ok: true,
-            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}`,
+            detail: `local: ${localKinds.join(" → ")}; global: ${sent.length} envelope(s), ${sentKinds.join(" → ")}; every envelope names the CLI's ${cliVersion}`,
           };
         });
       } catch (e) {
