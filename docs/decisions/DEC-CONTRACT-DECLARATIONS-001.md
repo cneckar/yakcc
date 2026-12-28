@@ -133,3 +133,83 @@ where it stands. A declaration that itself states `unknown` or `any` reads `decl
 readable passes' checks erase types with each primitive the lifter reads from an annotation kept as
 its mark (`primitivesMarked`), so the typed function is taken out of its object as the untyped one
 is.
+
+## Addition, 12-27: wherever the declaration differs, a TypeScript source, a library namespace
+
+The steward's rulings on #1667 at 20:45 (causes 3 and 5 of lane:native's 47) and 21:45 (`noJitter`).
+Point 3's rule for which roots need a record becomes:
+
+- **Any difference from the contract.** A root whose declaration names only TypeScript's own types
+  (*plain*) gets a record wherever its declared signature, as the record writes it, is not the
+  contract's surface written the same way (`(name?: type, …) => result`, from the stored spec):
+  another parameter name (is-uuid's `value` against the source's `str`), a parameter declared
+  optional that the contract has required, a type the contract leaves `unknown`. Where they are the
+  same text, none. A plain record the shave cannot write (a `this` type, a parameter with no type)
+  or the receive check refuses (a type predicate return, `value is T`, which the check cannot place)
+  leaves the root as it was: no record and no refusal in its catalog entry. Records are outside
+  identity, so this moves no hash.
+- **A TypeScript source package is its own declaration** (pure-xxhash, exponential-backoff): its
+  exported functions are read from their `.ts` file as a `.d.ts`'s are, their named types closed
+  over the same way. Where the source writes no type, the record carries the type the checker gives
+  (the steward, 21:45: the contract stays as it is): a return it leaves unannotated (`noJitter`'s
+  `number`, contracted `unknown`, #2751) and a parameter with a default and no annotation
+  (`seed = 0`, `seed?: number`). Refused: an inferred type that is or holds `any`, names a type by
+  `import(...)` or holds a `typeof`; a parameter with neither annotation nor default.
+- **A type TypeScript's library declares in a namespace** (`Intl.Segmenter`, diff's `leadingWs`)
+  is written by its own name, as a package's namespaced type is, with `type Segmenter =
+  Intl.Segmenter;` first among the declarations. A generic one (`Intl.X<T>`) is kept as written.
+- **Babel's getter re-exports.** A file's export that only an entry's `Object.defineProperty(exports,
+  "K", { get: function () { return _f.default; } })` re-exports, `_f` bound to `require("./f.js")`
+  (through `_interopRequireDefault` or not), is declared by that entry's declaration under `K`
+  (deep-object-diff's `detailedDiff`). Read by the record writer alone: the contract's types do not
+  follow it before the candidate.
+
+Bar, stated before measuring: on the 200 admitted roots, every one of the 31 lane:native named
+(the 15 of cause 3, the 16 of cause 5 and `unsafeStringify`) gets a record or a stated reason; none
+of the 76 records already written changes except by the namespace rule; the receive check stores
+every record that is not plain against the stored contracts, and every plain one it refuses is
+listed; all 200 roots emit.
+
+**Measured: met.** On main 251fc060 with this change: all 58 packages shaved again with each build
+from the fetched text (`build-seed.mjs --check-locks`, the stored contracts, the catalog's records):
+
+| | main | with this change |
+|---|---:|---:|
+| admitted roots whose catalog entry names a stored record | 76 | **138** |
+| refused (`declarationsRefused`) | 0 | 0 |
+| admitted roots matching their locks (graph, contract, emitted bytes) | 200 | **200** |
+
+Every one of the roots lane:native named has a record: is-uuid ×7, @lukeed/ms ×2, @tkh44/bytes ×2,
+femver ×2, b2a `btoau`, bytes `parse`, pure-xxhash ×10, exponential-backoff ×2, diff ×2 (`type
+Segmenter = Intl.Segmenter;`), deep-object-diff `detailedDiff`, uuid's and react-native-uuid's
+`unsafeStringify` (`offset?: number`). The 76 earlier records are unchanged but for the namespace
+rule. Plain records the receive check refused, so left out: react-native-uuid `validate` and
+@theholocron `isPlainObject` (a type predicate return, `uuid is string`, which the check cannot
+place). No lock moves on main: main's emit does not yet write a record's surface (lane:native's
+pull request does). A first measure missed `btoau`: a root a module statement holds has no function
+row, and its surface is now read from the contract its catalog entry names.
+
+**On the emit that writes a record's surface** (cneckar/yakcc#2763; `readable.mjs`, a fresh shave of
+the 58 packages):
+
+| | #2763 | with this change |
+|---|---:|---:|
+| surface reads `declared` | 168 | **196** |
+| `any` or `unknown` the declaration does not state | 16 | 0 |
+| other names | 15 | 0 |
+| other types | 0 | 3 |
+| not a function (act-patch `patch`, which leaves with its replacement) | 1 | 1 |
+| locks re-recorded, all by emitted bytes | | 55 |
+
+The 55: pure-xxhash 11, react-native-uuid 7, is-uuid 7, @chainsafe/is-ip 4, uuid 3, two each of
+semver-parser, exponential-backoff, diff, @tkh44/bytes, @suchipi/femver, @lukeed/ms and
+@js-fns/xxhash, one each of nine more. The three `other types` are the readable measure's, not the
+record's: `xxh32`, `xxh64` and `toHex` are declared `Uint8Array` and `seed?: T` where the admitted
+surface writes `Uint8Array<ArrayBufferLike>` and `seed: T | undefined`, the same type; the
+measure's mutual-assignability test is lane:native's to widen (the steward, 06:45 12-28).
+
+**The admitted surface follows a record that differs from it only by names** (the steward, 06:45
+12-28): the declaration's names are the surface a user reads. On the pack, one root:
+`@aegenet/belt-crc32`'s `l`, admitted as `l(r: string): number` from its minified source, whose
+`dist/bundle.d.ts` declares `(input: string) => number`; its surface is now `l(input: string):
+number`.
