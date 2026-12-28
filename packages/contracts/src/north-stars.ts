@@ -318,6 +318,12 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
       const r = req(e.kind === "kept" ? "kept" : requestOf(e));
       switch (e.kind) {
         case "search": {
+          // A lookup answered "the index is being built" searched nothing: counted as its own
+          // outcome, outside every per-search rate (the steward, #1667 12-28 13:40).
+          if (e.decision === "building") {
+            bump(decisions, e.decision);
+            break;
+          }
           searches++;
           sessionCalls++;
           r.searched = true;

@@ -1415,6 +1415,12 @@ export interface ModuleToolDeps {
    * embeds every root a shave added before it answers. Absent, a fetch uses `loadIndex`.
    */
   loadCatalog?(http: HttpClient): Promise<ModuleIndex>;
+  /**
+   * The index build under way, if one is: how many of the catalog's roots are embedded, and about
+   * how many seconds are left. A lookup asked meanwhile says so instead of waiting for it (the
+   * steward, #1667 12-28 13:40). Absent, or null: no build is running.
+   */
+  indexBuilding?(): IndexBuilding | null;
   /** Embed a query with the index's model; returns the model id it used. */
   embed(text: string): Promise<{ vector: Float32Array; model: string }>;
   /**
@@ -1537,6 +1543,27 @@ export function searchFailure(code: string, err: unknown): MCPContent[] {
 }
 
 let cachedIndex: Promise<ModuleIndex> | undefined;
+
+/** An index build under way (ModuleToolDeps.indexBuilding). */
+export interface IndexBuilding {
+  readonly done: number;
+  readonly total: number;
+  /** About how long until it is built, from its rate so far; at least 1. */
+  readonly secondsLeft: number;
+}
+
+/** The build loadIndex is running: its catalog's size, the roots embedded and when it began. */
+let building: { done: number; total: number; started: number } | null = null;
+
+/** The index build under way, if one is (defaultModuleDeps.indexBuilding). */
+export function indexBuilding(now: number = Date.now()): IndexBuilding | null {
+  if (building === null) return null;
+  const { done, total, started } = building;
+  // Before the first root is embedded, 50 ms a root (bge-small, one text at a time, here).
+  const perRoot = done > 0 ? (now - started) / done : 50;
+  const secondsLeft = Math.max(1, Math.ceil(((total - done) * perRoot) / 1000));
+  return { done, total, secondsLeft };
+}
 
 /** The project's catalog as an index without vectors (loadCatalog), for the server's life. */
 let cachedCatalog: Promise<ModuleIndex> | undefined;
@@ -2941,7 +2968,10 @@ export const defaultModuleDeps: ModuleToolDeps = {
         // the project's last index, read by text, once the embedder's own model is seen to match.
         const prior = indexFromServer ? null : await priorProjectVectors().catch(() => null);
         let model: string | undefined;
+        building = { done: 0, total: roots.length, started: Date.now() };
+        const progress = building;
         const built = await indexFromRoots(roots, async (t) => {
+          progress.done++;
           // The project's catalog yields to a fetch, which reads it without vectors (loadCatalog).
           if (!indexFromServer) await fetchesIdle();
           if (prior !== null && model === prior.model) {
@@ -2951,6 +2981,8 @@ export const defaultModuleDeps: ModuleToolDeps = {
           const e = await defaultModuleDeps.embed(t);
           model ??= e.model;
           return e;
+        }).finally(() => {
+          if (building === progress) building = null;
         });
         // Kept for the next server (#2347): without it every session after a shave embedded the
         // whole catalog again in its first lookup (137 s on a fresh init's 2,670 roots).
@@ -2973,6 +3005,7 @@ export const defaultModuleDeps: ModuleToolDeps = {
     });
     return cachedIndex;
   },
+  indexBuilding: () => indexBuilding(),
   loadCatalog(http) {
     // Where the embedded index is built, or is a file, the same entries from it; one still being
     // built (the server's warm-up starts it) is not waited for.

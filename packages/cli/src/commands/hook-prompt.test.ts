@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { FunnelRecorder } from "@yakcc/hooks-base";
+import { FunnelRecorder, PROMPT_CONTEXT_MARKER } from "@yakcc/hooks-base";
 import { afterAll, describe, expect, it } from "vitest";
 /**
  * `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook prints the
@@ -11,7 +11,7 @@ import { afterAll, describe, expect, it } from "vitest";
  */
 import pkg from "../../package.json" with { type: "json" };
 import { CollectingLogger } from "../index.js";
-import { hookPrompt, promptCacheFile } from "./hook-prompt.js";
+import { PROMPT_INDEX_BUILDING, hookPrompt, promptCacheFile } from "./hook-prompt.js";
 import { hooksClaudeCodeInstall } from "./hooks-install.js";
 
 const dir = mkdtempSync(join(tmpdir(), "yakcc-hook-prompt-"));
@@ -71,9 +71,15 @@ describe("yakcc hook-prompt (#1705)", () => {
     expect(text).not.toContain("md5 hex digest");
   });
 
-  it("with no cache, prints nothing and starts the build", async () => {
+  it("with no cache, says in one line that the index is being built, shows nothing ranked, and starts the build (#1667 12-28 13:40)", async () => {
     const r = await run({ prompt: PROMPT }, async () => null);
-    expect(r).toEqual({ code: 0, out: [], builds: ["/nonexistent/registry.sqlite"] });
+    expect(r.code).toBe(0);
+    expect(r.builds).toEqual(["/nonexistent/registry.sqlite"]);
+    const o = JSON.parse(r.out.join(""));
+    expect(o.hookSpecificOutput.additionalContext).toBe(PROMPT_INDEX_BUILDING);
+    // Not a card: the edit hook holds no write for it.
+    expect(o.hookSpecificOutput.additionalContext).not.toContain(PROMPT_CONTEXT_MARKER);
+    expect(o.hookSpecificOutput.additionalContext).not.toContain("yakcc_get_module(");
   });
 
   it("prints nothing for a short reply, a bad payload, a failing or a slow search", async () => {

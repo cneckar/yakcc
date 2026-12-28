@@ -54,6 +54,7 @@ export function whyCode(why: unknown): string | undefined {
   if (/candidates reproduce every example/.test(why)) return "several-pass";
   if (/no candidate reproduces/.test(why)) return "none-passes";
   if (/could be run/.test(why)) return "not-runnable";
+  if (why === "index-building") return "index-building";
   return "other";
 }
 

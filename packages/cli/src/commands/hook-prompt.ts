@@ -29,6 +29,10 @@ import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 
 /** The longest a request waits on the search. */
+/** The prompt hook's one line while the project's module index is being built. */
+export const PROMPT_INDEX_BUILDING =
+  "yakcc's module index for this project is being built, so no modules are shown for this request; a yakcc_lookup asked before it is ready says so and when to ask again.";
+
 export const PROMPT_HOOK_CAP_MS = 5000;
 
 /** Where the module index of the registry at `registryPath` is cached. */
@@ -120,6 +124,20 @@ export async function hookPrompt(
       ),
     ]);
     if (missing) (options?.startBuild ?? startDetachedBuild)(registryPath);
+    // No index to search yet (a fresh clone, or the index deleted): one line saying so, nothing
+    // ranked (the steward, #1667 12-28 13:40). It does not carry PROMPT_CONTEXT_MARKER, so the
+    // edit hook holds no write for it.
+    if (missing && context === undefined) {
+      writeOut(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: "UserPromptSubmit",
+            additionalContext: PROMPT_INDEX_BUILDING,
+          },
+        }),
+      );
+      return 0;
+    }
     if (context !== undefined) {
       writeOut(
         JSON.stringify({
