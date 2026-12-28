@@ -40,7 +40,7 @@ import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import { tryReturnsWritten, tryValuesInlined } from "./emit-ts-try.js";
 import type { Signature } from "./infer-types.js";
-import { DECLARES, liftAtom } from "./lift.js";
+import { DECLARES, declaredPrimitive, liftAtom } from "./lift.js";
 import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
 import type { DucGraph } from "./types.js";
 
@@ -4872,52 +4872,25 @@ function destructuring(fn: Node): Destructuring[] | undefined {
  * marked so in a comment (PRIMITIVE_COMMENT), which erasing the types keeps: TypeScript's transpiler
  * drops the annotation, and with it what the lift reads of the parameter. A function the readable
  * text writes typed from its contract then lifts, types erased, as the emitter's untyped text does.
+ * Which types those are is the lifter's own rule (lift.ts's declaredPrimitive).
  */
 export function primitivesMarked(text: string): string {
   if (!text.includes(":")) return text;
-  const sf = ts.createSourceFile("m.ts", text, ts.ScriptTarget.Latest, true);
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("marked.ts", text, { overwrite: true });
   const at: number[] = [];
-  const visit = (n: ts.Node): void => {
+  for (const param of file.getDescendantsOfKind(ts.SyntaxKind.Parameter)) {
+    const name = param.getNameNode();
     if (
-      ts.isParameter(n) &&
-      ts.isIdentifier(n.name) &&
-      n.dotDotDotToken === undefined &&
-      n.type !== undefined &&
-      primitiveTypeNode(n.type) &&
-      !(ts.getTrailingCommentRanges(text, n.name.end) ?? []).some(
-        (c) => text.slice(c.pos, c.end) === PRIMITIVE_COMMENT,
-      )
+      Node.isIdentifier(name) &&
+      param.getTypeNode() !== undefined &&
+      declaredPrimitive(param) &&
+      !name.getTrailingCommentRanges().some((c) => c.getText() === PRIMITIVE_COMMENT)
     )
-      at.push(n.name.end);
-    ts.forEachChild(n, visit);
-  };
-  visit(sf);
+      at.push(name.getEnd());
+  }
   let out = text;
   for (const p of at.sort((a, b) => b - a))
     out = `${out.slice(0, p)} ${PRIMITIVE_COMMENT}${out.slice(p)}`;
   return out;
-}
-
-/**
- * A type the lifter reads a parameter declared with as a primitive (lift.ts's primitiveType, which
- * the parity test in emit-lift-back.test.ts holds this to): `number`, `string`, `boolean`, their
- * literal and template literal types, `null`, `undefined`, and unions and parentheses of those.
- */
-function primitiveTypeNode(t: ts.TypeNode): boolean {
-  if (ts.isParenthesizedTypeNode(t)) return primitiveTypeNode(t.type);
-  if (ts.isUnionTypeNode(t)) return t.types.every(primitiveTypeNode);
-  if (ts.isLiteralTypeNode(t)) {
-    const l = t.literal;
-    // `-1` is a number; `1n` and `-1n` are BigInts.
-    if (ts.isPrefixUnaryExpression(l)) return ts.isNumericLiteral(l.operand);
-    return !ts.isBigIntLiteral(l);
-  }
-  if (ts.isTemplateLiteralTypeNode(t)) return true;
-  return [
-    ts.SyntaxKind.NumberKeyword,
-    ts.SyntaxKind.StringKeyword,
-    ts.SyntaxKind.BooleanKeyword,
-    ts.SyntaxKind.UndefinedKeyword,
-    ts.SyntaxKind.NullKeyword,
-  ].includes(t.kind);
 }

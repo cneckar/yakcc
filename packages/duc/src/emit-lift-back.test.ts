@@ -563,8 +563,9 @@ describe("a parameter lifted from a pattern (#1667, the steward 12-27 20:45)", (
 });
 
 describe("a parameter typed as a primitive, its types erased (primitivesMarked)", () => {
-  // Each type the lifter reads as a primitive, and some it does not: marked exactly where the lift
-  // of `x: T` is the lift of `x /*: primitive */`, so erasing the types keeps what the lift reads.
+  // Each type the lifter reads as a primitive (lift.ts's declaredPrimitive, which primitivesMarked
+  // calls), and some it does not: marked exactly where the lift of `x: T` is the lift of
+  // `x /*: primitive */`, so erasing the types keeps what the lift reads.
   const types = [
     "number",
     "string",
