@@ -68,8 +68,12 @@ export function sessionRead(transcript: string): {
     turns: number;
     fetched: number;
     fetchedNotReady: number;
+    checks?: number;
+    fetchedAfterCheck?: number;
   };
   written: string[];
+  /** The roots fetched right after a `check` showed them (#2347 (ii)); never recorded as such. */
+  afterCheck: string[];
 } {
   let writes = 0;
   let noneWrites = 0;
@@ -81,6 +85,11 @@ export function sessionRead(transcript: string): {
   let fetchedNotReady = 0;
   const getModuleCalls = new Set<string>();
   const written: string[] = [];
+  // `check` answers and the fetches of a root one showed (#2347 (ii), the steward 00:45 UTC 12-28).
+  const searchCalls = new Set<string>();
+  let checks = 0;
+  let checkShown = new Set<string>();
+  const afterCheck: string[] = [];
   for (const line of transcript.split("\n")) {
     if (line.trim() === "") continue;
     let entry: { type?: unknown; message?: { content?: unknown } };
@@ -92,13 +101,22 @@ export function sessionRead(transcript: string): {
     if (entry.type === "user") {
       const results = Array.isArray(entry.message?.content) ? entry.message.content : [];
       for (const r of results as { type?: unknown; tool_use_id?: unknown; content?: unknown }[]) {
-        if (r.type !== "tool_result" || !getModuleCalls.has(String(r.tool_use_id))) continue;
+        if (r.type !== "tool_result") continue;
+        const id = String(r.tool_use_id);
+        if (!getModuleCalls.has(id) && !searchCalls.has(id)) continue;
         const said =
           typeof r.content === "string"
             ? r.content
             : Array.isArray(r.content)
               ? (r.content as { text?: unknown }[]).map((c) => String(c.text ?? "")).join("")
               : "";
+        if (searchCalls.has(id)) {
+          // A search's answer: a `check` shows roots; any other answer clears them.
+          const isCheck = /Decision — check:|"decision":\s*"check"/.test(said);
+          if (isCheck) checks++;
+          checkShown = new Set(isCheck ? (said.match(/[^\s"`(]+@[^\s"`]+#[\w$]+/g) ?? []) : []);
+          continue;
+        }
         if (/"ready":\s*false/.test(said)) fetchedNotReady++;
       }
       continue;
@@ -113,8 +131,13 @@ export function sessionRead(transcript: string): {
       input?: Record<string, unknown>;
     }[]) {
       if (c.type !== "tool_use") continue;
-      if (/yakcc_get_module$/.test(String(c.name)) && typeof c.id === "string")
+      if (/yakcc_get_module$/.test(String(c.name)) && typeof c.id === "string") {
         getModuleCalls.add(c.id);
+        const root = c.input?.id;
+        if (typeof root === "string" && checkShown.has(root)) afterCheck.push(root);
+      }
+      if (/yakcc_(lookup|find_modules)$/.test(String(c.name)) && typeof c.id === "string")
+        searchCalls.add(c.id);
       // A yakcc tool that hands a module or an atom over, under any MCP server name.
       if (/yakcc_(get_module|compile|reference)$/.test(String(c.name))) fetched++;
       if (!/^(Edit|Write|MultiEdit)$/.test(String(c.name))) continue;
@@ -133,7 +156,19 @@ export function sessionRead(transcript: string): {
       for (const t of none) noneLines += codeLines(t);
     }
   }
-  return { counts: { writes, noneWrites, noneLines, turns, fetched, fetchedNotReady }, written };
+  return {
+    counts: {
+      writes,
+      noneWrites,
+      noneLines,
+      turns,
+      fetched,
+      fetchedNotReady,
+      ...(checks > 0 ? { checks, fetchedAfterCheck: afterCheck.length } : {}),
+    },
+    written,
+    afterCheck,
+  };
 }
 
 export async function hookEnd(options?: HookEndOptions): Promise<number> {
@@ -172,6 +207,13 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
             fetchedEmitter: wrote("emitter"),
           }
         : {}),
+      ...((after) =>
+        after.length > 0
+          ? {
+              fetchedAfterCheckKept: after.filter((k) => k.verdict !== "gone").length,
+              fetchedAfterCheckRemoved: after.filter((k) => k.verdict === "gone").length,
+            }
+          : {})(kept.filter((k) => k.root !== undefined && read?.afterCheck.includes(k.root))),
       ...(spend ?? {}),
       ...(record?.partial ? { partial: true } : {}),
     });
