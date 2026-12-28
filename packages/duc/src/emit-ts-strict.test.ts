@@ -93,6 +93,15 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toContain("const [c, t]: any = x;");
   });
 
+  it("types a parameter's object pattern any where a name it binds has no type", () => {
+    // @pnpm/deps.graph-sequencer's `internNodes`, its `interned` read as `{ indexOf }` (#1667).
+    const text = "export function f({ indexOf }) { return indexOf.get(1); }";
+    expect(errors(text)).toContain("TS7031");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("function f({ indexOf }: any)");
+  });
+
   it("reads a member of a value the library types as possibly undefined as any", () => {
     // safe-stable-stringify: `Object.getOwnPropertyDescriptor(p, k).get`, no declaration to type.
     const text = [

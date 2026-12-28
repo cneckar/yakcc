@@ -2034,6 +2034,43 @@ contract (the steward's 09:45 ruling (a), lane:core's to build). 66 locks move, 
 fresh shave of the 58 packages with main at c2d113ab (#2734); fetch-is-emit 200 of 200 the same,
 0 and 0. No other bar moves.
 
+**The declarations record written (12-27, the steward's 18:45 and 20:45 rulings).** Bar, from the
+steward's 18:45: at least 138 of 200 surfaces read `declared`, the surface test being the
+emitted signature and the admitted surface each assignable to the other under `--strict`.
+**Met: 168.** On a fresh shave of the 58 packages with main at 7dbc3957, against main measured on
+the same shave:
+- A root with a declarations record is written with its signature, overloads, names and the
+  types it names (DEC-CONTRACT-DECLARATIONS-001 point 6). 75 of the 76 with a record read
+  `declared`.
+- A declaration that itself states `unknown` or `any` reads `declared` (20:45, cause 4), and a
+  parameter the shave lifted from a pattern is written as the pattern (cause 6), typed `: any` in
+  a function no record types.
+- A contract's surface is typed in place as a record's is. The readable passes' checks erase
+  types with each primitive the lifter reads from an annotation kept as its mark
+  (`primitivesMarked`, calling `lift.ts`'s `declaredPrimitive`). So react-native-uuid's
+  `unsafeStringify`, `version` and `unparse`, `createRegExp` and `btoau` are written typed.
+
+| Readable (`readable.json`) | main | This change |
+|---|---:|---:|
+| Declared | 73 | 168 |
+| `any` or `unknown` the declaration does not state | 63 | 16 |
+| Other types | 45 | 0 |
+| Other names | 15 | 15 |
+| Not a function | 1 | 1 |
+| No declared signature | 3 | 0 |
+| `$` locals | 5,355 | 5,400 |
+| Lines | 27,807 | 28,738 |
+
+The 32 left: 15 whose `.d.ts` names a parameter otherwise than the source, and 16 from `.ts`
+sources whose types no record carries yet (pure-xxhash ×11, exponential-backoff ×2, diff ×2,
+deep-object-diff). Both are lane:core's record writer, next. The last is act-patch's `patch`,
+whose binding the graph holds as a cell (#1667, 12-27 21:50). **`$` locals rise by 45.** Two
+generic roots are written with the emitter's temporaries, because `--strict` cannot check the
+inlined body against the generic return: @justwant/cookie's `defineCookie` (42, its
+`CookieDefinition<T>`) and parse-ms's `parseMilliseconds` (5, its `TimeComponents<T>`). The added
+lines are the records' declarations. 82 locks move, re-recorded: the 76 with a record and the 6
+the typed contract surface unwraps. fetch-is-emit 200 of 200 the same, 0 and 0.
+
 **`const` for a module binding given its value once at load (12-27, the steward's 07:45 read,
 second item).** A top-level `let X;` that the file writes once, right after it (`X = E;`, or a
 block ending `X = E;` or `{ const t = E; X = t; }`), is written `const X = E;` (`constAtLoad`). The

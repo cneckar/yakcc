@@ -2428,10 +2428,11 @@ function readableOffThread(
   text: string,
   path: string,
   stored: unknown,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const job = readableQueue.then(
-    () => readableOnWorker(text, path, stored),
-    () => readableOnWorker(text, path, stored),
+    () => readableOnWorker(text, path, stored, undeclared),
+    () => readableOnWorker(text, path, stored, undeclared),
   );
   readableQueue = job.catch(() => {});
   return job;
@@ -2441,11 +2442,17 @@ function readableOnWorker(
   text: string,
   path: string,
   stored: unknown,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const url = readableWorkerUrl();
   if (url === null)
     return import("@yakcc/duc").then((d) =>
-      d.readableFetchText(text, path, stored as Parameters<typeof d.readableFetchText>[2]),
+      d.readableFetchText(
+        text,
+        path,
+        stored as Parameters<typeof d.readableFetchText>[2],
+        undeclared,
+      ),
     );
   return new Promise((resolve, reject) => {
     // The worker's heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
@@ -2482,7 +2489,7 @@ function readableOnWorker(
       if (e.code !== "ERR_WORKER_OUT_OF_MEMORY") return reject(e);
       reject(tooLargeError());
     });
-    worker.postMessage({ text, path, stored });
+    worker.postMessage({ text, path, stored, undeclared });
   });
 }
 
@@ -2515,10 +2522,11 @@ function startReadable(
   path: string,
   stored: unknown,
   onDone: (made: { text: string; unchecked?: string }) => void,
+  undeclared?: string,
 ): Promise<{ text: string; unchecked?: string }> {
   const running = inFlight.get(key);
   if (running !== undefined) return running.job;
-  const job = readableOffThread(text, path, stored);
+  const job = readableOffThread(text, path, stored, undeclared);
   inFlight.set(key, { job, started: Date.now(), lines: text.split("\n").length });
   job.then(
     (made) => {
@@ -2606,8 +2614,13 @@ export async function prepareFetch(
       const stored = storedFunctions(lowered.from ?? closure);
       if ((await seededTexts(path)).has(readableKey(entry.name, lowered.contents, stored, closure)))
         return;
-      startReadable(key, lowered.contents, lowered.path, stored, (done) =>
-        storeReadable(key, done, exportedInPlace),
+      startReadable(
+        key,
+        lowered.contents,
+        lowered.path,
+        stored,
+        (done) => storeReadable(key, done, exportedInPlace),
+        lowered.undeclared,
       ).catch(() => {});
     } finally {
       await registry.close();
@@ -2714,8 +2727,13 @@ export async function emittedRoot(
         else if (tooLarge.has(key)) made = "too large";
         else {
           const contents = lowered.contents;
-          const job = startReadable(key, contents, lowered.path, stored, (done) =>
-            storeReadable(key, done, exportedInPlace),
+          const job = startReadable(
+            key,
+            contents,
+            lowered.path,
+            stored,
+            (done) => storeReadable(key, done, exportedInPlace),
+            lowered.undeclared,
           );
           // The emitter's text, and its check that it lifts back, while the passes run on their
           // worker, not after the budget (the steward, #1667 12-27 02:45): for `csCzCheck`'s 4,207

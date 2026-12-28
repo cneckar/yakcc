@@ -32,6 +32,11 @@ export type {
 } from "./wellformed.js";
 export { isEmitterValueName, isSourceName, sourceNamesOf } from "./source-names.js";
 export { isWellFormed } from "./wellformed.js";
+export {
+  type DeclarationsRecord,
+  DeclarationsError,
+  fileDeclarations,
+} from "./emit-declarations.js";
 
 export type { LiftOptions } from "./lift.js";
 export type { AtomShape } from "./lift.js";

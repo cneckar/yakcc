@@ -13,6 +13,7 @@ import { type BlockMerkleRoot, declarationsHash } from "@yakcc/contracts";
 import {
   C_LIBRARY,
   type ClosureAtom,
+  type DeclarationsRecord,
   type DucGraph,
   type EmitSignature,
   type GraphClosure,
@@ -1497,6 +1498,8 @@ export async function collectClosure(
   const bindingOf = new Map<string, NonNullable<ClosureAtom["binding"]>>();
   // The contracts' signatures of the roots a split module's statement binds, by name (#1667).
   const rootSignatures: Record<string, EmitSignature> = {};
+  // Their declarations records, by the same names (DEC-CONTRACT-DECLARATIONS-001).
+  const rootDeclarations: Record<string, DeclarationsRecord> = {};
   // A module's names an atom defined outside it reads (#1832), by the atom.
   const readsOf = new Map<string, Record<string, NonNullable<ClosureAtom["reads"]>[string]>>();
   // A module of its own's free names its source does not declare: its host's globals (#2128).
@@ -2781,6 +2784,8 @@ export async function collectClosure(
       if (st?.declares.length === 1) {
         const s = signatureOf(await registry.getDucContract(row.specHash));
         if (s !== undefined) rootSignatures[st.declares[0] as string] = s;
+        const rec = (await registry.getDucDeclarations?.(row.specHash)) ?? null;
+        if (rec !== null) rootDeclarations[st.declares[0] as string] = rec;
       }
       continue;
     }
@@ -2986,12 +2991,22 @@ export async function collectClosure(
   )
     ? await closureStatics(registry, done)
     : undefined;
-  // The signatures given override the roots' own contracts'.
+  // An exported atom's own declarations record, where its contract has one.
+  for (const a of atoms)
+    if (exports.includes(a.name) && a.specHash !== undefined && !(a.name in rootDeclarations)) {
+      const rec = (await registry.getDucDeclarations?.(a.specHash)) ?? null;
+      if (rec !== null) rootDeclarations[a.name] = rec;
+    }
+  // The signatures given override the roots' own contracts' and their records'.
   const signatures = { ...rootSignatures, ...options.signatures };
+  const declarations = Object.fromEntries(
+    Object.entries(rootDeclarations).filter(([n]) => options.signatures?.[n] === undefined),
+  );
   const collected: GraphClosure = {
     atoms,
     exports,
     ...(Object.keys(signatures).length > 0 ? { signatures } : {}),
+    ...(Object.keys(declarations).length > 0 ? { declarations } : {}),
     ...(statics !== undefined ? { statics } : {}),
   };
   // A class keeps the members its closure reads, where that is proved (DEC-EMIT-MEMBER-SLICE-001).

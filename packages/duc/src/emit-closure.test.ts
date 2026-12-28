@@ -749,3 +749,143 @@ describe("a module that only makes its own values runs as the file loads (#2348)
     expect(inertModule(mod(["S", 'const S = "a";'], ["N", "const N = S + 1;"]))).toBe(false);
   });
 });
+
+describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
+  it("writes the record's declarations once above the file, and the root's surface from its signature", () => {
+    const g = liftAtom("function parse(ms) { return { days: Math.trunc(ms / 86400000) }; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "parse",
+            graph: g,
+            signature: { inputs: ["unknown"], output: "unknown", names: ["ms"] },
+          },
+        ],
+        exports: ["parse"],
+        declarations: {
+          parse: {
+            signature: ["<T extends number | bigint>(milliseconds: T) => TimeComponents<T>"],
+            declarations: "type TimeComponents<T> = { days: T };",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text.match(/type TimeComponents<T> = \{ days: T \};/g)).toHaveLength(1);
+    expect(text).toContain(
+      "function parse<T extends number | bigint>(milliseconds: T): TimeComponents<T>",
+    );
+  });
+
+  it("renames a declared name the file already takes", () => {
+    const g = liftAtom("function Options(x) { return x.a; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          { name: "Options", graph: g, signature: { inputs: ["{ a: string }"], output: "string" } },
+        ],
+        exports: ["Options"],
+        declarations: {
+          Options: {
+            signature: ["(x: Options) => string"],
+            declarations: "type Options = { a: string };",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).toContain("type Options2 = { a: string };");
+    expect(text).toMatch(/function Options\(x: Options2\): string/);
+  });
+});
+
+describe("a record naming a type the lifter reads (#1667)", () => {
+  it("is written by its names: types feed no graph", () => {
+    const g = liftAtom("function twice(x) { return x * 2; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "twice",
+            graph: g,
+            signature: { inputs: ["number"], output: "number", names: ["x"] },
+          },
+        ],
+        exports: ["twice"],
+        declarations: {
+          twice: { signature: ["(x: Num) => Num"], declarations: "type Num = number;" },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).toContain("type Num = number;");
+    expect(text).toMatch(/function twice\(x: Num\): Num/);
+  });
+});
+
+describe("a record's overloads and defaults (#1667)", () => {
+  it("writes each overload with its own names and the implementation's union once", () => {
+    const g = liftAtom("function one(p) { return p; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "one",
+            graph: g,
+            signature: {
+              inputs: ["string | string[]"],
+              output: "string | string[]",
+              names: ["p"],
+              overloads: [
+                { inputs: ["string"], output: "string" },
+                { inputs: ["string[]"], output: "string[]" },
+              ],
+            },
+          },
+        ],
+        exports: ["one"],
+        declarations: {
+          one: {
+            signature: ["(patch: P) => P", "(patches: P[]) => P[]"],
+            declarations: "type P = string;",
+          },
+        },
+      },
+      "ts",
+    );
+    const text = String(file?.contents);
+    expect(text).toContain("export function one(patch: P): P;");
+    expect(text).toContain("export function one(patches: P[]): P[];");
+    expect(text).toMatch(/export function one\(patch: P \| P\[\]\): P \| P\[\] \{/);
+  });
+
+  it("writes an optional parameter with a default as admitting undefined", () => {
+    const g = liftAtom("function pick(o = {}) { return o; }");
+    const [file] = emitClosure(
+      {
+        atoms: [
+          {
+            name: "pick",
+            graph: g,
+            signature: {
+              inputs: ["{ a?: string }"],
+              output: "{ a?: string }",
+              names: ["o"],
+              optional: [true],
+            },
+          },
+        ],
+        exports: ["pick"],
+        declarations: {
+          pick: { signature: ["(o?: O) => O"], declarations: "interface O { a?: string }" },
+        },
+      },
+      "ts",
+    );
+    expect(String(file?.contents)).toMatch(/function pick\(o: O \| undefined = \{\}\): O/);
+  });
+});

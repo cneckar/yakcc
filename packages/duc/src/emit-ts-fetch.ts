@@ -21,11 +21,21 @@ export function readableFetchText(
   text: string,
   path: string,
   stored: StoredFunction[],
-): { readonly text: string; readonly unchecked?: string } {
+  undeclared?: string,
+): { readonly text: string; readonly unchecked?: string; readonly undeclared?: string } {
   try {
     return { text: readableText(text, path, stored, true) };
   } catch (e) {
     if (!(e instanceof StrictTypeScriptError)) throw e;
+    // A surface from a declarations record the body does not type-check against: the text as its
+    // contracts type it, as `yakcc emit --strict` writes it (DEC-CONTRACT-DECLARATIONS-001 point 6).
+    if (undeclared !== undefined)
+      try {
+        return { text: readableText(undeclared, path, stored, true), undeclared: e.message };
+      } catch (e2) {
+        if (!(e2 instanceof StrictTypeScriptError)) throw e2;
+        return { text: readableText(undeclared, path, stored, false), unchecked: e2.message };
+      }
     return { text: readableText(text, path, stored, false), unchecked: e.message };
   }
 }
