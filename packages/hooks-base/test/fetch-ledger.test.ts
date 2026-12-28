@@ -116,3 +116,51 @@ describe("the fetch ledger (#2031)", () => {
     rmSync(outside, { recursive: true, force: true });
   });
 });
+
+describe("settling claims the ledger (#2763's kept: none, 12-28)", () => {
+  const ledger = (dir: string) => join(dir, FETCH_LEDGER);
+
+  it("a second settler while the first holds the claim settles nothing, and nothing is lost", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\nexport const r = compare(1, 2);\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    let inner: unknown[] | undefined;
+    const outer = settleFetches(dir, {
+      emit: () => {
+        inner = settleFetches(dir); // the other settler, at the same moment
+      },
+    });
+    expect(outer).toEqual([{ root: ROOT, verdict: "unchanged", called: true }]);
+    expect(inner).toEqual([]);
+    expect(settleFetches(dir)).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("emit sees what was settled before the ledger loses it", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    let atEmit = "";
+    settleFetches(dir, {
+      emit: (kept) => {
+        expect(kept).toHaveLength(1);
+        // The entry is held in the claim, not dropped: no settler finds it, none has lost it.
+        atEmit = String(readFileSync(ledger(dir), { flag: "a+" }));
+      },
+    });
+    expect(atEmit).toBe("");
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("a fetch noted while a settle holds the claim is kept for the next settler", () => {
+    const dir = project();
+    writeFileSync(join(dir, "src", "a.ts"), `${BUNDLE}\n`);
+    recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/a.ts", root: ROOT }));
+    settleFetches(dir, {
+      emit: () => recordFetch(dir, fetchEntry(BUNDLE, "compare", { file: "src/b.ts", root: ROOT })),
+    });
+    const next = settleFetches(dir);
+    expect(next).toEqual([{ root: ROOT, verdict: "gone", called: false }]);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});

@@ -20,7 +20,14 @@
  * SessionEnd hook and the MCP server's close comes first.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /** The ledger, relative to the project root. */
@@ -118,10 +125,10 @@ function ledgerPath(projectRoot: string): string {
   return join(projectRoot, FETCH_LEDGER);
 }
 
-function readLedger(projectRoot: string): FetchEntry[] {
+function readLedger(projectRoot: string, path: string = ledgerPath(projectRoot)): FetchEntry[] {
   let text: string;
   try {
-    text = readFileSync(ledgerPath(projectRoot), "utf8");
+    text = readFileSync(path, "utf8");
   } catch {
     return [];
   }
@@ -187,6 +194,11 @@ export interface SettleOptions {
    */
   readonly written?: readonly string[];
   readonly now?: number;
+  /**
+   * Called with what was settled before the ledger loses it, so a settler that is stopped between
+   * the two has already recorded its events (#2763's `kept: none`, 12-28).
+   */
+  readonly emit?: (kept: readonly KeptFields[]) => void;
 }
 
 /**
@@ -194,10 +206,23 @@ export interface SettleOptions {
  * without them. Never throws.
  */
 export function settleFetches(projectRoot: string, options: SettleOptions = {}): KeptFields[] {
+  // Claimed by a rename, which one process wins: the MCP server settles when its client ends it,
+  // and the SessionEnd hook settles at the same moment, so two settlers must not read the same
+  // entries, nor one find the ledger emptied before the other has recorded what it took.
+  const path = ledgerPath(projectRoot);
+  const claim = `${path}.settling.${process.pid}.${Date.now()}`;
+  try {
+    renameSync(path, claim);
+  } catch {
+    return [];
+  }
   try {
     const now = options.now ?? Date.now();
-    const entries = readLedger(projectRoot);
-    if (entries.length === 0) return [];
+    const entries = readLedger(projectRoot, claim);
+    if (entries.length === 0) {
+      unlinkSync(claim);
+      return [];
+    }
     const written = options.written
       ?.map((p) => inProject(projectRoot, p))
       .filter((p): p is string => p !== null);
@@ -226,9 +251,34 @@ export function settleFetches(projectRoot: string, options: SettleOptions = {}):
         });
       else if (now - e.t < FETCH_LEDGER_TTL_MS) left.push(e);
     }
-    writeLedger(projectRoot, left);
+    options.emit?.(kept);
+    // What could not be settled goes back, after any fetch noted while this one held the claim.
+    const since = readLedger(projectRoot);
+    const back = [
+      ...left,
+      ...since.filter((e) => !left.some((l) => l.hash === e.hash && l.file === e.file)),
+    ];
+    // Left as it was found, an empty file rather than none, when nothing is put back.
+    if (back.length === 0) writeFileSync(path, "");
+    else writeLedger(projectRoot, back);
+    writeLedger(projectRoot, [
+      ...left,
+      ...since.filter((e) => !left.some((l) => l.hash === e.hash && l.file === e.file)),
+    ]);
+    unlinkSync(claim);
     return kept;
   } catch {
+    // The claim is put back as it was, so a settler that failed loses nothing.
+    try {
+      if (existsSync(claim)) {
+        const back = readLedger(projectRoot, claim);
+        const since = readLedger(projectRoot);
+        writeLedger(projectRoot, [...back, ...since]);
+        unlinkSync(claim);
+      }
+    } catch {
+      // Nothing more can be done.
+    }
     return [];
   }
 }
