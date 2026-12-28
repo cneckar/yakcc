@@ -89,7 +89,11 @@ describe("literal-arithmetic: a Number made from number literals runs nothing (D
   });
 
   it("YAKCC_PURITY_OFF turns it off by name", () => {
-    expect(effectOf("arith.js", "PRIME32_1", "literal-arithmetic")).toBe("some");
+    // `static-data` computes bit operators on numbers too (DEC-SHAVE-STATIC-DATA-001, 12-27): with
+    // it on, `literal-arithmetic` is not alone in discharging the statement, so both are off to see
+    // this rule's part.
+    expect(effectOf("arith.js", "PRIME32_1", "literal-arithmetic")).toBe("none");
+    expect(effectOf("arith.js", "PRIME32_1", "literal-arithmetic,static-data")).toBe("some");
   });
 });
 
