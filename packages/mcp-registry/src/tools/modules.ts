@@ -2246,11 +2246,8 @@ function readEmittedDisk(registryPath: string): Promise<void> {
         catalog?: unknown;
         keys?: unknown;
         written?: unknown;
-        tooLarge?: unknown;
       };
       if (j.format !== EMITTED_DISK_FORMAT || j.emitter !== emitterTag()) return;
-      if (Array.isArray(j.tooLarge))
-        for (const k of j.tooLarge) if (typeof k === "string") tooLarge.add(k);
       if (typeof j.written === "object" && j.written !== null)
         for (const [k, v] of Object.entries(j.written as Record<string, unknown>)) {
           const w = v as { written?: unknown; note?: unknown };
@@ -2296,7 +2293,6 @@ export async function saveEmittedRoots(): Promise<boolean> {
         roots: Object.fromEntries(emittedCache),
         // Which cached texts are not the strict readable text, and why (FetchWritten).
         written: Object.fromEntries([...writtenByKey].filter(([k]) => emittedCache.has(k))),
-        tooLarge: [...tooLarge],
         catalog: disk.catalog,
         keys,
       }),
@@ -2328,8 +2324,11 @@ export interface FetchWrittenNote {
 }
 
 /**
- * Keys whose readable passes ran past the worker's heap cap (readableHeapMb): not tried again, in
- * this server or the next (the steward, #1667 12-27 03:45), the fetch writing the emitter's text.
+ * Keys whose readable passes ran past the worker's heap cap (readableHeapMb): not tried again in
+ * this server, the fetch writing the emitter's text (the steward, #1667 12-27 03:45). Not kept on
+ * disk: the next server tries the passes once again, since a verdict made on a loaded machine
+ * should not follow a project for good (the steward, #1667 12-28 08:45; lane:native's three hours
+ * measuring one). An older cache file's `tooLarge` list is ignored.
  */
 const tooLarge = new Set<string>();
 
@@ -2532,8 +2531,6 @@ function startReadable(
       notReadyTold.delete(key);
       if (e instanceof Error && e.name === "ReadableTooLarge") {
         tooLarge.add(key);
-        if (emittedDisk !== undefined) emittedDisk.dirty = true;
-        void saveEmittedRoots();
       }
     },
   );
