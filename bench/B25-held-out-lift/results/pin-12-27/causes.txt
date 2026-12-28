@@ -1,0 +1,17 @@
+uuid-v6-to-v1 {
+ "lookups=1 [none] wrong-conversion fetched=none": 18,
+ "lookups=2 [none,ambiguous] wrong-conversion fetched=uuid@14.0.3": 1,
+ "lookups=1 [ambiguous] right fetched=uuid@14.0.3": 4,
+ "lookups=1 [none] uppercase fetched=none": 2,
+ "lookups=1 [ambiguous] right fetched=none": 3,
+ "lookups=2 [ambiguous,ambiguous] right fetched=none": 1,
+ "lookups=2 [ambiguous,none] right fetched=none": 1
+}
+set-cookie-parse {
+ "lookups=1 [none] fetched=none": 29,
+ "lookups=1 [unread] fetched=none": 1
+}
+duration-parts {
+ "lookups=1 [none] fetched=none": 7,
+ "lookups=1 [reuse] fetched=iso8601-duration@2.2.0": 23
+}

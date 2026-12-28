@@ -1,0 +1,59 @@
+{
+  "bar": {
+    "tasks": [
+      "fnv64-hex",
+      "uuid-v6-to-v1"
+    ],
+    "done": 35,
+    "runs": 60,
+    "rate": 0.5833333333333334,
+    "met": false
+  },
+  "perTask": {
+    "fnv64-hex": {
+      "job": 30,
+      "runs": 30,
+      "pass": 30
+    },
+    "set-cookie-parse": {
+      "job": 0,
+      "runs": 30,
+      "pass": 30
+    },
+    "duration-parts": {
+      "job": 23,
+      "runs": 30,
+      "pass": 30
+    },
+    "uuid-v6-to-v1": {
+      "job": 5,
+      "runs": 30,
+      "pass": 30
+    }
+  },
+  "besideTheBar": {
+    "duration-parts": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 23,
+      "pass": 30
+    },
+    "set-cookie-parse": {
+      "class": "fit",
+      "size": "large",
+      "runs": 30,
+      "job": 0,
+      "pass": 30
+    }
+  },
+  "lastDecision": {
+    "fnv64-hex no lookup": 30,
+    "set-cookie-parse none": 29,
+    "set-cookie-parse unread": 1,
+    "duration-parts none": 7,
+    "duration-parts reuse": 23,
+    "uuid-v6-to-v1 none": 21,
+    "uuid-v6-to-v1 ambiguous": 9
+  }
+}

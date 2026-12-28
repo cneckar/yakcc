@@ -1,0 +1,30 @@
+{"arm":"new","q":1,"i":1,"secs":31.093,"cost":0.007135719999999999,"turns":8,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#format -> src/index.ts (60)"],"kept":["bytes@3.1.2/index.js#format"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":1,"secs":29.706,"cost":0.0064949299999999995,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":1,"secs":20.699,"cost":0.00459128,"turns":8,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":2,"secs":31.021,"cost":0.00563965,"turns":8,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#bytes -> src/bytes.ts (93)"],"kept":["bytes@3.1.2/index.js#bytes"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":2,"secs":28.939,"cost":0.00498598,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":2,"secs":27.064,"cost":0.00558869,"turns":10,"held":1,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/index.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":3,"secs":30.599,"cost":0.006380760000000001,"turns":8,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#format -> src/index.ts (63)"],"kept":["bytes@3.1.2/index.js#format"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":3,"secs":27.786,"cost":0.00480836,"turns":7,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":3,"secs":20.375,"cost":0.00308507,"turns":7,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":4,"secs":26.518,"cost":0.00463938,"turns":7,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":2,"i":4,"secs":28.765,"cost":0.0049377200000000005,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":4,"secs":23.796,"cost":0.0033836300000000003,"turns":7,"held":0,"decisions":[],"fetched":[],"kept":[],"hookKept":["gone"]}
+{"arm":"new","q":1,"i":5,"secs":31.246,"cost":0.00645084,"turns":10,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#format -> src/index.ts (60)"],"kept":["bytes@3.1.2/index.js#format"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":5,"secs":30.797,"cost":0.00614669,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":5,"secs":20.291,"cost":0.0035589099999999998,"turns":7,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":6,"secs":29.058,"cost":0.0053043,"turns":8,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#format -> src/index.ts (67)"],"kept":["bytes@3.1.2/index.js#format"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":6,"secs":28.899,"cost":0.00557009,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":6,"secs":20.267,"cost":0.0033510000000000002,"turns":8,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":7,"secs":26.052,"cost":0.00492105,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":2,"i":7,"secs":25.613,"cost":0.00456932,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":7,"secs":20.158,"cost":0.0035885400000000003,"turns":7,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":8,"secs":26.234,"cost":0.00459809,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":2,"i":8,"secs":31.418,"cost":0.00562863,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":8,"secs":19.048,"cost":0.00304236,"turns":7,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":9,"secs":29.868,"cost":0.0047992700000000004,"turns":7,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":2,"i":9,"secs":26.83,"cost":0.0049114,"turns":7,"held":0,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":9,"secs":20.126,"cost":0.00324131,"turns":8,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}
+{"arm":"new","q":1,"i":10,"secs":31.68,"cost":0.00674032,"turns":9,"held":1,"decisions":["reuse bytes@3.1.2/index.js#bytes"],"fetched":["bytes@3.1.2/index.js#format -> src/format-bytes.ts (64)"],"kept":["bytes@3.1.2/index.js#format"],"hookKept":["unchanged"]}
+{"arm":"new","q":2,"i":10,"secs":27.337,"cost":0.0054493399999999996,"turns":8,"held":1,"decisions":["none"],"fetched":[],"kept":[],"hookKept":[]}
+{"arm":"new","q":3,"i":10,"secs":19.649,"cost":0.0030905500000000005,"turns":6,"held":0,"decisions":[],"fetched":["rfc6902@6.0.0/pointer.js#escapeToken -> src/json-pointer.ts (4)"],"kept":["rfc6902@6.0.0/pointer.js#escapeToken"],"hookKept":["unchanged"]}

@@ -301,3 +301,43 @@ describe("the SessionEnd hook (#2029)", () => {
     });
   });
 });
+
+describe("the SessionEnd hook counts `check` answers and the fetches that follow one (#2347 (ii))", () => {
+  const result = (id: string, text: string) =>
+    JSON.stringify({
+      type: "user",
+      message: {
+        content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text }] }],
+      },
+    });
+  const lookup = (id: string) =>
+    assistant([{ type: "tool_use", id, name: "mcp__yakcc__yakcc_lookup", input: { need: "x" } }]);
+  const fetch = (id: string, root: string) =>
+    assistant([
+      { type: "tool_use", id, name: "mcp__yakcc__yakcc_get_module", input: { id: root } },
+    ]);
+  const CHECK =
+    "Decision — check: no candidate reproduces your expected values, but these 2 return values of the same shape on your arguments.\n1. uuid@14.0.3/dist-node/v6ToV1.js#v6ToV1: uuid@14.0.3 › v6ToV1(uuid: string) → string\n2. uuid@14.0.3/dist-node/v1ToV6.js#v1ToV6: uuid@14.0.3 › v1ToV6(uuid: string) → string";
+
+  it("a fetch of a root the last check showed is a fetch after a check", () => {
+    const t = [
+      lookup("L1"),
+      result("L1", CHECK),
+      fetch("G1", "uuid@14.0.3/dist-node/v6ToV1.js#v6ToV1"),
+    ].join("\n");
+    expect(sessionCounts(t)).toMatchObject({ checks: 1, fetchedAfterCheck: 1, fetched: 1 });
+  });
+  it("a later answer that is not a check clears what the check showed", () => {
+    const t = [
+      lookup("L1"),
+      result("L1", CHECK),
+      lookup("L2"),
+      result("L2", "Decision — none: no candidate reproduces every example."),
+      fetch("G1", "uuid@14.0.3/dist-node/v6ToV1.js#v6ToV1"),
+    ].join("\n");
+    expect(sessionCounts(t)).toMatchObject({ checks: 1, fetchedAfterCheck: 0 });
+  });
+  it("adds nothing when no lookup answered check", () => {
+    expect(sessionCounts(TRANSCRIPT)).not.toHaveProperty("checks");
+  });
+});

@@ -33,6 +33,10 @@ const FILES: Record<string, string> = {
     "export const flag = true;",
     "export const LOW_WORD = flag ? 0 : 1;",
     "export const NESTED = flag ? (flag ? 0x10 | 0 : 2) : null;",
+    // A choice of the module's functions: no data to compute, so only this rule takes it.
+    "export function lo() { return 0; }",
+    "export function hi() { return 1; }",
+    "export const PICK = flag ? lo : hi;",
     // A name read before the statement that binds it: a `const` read there throws.
     "export const EARLY = late ? 0 : 1;",
     "export const late = true;",
@@ -93,6 +97,7 @@ describe("conditional: `a ? b : c` of parts that run nothing runs nothing (DEC-S
   it("takes a test of a name bound before, with parts that run nothing", () => {
     expect(effectOf("cond.js", "LOW_WORD")).toBe("none");
     expect(effectOf("cond.js", "NESTED")).toBe("none");
+    expect(effectOf("cond.js", "PICK")).toBe("none");
   });
 
   it("refuses a name read before it is bound, a call, and a member read that may run code", () => {
@@ -100,6 +105,10 @@ describe("conditional: `a ? b : c` of parts that run nothing runs nothing (DEC-S
   });
 
   it("YAKCC_PURITY_OFF turns it off by name", () => {
-    expect(effectOf("cond.js", "LOW_WORD", "conditional")).toBe("some");
+    expect(effectOf("cond.js", "PICK", "conditional")).toBe("some");
+    // A conditional of numbers is static data too (DEC-SHAVE-STATIC-DATA-001, its overlap): only
+    // both rules off make it an effect.
+    expect(effectOf("cond.js", "LOW_WORD", "conditional")).toBe("none");
+    expect(effectOf("cond.js", "LOW_WORD", "conditional,static-data")).toBe("some");
   });
 });
