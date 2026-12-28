@@ -1090,7 +1090,8 @@ describe("a result carried with a flag is written as the returns it was lifted f
     ].join("\n");
     const out = inlineSingleUse(text);
     expect(out).not.toMatch(/\$v(4|18)\$/);
-    expect(out).toContain("if ((seed >= 0n) && (seed <= 10n)) {\n        return;\n      }");
+    // The arm left one `if` is written `else if`: no `else { if … }` (the bar 0).
+    expect(out).toContain('} else if (typeof seed === "bigint") {\n    if ((seed >= 0n) && (seed <= 10n)) {\n      return;\n    }\n  }');
     sameGraph(text, out);
   });
 
