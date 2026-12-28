@@ -42,14 +42,26 @@ export function readableText(
   path: string,
   stored: StoredFunction[],
   strict: boolean,
+  report?: StrictReport,
 ): string {
   // The declarations a root's record gives (DEC-CONTRACT-DECLARATIONS-001), written above the
   // code, are no function's graph: the passes read the code without them, and the checker reads
   // them with it.
   const split = leadingDeclarations(text);
-  if (split === undefined) return readableCode(text, path, stored, strict, (t) => t);
+  if (split === undefined) return readableCode(text, path, stored, strict, (t) => t, report);
   const put = (t: string): string => withDeclarations(t, split.declarations);
-  return put(readableCode(split.code, path, stored, strict, put));
+  return put(readableCode(split.code, path, stored, strict, put, report));
+}
+
+/**
+ * What `--strict` wrote (the steward, #1667 12-28 19:45: a fallback is a strict refusal, counted
+ * as one by every check that reads `--strict`). `fallback` is set, to the checker's error on the
+ * readable text, where `tsc --strict` refused the readable text (and its generic exports written
+ * as overloads) and the text written is one of the fallbacks: the text without its joins written
+ * as returns, or the emitter's.
+ */
+export interface StrictReport {
+  fallback?: string;
 }
 
 /**
@@ -91,6 +103,7 @@ function readableCode(
   stored: StoredFunction[],
   strict: boolean,
   withTypes: (text: string) => string,
+  report?: StrictReport,
 ): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
@@ -117,18 +130,27 @@ function readableCode(
     // Where the checker cannot type the text, the text without the joins rewritten (a join's value
     // given back to a typed parameter may not be of its type, which a `let` the checker would
     // declare `any`), then the emitter's.
-    const typed = (texts: readonly (() => string)[]): string => {
-      for (const t of texts)
+    // The first `readables` candidates are the readable text; any after them is a fallback, and
+    // `report` says so with the checker's error on the first.
+    const typed = (texts: readonly (() => string)[], readables: number): string => {
+      let first: StrictTypeScriptError | undefined;
+      for (const [i, t] of texts.entries())
         try {
-          return withoutTypes(strictTypeScript(withTypes(t()), path));
+          const out = withoutTypes(strictTypeScript(withTypes(t()), path));
+          if (i >= readables && report !== undefined)
+            report.fallback = (first as StrictTypeScriptError).message;
+          return out;
         } catch (e) {
           if (!(e instanceof StrictTypeScriptError)) throw e;
+          first ??= e;
         }
-      return withoutTypes(strictTypeScript(withTypes(raw), path));
+      const out = withoutTypes(strictTypeScript(withTypes(raw), path));
+      if (report !== undefined) report.fallback = (first as StrictTypeScriptError).message;
+      return out;
     };
     const withoutTypes = (t: string): string =>
       withTypes(t) === t ? t : (leadingDeclarations(t)?.code ?? t);
-    final = typed([() => inlined, () => genericsImplemented(inlined), () => readable(false)]);
+    final = typed([() => inlined, () => genericsImplemented(inlined), () => readable(false)], 2);
   }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);

@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import {
+  type StrictReport,
   exportedInPlace,
   genericsImplemented,
   markersOmitted,
@@ -202,5 +203,99 @@ describe("genericsImplemented: a generic export the checker cannot prove (#2348,
       "function k<T>(x: T): T;\nfunction k(x: unknown): unknown {\n  return x;\n}\nexport { k };\n",
     ])
       expect(genericsImplemented(other)).toBe(other);
+  });
+});
+
+describe("a strict fallback is said (the steward, #1667 12-28 19:45)", () => {
+  // @nodii/retry's applyJitter: the join returned for a strategy the type excludes is
+  // `number | undefined` against `d: number`, so `tsc --strict` refuses the readable text, and the
+  // text without its joins, `any` on the join, is the one written: a fallback.
+  const text = `type JitterStrategy = "none" | "full" | "equal" | "decorrelated" | {
+    kind: "proportional";
+    pct: number;
+};
+type RandomFn = () => number;
+
+function applyJitter(d: number, strategy: JitterStrategy, random: RandomFn, ctx: { baseDelayMs: number; maxDelayMs: number; previousDelayMs: number; }): number {
+  const $v26 = typeof strategy;
+  const $v17 = "object" === $v26;
+  let $v7$;
+  if ($v17) {
+    const $v12 = strategy.pct;
+    const $v47 = random();
+    const $v32 = $v47 * 2;
+    const $v8 = $v32 - 1;
+    const $v6 = $v12 * $v8;
+    const $v25 = 1 + $v6;
+    const $v28 = d * $v25;
+    $v7$ = $v28;
+  } else {
+    const $v13 = strategy === "none";
+    let $v4$ = d;
+    if ($v13) {
+    } else {
+      const $v18 = strategy === "full";
+      let $v15$;
+      if ($v18) {
+        const $v45 = random();
+        const $v41 = $v45 * d;
+        $v15$ = $v41;
+      } else {
+        const $v19 = strategy === "equal";
+        let $v27$;
+        if ($v19) {
+          const $v5 = d / 2;
+          const $v29 = random();
+          const $v21 = d / 2;
+          const $v43 = $v29 * $v21;
+          const $v33 = $v5 + $v43;
+          $v27$ = $v33;
+        } else {
+          const $v49 = strategy === "decorrelated";
+          let $v30$ = undefined;
+          if ($v49) {
+            const lo = ctx.baseDelayMs;
+            const $v52 = ctx.previousDelayMs;
+            const hi = $v52 * 3;
+            const span = hi - lo;
+            const $v10 = span > 0;
+            const v = $v10 ? (lo + (random() * span)) : lo;
+            const $v20 = ctx.maxDelayMs;
+            const $v24 = Math.min($v20, v);
+            $v30$ = $v24;
+          }
+          const $v30 = $v30$;
+          $v27$ = $v30;
+        }
+        const $v27 = $v27$;
+        $v15$ = $v27;
+      }
+      const $v15 = $v15$;
+      $v4$ = $v15;
+    }
+    const $v4 = $v4$;
+    $v7$ = $v4;
+  }
+  const $v7 = $v7$;
+  return $v7;
+}
+export { applyJitter };
+`;
+  const code = text.slice(text.indexOf("function applyJitter"));
+
+  it("where the readable text is refused, the report says why", () => {
+    const report: StrictReport = {};
+    readableText(text, "j.ts", [{ name: "applyJitter", graph: liftAtom(code) }], true, report);
+    expect(report.fallback).toMatch(
+      /^tsc --strict refuses the emitted text: TS2322 at \d+: Type 'number \| undefined'/,
+    );
+  });
+
+  it("where it is typed, the report says nothing", () => {
+    const ok =
+      "export function g(s: string): string { const $v1 = s.trim(); return $v1.toUpperCase(); }";
+    const report: StrictReport = {};
+    readableText(ok, "g.ts", [{ name: "g", graph: liftAtom(ok) }], true, report);
+    expect(report).toEqual({});
   });
 });

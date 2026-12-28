@@ -33,6 +33,7 @@ import {
 import {
   EMIT_TARGETS,
   type EmitTarget,
+  type StrictReport,
   StrictTypeScriptError,
   closureReaches,
   emitClosure,
@@ -156,17 +157,29 @@ export async function emit(
     // a refusal leaves no file behind.
     // A surface from a declarations record the body does not type-check against: the text as its
     // contracts type it, and the checker's reason said (DEC-CONTRACT-DECLARATIONS-001 point 6).
+    // A strict text that is a fallback (the text without its joins written as returns, or the
+    // emitter's) is said on a line of its own, which every check reading `--strict` counts as a
+    // strict refusal (the steward, #1667 12-28 19:45).
     const readableOrUndeclared = (f: (typeof files)[number], check: boolean): string => {
       const text = f.contents as string;
       const stored = storedFunctions(f.from ?? closure);
+      const said = (report: StrictReport, t: string): string => {
+        if (report.fallback !== undefined)
+          logger.log(
+            `strict fallback: ${f.path} is written without the readable rewrites tsc --strict refuses: ${report.fallback}`,
+          );
+        return t;
+      };
       try {
-        return readableText(text, f.path, stored, check);
+        const report: StrictReport = {};
+        return said(report, readableText(text, f.path, stored, check, report));
       } catch (e) {
         if (!(e instanceof StrictTypeScriptError) || f.undeclared === undefined) throw e;
         logger.log(
           `the declared surface does not type-check, written as the contracts state it: ${e.message}`,
         );
-        return readableText(f.undeclared, f.path, stored, check);
+        const report: StrictReport = {};
+        return said(report, readableText(f.undeclared, f.path, stored, check, report));
       }
     };
     const checked =
