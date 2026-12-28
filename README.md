@@ -19,10 +19,15 @@ npx @yakcc/cli init
 
 1. `init` seeds a local registry with the starter pack (functions shaved from published npm
    packages, each checked against the package it came from) and wires up the coding agents it
-   finds. For Claude Code that means the MCP server, the hooks and a short set of rules in the
-   project. Cursor, Cline, Continue, Windsurf and Aider are not set up yet: `init` does not
-   write the MCP and rules files they read, so add the MCP server to them by hand
-   ([INTEGRATION](docs/INTEGRATION.md)).
+   finds. Each agent is one of three things ([INTEGRATION](docs/INTEGRATION.md#ide-support)):
+   - **Supported:** Claude Code. `init` writes the MCP server, the hooks and a short set of rules
+     in the project, and yakcc is run in Claude Code on every change.
+   - **Set up, not run in the agent:** Windsurf (now Devin Desktop), with `init --ide windsurf`.
+     The MCP server and the same rules are written where its documentation of 2026-12-28 says it
+     reads them, and a server started from those files answers. No one has watched the agent use
+     them yet.
+   - **Not set up:** Cursor, Cline, Continue and Aider. `init` does not write the MCP and rules
+     files they read: add the MCP server to them by hand.
 2. Open your agent and ask for something generic: format a byte count, format a duration, escape
    a JSON Pointer token.
 3. The agent looks it up first. A match is run on example calls from your task, when it gives

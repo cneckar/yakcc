@@ -84,6 +84,22 @@ export function exitAfterFlush(
   };
 }
 
+/**
+ * Listen for the signals that end the server, for as long as it runs (#2793 P2). Not `once`:
+ * removing the listener gives the signal back its default action, ending the process at once, and
+ * a server started by `npx` gets the client's SIGTERM twice, from the process group and again from
+ * `npm exec`, which forwards it. The second came while the first was being handled and ended the
+ * server before it settled its fetches: no `kept` and no `session.end`, the ledger left behind
+ * (the gate's `windsurf-set-up`, two runs in three). `exitAfterFlush` already does nothing more on
+ * a second signal.
+ */
+export function listenForEnd(
+  proc: Pick<NodeJS.Process, "on">,
+  onSignal: (signal: NodeJS.Signals) => Promise<void>,
+): void {
+  for (const sig of ["SIGTERM", "SIGINT"] as const) proc.on(sig, (s) => void onSignal(s));
+}
+
 /** The first content block's JSON, when it is JSON. */
 /** The roots a search's `check` showed (#2347 (ii)); none for any other answer. */
 export function checkIds(payload: unknown): Set<string> {
@@ -334,7 +350,7 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     void funnel.flush();
   };
   const onSignal = exitAfterFlush(funnel, settle, (code) => process.exit(code));
-  for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, (s) => void onSignal(s));
+  listenForEnd(process, onSignal);
   await server.connect(transport);
   process.stderr.write("[mcp-registry] ready\n");
   // A held-out session searches nothing, so it warms nothing.

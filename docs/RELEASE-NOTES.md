@@ -40,8 +40,14 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 - **The lookup says "none" when nothing in the pack does what the agent's examples ask,** and the agent writes the code itself. The first ten minutes' request 2 got `none` in 10 of 10 runs.
 - **A module whose output depends on the machine is never answered "reuse".** A candidate is run again in another time zone and locale, and the answer names what its code reads: the clock, randomness, local time, the locale or the environment.
 
+**Agents**
+- **Supported:** Claude Code. yakcc is run in it on every change.
+- **Set up, not run in the agent:** Windsurf (Devin Desktop), with `init --ide windsurf`. The MCP server and the rules are written where its documentation said on 2026-12-28 it reads them (gate step `windsurf-set-up`). No one has watched the agent use them yet.
+- **Not set up:** Cursor, Cline, Continue and Aider: add the MCP server by hand ([INTEGRATION](INTEGRATION.md#ide-support)).
+
 **Seeing what it did and what it cost**
 - `yakcc stats` lists what each session fetched. It names a fetch the session later removed apart from one it kept (cneckar/yakcc#2651).
+  - In an agent with no SessionEnd hook, the server records this when its session ends. Started by `npx`, as every agent's MCP file starts it, the server lost that record two times in three: `npm exec` passes the client's SIGTERM on a second time, and the second signal ended it before it wrote anything. It now records it (gate step `windsurf-set-up`, 3 of 3; cneckar/yakcc#2796).
 - **Spend:** every session reports its tokens by kind, its model, its requests and the client's own total.
   - One session in ten is held out, so spend with yakcc can be compared with spend without it.
   - Both are gate steps (`session-spend`, `holdout`).

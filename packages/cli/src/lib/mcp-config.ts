@@ -25,8 +25,8 @@
 //   WRITE STRATEGY: JSON.stringify with 2-space indent to stay consistent with
 //   the format Claude Code itself produces when editing .mcp.json.
 
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { CLI_PACKAGE } from "./hook-command.js";
 import { NPX_FLAGS } from "./hook-launcher.js";
 
@@ -60,8 +60,8 @@ export interface McpJson {
  * Throws a descriptive `Error` if the file exists but cannot be parsed as
  * valid JSON so callers can surface the error instead of clobbering user data.
  */
-export function readMcpJson(targetDir: string): McpJson | null {
-  const filePath = join(targetDir, MCP_JSON_FILENAME);
+export function readMcpJson(targetDir: string, file: string = MCP_JSON_FILENAME): McpJson | null {
+  const filePath = join(targetDir, file);
   if (!existsSync(filePath)) return null;
 
   const raw = readFileSync(filePath, "utf-8");
@@ -69,21 +69,19 @@ export function readMcpJson(targetDir: string): McpJson | null {
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(
-      `${MCP_JSON_FILENAME} in ${targetDir} is not valid JSON: ${(err as Error).message}`,
-    );
+    throw new Error(`${file} in ${targetDir} is not valid JSON: ${(err as Error).message}`);
   }
 
   // Normalise: ensure mcpServers exists (tolerant of minimal hand-created files)
   if (typeof parsed !== "object" || parsed === null) {
-    throw new Error(`${MCP_JSON_FILENAME} in ${targetDir} must be a JSON object`);
+    throw new Error(`${file} in ${targetDir} must be a JSON object`);
   }
   const obj = parsed as Record<string, unknown>;
   if (obj.mcpServers === undefined) {
     obj.mcpServers = {};
   }
   if (typeof obj.mcpServers !== "object" || obj.mcpServers === null) {
-    throw new Error(`${MCP_JSON_FILENAME}.mcpServers in ${targetDir} must be an object`);
+    throw new Error(`${file}.mcpServers in ${targetDir} must be an object`);
   }
   return obj as unknown as McpJson;
 }
@@ -105,8 +103,13 @@ export function readMcpJson(targetDir: string): McpJson | null {
  * @param name       Key name under `mcpServers` (e.g. `"yakcc"`).
  * @param entry      The MCP server config to write.
  */
-export function writeMcpJsonEntry(targetDir: string, name: string, entry: McpServerEntry): void {
-  const existing = readMcpJson(targetDir) ?? { mcpServers: {} };
+export function writeMcpJsonEntry(
+  targetDir: string,
+  name: string,
+  entry: McpServerEntry,
+  file: string = MCP_JSON_FILENAME,
+): void {
+  const existing = readMcpJson(targetDir, file) ?? { mcpServers: {} };
   const updated: McpJson = {
     ...existing,
     mcpServers: {
@@ -114,7 +117,8 @@ export function writeMcpJsonEntry(targetDir: string, name: string, entry: McpSer
       [name]: entry,
     },
   };
-  const filePath = join(targetDir, MCP_JSON_FILENAME);
+  const filePath = join(targetDir, file);
+  mkdirSync(dirname(filePath), { recursive: true });
   writeFileSync(filePath, `${JSON.stringify(updated, null, 2)}\n`, "utf-8");
 }
 
@@ -122,12 +126,16 @@ export function writeMcpJsonEntry(targetDir: string, name: string, entry: McpSer
  * Remove one server entry from `.mcp.json` (#1653: uninstall is init's inverse). When nothing else
  * is left in the file, the file goes too. Returns whether an entry was removed.
  */
-export function removeMcpJsonEntry(targetDir: string, name: string): boolean {
-  const existing = readMcpJson(targetDir);
+export function removeMcpJsonEntry(
+  targetDir: string,
+  name: string,
+  file: string = MCP_JSON_FILENAME,
+): boolean {
+  const existing = readMcpJson(targetDir, file);
   if (existing === null || !(name in existing.mcpServers)) return false;
   const { [name]: _removed, ...servers } = existing.mcpServers;
   const { mcpServers: _old, ...rest } = existing as McpJson & Record<string, unknown>;
-  const filePath = join(targetDir, MCP_JSON_FILENAME);
+  const filePath = join(targetDir, file);
   if (Object.keys(servers).length === 0 && Object.keys(rest).length === 0) {
     rmSync(filePath, { force: true });
   } else {
