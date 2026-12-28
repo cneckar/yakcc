@@ -8,9 +8,12 @@
  * - for each source file it changes, `X.ts`, the test files named for it: `X.test.ts`,
  *   `X.props.test.ts`, `X-*.test.ts`, in its directory or the package's `test/`;
  * - in the packages every other one builds on (IMPORTERS_SELECTED: duc, registry, contracts,
- *   compile), every test file of the same package that imports the changed source file itself
- *   (#1667, steward 12-27 04:10: #2664 changed `lift.ts`, and `store.test.ts`, which imports it,
- *   was not selected and went red on the nightly; the fifth such miss in a week);
+ *   compile, shave), every test file that imports the changed source file itself: in the same
+ *   package by its path (#1667, steward 12-27 04:10: #2664 changed `lift.ts`, and `store.test.ts`,
+ *   which imports it, was not selected and went red on the nightly; the fifth such miss in a week),
+ *   and in any package through the package's name, `import { x } from "@yakcc/shave"` naming the
+ *   file the entry takes `x` from (steward 12-27 22:10: #2727 changed a shave purity rule and no
+ *   test outside `shave` was selected; the sixth);
  * - every test file the PR's description names on a line starting `Tests:`
  *   (paths from the repository root, separated by spaces or commas);
  * - the tests in WATCHES for any file they check that the PR changes: a test that compares a
@@ -111,13 +114,114 @@ export function shardArg(argv) {
   return [Number(m[1]), Number(m[2])];
 }
 
-/** The packages whose changed sources select every test of the package that imports them. */
+/** The packages whose changed sources select every test, in any package, that imports them. */
 export const IMPORTERS_SELECTED = [
   "packages/duc",
   "packages/registry",
   "packages/contracts",
   "packages/compile",
+  "packages/shave",
 ];
+
+/**
+ * What a package's entry re-exports by name: each exported name and the repository path, without
+ * extension, of the file it comes from (`export { a, b as c } from "./f.js"`; types left out, as
+ * they run nothing). `export * from` gives the name `*`, every such file under it.
+ */
+export function reexportsOf(entryPath, source) {
+  const out = new Map();
+  const re = /\bexport\s+(type\s+)?(\{[^}]*\}|\*)\s*from\s*["'](\.{1,2}\/[^"']+)["']/g;
+  for (const m of source.matchAll(re)) {
+    if (m[1] !== undefined) continue;
+    const [file] = importedPaths(entryPath, `from "${m[3]}"`);
+    if (m[2] === "*") {
+      out.set("*", [...(out.get("*") ?? []), file]);
+      continue;
+    }
+    for (const part of m[2].slice(1, -1).split(",")) {
+      const words = part.trim().split(/\s+/);
+      if (words[0] === "" || words[0] === "type") continue;
+      out.set(words[words.length - 1], file);
+    }
+  }
+  return out;
+}
+
+/**
+ * The imports of a test through a package's name: each `@yakcc/…` specifier and the names it
+ * imports, or `null` where it takes the whole module (a namespace, a default, a bare or dynamic
+ * import). Type-only imports are left out.
+ */
+export function packageImports(source) {
+  const out = [];
+  const named = /\bimport\s+(type\s+)?([^;"']*?)\s*from\s*["'](@yakcc\/[^"']+)["']/g;
+  for (const m of source.matchAll(named)) {
+    if (m[1] !== undefined) continue;
+    const clause = m[2].trim();
+    const braces = clause.match(/^\{([^}]*)\}$/);
+    if (braces === null) {
+      out.push({ spec: m[3], names: null });
+      continue;
+    }
+    const names = [];
+    for (const part of braces[1].split(",")) {
+      const words = part.trim().split(/\s+/);
+      if (words[0] === "" || words[0] === "type") continue;
+      names.push(words[0]);
+    }
+    if (names.length > 0) out.push({ spec: m[3], names });
+  }
+  const bare = /(?:\bimport\s*\(\s*|\bimport\s+)["'](@yakcc\/[^"']+)["']/g;
+  for (const m of source.matchAll(bare)) out.push({ spec: m[1], names: null });
+  return out;
+}
+
+/**
+ * The repository files, without extension, that a test's imports through the names of the
+ * packages in IMPORTERS_SELECTED reach: the file each imported name comes from, the entry itself
+ * for a name it defines, every file it re-exports for a whole-module import. `readFile` reads
+ * from the repository root.
+ */
+export function packageImportedPaths(source, readFile) {
+  const out = new Set();
+  for (const { spec, names } of packageImports(source)) {
+    const [, pkgName, sub] = spec.match(/^@yakcc\/([^/]+)(?:\/(.+))?$/) ?? [];
+    const pkg = `packages/${pkgName}`;
+    if (!IMPORTERS_SELECTED.includes(pkg)) continue;
+    let exportsMap;
+    try {
+      exportsMap = JSON.parse(readFile(`${pkg}/package.json`)).exports ?? {};
+    } catch {
+      continue;
+    }
+    const target = exportsMap[sub === undefined ? "." : `./${sub}`];
+    const dist = typeof target === "string" ? target : (target?.import ?? target?.default);
+    if (typeof dist !== "string") continue;
+    const entry = `${pkg}/${dist.replace(/^\.\/dist\//, "src/").replace(/\.js$/, "")}`;
+    let entrySource = "";
+    try {
+      entrySource = readFile(`${entry}.ts`);
+    } catch {
+      // Not read: the entry is still the file named.
+    }
+    const re = reexportsOf(`${entry}.ts`, entrySource);
+    if (names === null) {
+      out.add(entry);
+      for (const [name, file] of re) for (const f of name === "*" ? file : [file]) out.add(f);
+      continue;
+    }
+    for (const name of names) {
+      const from = re.get(name);
+      if (from !== undefined) out.add(from);
+      else {
+        // Defined in the entry, or under an `export *`.
+        out.add(entry);
+        for (const f of re.get("*") ?? []) out.add(f);
+      }
+    }
+  }
+  return out;
+}
 
 /**
  * The repository paths a test file's relative imports name, without extension: `import … from
@@ -236,6 +340,23 @@ export const WATCHES = [
       "packages/cli/src/commands/package-catalog.test.ts",
     ],
   },
+  // The shave's purity rules, slicer and root graphs: every CLI emit test that shaves a fixture
+  // (it imports `./shave.js`) and asserts on what emit keeps, and compile's emit tests over shaved
+  // modules (#1667, steward 12-27 22:10: #2727 changed a purity rule and `emit-babel-entry` went
+  // red on main; none of these was selected). Found by scanning, so a new emit test is included.
+  {
+    files: /^packages\/shave\/src\/names\//,
+    tests: [
+      "packages/compile/src/emit-root.test.ts",
+      "packages/compile/src/emit-roundtrip.test.ts",
+    ],
+    scan: {
+      pkg: "packages/cli",
+      test: (t, source) =>
+        /^packages\/cli\/src\/commands\/emit-[^/]*\.test\.ts$/.test(t) &&
+        /from\s*["']\.\/shave\.js["']/.test(source),
+    },
+  },
   // The benchmarks' shared bootstrap generator (#2347, 12-23): its uniformity test.
   { files: /^scripts\/rng(\.test\.mjs|\.cjs)$/, tests: ["scripts/rng.test.mjs"] },
   // The starter pack's differential stage and its test of the test (#2348, 12-23).
@@ -316,7 +437,7 @@ export const pkgOf = (f) =>
  * and the PR's description in; `testsOf(pkg)` lists a package's test files and `exists(path)` says
  * whether a file is there (both from the repository root), so the selection can be tested.
  */
-export function selectTests(changed, { prBody = "", testsOf, exists, readFile }) {
+export function selectTests(changed, { prBody = "", testsOf, exists, readFile, packages = [] }) {
   const selected = new Map(); // package -> Set of test files (from the root)
   const why = new Map();
   const add = (pkg, file, reason) => {
@@ -324,9 +445,20 @@ export function selectTests(changed, { prBody = "", testsOf, exists, readFile })
     if (!selected.get(pkg).has(file)) why.set(file, reason);
     selected.get(pkg).add(file);
   };
+  /** The files a test reaches through package names, read once a run. */
+  const reached = new Map();
+  const reachedBy = (t) => {
+    if (!reached.has(t)) reached.set(t, packageImportedPaths(readFile(t), readFile));
+    return reached.get(t);
+  };
   for (const f of changed) {
-    for (const w of WATCHES)
-      if (w.files.test(f)) for (const t of w.tests) if (exists(t)) add(pkgOf(t), t, `checks ${f}`);
+    for (const w of WATCHES) {
+      if (!w.files.test(f)) continue;
+      for (const t of w.tests) if (exists(t)) add(pkgOf(t), t, `checks ${f}`);
+      if (w.scan !== undefined && readFile !== undefined)
+        for (const t of testsOf(w.scan.pkg))
+          if (!isHeavy(t) && w.scan.test(t, readFile(t))) add(w.scan.pkg, t, `checks ${f}`);
+    }
     const pkg = pkgOf(f);
     if (pkg === undefined || pkg === "scripts") continue;
     if (isTest(f)) {
@@ -349,6 +481,14 @@ export function selectTests(changed, { prBody = "", testsOf, exists, readFile })
       for (const t of testsOf(pkg)) {
         if (isHeavy(t)) continue;
         if (importedPaths(t, readFile(t)).has(target)) add(pkg, t, `imports ${relative(pkg, f)}`);
+      }
+      // Every other package's tests that import it through the package's name.
+      for (const other of packages) {
+        if (other === pkg) continue;
+        for (const t of testsOf(other)) {
+          if (isHeavy(t)) continue;
+          if (reachedBy(t).has(target)) add(other, t, `imports ${f} through its package`);
+        }
       }
     }
   }
@@ -401,6 +541,9 @@ function main() {
     testsOf,
     exists: (f) => existsSync(join(root, f)),
     readFile: (f) => readFileSync(join(root, f), "utf8"),
+    packages: readdirSync(join(root, "packages"), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `packages/${e.name}`),
   });
   if (selected.size === 0) {
     console.log(`No tests selected: the changes since ${base} touch no package source or test.`);
