@@ -2369,10 +2369,25 @@ export interface FetchWrittenNote {
  */
 const tooLarge = new Set<string>();
 
+/** The least `YAKCC_READABLE_HEAP_MB` takes (the steward, #1667 12-28 09:45): at 16 MB the worker
+ * could not start and the whole server died with it. A smaller value is raised, and said once. */
+export const READABLE_HEAP_FLOOR_MB = 64;
+let heapRaisedSaid = false;
+
 /** `YAKCC_READABLE_HEAP_MB`: the readable passes' worker's heap cap; 512 unset (the steward, 04:10). */
 export function readableHeapMb(): number {
   const v = Number(process.env.YAKCC_READABLE_HEAP_MB);
-  return Number.isFinite(v) && v > 0 ? v : 512;
+  if (!Number.isFinite(v) || v <= 0) return 512;
+  if (v < READABLE_HEAP_FLOOR_MB) {
+    if (!heapRaisedSaid) {
+      heapRaisedSaid = true;
+      process.stderr.write(
+        `[mcp-registry] YAKCC_READABLE_HEAP_MB=${v} is under the floor; raised to ${READABLE_HEAP_FLOOR_MB} MB\n`,
+      );
+    }
+    return READABLE_HEAP_FLOOR_MB;
+  }
+  return v;
 }
 
 /** The non-readable texts' notes, by key (emittedCache's), kept with them on disk. */
