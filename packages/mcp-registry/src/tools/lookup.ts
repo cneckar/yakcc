@@ -299,6 +299,23 @@ function answer(textOut: string, inner: unknown): MCPContent[] {
  * The description's first sentences: when to call. The default routes by size (about 15 lines); the
  * `no-route` arm (#2347) asks for a lookup before any generic function, at any size.
  */
+/**
+ * The head of a `reuse` answer. Its first line, "Decision — reuse <id>: …", is read by four others: the
+ * edit hook's reuse gate, the ship gate, B18's harness and the packed-install smoke
+ * (`reuse-head.test.ts` checks each reader's own pattern against it).
+ */
+export function reuseHead(
+  id: string,
+  why: string,
+  opts: { caveat?: string | undefined; ascii?: boolean; fetch?: string | undefined } = {},
+): string {
+  const caveat = opts.caveat !== undefined ? ` Caveat: ${opts.caveat}` : "";
+  const ascii = opts.ascii ? `\n${ASCII_ONLY_LINE}` : "";
+  const fetch =
+    opts.fetch ?? `yakcc_get_module({ id: ${JSON.stringify(id)}, into: "<your file>" })`;
+  return `Decision — reuse ${id}: ${why}${caveat}${ascii}\nFetch it: ${fetch}`;
+}
+
 export function lookupLead(noRoute: boolean): string {
   return noRoute
     ? "Call once before writing a generic function, whatever its size: a standard, a format, a parser, a hash, or an algorithm with rules. Not for this project's own logic."
@@ -457,7 +474,11 @@ export function makeLookupTool(
       const fetch = typeof inner.fetch === "string" ? inner.fetch : undefined;
       const lead =
         word === "reuse"
-          ? `Decision — reuse ${String(inner.id)}: ${why}${typeof inner.caveat === "string" ? ` Caveat: ${inner.caveat}` : ""}${ascii ? `\n${ASCII_ONLY_LINE}` : ""}\nFetch it: ${fetch ?? `yakcc_get_module({ id: ${JSON.stringify(inner.id)}, into: "<your file>" })`}`
+          ? reuseHead(String(inner.id), why, {
+              caveat: typeof inner.caveat === "string" ? inner.caveat : undefined,
+              ascii,
+              fetch,
+            })
           : word === "none"
             ? `Decision — none: ${why}. ${nearMissLine(candidates[0], posts) || "W"}${writeIt(env).slice(1)} Do not search again with a broader need.`
             : word === "ambiguous"
