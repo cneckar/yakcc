@@ -116,16 +116,20 @@ the file's declarations in scope, an overloaded root's overloads as a set):
 
 | | Roots |
 |---|---:|
-| the surface read `declared` | 161 (main: 106 by the text test) |
-| of the 76 with a record | 74 |
+| the surface read `declared` | 168 (main: 106 by the text test) |
+| of the 76 with a record | 75 |
 | `.d.ts` names a parameter otherwise than the source (no record) | 15 |
-| `any` or `unknown` on the surface: the declaration says so (5), or the source names types no record carries (pure-xxhash ×10, exponential-backoff ×2, diff ×2, deep-object-diff) | 21 |
-| a destructured parameter (the record writes `arg0`) | 1 |
-| not written as a function (`@rotorsoft/act-patch`'s `patch`, as on main; `react-native-uuid`'s `unsafeStringify`) | 2 |
+| `any` or `unknown` on the surface the declaration does not state: the source names types no record carries (pure-xxhash ×11, exponential-backoff ×2, diff ×2, deep-object-diff) | 16 |
+| not written as a function (`@rotorsoft/act-patch`'s `patch`: its binding is a cell the graph holds, #1667 12-27 21:50) | 1 |
 | emitted under `--strict` | 200 |
 
 `fetch-is-emit` 200 of 200 the same, none written unchecked.
 
 A typed binding proves itself by its text with the annotations erased (types feed no graph), or,
 where the shave typed the stored graph, with them; a function a module statement holds is typed
-where it stands.
+where it stands. A declaration that itself states `unknown` or `any` reads `declared`
+(the steward, 12-27 20:45). A parameter the shave lifted from a pattern is written as the pattern
+(`isDestructive({ op }: Operation)`). A contract's surface is typed in place as a record's is: the
+readable passes' checks erase types with each primitive the lifter reads from an annotation kept as
+its mark (`primitivesMarked`), so the typed function is taken out of its object as the untyped one
+is.
