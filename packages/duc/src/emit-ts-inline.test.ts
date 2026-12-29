@@ -697,6 +697,61 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a copy's update on the name in the file's own statements too (uuid's byteToHex loop)", () => {
+    const code = [
+      "const byteToHex = [];",
+      "{",
+      "  let i = 0;",
+      "  while (i < 256) {",
+      "    const $v2 = (256 + i).toString(16).slice(1);",
+      "    byteToHex.push($v2);",
+      "    let $v19$ = i;",
+      "    ++$v19$;",
+      "    i = $v19$;",
+      "  }",
+      "}",
+      "export function f(b) {",
+      "  return byteToHex[b];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v19\$/);
+    expect(out, out).toMatch(/\+\+i;|i\+\+;/);
+    for (const a of [[0], [255]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes cidr-regex's cache read as the source's `let re`: a value tested where a join starts, a join named by its copy, one that takes one name's value", () => {
+    const code = [
+      "const cache = new Array(4);",
+      "export function f(index, exact) {",
+      "  const $v46 = cache[index];",
+      "  let $v26$ = $v46;",
+      "  if (!$v46) {",
+      '    const re = new RegExp(exact ? "^a$" : "a", "g");',
+      "    cache[index] = re;",
+      "    $v26$ = re;",
+      "  }",
+      "  let $v21$ = $v26$;",
+      "  if (!exact) {",
+      "    $v26$.lastIndex = 0;",
+      "    $v21$ = $v26$;",
+      "  }",
+      "  return $v21$.source;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("let re = cache[index];");
+    expect(out, out).toContain("if (!re) {");
+    for (const a of [
+      [0, true],
+      [1, false],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",

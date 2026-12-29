@@ -827,9 +827,11 @@ function inlineStages(
           p(resultReturns)(
             p(returnStates)(
               p(resultReturns)(
-                p(logicalJoins)(
-                  p(storesThrough)(
-                    p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                p(sameJoins)(
+                  p(logicalJoins)(
+                    p(storesThrough)(
+                      p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                    ),
                   ),
                 ),
               ),
@@ -1580,9 +1582,11 @@ function updatesOnName(project: Project, code: string): string {
       const n = init.getText();
       // A `$` name is taken where it is a `let` (a counter, diff's `trailingWs`), not a value.
       const valueName = /^\$/.test(n);
+      // In the file's own statements too (uuid's `for` in a module block): the rewrite is then kept
+      // where the whole file lifts the same (keptByLift).
       const fn = enclosingFunction(st);
-      if (fn === file || !Node.isBlock(st.getParent())) continue;
-      if (identifiersNamed(fn, "arguments").length > 0) continue;
+      if (!Node.isBlock(st.getParent())) continue;
+      if (fn !== file && identifiersNamed(fn, "arguments").length > 0) continue;
       // `n` is the function's own parameter or `let`, written nowhere but by it.
       const own = declarationsNamed(fn, n).filter(
         (z) => enclosingFunction(z) === fn || z.getParent() === fn,
@@ -2393,6 +2397,159 @@ function valueRuns(project: Project, code: string): string {
     }
     if (edits.length === 0) break;
     text = edited(text, 0, edits);
+  }
+  return text;
+}
+
+/**
+ * A join that only ever takes one name's value, written as that name (#2348, the steward's ranked
+ * list, `let` joins: cidr-regex's `if (!exact) re.lastIndex = 0; return re;`, which came out `let
+ * $b$ = $a$; if (!exact) { $a$.lastIndex = 0; $b$ = $a$; } return $b$;`): where every write of
+ * the join `j$` is `j$ = x;` (its declaration's too) and nothing writes `x` after the declaration,
+ * `j$` reads `x` wherever it is read. And a value tested where a join starts (`const $v = E; let
+ * j$ = $v; if (!$v) { … }`, cidr-regex's `let re = cache[index]; if (!re)`), read nowhere else,
+ * written as the join (`let j$ = E; if (!j$)`): nothing writes the join before the test. Each kept
+ * where the lift keeps the function's graph (keptByLift).
+ */
+function sameJoins(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const taken: [number, number][] = [];
+    const add = (fn: Node, c: Checked) => {
+      const span: [number, number] = [
+        Math.min(...c.edits.map((e) => e.pos)),
+        Math.max(...c.edits.map((e) => e.end)),
+      ];
+      if (taken.some(([a, b]) => span[0] < b && a < span[1])) return;
+      taken.push(span);
+      byFn.set(fn, [...(byFn.get(fn) ?? []), c]);
+    };
+    for (const list of statementLists(file))
+      for (let i = 0; i < list.length; i++) {
+        const decl = list[i] as Node;
+        if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") continue;
+        const ds = decl.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined) continue;
+        const j = d.getName();
+        const x = d.getInitializer();
+        if (x === undefined || !Node.isIdentifier(x)) continue;
+        const isJoin = /^\$.*\$$/.test(j);
+        const fn = enclosingFunction(decl);
+        if (Node.isSourceFile(fn) || functionAtom(fn, "") === undefined) continue;
+        const xs = x.getText();
+        const refs = identifiersNamed(fn, j).filter((r) => r !== d.getNameNode());
+        const writes = refs.filter((r) => written(r));
+        // (a) Every write `j$ = x;`, and nothing writes `x` after the declaration.
+        const sameWrites = writes.every((w) => {
+          const b = w.getParent();
+          return (
+            Node.isBinaryExpression(b) &&
+            b.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            b.getRight().getText() === xs &&
+            Node.isExpressionStatement(b.getParent())
+          );
+        });
+        const xWritten = identifiersNamed(fn, xs).some(
+          (r) => r.getStart() > decl.getEnd() && written(r),
+        );
+        if (isJoin && sameWrites && !xWritten && declarationsNamed(fn, xs).length <= 1) {
+          add(fn, {
+            key: `s${decl.getStart()}`,
+            edits: [
+              removal(text, decl),
+              ...writes.map((w) => removal(text, w.getParentOrThrow().getParentOrThrow())),
+              ...refs
+                .filter((r) => !written(r))
+                .map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: xs })),
+            ],
+          });
+          continue;
+        }
+        // (c) A join named by the name copied into it (cidr-regex's `re`): `const re = E; … j$ =
+        // re;` in one block, every `re` of the file between the two and no `j$` between them, is
+        // `re = E; …` with `j$` named `re` throughout.
+        if (isJoin && EMITTER_NAME.test(j.slice(0, -1))) {
+          let found: { before: Node; st: Node; init: Node; n: string } | undefined;
+          for (const w of writes) {
+            const b = w.getParentOrThrow();
+            const st = b.getParent();
+            if (!Node.isBinaryExpression(b) || st === undefined || !Node.isExpressionStatement(st))
+              continue;
+            const r = b.getRight();
+            if (!Node.isIdentifier(r) || r.getText().startsWith("$")) continue;
+            const n = r.getText();
+            const sl = st.getParent();
+            if (!Node.isBlock(sl)) continue;
+            const before = sl
+              .getStatements()
+              .find(
+                (x) =>
+                  x.getEnd() <= st.getStart() &&
+                  Node.isVariableStatement(x) &&
+                  x.getDeclarationKind() === "const" &&
+                  x.getDeclarations().length === 1 &&
+                  x.getDeclarations()[0]?.getName() === n &&
+                  x.getDeclarations()[0]?.getTypeNode() === undefined,
+              );
+            if (before === undefined || !Node.isVariableStatement(before)) continue;
+            const init = before.getDeclarations()[0]?.getInitializer();
+            if (init === undefined) continue;
+            const inSpan = (x: Node) =>
+              x.getStart() >= before.getStart() && x.getEnd() <= st.getEnd();
+            if (!identifiersNamed(file, n).every(inSpan)) continue;
+            if (refs.some((x) => x !== w && inSpan(x))) continue;
+            found = { before, st, init, n };
+            break;
+          }
+          if (found !== undefined) {
+            const { before, st, init, n } = found;
+            add(fn, {
+              key: `c${decl.getStart()}`,
+              edits: [
+                { pos: before.getStart(), end: init.getStart(), text: `${n} = ` },
+                removal(text, st),
+                ...[d.getNameNode(), ...refs]
+                  .filter((r) => r.getStart() < before.getStart() || r.getStart() >= st.getEnd())
+                  .map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
+              ],
+            });
+            continue;
+          }
+        }
+        // (b) `const $v = E; let j$ = $v; if (T($v)) …`, `$v` read nowhere else.
+        const prev = list[i - 1] as Node | undefined;
+        const next = list[i + 1] as Node | undefined;
+        if (prev === undefined || next === undefined || !Node.isIfStatement(next)) continue;
+        if (!Node.isVariableStatement(prev) || prev.getDeclarationKind() !== "const") continue;
+        const pd = prev.getDeclarations();
+        const v = pd[0];
+        if (pd.length !== 1 || v === undefined || v.getName() !== xs || !EMITTER_NAME.test(xs))
+          continue;
+        if (v.getTypeNode() !== undefined) continue;
+        const e = v.getInitializer();
+        if (e === undefined) continue;
+        const test = next.getExpression();
+        const vRefs = identifiersNamed(fn, xs).filter((r) => r !== v.getNameNode() && r !== x);
+        if (vRefs.length === 0) continue;
+        if (!vRefs.every((r) => r.getStart() >= test.getStart() && r.getEnd() <= test.getEnd()))
+          continue;
+        if (identifiersNamed(test, j).length > 0) continue;
+        add(fn, {
+          key: `v${decl.getStart()}`,
+          edits: [
+            removal(text, prev),
+            { pos: x.getStart(), end: x.getEnd(), text: e.getText() },
+            ...vRefs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: j })),
+          ],
+        });
+      }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
   }
   return text;
 }
