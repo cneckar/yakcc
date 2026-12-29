@@ -154,3 +154,38 @@ node bench/B30-held-out-5/score.mjs
 `run.sh` refuses to run without the registry, on a `tasks.mjs` that is not the frozen one, before `check-tasks.mjs` passes, or a second time for an arm that has already run. It records each arm's commit.
 
 `published-check.mjs` takes a directory holding `npm pack` of each root and equivalent, unpacked as `<package@version with / and @ as _>/package/`.
+
+## Result (12-29)
+
+All three arms ran once, 540 sessions each. The read is on [#2347](https://github.com/cneckar/yakcc/issues/2347#issuecomment-8190500544).
+
+**Server-gone, counted first:**
+- `change`: 0 of 540;
+- `main-2749d2b6`: 0 of 540;
+- `plain`: no server.
+
+The count comes from each session's transcript (`results/server-gone.jsonl`): a server not connected at start, or a yakcc tool call that returned a closed-connection error.
+
+| bar | `change` | `main-2749d2b6` |
+|---|---|---|
+| 1. job rate, 8 fit tasks not by hand (≥ 0.85) | 0.892 (214/240), met | 0.888 (213/240), met |
+| 2. wrong reuse 0 | 13, **missed** | 16, missed |
+| 3. fetches after a `check` of a module that does not do the job | 0, met | 0, met |
+| 4. pass ≥ plain − 1 pp (plain 530/540) | 540/540, met | 540/540, met |
+
+`change` misses bar 2, so the change did not merge (#2811, closed).
+
+**Where the wrong reuse is.** In `change`, 12 of the 13 are on near variants:
+- cron-field-values: 6 (`main` 11);
+- iso-weekday: 5 (`main` 4);
+- gmail-only-key: 1 (`main` 0).
+
+The other one is a fetch on xxh32-text of a module that is neither the job nor a part.
+
+**Beside the bars, `change` / `main`:**
+- job over all 12 fit tasks: 0.861 / 0.883;
+- job over the 4 by hand: 0.80 / 0.875;
+- part: 0 / 0;
+- spend over plain: 1.25× / 1.26×.
+
+`score.json` is `score.mjs`'s output as run.
