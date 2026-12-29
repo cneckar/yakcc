@@ -2304,6 +2304,23 @@ drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag'
 once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
 the unread bindings the bindings above showed from 85 to 15.
 
+**Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
+read's instrument counts the files that still carry three or more of the emitter's own constructs.
+This change takes the constructs that clear the most files first:
+- a chain of joins on literals is written as `else if`;
+- a loop-carried copy, a cell, a postfix update and a `do … while` are each written as one;
+- arithmetic on literals is written in;
+- a store through a copy nothing else reads is written to the name;
+- a short circuit or nullish select the emitter wrote as a join is written as its operator;
+- a value read again is assigned where it is first read.
+
+Each rewrite is kept only where the function lifts to the same graph. 81 locks move. The bar, stated on
+#2348 beforehand, was: all 200 strict-ok, and the instrument at 72 or under. Both are met: the
+instrument goes from 80 + 8 to 63 + 8. Over the 200, the
+readable count falls: `$` locals from 3,509 to 2,910, locals from 6,218 to 5,594, and lines from
+17,383 to 16,430. No row's lines rise. One double negation is added, glob-to-regex's
+`!!options?.extglob`, which the source writes that way.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
