@@ -92,3 +92,22 @@ which is taken:
 - Every root that moves is still strict-ok and passes the differential.
 - No root outside react-native-uuid moves, unless its module has a loop the rule takes, and then
   only by that loop.
+
+**Met.** Measured with the starter-pack lock check (`build-seed.mjs --check-locks`) on main b38afa5f
+with this change: 8 of the 200 locks move, all react-native-uuid, and 192 hold.
+
+| Root | `_hexToByte` before | after | why |
+|---|---|---|---|
+| `stringify.js#unsafeStringify`, `unparse.js#unparse`, `v1ToV6.js#v1ToV6`, `v1ToV6.js#v1ToV6Bytes`, `v6ToV1.js#v6ToV1` | kept | **gone** | they read `byteToHex` only and keep its loop |
+| `utils.js#writeBytes`, `parse.js#parse` | kept | **gone** | they read neither table and keep neither loop |
+| `utils.js#stringToBytes` | kept | kept | it reads `_hexToByte`; its closure has both loops, one after the other |
+
+- **Checks:** each of the 8 is strict-ok, and passes the differential, with the package's declared
+  parameter types, and the machine check. Its emit is the lock re-recorded here.
+- **Moved only by the split loop:** no root outside react-native-uuid moves; no other module in
+  the pack has a loop the rule takes.
+- **Unmoved:** react-native-uuid's `md5`, `sha1`, `validate` and `version` read neither table
+  before or after.
+
+Of the eight files lane:native counted, the seven that never read `_hexToByte` lose it.
+`stringToBytes` reads it.
