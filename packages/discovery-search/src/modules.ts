@@ -63,6 +63,22 @@ export interface ModuleEntry {
    * DEC-COMMONS-BREADTH-001), shown wherever the module is offered. Absent or null: not recorded.
    */
   readonly licence?: string | null;
+  /**
+   * Atoms written instead of this one where the reason was checked by running both (#2793 P5,
+   * DEC-REGISTRY-WRITTEN-INSTEAD-OF-001): the id of the atom written, the reason, and the example on
+   * which the two differ with what each returns there (this one: `thisOut`). Verified links only.
+   */
+  readonly writtenInstead?: readonly WrittenInsteadNote[];
+}
+
+/** One verified written-instead-of link, as the entry it was declined for carries it. */
+export interface WrittenInsteadNote {
+  readonly id: string;
+  readonly reason: string;
+  readonly example?: readonly unknown[];
+  readonly thisOut?: unknown;
+  readonly thatOut?: unknown;
+  readonly detail?: Readonly<Record<string, unknown>>;
 }
 
 /** A receiver's trust level (DEC-DUC-TRUST-MODEL-001). */
