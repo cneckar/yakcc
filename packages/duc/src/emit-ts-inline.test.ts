@@ -640,6 +640,63 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     for (const a of [["+1"], ["x"], ["7"], [".5"]]) expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a nullish select as the operator, and the values before it follow (email-validator's kickbox record)", () => {
+    const code = [
+      "function domainPart(a) {",
+      "  return a ? a.slice(1) : null;",
+      "}",
+      "export function f(answer) {",
+      "  const $v7 = answer.result;",
+      "  const $v15 = answer.reason;",
+      "  const $v6 = answer.role;",
+      "  const domain = answer.domain;",
+      "  return ({ result: $v7 ?? null, reason: $v15 ?? null, role: true === $v6, domain: (domain == null) ? domainPart(answer.email) : domain });",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("domain ?? domainPart(answer.email)");
+    for (const a of [
+      { result: 1, domain: "xy", email: "ab" },
+      { reason: 2, role: true, email: "cd" },
+    ])
+      expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("writes a read guarded by a nullish select as an optional chain", () => {
+    const code = [
+      "export function f(o) {",
+      "  const d = o.d;",
+      "  return [(d == null) ? undefined : d.length, (d == null) ? undefined : d.slice(1)];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    // `.length` the lift reads apart from a member read: that select stays.
+    expect(out, out).toContain("d?.slice(1)");
+    for (const a of [{ d: "xy" }, {}]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("writes a value read again where it is first read, so the values before it go in with it (uuid's parse)", () => {
+    const code = [
+      "export function f(uuid) {",
+      "  const v = parseInt(uuid.slice(0, 8), 16);",
+      "  const $v25 = v >>> 24;",
+      "  const $v65 = (v >>> 16) & 255;",
+      "  const parsed = parseInt(uuid.slice(9, 13), 16);",
+      "  const $v58 = parsed >>> 8;",
+      "  return [$v25, $v65, $v58, parsed & 255];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("(parsed = parseInt(uuid.slice(9, 13), 16)) >>> 8, parsed & 255");
+    for (const a of [["12345678-9abc"], ["ffffffff-0000"]])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",
