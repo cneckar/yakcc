@@ -2294,6 +2294,16 @@ level, as the code below it is; tabs and four spaces are written the same way. 4
 declarations' whitespace alone; I stated 18, from a prediction that read a directory another run
 was rewriting, and report that as a miss.
 
+**A part only an unread key held is left out (12-29).** Once R binds the keys a use reads, a
+module's part may make only names nothing reads: the function a getter or `exports.k = f` held for
+a key no one reads, a table only that function read. The slicer kept such a part, because the
+requirer's `exports.k = require_x.k` reads a key that might run a getter. R's closure now drops a
+part whose names no other part, atom or export reads, where making them runs nothing, until none
+drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag's 16 and ip-address
+`numberToPaddedHex`, the 17 stated on #2348, and 13 of the 15 above, whose modules had such parts
+once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
+the unread bindings the bindings above showed from 85 to 15.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
