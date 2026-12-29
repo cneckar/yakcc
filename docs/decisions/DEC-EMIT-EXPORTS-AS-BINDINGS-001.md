@@ -121,6 +121,21 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
 The identity is `graphIdentity(liftAtom(text))` at format 6. ip-address's stored `__importStar` is
 typed (its stored graph's identity differs); it is recognised by the graph its own text lifts to.
 
+8. **What only an unread key held goes (12-29).** Once R has bound the keys a use reads, a part
+   of a module may make only names nothing reads any more: the function a getter or an
+   `exports.k = f` write held, for a key no one reads (email-validator's `providerOfEmail`). The
+   slicer kept it because the requirer's `exports.k = require_x.k` reads `require_x.k`, which may
+   run a getter, and so counts as an effect. `withoutUnread` (`emit-closure.ts`), applied to R's
+   closure only, drops a part whose names no other part, atom or export reads, where making them
+   runs nothing:
+   - a function declaration, or a statement its record calls inert;
+   - or a statement whose graph only makes values: literals, reads of names, functions, a class
+     with no static field or block, plain object and array literals, `void`, `new RegExp` of
+     literals, an assignment to a name. A call, a spread or a member read keeps it.
+   It repeats until nothing more goes, and trims R's own `let a, b;` to the names something reads.
+   A name is counted read where any module reads it. TypeScript's helpers that R writes as
+   statements are kept whatever reads them (item 7, the steward's ruling).
+
 ### Found while making the helpers' closures flat
 
 Four faults in the strict R showed only once these closures got past the `this` refusal. Each is

@@ -691,7 +691,7 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
       // origins: the stored part's names are keyed by the stored graph's values.
       const out: ModulePart =
         helper !== undefined
-          ? { ...p, declares: p.declares, graph, names: sourceNamesOf(graph) }
+          ? { ...p, declares: p.declares, graph, names: sourceNamesOf(graph), kept: true }
           : { ...p, declares: unbound.has(i) ? [] : p.declares, graph };
       try {
         roundTrip(p, out, rewritePart, a.name);

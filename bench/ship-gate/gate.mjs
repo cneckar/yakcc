@@ -3035,14 +3035,17 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root, and to fail where it holds none (an emitter change before its pin)",
+    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
     // The steward, #1667 12-26 12:30 and 13:20: a release always has the seed its emitter wrote,
     // so the step is expected to pass exactly when the pinned seed holds a text under the key this
     // build computes (readableKey: the readable passes' version, the raw lowering, the lifter, the
     // graph format and the closure), and to fail while a change to any of them runs ahead of its
     // pin. A READABLE_VERSION alone misses a lowering change (cneckar/yakcc#2669 moves the raw
     // text, not the version). The nightly fails while the versions differ (seeded-check.mjs
-    // --readable), as for seeded.json.
+    // --readable), as for seeded.json. The steward, #1667 12-29 12:45: where the seed holds no text
+    // under the build's key the step expects nothing (`none`), since a fetch inside the bar is never
+    // a fault; it expected `fail` there until a change that made the root fast to make afresh
+    // (cneckar/yakcc#2833) passed it.
     computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
@@ -3107,10 +3110,10 @@ const STEPS = [
           return { ok: false, expected: "pass", detail: `the build's key: ${held.error}` };
         const lag = held.present
           ? `the seed holds the build's key ${held.key.slice(0, 12)}`
-          : `the seed holds no text under the build's key ${held.key.slice(0, 12)}: expected to fail until the pin`;
+          : `the seed holds no text under the build's key ${held.key.slice(0, 12)}: reported, expecting nothing until the pin`;
         return {
           ok: wrote && ms <= 5_000,
-          expected: held.present ? "pass" : "fail",
+          expected: held.present ? "pass" : "none",
           detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${lag}`,
         };
       } catch (e) {
@@ -12305,7 +12308,10 @@ try {
         outcome = r.ok ? "pass" : "fail";
         detail = r.detail ?? "";
       }
-      if (step.computesExpected && (r.expected === "pass" || r.expected === "fail"))
+      if (
+        step.computesExpected &&
+        (r.expected === "pass" || r.expected === "fail" || r.expected === "none")
+      )
         expected = r.expected;
     }
     if (outcome === "pass") passed.add(step.id);

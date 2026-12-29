@@ -252,6 +252,38 @@ describe("exports as bindings: rolldown's module form (#2348, the pack's wrapper
     for (const x of [0, 1]) expect(run(x)).toEqual(member(x));
   });
 
+  it("a function only an unread key held goes, with what only it read (withoutUnread)", async () => {
+    const lib: Module = {
+      name: "module_00000000003c",
+      statements: [
+        [[], 'Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });'],
+        [["PATTERN"], "const PATTERN = /^[a-z]+$/;"],
+        [["unused"], "function unused(s) { return PATTERN.test(s); }", true],
+        [["used"], "function used(n) { return n + 1; }", true],
+        [
+          [],
+          'Object.defineProperty(exports, "unused", { enumerable: true, get: function () { return unused; } });',
+        ],
+        [
+          [],
+          'Object.defineProperty(exports, "used", { enumerable: true, get: function () { return used; } });',
+        ],
+      ],
+    };
+    const user: Module = {
+      name: "module_00000000003d",
+      requires: { "./lib": lib.name },
+      statements: [
+        [["lib_1"], 'const lib_1 = require("./lib");'],
+        [["g"], "function g(x) { return lib_1.used(x); }", true],
+      ],
+    };
+    const { text, run } = await bindingForm(closureOf([lib, user], "g"), "g", "unread");
+    expect(text).not.toMatch(/\bunused\b|PATTERN/);
+    expect(text).toContain("function used(");
+    expect(run(4)).toBe(5);
+  });
+
   it("a name a function assigns again refuses: the getter would read it as it then is", () => {
     const later: Module = {
       ...roll,
