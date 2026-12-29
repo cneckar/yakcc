@@ -272,6 +272,24 @@ function inertBefore(ref: Node, stmt: Node, assigned: Set<string>): boolean {
   return ok;
 }
 
+/** An operator on two numbers that gives a number and calls nothing on numbers. */
+function arithmetic(op: ts.SyntaxKind): boolean {
+  return [
+    ts.SyntaxKind.PlusToken,
+    ts.SyntaxKind.MinusToken,
+    ts.SyntaxKind.AsteriskToken,
+    ts.SyntaxKind.SlashToken,
+    ts.SyntaxKind.PercentToken,
+    ts.SyntaxKind.AsteriskAsteriskToken,
+    ts.SyntaxKind.LessThanLessThanToken,
+    ts.SyntaxKind.GreaterThanGreaterThanToken,
+    ts.SyntaxKind.GreaterThanGreaterThanGreaterThanToken,
+    ts.SyntaxKind.AmpersandToken,
+    ts.SyntaxKind.BarToken,
+    ts.SyntaxKind.CaretToken,
+  ].includes(op);
+}
+
 function inert(n: Node, assigned: Set<string>): boolean {
   if (Node.isIdentifier(n)) return !assigned.has(n.getText());
   if (
@@ -287,6 +305,23 @@ function inert(n: Node, assigned: Set<string>): boolean {
   )
     return true;
   if (Node.isParenthesizedExpression(n)) return inert(n.getExpression(), assigned);
+  // An object's entry under a plain key: evaluating it evaluates its value (bytes' `map`).
+  if (Node.isPropertyAssignment(n) && !Node.isComputedPropertyName(n.getNameNode())) {
+    const v = n.getInitializer();
+    return v !== undefined && inert(v, assigned);
+  }
+  // Arithmetic on numbers written as literals (`1 << 10`): it can do nothing but give its value.
+  if (Node.isBinaryExpression(n)) {
+    const op = n.getOperatorToken().getKind();
+    const numeric = (e: Node): boolean =>
+      Node.isNumericLiteral(e) ||
+      (Node.isParenthesizedExpression(e) && numeric(e.getExpression())) ||
+      (Node.isBinaryExpression(e) &&
+        arithmetic(e.getOperatorToken().getKind()) &&
+        numeric(e.getLeft()) &&
+        numeric(e.getRight()));
+    return arithmetic(op) && numeric(n);
+  }
   const k = n.getKind();
   // Syntax that evaluates nothing: keywords, punctuation, declared names, modifiers.
   if (k >= ts.SyntaxKind.FirstPunctuation && k <= ts.SyntaxKind.LastPunctuation) return true;
@@ -479,6 +514,35 @@ function sameLevel(outer: ts.SyntaxKind, inner: ts.SyntaxKind): boolean {
 }
 
 /** An expression of literals and operators only, which the lifter may fold where it is written. */
+/**
+ * Whether a value made of literals alone stays a name: a literal, or one holding a select the lifter
+ * folds (`&&`, `||`, `??`, `?:`, `!`).
+ */
+function foldable(e: Node): boolean {
+  let inner = e;
+  while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+  if (!Node.isBinaryExpression(inner) && !Node.isPrefixUnaryExpression(inner)) return true;
+  if (
+    Node.isPrefixUnaryExpression(inner) &&
+    inner.getOperatorToken() === ts.SyntaxKind.MinusToken
+  ) {
+    const o = inner.getOperand();
+    if (Node.isNumericLiteral(o) || Node.isBigIntLiteral(o)) return true;
+  }
+  return [inner, ...inner.getDescendants()].some((n) => {
+    const k = n.getKind();
+    return (
+      k === ts.SyntaxKind.AmpersandAmpersandToken ||
+      k === ts.SyntaxKind.BarBarToken ||
+      k === ts.SyntaxKind.QuestionQuestionToken ||
+      k === ts.SyntaxKind.ConditionalExpression ||
+      k === ts.SyntaxKind.ExclamationToken ||
+      k === ts.SyntaxKind.ObjectLiteralExpression ||
+      k === ts.SyntaxKind.ArrayLiteralExpression
+    );
+  });
+}
+
 function constant(e: Node): boolean {
   if (Node.isIdentifier(e)) return e.getText() === "undefined";
   if (Node.isThisExpression(e)) return false;
@@ -587,9 +651,10 @@ function inlineRound(file: SourceFile): TextEdit[] {
         (Node.isObjectLiteralExpression(init) || Node.isArrayLiteralExpression(init)) &&
         constant(init);
       const movable = table || (init !== undefined && anonymousFunction(init) !== undefined);
-      // Any other value made of literals alone stays a name: written in, the lifter folds it
-      // (`false && x`).
-      if (init === undefined || (!movable && constant(init))) continue;
+      // Any other value made of literals alone stays a name where the lifter would fold it written
+      // in (a select: `false && x`), or where it is a literal; arithmetic on literals (`1 << 10`,
+      // bytes' `map`) the lifter keeps as it is, so it is written in.
+      if (init === undefined || (!movable && constant(init) && foldable(init))) continue;
       // `super(..)`'s value is `this`, but TypeScript types the call `void`: it stays a name.
       if (
         Node.isCallExpression(init) &&
@@ -623,7 +688,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
       // A function made where it is used reads nothing as it is made (it holds its names, not their
       // values), so what is read before its use may be read before it is made.
       if (!evaluatedOnce(ref, stmt)) continue;
-      if (!movable && !inertBefore(ref, stmt, assigned)) continue;
+      // Past what is not inert, in a block of the file's own (`let X; { … X = …; }`, the lifter's
+      // binding of a module's name), only where the whole file lifts the same (bytes' `map`).
+      const inModuleBlock =
+        Node.isBlock(decl.getParent()) && Node.isSourceFile(decl.getParent()?.getParent());
+      const notInert = !movable && !inertBefore(ref, stmt, assigned);
+      if (notInert && !inModuleBlock) continue;
       const written = replacement(ref, init);
       if (written === undefined) continue;
       // A write inside another this round (a closure's value written in while its body is) waits
@@ -652,6 +722,7 @@ function inlineRound(file: SourceFile): TextEdit[] {
       // A function moved past statements is kept only where its function lifts the same: the
       // lifter makes a closure where it is written, ordered against what its captures read (#2348).
       if (movable && !table && j > i + 1 && !keepsGraph(decl, text, pair)) continue;
+      if (notInert && !keepsGraph(decl, text, pair)) continue;
       edits.push(...pair);
       touched.add(decl);
       touched.add(stmt);
@@ -767,21 +838,23 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   return p(elseIfChains)(
     r(true)(
-      p(doWhiles)(
-        p(selfAssignments)(
-          p(joinCopies)(
-            p(exhaustiveSwitches)(
-              joins(
-                r(true)(
-                  p(negatedBranches)(
-                    earlyJoins(
-                      p(elseIfChains)(
-                        p(literalJoins)(
-                          p(armStarts)(
-                            p(onceBindings)(
-                              p(keyNamedFunctions)(
-                                p(moduleBindings)(
-                                  p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+      p(usesMovedUp)(
+        p(doWhiles)(
+          p(selfAssignments)(
+            p(joinCopies)(
+              p(exhaustiveSwitches)(
+                joins(
+                  r(true)(
+                    p(negatedBranches)(
+                      earlyJoins(
+                        p(elseIfChains)(
+                          p(literalJoins)(
+                            p(armStarts)(
+                              p(onceBindings)(
+                                p(keyNamedFunctions)(
+                                  p(moduleBindings)(
+                                    p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+                                  ),
                                 ),
                               ),
                             ),
@@ -1895,6 +1968,91 @@ function doWhiles(project: Project, code: string): string {
               end: loop.getEnd(),
               text: `do {${rest.replace(/\n[ \t]*$/, "")}\n${indent}} while (${cond});`,
             },
+          ],
+        },
+      ]);
+    }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A value's one use moved up to it, where making the use reads nothing else (#2348, the steward's
+ * 01:40 on 12-29, item 1; bytes' `const thousandsSeparator = $v68 || ""`, made after the read of
+ * `unitSeparator` that the source makes after it): `const $x = E; …; const n = F;`, where `F` reads
+ * `$x` and otherwise only literals and names nothing assigns, with operators that call nothing (no
+ * member read, no call), is written with `const n = F;` right after `$x`'s, where the rounds then
+ * write `$x` in. Kept where the lift keeps the function's graph (keptByLift).
+ */
+function usesMovedUp(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const assigned = assignedNames(file);
+  const byFn = new Map<Node, Checked[]>();
+  const taken: [number, number][] = [];
+  for (const list of statementLists(file))
+    for (let i = 0; i + 2 < list.length; i++) {
+      const decl = list[i] as Node;
+      if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") continue;
+      const ds = decl.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined) continue;
+      const x = d.getName();
+      if (!EMITTER_NAME.test(x)) continue;
+      const fn = enclosingFunction(decl);
+      if (fn === file || functionAtom(fn, "") === undefined) continue;
+      const refs = identifiersNamed(fn, x).filter((r) => r !== d.getNameNode());
+      if (refs.length !== 1) continue;
+      const ref = refs[0] as Node;
+      const k = list.findIndex(
+        (st, n) => n > i + 1 && st.getStart() <= ref.getStart() && ref.getEnd() <= st.getEnd(),
+      );
+      if (k < 0) continue;
+      const use = list[k] as Node;
+      if (!Node.isVariableStatement(use) || use.getDeclarationKind() !== "const") continue;
+      const uds = use.getDeclarations();
+      const u = uds[0];
+      const init = u?.getInitializer();
+      if (uds.length !== 1 || u === undefined || init === undefined) continue;
+      if (!Node.isIdentifier(u.getNameNode())) continue;
+      const reads = [init, ...init.getDescendants()];
+      if (
+        reads.some(
+          (n) =>
+            Node.isPropertyAccessExpression(n) ||
+            Node.isElementAccessExpression(n) ||
+            Node.isCallExpression(n) ||
+            Node.isNewExpression(n) ||
+            Node.isTaggedTemplateExpression(n) ||
+            Node.isTemplateExpression(n) ||
+            isFunctionNode(n) ||
+            (Node.isIdentifier(n) && n.getText() !== x && assigned.has(n.getText())),
+        )
+      )
+        continue;
+      // Each name it reads is bound before `$x` (not by the statements it moves past).
+      const between = list.slice(i + 1, k);
+      const names = new Set(
+        reads.filter((n) => Node.isIdentifier(n) && n.getText() !== x).map((n) => n.getText()),
+      );
+      if (
+        between.some((st) =>
+          Node.isVariableStatement(st)
+            ? st.getDeclarations().some((dd) => names.has(dd.getName()))
+            : Node.isFunctionDeclaration(st) || Node.isClassDeclaration(st),
+        )
+      )
+        continue;
+      if (taken.some(([a, b]) => decl.getStart() < b && a < use.getEnd())) continue;
+      taken.push([decl.getStart(), use.getEnd()]);
+      const lineStart = code.lastIndexOf("\n", decl.getStart() - 1) + 1;
+      const indent = code.slice(lineStart, decl.getStart());
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(use.getStart()),
+          edits: [
+            { pos: decl.getEnd(), end: decl.getEnd(), text: `\n${indent}${use.getText()}` },
+            removal(code, use),
           ],
         },
       ]);

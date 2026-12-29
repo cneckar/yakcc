@@ -553,6 +553,47 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(run(code, structuredClone(a))).toEqual(runSource(source, structuredClone(a)));
   });
 
+  it("writes a module's table of arithmetic on literals and calls in place (bytes' map)", () => {
+    const code = [
+      "let map;",
+      "{",
+      "  const $v1 = Math.pow(1024, 5);",
+      "  const $v6 = 1 << 10;",
+      "  const $v7 = Math.pow(1024, 4);",
+      "  const $v13 = 1 << 20;",
+      "  map = { b: 1, kb: $v6, mb: $v13, tb: $v7, pb: $v1 };",
+      "}",
+      "export function f(n) {",
+      "  return n / map.kb;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d+/);
+    expect(out, out).toContain(
+      "kb: 1 << 10, mb: 1 << 20, tb: Math.pow(1024, 4), pb: Math.pow(1024, 5) }",
+    );
+  });
+
+  it("moves a value's one use up to it where the use reads nothing else (bytes' thousandsSeparator)", () => {
+    const code = [
+      "function f(options) {",
+      "  const $v68 = options && options.thousandsSeparator;",
+      '  const unitSeparator = (options && options.unitSeparator) || "";',
+      '  const thousandsSeparator = $v68 || "";',
+      "  return [thousandsSeparator, unitSeparator];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d+/);
+    expect(out, out).toContain(
+      'const thousandsSeparator = (options && options.thousandsSeparator) || "";\n  const unitSeparator',
+    );
+    const a = [{ thousandsSeparator: ",", unitSeparator: " " }];
+    expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",
