@@ -185,6 +185,36 @@ const server = createServer((req, res) => {
 server.listen(0, "127.0.0.1", () => console.log(server.address().port));
 `;
 
+/**
+ * Serves the packed tarball to npm for the @yakcc scope (REGISTRY, in its own process), so that a
+ * command `init` writes (`npx -y --prefer-offline @yakcc/cli@<version>`) runs this build, as it
+ * would run the published version of that number, and not the published build of the same number.
+ * Resolves to the registry's URL, the tarball's manifest and `stop`.
+ */
+async function servePackedCli(tgz, cwd) {
+  const manifest = JSON.parse(run("tar", ["-xzOf", tgz, "package/package.json"], { cwd }).stdout);
+  const bytes = readFileSync(tgz);
+  const reg = spawn(process.execPath, ["-e", REGISTRY, tgz, JSON.stringify(manifest)], {
+    stdio: ["ignore", "pipe", "inherit"],
+    env: {
+      ...ENV,
+      INTEGRITY: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
+      SHASUM: createHash("sha1").update(bytes).digest("hex"),
+    },
+  });
+  try {
+    const url = await new Promise((res, rej) => {
+      reg.stdout.once("data", (d) => res(`http://127.0.0.1:${String(d).trim()}/`));
+      reg.once("error", rej);
+      setTimeout(() => rej(new Error("the registry did not start")), 10_000);
+    });
+    return { url, manifest, stop: () => reg.kill() };
+  } catch (e) {
+    reg.kill();
+    throw e;
+  }
+}
+
 async function withListener(name, body) {
   const log = join(scratch, `requests-${name}.log`);
   writeFileSync(log, "");
@@ -9555,30 +9585,13 @@ const STEPS = [
       const dir = join(scratch, "model-one-cache");
       const h = join(dir, "home");
       mkdirSync(h, { recursive: true });
-      const tgz = ctx.tarball;
-      const manifest = JSON.parse(
-        run("tar", ["-xzOf", tgz, "package/package.json"], { cwd: dir }).stdout,
-      );
-      const bytes = readFileSync(tgz);
-      const reg = spawn(process.execPath, ["-e", REGISTRY, tgz, JSON.stringify(manifest)], {
-        stdio: ["ignore", "pipe", "inherit"],
-        env: {
-          ...ENV,
-          INTEGRITY: `sha512-${createHash("sha512").update(bytes).digest("base64")}`,
-          SHASUM: createHash("sha1").update(bytes).digest("hex"),
-        },
-      });
-      let regUrl;
+      let served;
       try {
-        regUrl = await new Promise((res, rej) => {
-          reg.stdout.once("data", (d) => res(`http://127.0.0.1:${String(d).trim()}/`));
-          reg.once("error", rej);
-          setTimeout(() => rej(new Error("the registry did not start")), 10_000);
-        });
+        served = await servePackedCli(ctx.tarball, dir);
       } catch (e) {
-        reg.kill();
         return { ok: false, detail: e.message };
       }
+      const { url: regUrl, manifest } = served;
       // In an .npmrc, not `npm_config_@yakcc:registry`: init's checks and the hooks run through a
       // shell, and /bin/sh drops a variable whose name is not an identifier.
       const npmrc = join(h, ".npmrc");
@@ -9622,7 +9635,7 @@ const STEPS = [
       const seed = existsSync(seedDir)
         ? readdirSync(seedDir).find((f) => f.endsWith(".sqlite"))
         : undefined;
-      reg.kill();
+      served.stop();
       if (i.code !== 0) return { ok: false, detail: `init ${failedWith(i, 4)}` };
       const copies = [];
       const find = (d) => {
@@ -11570,7 +11583,7 @@ const STEPS = [
     issue: 2346,
     needs: ["install"],
     what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the one the docs say runs in this repository is named as not run here",
-    async run() {
+    async run(ctx) {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
       // first and `uninstall` last; the files a command names are written (`src/`) or copied from
@@ -11646,6 +11659,17 @@ const STEPS = [
           }
         }
       const failed = [];
+      // Every command here, and the checks `init` runs through the commands it writes
+      // (`npx … @yakcc/cli@<version>`), gets this build, as a reader's get the published one.
+      // Unserved, npm fetched the published build of the same number: `init`'s MCP check failed
+      // quietly, and the guide's block below matched the failure (lane:c's first-ten-minutes run,
+      // the steward's 07:45, #1667 12-29). In an .npmrc outside the projects, as model-one-cache.
+      const packed = await servePackedCli(ctx.tarball, dir);
+      const npmrc = join(scratch, "docs-commands.npmrc");
+      writeFileSync(npmrc, `@yakcc:registry=${packed.url}\n`);
+      const npmEnv = { NPM_CONFIG_USERCONFIG: npmrc, npm_config_userconfig: npmrc };
+      // Ended when the step returns, or with the gate if the step throws.
+      process.once("exit", () => packed.stop());
       let served;
       let server;
       try {
@@ -11675,7 +11699,12 @@ const STEPS = [
             args = args.map((a, i) => (args[i - 1] === "--remote" ? served : a));
           }
           // `yakcc mcp` serves on stdin: closed, it ends.
-          const r = run(bin(), args, { cwd: dir, timeout: 600_000, input: "", env });
+          const r = run(bin(), args, {
+            cwd: dir,
+            timeout: 600_000,
+            input: "",
+            env: { ...env, ...npmEnv },
+          });
           if (r.code !== 0) failed.push(`${doc}: \`${shown}\` exited ${r.code}: ${tail(r.out, 2)}`);
         }
       } finally {
@@ -11712,7 +11741,7 @@ const STEPS = [
             cwd: gdir,
             timeout: 600_000,
             input: "",
-            env: { YAKCC_TELEMETRY_DISABLED: "" },
+            env: { YAKCC_TELEMETRY_DISABLED: "", ...npmEnv },
           });
         } finally {
           if (madeClaude) rmSync(claudeDir, { recursive: true, force: true });
@@ -11726,6 +11755,7 @@ const STEPS = [
             .split(home)
             .join("~")
             .replace(/npx @yakcc\/cli(@\S+)? /g, "yakcc ")
+            .replace(/@yakcc\/cli@[^\s`]+/g, "@yakcc/cli@<version>")
             .trimEnd();
         const printed = (r.stdout ?? r.out).split("\n").map(asGuide);
         const from = printed.findIndex((l) => l.startsWith("yakcc is set up in "));
@@ -11738,6 +11768,7 @@ const STEPS = [
             `${guideFile}: its \`init\` block is not what \`init\` prints; the block, from this run: ${real.join(" ⏎ ")}`,
           );
       }
+      packed.stop();
       return {
         ok: failed.length === 0,
         detail:
@@ -11786,7 +11817,7 @@ const STEPS = [
     part: 2,
     issue: 2634,
     needs: ["install"],
-    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone, writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`) and names both; `uninstall --purge` in that home's only project removes both",
+    what: "`yakcc init` in a new project, in a home with Claude Code's, Continue's and Cline's directories, sets up Claude Code alone, writes nothing in the home but its own (`~/.yakcc`, and the starter pack's download in `~/.cache/yakcc`) and names both; `uninstall --purge` in that home's only project removes both, and the `~/.cache` that `init` made, leaving the home as it was",
     async run() {
       // The steward, #1667 12-25 13:15 (#2634 item 2): `init` hooks an agent only when its own
       // directory exists or when asked, never creates another tool's directory, and the others are
@@ -11829,7 +11860,8 @@ const STEPS = [
       const hooked = existsSync(join(dir, ".claude", "settings.json"));
       const named = r.out.includes(join(h, ".yakcc")) && r.out.includes(join(h, ".cache", "yakcc"));
       // Then `uninstall --purge` in this home's only project takes yakcc's two places with it (the
-      // steward, 15:40): the home is left as it was, but for an empty ~/.cache, which is no one's.
+      // steward, 15:40), and ~/.cache too, which `init` made here and nothing else wrote in: the
+      // home is left as it was (the steward, #1667 12-29 07:45).
       const u = run(bin(), ["uninstall", "--purge"], {
         cwd: dir,
         env: { HOME: h, USERPROFILE: h },
@@ -11839,7 +11871,7 @@ const STEPS = [
         for (const e of readdirSync(d, { withFileTypes: true })) {
           const p = rel === "" ? e.name : `${rel}/${e.name}`;
           if (theirs.includes(p)) continue;
-          if (e.isDirectory() && [".cache", ".config"].includes(p)) rest(join(d, e.name), p);
+          if (e.isDirectory() && p === ".config") rest(join(d, e.name), p);
           else left.push(p);
         }
       };
