@@ -4306,7 +4306,7 @@
       "licence": "MIT",
       "integrity": "sha512-5vBA7nMZfKv0v7Y7WEEtlzrro6ZGN7S/AX7TLCj1CDVySpAp2LhDRS0oPXdLvm92/awAwPW/UmYLcTryTvcJEQ==",
       "lock": {
-        "sha256": "2b732fa89f739b77a4dbfd160e0b07cab7f8b9b1ba39703ba562bd7a017151aa",
+        "sha256": "48568803432dd371e83131ea8df43d0c0b47714582d312c03f3fa4fc537a840f",
         "roots": [
           {
             "root": "parse-ms/index.js#parseMilliseconds",

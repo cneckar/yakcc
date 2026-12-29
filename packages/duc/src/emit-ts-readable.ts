@@ -32,8 +32,9 @@ import { namedValues } from "./value-names.js";
  *   functions kept readable (keepStatements);
  * - a module binding given its value once at load is written `const X = value;` (constAtLoad).
  * With `strict`, no `any` (strictTypeScript); where the checker cannot type the text, the text
- * without the joins written as returns and updates to a name (inlineSingleUse's `joins: false`),
- * then the emitter's, is the one written. The result must lift back to the
+ * with each generic export's body under an implementation signature (genericsImplemented), then
+ * the text without the joins written as returns and updates to a name (inlineSingleUse's
+ * `joins: false`), then the emitter's, is the one written. The result must lift back to the
  * stored graphs (liftBack, statementsLiftBack), or this throws LiftBackError.
  */
 export function readableText(
@@ -127,11 +128,63 @@ function readableCode(
     };
     const withoutTypes = (t: string): string =>
       withTypes(t) === t ? t : (leadingDeclarations(t)?.code ?? t);
-    final = typed([() => inlined, () => readable(false)]);
+    final = typed([() => inlined, () => genericsImplemented(inlined), () => readable(false)]);
   }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);
   return markersOmitted(final, raw);
+}
+
+/**
+ * Each exported generic function with a body and no overloads, written as its declared signature
+ * (an overload) and an implementation signature that types its parameters and result `unknown`, as
+ * its contract does (#2348, the miss stated on #2763): `--strict` cannot check a body against a
+ * generic result it builds from a value of the type parameter's bound (parse-ms's
+ * `return parseNumber(milliseconds);` for `TimeComponents<T>`), and TypeScript's own idiom for that
+ * is the overload. Callers see the declared signature only. Parameter names, `?` and `...` are kept;
+ * the text is the same where there is none.
+ */
+export function genericsImplemented(text: string): string {
+  const sf = ts.createSourceFile("g.ts", text, ts.ScriptTarget.Latest, true);
+  const count = new Map<string, number>();
+  // Exported by its own `export` or by an `export { … }` list, as the emitter writes the roots.
+  const listed = new Set<string>();
+  for (const st of sf.statements) {
+    if (ts.isFunctionDeclaration(st) && st.name !== undefined)
+      count.set(st.name.text, (count.get(st.name.text) ?? 0) + 1);
+    if (ts.isExportDeclaration(st) && st.moduleSpecifier === undefined && st.exportClause)
+      if (ts.isNamedExports(st.exportClause))
+        for (const e of st.exportClause.elements) listed.add((e.propertyName ?? e.name).text);
+  }
+  // Each: the end of the declared head, where the body starts, and what goes between.
+  const edits: { headEnd: number; bodyStart: number; text: string }[] = [];
+  for (const st of sf.statements) {
+    if (!ts.isFunctionDeclaration(st) || st.name === undefined || st.body === undefined) continue;
+    if (st.typeParameters === undefined || count.get(st.name.text) !== 1) continue;
+    const exported = (ts.getCombinedModifierFlags(st) & ts.ModifierFlags.Export) !== 0;
+    if (!exported && !listed.has(st.name.text)) continue;
+    // An overload declares no default value: a function with one keeps its form.
+    if (st.parameters.some((p) => p.initializer !== undefined || !ts.isIdentifier(p.name)))
+      continue;
+    const params = st.parameters.map((p) => {
+      const name = (p.name as ts.Identifier).text;
+      if (p.dotDotDotToken !== undefined) return `...${name}: unknown[]`;
+      return `${name}${p.questionToken === undefined ? "" : "?"}: unknown`;
+    });
+    const start = st.getStart(sf);
+    const bodyStart = st.body.getStart(sf);
+    const head = text.slice(start, bodyStart).trimEnd();
+    const modifiers = head.slice(0, head.indexOf("function"));
+    edits.push({
+      headEnd: start + head.length,
+      bodyStart,
+      text: `;\n${modifiers}function ${st.name.text}(${params.join(", ")}): unknown `,
+    });
+  }
+  let out = text;
+  for (const e of edits.reverse())
+    out = `${out.slice(0, e.headEnd)}${e.text}${out.slice(e.bodyStart)}`;
+  return out;
 }
 
 /**
