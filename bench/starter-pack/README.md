@@ -2286,6 +2286,14 @@ is assigned only by the module's own statements before it. 15 locks move, the co
 at 00:43: email-validator 12, `@aegenet/belt-crc32` `l` and `@js-fns/xxhash`'s two, none a replay
 now. email-validator's `index.cjs` roots go from 1,103–1,150 lines to 700–747.
 
+**A declaration's members are written two spaces a level (12-29).** A package's `.d.ts` often
+declares its types inside a namespace, so the declarations a root's record gives keep that depth:
+`bytes`' `BytesOptions` was written at column 0 with its members at 8 spaces, the first thing on the
+fetched page (lane:c's edge 8). Each declaration is now indented from its closing line, two spaces a
+level, as the code below it is; tabs and four spaces are written the same way. 45 locks move, the
+declarations' whitespace alone; I stated 18, from a prediction that read a directory another run
+was rewriting, and report that as a miss.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

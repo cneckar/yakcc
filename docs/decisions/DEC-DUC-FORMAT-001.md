@@ -303,3 +303,27 @@ Option 1 is the smaller rule, and it makes the two forms one graph whichever nam
 | Option 2 | yes, the direct form's identity (`1b6668be…`; `baf61f93…`), so text that stores on the name keeps its graph | the emitter writes a store whose object keeps its old value through a copy (a cell written as `{ value }`), and that copy now rebinds the name too | 17 round trips in `emit-ts.test.ts` and `lift-semantics.test.ts` |
 
 It is also wider than a copy. On main, `(o).v = n` lifts to another graph than `o.v = n` (`5361e09a…` and `f45fc9aa…`), since only a store through a bare name rebinds it. Option 2 leaves that difference, and the emitter would be left to use it as its way to write a store that rebinds nothing. Only option 1 takes the name a store is written through out of identity. It needs influence to follow the heap token from a store to the reads ordered after it, and the emitter to write a store on the name. That is the version's first work after the tag (steward, #1667, 09:45 UTC 12-29).
+
+**Corrected 12-29: following the heap token is not enough, and the same gap is on main now.** In `o.v = n; return o` under option 1, nothing reads the heap after the store: `return o` reads the object's value, not its fields. So no rule over the heap token links `n` to the result. The graph must also say that the result is read after the store. One way is that the result carries the final heap token. The same gap is on main for any store that rebinds nothing. Each of these keeps the store in the graph, but influence says `n` does not reach the result:
+- `const t = o; t.v = n; return o`
+- `(o).v = n; return o`
+- `const b = a; b[0] = n; return a`
+
+In the shaved sources of a registry from 12-27 (6,893 sources, 2,103 with a member store), **17** have a store whose object reaches the result while the store itself does not. They include `this.raw = …` then `return this` (semver's `Comparator`), and `return (v.__returned = v)` (lru-cache). What influence feeds is wrong for those graphs today:
+- the shave's influence record;
+- a contract's nondeterministic effect (`base-set.ts`);
+- the search signature;
+- compile's refinement check.
+
+A rule in `influence.ts` alone could close it without an identity change. But it would change contract effects, and no contract text changes before the candidate. So it waits for this version: the result reads the final heap, which makes option 1 sound and closes the 17 with it.
+
+**The two ways to close it, measured 12-29** on a branch. Both were run over the shaved sources of the same registry (10,556 sources, duc at main), and both make the cases above sound:
+
+| | Identities that change | Influence pairs that change | Contract effects that change | Other cost |
+|---|---|---|---|---|
+| The result reads the final heap: a new operation `%result(value, heap)` | 2,702 (26%) | 71 | not measured | every backend needs the operation: 214 of 415 tests in the 7 files above plus `canonical-order` fail before they learn it |
+| A rule in `influence.ts`: the output of a computing node that nothing reads flows to every observation (the lifter keeps such a node only for its effect) | 0 | 12 | 21 gain `nondeterministic` | none in the backends |
+
+Influence pairs count, per source, the parameters that may reach a result in the outer graph. That is a different count from the 17 above, which also looks inside closures. The 12 are exactly the result-heap form's changes in graphs with a result. Its other 59 are functions that return nothing: they have no observation on main, and the new operation gives them one.
+
+The rule is the smaller change, but its 21 contract changes are not noise. Most are statement atoms that store `Date.now()` or `Math.random()` into state (`msecs ??= Date.now()`, `tickRecord.time = actualTime`). Under the rule, `nondeterministic` means that a result or an effect can differ between runs, where today it means only a result. That changes what a contract says, so it needs a decision, and it comes after the candidate either way.
