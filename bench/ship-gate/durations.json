@@ -170,6 +170,7 @@
   "shave-refreshes-index": 60,
   "fetch-within-budget": 235,
   "server-memory": 125,
+  "server-no-crash": 2200,
   "mcp-exits-on-sigterm": 190,
   "readable-heap-floor": 120,
   "windsurf-set-up": 90,

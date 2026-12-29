@@ -28,6 +28,7 @@
     "fetch-within-budget": "pass",
     "first-fetch-fast": "computed",
     "server-memory": "pass",
+    "server-no-crash": "pass",
     "mcp-exits-on-sigterm": "pass",
     "readable-heap-floor": "pass",
     "windsurf-set-up": "pass",
