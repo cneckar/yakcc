@@ -1490,10 +1490,30 @@ function opType(
   return UNKNOWN;
 }
 
+/** The platform's binary data types and their members that are sizes, as integers. */
+const SIZED: Readonly<Record<string, readonly string[]>> = {
+  ...Object.fromEntries(
+    (
+      "Int8Array Uint8Array Uint8ClampedArray Int16Array Uint16Array Int32Array Uint32Array " +
+      "Float32Array Float64Array BigInt64Array BigUint64Array"
+    )
+      .split(" ")
+      .map((t) => [t, ["length", "byteLength", "byteOffset", "BYTES_PER_ELEMENT"]]),
+  ),
+  ArrayBuffer: ["byteLength"],
+  SharedArrayBuffer: ["byteLength"],
+  DataView: ["byteLength", "byteOffset"],
+};
+
 /** A member of a value: what is known of strings, arrays, objects and the platform namespaces. */
 function memberType(base: DucType, name: string): DucType {
   if (name === "length" && (base.k === "string" || base.k === "array" || base.k === "tuple"))
     return NUM("integer");
+  // A typed array's, an ArrayBuffer's and a DataView's sizes are integers: their getters return a
+  // number of elements or bytes, 0 once the buffer is detached (format version 8, #2348). Only the
+  // value read is typed: the read itself stays in the heap's order, since a resizable buffer's
+  // length changes.
+  if (base.k === "named" && SIZED[base.name]?.includes(name)) return NUM("integer");
   // (A step's `done` stays a value the inference only names, as in graph format 7: typed boolean,
   // byMeaning would choose `!done`'s operation anew.)
   if (base.k === "named" && base.name === ITERATOR_STEP && name === "value")
