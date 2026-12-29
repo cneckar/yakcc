@@ -5595,6 +5595,12 @@ class Lifter {
   private collectAssignedOuterNames(node: Node): string[] {
     const names = new Set<string>();
     const consider = (target: Node | undefined): void => {
+      // A member store rebinds no name (format version 8, #2348): its object is not carried.
+      if (
+        target !== undefined &&
+        (Node.isPropertyAccessExpression(target) || Node.isElementAccessExpression(target))
+      )
+        return;
       const base = baseIdentifierOfTarget(target);
       // A cell is one object for the whole scope: writing it rebinds nothing (#1276).
       // So is a binding outside the atom: a write changes the binding, not a value carried here.

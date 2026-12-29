@@ -4142,7 +4142,9 @@ function writesThrough(project: Project, code: string): string {
             Node.isDoStatement(p)
           )
             looped = true;
-        if (looped) continue;
+        // (A write in a loop is written on the name too: a store rebinds no name, so the loop carries
+        // no copy of it, format version 8, #2348.)
+        void looped;
         const named = (name: string) => identifiersNamed(fn, name);
         // The copy is read only in the three statements.
         if (named(temp.getText()).length !== 3) continue;
@@ -4160,12 +4162,12 @@ function writesThrough(project: Project, code: string): string {
           const b = base.getText();
           const own = new Set(base.getSymbol()?.getDeclarations() ?? []);
           // Nothing reads the name after the write, and nothing in the function declares it again.
+          // (A read of the name after the write reads the written object: a store rebinds no name,
+          // format version 8, #2348.)
           ok =
-            !named(b).some((x) => x.getStart() > s0.getStart() && x !== base) &&
             !declarationsNamed(fn, b).some(
               (x) => !Node.isFunctionExpression(x) && !Node.isClassExpression(x) && !own.has(x),
-            ) &&
-            !named(after.getText()).some((x) => x.getStart() < s2.getStart());
+            ) && !named(after.getText()).some((x) => x.getStart() < s2.getStart());
         } else {
           const own = thisScope(s0);
           ok =
