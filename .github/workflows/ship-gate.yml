@@ -28,7 +28,12 @@ on:
 concurrency:
   # The event is in the group so that a push to main does not cancel the scheduled run.
   group: ship-gate-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's run gives way to its next push. Main's does not: the gate takes about 50
+  # minutes and main took a merge every 20 to 40 on 12-29, so each push cancelled the run before
+  # it, and no run on main finished from 11:46 to 15:30 (#1667, the steward 12-29 15:45). On main
+  # the run in progress finishes; of the pushes made during it, the latest runs next (GitHub keeps
+  # one pending run per group and replaces it with a newer one).
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
