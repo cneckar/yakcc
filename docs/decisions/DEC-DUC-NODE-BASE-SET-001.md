@@ -66,3 +66,4 @@ The shave gate takes the wrapper's names as enclosing bindings (`WRAPPER_PARAMS`
   - the native yakcc carries its own lifter and lowering, so it can compile JavaScript at run time;
   - programs that need it are refused natively.
 - **`later` is not "never."** Each `later` binding becomes one of the other kinds when the self-rebuild, or a program after it, needs it.
+- **The buffer binding follows the pinned Node.** Its contract is `Buffer` as the Node in `.github/node-version` has it. Node changed base64 decoding of a string holding a character above U+00FF between 22.23.5 and 22.24.0 (#1667, 12-29). That region is checked from cases recorded on the pinned Node (`packages/duc/scripts/record-buffer-base64.mjs`), on any host. When the pin moves past 22.24, the binding follows and the cases are re-recorded in the same change; `node-bindings-buffer.test.ts` fails until they are.
