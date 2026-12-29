@@ -10,7 +10,7 @@ The steward's 16:45 UTC 12-28 on #1667: before anything is built for #2793's gro
 
 ## Which sessions (fixed before the run)
 
-Every row of B18 and held-out sets 1–3 (B25, B26, B27) carries the session's final `solution.ts` as `code`. Set 4 (B28) is not committed yet: its run ends about 01:00 on 12-29. It joins in a second run, and this one stays as it is.
+Every row of B18 and held-out sets 1–3 (B25, B26, B27) carries the session's final `solution.ts` as `code`. Set 4 (B28) was committed later. It joins in the second run (`--with-set-4`), by the same rule, taking 4 tasks as B18, B25 and B26 do. Without the option the selection is the first run's 30.
 
 A session counts when **the agent wrote the code**: it passed its hidden cases, fetched nothing, and its file is not a served bundle (`agentWrote` in `measure.mjs`).
 
@@ -49,7 +49,7 @@ The registry is what a user starts with: `yakcc init --local` in a fresh git rep
 
 5. **With `--promote`, only what passes enters** (P1, #2793). A root stays in the registry's catalog, with its behavior fingerprint, only if it is admitted, its duplicate check ran, and no `equivalent` other than itself is already stored. Otherwise the row says why (`notPromoted`):
    - `refused at <stage>`;
-   - `equivalent to <root>`: the duplicate check has recorded the link to the stored root, and no twin is added;
+   - `equivalent to <root>`: the duplicate check has recorded the link to the stored root, and no twin is added. Since 12-29 an equivalent counts only if it also agrees with the root on every one of the root's own stored tests that can be run (`agree.mjs`, the steward's condition of 22:45 12-28). The duplicate check probes with its own inputs. The stored tests are balanced across the root's distinct answers, so they hold the answers that tell two functions apart. Each row lists what it found in `equivalents` (`used`, `agreed`, and the first disagreement). A test whose arguments carry a mark (`[undefined]`, a BigInt, a date) does not decode exactly and is not run;
    - `the duplicate check did not run`.
 
    The catalog and the fingerprints are what a later lookup and duplicate check read (`listRootNames`, `listBehavior`), so a root left out cannot be found, reused or matched. Its graph stays stored, content-addressed, because a promoted root's closure may call it.
@@ -125,6 +125,41 @@ P1's bar in #2793: "on a 10-project dry run, every stored atom passes admission 
 - The other changed rows name the root kept in place of its twin. For example, s27 reuses s06's `levenshtein` where it also named s12's `solve`, and s29 reuses s07's luhn check where it also named s14's and s22's.
 - So sessions whose lookup names an earlier session's code for the same task fall from 15 to 12: s25, and s27 and s29, which still reuse the equivalent root kept.
 
+**Under the steward's condition (checked on 12-29 with `agree.mjs` on this run's stored tests):** 19 of the 20 equivalents agree with the root on every stored test. The 20th is s16's calc-expression `solve` against s01's. They agree on 16 of s16's 200 tests and differ on the other 184, all of them errors: s16's message names the position ("unexpected character 'D' at position 1") and s01's does not. Under the condition s16's `solve` enters, so 34 of 56 enter, with no pair that agrees on its stored tests.
+
 **What it does not do:**
 - A left-out root's graph is still stored, for the closures that call it. Search by a function's own code (`yakcc_resolve`) was not measured here.
 - `yakcc shave` itself still stores everything. This is the run's admission path, not the CLI's.
+
+### 12-29, the second run: set 4 joins (`results/set-4.json`, `results/set-4-promote.json`)
+
+**What ran:**
+- `--with-set-4`, without and with `--promote`, one after the other.
+- 38 sessions, 64 roots. Set 4 adds 8 sessions: `next-permutation`, `ms-to-parts`, `zigzag-rows` and `clock-duration`, two each.
+- Built at e7e15739, which is main 2749d2b6 with the emitter's one-line contract header. That change is #2815, merged since. Without it, s30's emit is refused at strict: the agent's return type, written a member a line, ended the header's comment.
+- Its seeded project holds no behavior fingerprint for the starter pack, as on main since #2805. The duplicate check found no starter-pack function in either run.
+
+**Admission: 61 of 64** (`solve`: 37 of 38). All 8 of set 4's roots are admitted.
+- The 3 refusals are the first run's: s01 `tokenize` and `isDigit`, and s12 `solve` (the first run's s10).
+- Exercised calls: 116 to 1,971 of 2,000, median 1,293.
+- Each admitted root keeps 200 tests. Distinct answers: 2 for 11, 3 to 122 for 12, 200 for 38.
+
+**Lookup, without `--promote`:** in all 19 second sessions, the lookup names the first session's function for the same task, and it decides `reuse` (or `same`) in each. That includes set 4's 4.
+
+**With `--promote`:**
+This run has the steward's condition (`results/set-4-promote.json`, from the committed code). The run before it, without the condition, kept 22 out as equivalent and let 39 in.
+- **40 of 64 roots enter.**
+- **24 are left out:** 3 refused, and 21 equivalent to a root already stored that also agrees on every one of the root's stored tests. Of the 21, 16 are equivalent to the same task's earlier session and 5 to another task's.
+  - In 4 of the 21, part of the tests carry a mark and are not run: s24's `lru-ops` runs 91 of 200; s31's `daysFromCivil`, s35's and s36's run 199.
+- **The one the condition lets in:** s20's calc-expression `solve`. The duplicate check calls it equivalent to s01's. On s20's 200 stored tests they differ on 184, all of them errors whose message names the position in s20's and not in s01's.
+- **Duplicate pairs among the 40: 0 that agree on their stored tests.** The duplicate check alone calls one pair equivalent, s20 and s01, and the stored tests tell them apart. P1's bar holds on 38 sessions.
+- **Lookup:**
+  - s31 no longer reuses s12's `solve`, which admission refuses.
+  - s02 and s04 now decide `unread` ("no candidate could be run on the examples") where they decided `none`. With s01's refused `isDigit` and `tokenize` out of the catalog, the session candidates left cannot be run on their examples. Either way the lookup finds nothing.
+  - s34 and s37 reuse the root kept in place of the twin they also named.
+
+**Duplicate check:** 57 rows where a root lists itself, which the tool does not record and these figures leave out.
+
+**A caution for whoever reruns this:**
+- Run one mode at a time. Two at once on 4 cores ran past the lookup's and the duplicate check's time budgets, and changed their answers.
+- Use a build without #2795. Tonight's pin (`starter-pack-2026-12-28-bed8d5fc5998`) carries the pack's fingerprints, and #2795's seeding copied them into the project. The duplicate check then linked session functions to the pack, `isLeapYear` ≡ `@nodii/retry`'s `unbounded` among them.

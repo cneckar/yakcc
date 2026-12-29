@@ -12,7 +12,8 @@
  * The condition, for every module of its own in the closure:
  * - Every use of its `exports` is a read or a write of a constant key (`.k`, `.k=`), or TypeScript's
  *   `Object.defineProperty(exports, "__esModule", { value: true })` header, which is dropped when
- *   nothing reads `__esModule`. Nothing passes it, returns it, enumerates it, reads it whole,
+ *   nothing reads `__esModule`, or rolldown's: its `Symbol.toStringTag` header, dropped, and its
+ *   getter export of a module's own name (`getterExport`), the key bound to the name (`aliasOf`). Nothing passes it, returns it, enumerates it, reads it whole,
  *   captures it in a function or a loop, or reads `module` or the module's own `this`, but for
  *   `module.exports = v` (an esbuild bundle's `module.exports = __toCommonJS(..)`) in a module no
  *   module of the closure requires: the closure reads a module's names through its bindings, never
@@ -83,7 +84,8 @@ type Use = { readonly graph: DucGraph } & (
       readonly method: boolean;
     }
   | { readonly kind: "write"; readonly key: string; readonly node: DucNode }
-  | { readonly kind: "header"; readonly node: DucNode }
+  | { readonly kind: "header"; readonly of: "__esModule" | "toStringTag"; readonly node: DucNode }
+  | { readonly kind: "getter"; readonly key: string; readonly name: string; readonly node: DucNode }
 );
 
 const isToken = (n: DucNode, i: number): boolean => n.order === 1 && i === n.inputs.length - 1;
@@ -146,7 +148,16 @@ function usesIn(g: DucGraph, from: ReadonlySet<ValueId>, module: string): Use[] 
         return;
       }
       if (n.label === "CallExpression" && i === 1 && isEsModuleHeader(n, made)) {
-        out.push({ graph: g, kind: "header", node: n });
+        out.push({ graph: g, kind: "header", of: "__esModule", node: n });
+        return;
+      }
+      if (n.label === "CallExpression" && i === 1 && isToStringTagHeader(n, made)) {
+        out.push({ graph: g, kind: "header", of: "toStringTag", node: n });
+        return;
+      }
+      const getter = n.label === "CallExpression" && i === 1 ? getterExport(n, made) : undefined;
+      if (getter !== undefined) {
+        out.push({ graph: g, kind: "getter", ...getter, node: n });
         return;
       }
       if (n.closure !== undefined) {
@@ -186,6 +197,81 @@ function isEsModuleHeader(n: DucNode, made: ReadonlyMap<ValueId, DucNode>): bool
     value?.kind === "literal-source" &&
     value.label === "true"
   );
+}
+
+/**
+ * `Object.defineProperty(<it>, Symbol.toStringTag, { value: "Module" })`, the call node: the header
+ * rolldown and tsdown write on a CommonJS module's exports. Nothing can read it where R applies: R
+ * reads the object only by constant keys, so the property goes with the object.
+ */
+function isToStringTagHeader(n: DucNode, made: ReadonlyMap<ValueId, DucNode>): boolean {
+  const args = n.inputs.slice(1, n.order === 1 ? -1 : undefined);
+  if (args.length !== 3) return false;
+  const callee = made.get(n.inputs[0] as ValueId);
+  const object = callee !== undefined ? made.get(callee.inputs[0] as ValueId) : undefined;
+  const key = made.get(args[1] as ValueId);
+  const symbol = key !== undefined ? made.get(key.inputs[0] as ValueId) : undefined;
+  const descriptor = made.get(args[2] as ValueId);
+  const value = descriptor !== undefined ? made.get(descriptor.inputs[0] as ValueId) : undefined;
+  return (
+    callee?.label === ".defineProperty" &&
+    object?.diamond?.symbol === "Object" &&
+    key?.kind === "op" &&
+    key.label === ".toStringTag" &&
+    key.inputs.length === 1 &&
+    symbol?.diamond?.symbol === "Symbol" &&
+    descriptor?.label === 'object:["value"]' &&
+    descriptor.inputs.length === 1 &&
+    value?.kind === "literal-source" &&
+    value.label === '"Module"'
+  );
+}
+
+/**
+ * `Object.defineProperty(<it>, "<key>", { enumerable: true, get: function () { return <name>; } })`,
+ * the call node: how rolldown and esbuild export a module's own name. Each read of the key runs the
+ * getter, which reads `<name>` as it then is: the key is the name (aliasOf).
+ */
+function getterExport(
+  n: DucNode,
+  made: ReadonlyMap<ValueId, DucNode>,
+): { key: string; name: string } | undefined {
+  const args = n.inputs.slice(1, n.order === 1 ? -1 : undefined);
+  if (args.length !== 3) return undefined;
+  const callee = made.get(n.inputs[0] as ValueId);
+  const object = callee !== undefined ? made.get(callee.inputs[0] as ValueId) : undefined;
+  const key = made.get(args[1] as ValueId);
+  const descriptor = made.get(args[2] as ValueId);
+  if (
+    callee?.label !== ".defineProperty" ||
+    object?.diamond?.symbol !== "Object" ||
+    key?.kind !== "literal-source" ||
+    !/^"[A-Za-z_$][\w$]*"$/.test(key.label ?? "") ||
+    descriptor?.label !== 'object:["enumerable","get"]' ||
+    descriptor.inputs.length !== 2
+  )
+    return undefined;
+  const enumerable = made.get(descriptor.inputs[0] as ValueId);
+  const fn = made.get(descriptor.inputs[1] as ValueId);
+  const captured = fn !== undefined ? made.get(fn.inputs[0] as ValueId) : undefined;
+  const body = fn?.closure;
+  const param = body?.nodes[0];
+  if (
+    enumerable?.kind !== "literal-source" ||
+    enumerable.label !== "true" ||
+    fn?.label !== "function" ||
+    fn.inputs.length !== 1 ||
+    captured?.kind !== "diamond-source" ||
+    captured.diamond === undefined ||
+    body === undefined ||
+    body.nodes.length !== 1 ||
+    param?.kind !== "param-source" ||
+    param.label !== "0" ||
+    body.obs.length !== 1 ||
+    body.obs[0] !== param.outputs[0]
+  )
+    return undefined;
+  return { key: (key.label as string).slice(1, -1), name: captured.diamond.symbol };
 }
 
 /** The values a free name's diamond sources give in a graph (not its closures'). */
@@ -291,7 +377,8 @@ function headerFirst(t: ModuleFacts): boolean {
     first >= 0 &&
     (t.own[first] as Use[]).length === 1 &&
     (t.own[first] as Use[])[0]?.kind === "header" &&
-    uses.filter((u) => u.kind === "header").length === 1 &&
+    ((t.own[first] as Use[])[0] as { of?: string }).of === "__esModule" &&
+    uses.filter((u) => u.kind === "header" && u.of === "__esModule").length === 1 &&
     !uses.some((u) => u.kind === "write" && u.key === "__esModule")
   );
 }
@@ -361,7 +448,7 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
     });
     // A helper reads `this.<helper>`, its module's exports: only where nothing writes that key.
     for (const u of own.flat())
-      if (u.kind === "write" && helpers.has(u.key))
+      if ((u.kind === "write" || u.kind === "getter") && helpers.has(u.key))
         throw new ExportsBindingsRefusal(
           a.name,
           `writes ${u.key} on its exports, which TypeScript's ${u.key} reads through \`this\``,
@@ -518,7 +605,11 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
   for (const [name, keys] of live)
     for (const k of keys) {
       const other = owner.get(k);
-      if (!RESERVED.has(k) && !taken.has(k) && other === undefined) {
+      // A key a getter exports is the name it returns, or nothing.
+      const got = (facts.get(name) as ModuleFacts).own
+        .flat()
+        .some((u) => u.kind === "getter" && u.key === k);
+      if (!RESERVED.has(k) && !taken.has(k) && other === undefined && !got) {
         owner.set(k, name);
         (binding.get(name) as Map<string, string>).set(k, k);
         continue;
@@ -670,10 +761,19 @@ function declaredValue(
  * before it is written. That holds when `x` is never assigned again; the writes are at the top level
  * of the module's statements; no statement up to the last of them reads the key; and none of those
  * statements calls a function of the module or lets one go (passes it, stores it, returns it), so
- * nothing it makes runs before the write. Otherwise undefined.
+ * nothing it makes runs before the write. A key a getter exports (`getterExport`) is its name too,
+ * where nothing else writes the key and the name is assigned only by the module's own statements
+ * before the getter, as they run; where no function of the module reads the key, only a requirer
+ * reads it, once the module has run. Otherwise undefined.
  */
 function aliasOf(f: ModuleFacts, key: string): string | undefined {
   let x: string | undefined;
+  // Written by a getter: the key reads the name as it is when read, so the name may be assigned.
+  let getters = false;
+  let first = Number.POSITIVE_INFINITY;
+  let writes = false;
+  // Read in a function the module makes: what runs before the write could read it.
+  let inside = false;
   let last = -1;
   const voids: number[] = [];
   const reads: number[] = [];
@@ -681,12 +781,23 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
     for (const u of uses) {
       if (u.kind === "header" || u.key !== key) continue;
       const p = f.parts[i] as ModulePart;
+      if (u.kind === "getter") {
+        if (u.graph !== p.graph || p.kind !== "statement") return undefined;
+        if (x !== undefined && x !== u.name) return undefined;
+        x = u.name;
+        getters = true;
+        first = Math.min(first, i);
+        last = Math.max(last, i);
+        continue;
+      }
       if (u.kind === "read") {
         // Read as the module runs (not in a function it makes): after the write, or no alias.
         if (p.kind === "statement" && u.graph === p.graph) reads.push(i);
+        else inside = true;
         continue;
       }
       if (u.graph !== p.graph || p.kind !== "statement") return undefined;
+      writes = true;
       const made = producers(u.graph);
       const value = made.get(u.node.inputs[1] as ValueId);
       const name = value?.kind === "diamond-source" ? value.diamond?.symbol : undefined;
@@ -712,7 +823,20 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
     f.parts[declared.part]?.kind === "statement"
   )
     return undefined;
-  if (f.parts.some((q) => writtenFreeNames(q.graph).includes(name))) return undefined;
+  if (getters && writes) return undefined;
+  // A name the key reads: assigned again nowhere, or, under a getter, only by the module's own
+  // statements before it, as they run (`let X; { X = class … }`, the lift's `var X = class …`), so
+  // that once the module has run it is what the getter would read.
+  for (const [j, q] of f.parts.entries()) {
+    if (!writtenFreeNames(q.graph).includes(name)) continue;
+    if (!getters || q.kind !== "statement" || j >= first) return undefined;
+    if (
+      q.graph.nodes.some(
+        (n) => n.closure !== undefined && writtenFreeNames(n.closure).includes(name),
+      )
+    )
+      return undefined;
+  }
   // The module's functions: its function parts' names, and its names bound to a closure.
   const functions = new Set<string>();
   for (const q of f.parts)
@@ -720,6 +844,9 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
       const d = declaredValue(f, n);
       if (d?.fn !== undefined || d?.node?.closure !== undefined) functions.add(n);
     }
+  // A getter's key no function of the module reads: only a requirer reads it, once the module has
+  // run, and a read at the top level comes after the getter (`reads`).
+  if (getters && !inside) return x;
   const helperParts = new Set(f.helpers.values());
   for (let i = 0; i <= last; i++) {
     const q = f.parts[i] as ModulePart;
@@ -759,9 +886,12 @@ function definesOnly(m: DucNode): boolean {
 /** Refuses a key called as a method unless every value written to it is a function reading no `this`. */
 function noThis(f: ModuleFacts, key: string, module: string): void {
   for (const u of f.own.flat()) {
-    if (u.kind !== "write" || u.key !== key) continue;
+    if ((u.kind !== "write" && u.kind !== "getter") || u.key !== key) continue;
     const made0 = producers(u.graph);
-    const value = made0.get(u.node.inputs[1] as ValueId);
+    const value =
+      u.kind === "getter"
+        ? u.graph.nodes.find((m) => m.kind === "diamond-source" && m.diamond?.symbol === u.name)
+        : made0.get(u.node.inputs[1] as ValueId);
     // `void 0` (TypeScript's header): called, it throws a TypeError either way.
     if (
       value?.label === "js.void" &&
@@ -870,7 +1000,7 @@ type Resolver = (key: string, write: boolean) => string | undefined;
  * One graph with each use of a module object written to its binding: a read of a key to the
  * binding (a `binding` read where the graph writes it, else the name itself), a write to a bound key
  * to a `binding=`, a write to an unbound key gone (its value kept where it does something), and the
- * `__esModule` header gone. The heap order skips what goes. A name the graph reads is its free
+ * `__esModule` and `Symbol.toStringTag` headers gone. The heap order skips what goes. A name the graph reads is its free
  * name at the top level; in a closure, a capture (`captured`, for the closure node to give); in a
  * loop, an invariant, as the lifter reads a name there.
  */
@@ -1006,7 +1136,8 @@ function rewrite(
     n.order === 1 ? (n.inputs[n.inputs.length - 1] as ValueId) : undefined;
   for (const u of uses) {
     const n = u.node;
-    if (u.kind === "header") {
+    // The headers and a getter's definition go: a read of the getter's key reads its name.
+    if (u.kind === "header" || u.kind === "getter") {
       replaced.set(n, undefined);
       tokenAlias.set(n.outputs[0] as ValueId, tokenOf(n));
       continue;
@@ -1180,8 +1311,9 @@ function rewrite(
     out.push(copy);
   }
   out.push(...late);
-  // What nothing reads any more and does nothing goes: the header's arguments, an unbound key's
-  // value that only computes, an object's source and its loops' invariants.
+  // What nothing reads any more and does nothing goes: the header's arguments (`Symbol.toStringTag`
+  // among them), an unbound key's value that only computes, an object's source and its loops'
+  // invariants.
   const obs = g.obs.map(resolve);
   for (;;) {
     const read = new Set(out.flatMap((n) => n.inputs));
@@ -1201,9 +1333,14 @@ function rewrite(
           n.kind === "diamond-source" ||
           n.label === "js.void" ||
           n.label?.startsWith("object:") === true ||
+          (n.label === "function" && n.closure !== undefined) ||
           (n.label === ".defineProperty" &&
             out.find((m) => m.outputs.includes(n.inputs[0] as ValueId))?.diamond?.symbol ===
-              "Object")),
+              "Object") ||
+          (n.label === ".toStringTag" &&
+            n.inputs.length === 1 &&
+            out.find((m) => m.outputs.includes(n.inputs[0] as ValueId))?.diamond?.symbol ===
+              "Symbol")),
     );
     // A loop's invariant nothing in it reads any more: its input and its source go with it, and
     // the later invariants' sources move down.

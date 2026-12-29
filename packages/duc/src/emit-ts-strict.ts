@@ -211,6 +211,20 @@ function assignedDeclaration(code: number, node: Node): Node | undefined {
       : untypedDeclaration((spread as import("ts-morph").SpreadAssignment).getExpression());
   }
   if (code !== 2322) return undefined;
+  // The error on a property of an object literal (`{ code: CODES[status] }`, a `const CODES = {..}`
+  // whose values the checker widens to `string` where a declared type wants a union of literals,
+  // #2348's email-validator): the value's untyped declaration.
+  const property = Node.isPropertyAssignment(node)
+    ? node
+    : Node.isPropertyAssignment(node.getParent()) &&
+        (node.getParent() as import("ts-morph").PropertyAssignment).getNameNode() === node
+      ? (node.getParent() as import("ts-morph").PropertyAssignment)
+      : undefined;
+  const initializer = property?.getInitializer();
+  if (initializer !== undefined) {
+    const decl = untypedDeclaration(initializer);
+    if (decl !== undefined) return decl;
+  }
   // The error on the `return` itself: what it returns.
   const returned = Node.isReturnStatement(node)
     ? node
