@@ -3443,8 +3443,11 @@ const STEPS = [
             // hold spaces).
             const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
             if (Number(fields[2]) !== pgid) continue;
+            // A process that has exited and is not yet reaped (a zombie) has no VmRSS line and
+            // holds no memory: 0, not NaN (a capped child ended at a fetch's end read NaN, and with
+            // it the peak, on cneckar/yakcc#2832's gate).
             const kb = Number(
-              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1],
+              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0,
             );
             const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
             procs.push({
