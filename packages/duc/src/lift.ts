@@ -6474,17 +6474,9 @@ class Lifter {
       inputs.push(value);
       const label = Node.isPropertyAccessExpression(lhs) ? `.${lhs.getName()}=` : "[]=";
       const [mutated] = this.emit("op", inputs, 1, { origin: { kind: "Write" }, label });
-      // The base name is the written object after the write, unless it is a cell, which holds it,
-      // or a binding outside the atom, whose value is the binding itself (#1292): a later
-      // `name = v` writes that binding.
-      if (
-        Node.isIdentifier(base) &&
-        this.env.has(base.getText()) &&
-        !this.cells.has(base.getText()) &&
-        !this.isBinding(base.getText())
-      ) {
-        this.env.set(base.getText(), mutated as ValueId);
-      }
+      // A member store rebinds no name (format version 8, #2348): what reads the object after it
+      // reads the same value, ordered after the store by the heap token, whichever name the store
+      // was written through. Influence carries the store's output to the result (influence.ts).
       return;
     }
     // A destructuring assignment reads each member as a declaration's pattern does (#1276).
