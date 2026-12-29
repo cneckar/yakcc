@@ -35,6 +35,8 @@ const { values } = parseArgs({
     "pack-budget": { type: "boolean" },
     // P1's contribution path (#2793): only an admitted root with no equivalent stored enters.
     promote: { type: "boolean" },
+    // The second run (README): set 4's sessions join, by the same rule.
+    "with-set-4": { type: "boolean" },
   },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
@@ -51,6 +53,14 @@ export const SETS = [
   { set: "B27", dir: "B27-held-out-3", tasks: "B27-held-out-3/tasks.mjs", take: 3 },
 ];
 
+/** Set 4, which joins in the second run (`--with-set-4`): 4 tasks, as B18, B25 and B26 give. */
+export const SET_4 = {
+  set: "B28",
+  dir: "B28-held-out-4",
+  tasks: "B28-held-out-4/tasks.mjs",
+  take: 4,
+};
+
 const rank = (id) => createHash("sha256").update(`p1:${id}`).digest("hex");
 
 /** Code the agent wrote: the session passed, fetched nothing, and its file is not a served bundle. */
@@ -64,10 +74,10 @@ export function agentWrote(r) {
   );
 }
 
-export async function selectSessions(repo = REPO) {
+export async function selectSessions(repo = REPO, sets = SETS) {
   const firsts = [];
   const seconds = [];
-  for (const s of SETS) {
+  for (const s of sets) {
     const { tasks } = await import(pathToFileURL(join(repo, "bench", s.tasks)).href);
     const files = execFileSync(
       "git",
@@ -138,7 +148,7 @@ export const needOf = (spec) =>
 
 // ---------------------------------------------------------------------------------------------
 
-const sessions = await selectSessions();
+const sessions = await selectSessions(REPO, values["with-set-4"] ? [...SETS, SET_4] : SETS);
 if (values["select-only"]) {
   for (const s of sessions)
     console.log(
@@ -265,6 +275,29 @@ function storedTests(log) {
     if (tests.length === before) break;
   }
   return tests;
+}
+
+/**
+ * Whether the stored root `twin` agrees with `root` on `root`'s stored tests (`agree.mjs`): the
+ * twin's emitted closure, emitted here when this run did not already emit it, run on each test.
+ */
+function agreeOnTests(root, twin) {
+  const dirOf = (id) => join(work, "emit", id.replace(/[^\w.-]+/g, "_"));
+  const closure = join(dirOf(twin), "a", "closure.ts");
+  if (!existsSync(closure)) {
+    const e = yakcc(["emit", twin, "--target", "ts", "-o", join(dirOf(twin), "a")]);
+    if (e.status !== 0) return { used: 0, agreed: 0, why: "the twin does not emit" };
+  }
+  const run = spawnSync(
+    process.execPath,
+    [join(HERE, "agree.mjs"), join(dirOf(root), "tests.json"), closure, twin.split("#").at(-1)],
+    { encoding: "utf8", timeout: 120_000, env },
+  );
+  try {
+    return JSON.parse(run.stdout.trim().split("\n").at(-1));
+  } catch {
+    return { used: 0, agreed: 0, why: firstLine(run.stderr) || "no result" };
+  }
 }
 
 /** The differential (and the machine stage) in its own process, as emit-check.mjs runs it. */
@@ -502,11 +535,22 @@ for (const s of sessions) {
   // 4. With --promote, what enters (P1, #2793): an admitted root whose duplicate check ran and
   // found no equivalent already stored, other than itself. A root with one is linked to it (the
   // check recorded the link) and is not added as a twin; a refused one is listed with its stage.
+  // An equivalent counts only if it also agrees with the root on every one of the root's own
+  // stored tests that can be run (the steward's condition, 22:45 12-28): the duplicate check
+  // probes with its own inputs, which can miss the answers that tell two functions apart.
   if (values.promote) {
     for (const p of row.perRoot) {
-      const twin = p.duplicates.neighbors.find(
-        (n) => n.verdict === "equivalent" && n.id !== p.root,
-      );
+      p.equivalents = [];
+      let twin;
+      for (const n of p.duplicates.neighbors) {
+        if (n.verdict !== "equivalent" || n.id === p.root || !p.admitted) continue;
+        const a = agreeOnTests(p.root, n.id);
+        p.equivalents.push({ id: n.id, ...a });
+        if (a.used > 0 && a.agreed === a.used) {
+          twin = n;
+          break;
+        }
+      }
       p.promoted = p.admitted && p.duplicates.error === undefined && twin === undefined;
       if (!p.promoted)
         p.notPromoted = !p.admitted
