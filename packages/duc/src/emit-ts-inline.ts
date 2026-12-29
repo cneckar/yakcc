@@ -818,6 +818,14 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   joinCopies,
   literalJoins,
   nullishForms,
+  unusedLets,
+  carriedWriteBacks,
+  namedWriteBacks,
+  defaultsAtParameter,
+  loopHeadPatterns,
+  joinsOnName,
+  guardConditions,
+  aliasCopies,
 ]);
 
 /**
