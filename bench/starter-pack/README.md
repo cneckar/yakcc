@@ -2340,6 +2340,15 @@ readable count falls: `$` locals from 3,509 to 2,910, locals from 6,218 to 5,594
 17,383 to 16,430. No row's lines rise. One double negation is added, glob-to-regex's
 `!!options?.extglob`, which the source writes that way.
 
+The readable passes for one root then stop at a budget of 4,000,000 characters lifted to decide
+their rewrites, and keep what they have (the steward's order, #1667 12-29 18:45). Without it this
+change made validator's `csCzCheck` 1.6 times main's; with it, 1.14 times. Four pinned roots reach
+the budget, and their locks move: pure-xxhash's `xxh64` (155 s to 49 s) and `xxh64Pair`, diff's
+`applyPatches` and glob-to-regex's `toRegex`. Over the 195 roots left after `@nodii/retry` was
+dropped, against main: `$` locals 3,507 to 3,108, locals 6,209 to 5,788, lines 17,292 to 16,691;
+the instrument reads 56. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines) and
+`xxh64Pair` (634 to 679), both stopped at the budget.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

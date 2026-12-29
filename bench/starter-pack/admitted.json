@@ -4772,7 +4772,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "b159df9451f93f633e6340029621511993ce4a77ddee27fe74e91ed004572fbf",
+        "sha256": "a0e651be4caecfaadcfca8f75361a016712cb1f199b7e725017fea89fd4e3e0b",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64",
@@ -4807,7 +4807,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "f041490917b0f19c4d528f2dda079808eb4e727358ee6ed4b3b48d947ead7fe6",
+        "sha256": "ad3e2bf4eef1a70d59773a22815d24d5a9300923233303e10b3db6e6af5ce709",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",
@@ -5694,7 +5694,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "1f45a3192ea3a7923c2332dcbf10880d31947980b129049c8f902b94ee8fd891",
+        "sha256": "3d6ae3225b39455ab63bba105ceec71da9c35117442f135a4003922ffca1003c",
         "roots": [
           {
             "root": "diff/libcjs/patch/apply.js#applyPatches",
@@ -5867,7 +5867,7 @@
       "licence": "Apache-2.0",
       "integrity": "sha512-zhWhMRsgnOym+1txhUmYJGD6eUsbUdrZv55gCYKuJX8t2p3+M8My23PD09bEIsreGUs5pnSa/idmcfp2/IlqGg==",
       "lock": {
-        "sha256": "6ef61793a3c61fd67fd0101676ad3904a4970d1a751509f043bf184f27e8a608",
+        "sha256": "61cd523c725d598d811edf8016a54996d1075d7cbf5a29a3e75b28833474fb1a",
         "roots": [
           {
             "root": "glob-to-regex.js/lib/index.js#toRegex",
