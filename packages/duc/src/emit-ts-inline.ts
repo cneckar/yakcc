@@ -6105,32 +6105,44 @@ export function valuesWrittenIn(text: string, stored: readonly StoredFunction[])
         throw e;
       }
     };
-    // All at once, which keeps the values' order among themselves; where that is refused, all
-    // but one, and so on: a value whose move is refused (into a loop) is left where it is.
-    const skip = new Set<string>();
-    let budget = 64;
-    for (;;) {
-      const all = writtenIn(project, fn.getText(), skip, false);
-      if (all.moved.length === 0 || budget-- <= 0) break;
-      if (lifts(all.text)) {
-        out = `${before}${all.text}${after}`;
-        break;
-      }
-      let left: string | undefined;
-      for (const name of all.moved) {
-        if (budget-- <= 0) break;
-        const but = writtenIn(project, fn.getText(), new Set([...skip, name]), false);
-        if (but.moved.length > 0 && lifts(but.text)) {
-          left = name;
-          out = `${before}${but.text}${after}`;
-          break;
-        }
-      }
-      if (left !== undefined) break;
-      skip.add(all.moved[0] as string);
-    }
+    // All at once, which keeps the values' order among themselves: one check a function.
+    const all = writtenIn(project, fn.getText(), new Set(), false);
+    if (all.moved.length > 0 && lifts(all.text)) out = `${before}${all.text}${after}`;
   }
   return out;
+}
+
+/** Whether `n`, read where it stands, is evaluated once each time its statement list `list` runs. */
+function evaluatedOnceThere(n: Node, list: Node | undefined): boolean {
+  let child: Node = n;
+  for (let p = n.getParent(); p !== undefined && p !== list; child = p, p = p.getParent()) {
+    if (
+      isFunctionNode(p) ||
+      Node.isForStatement(p) ||
+      Node.isForOfStatement(p) ||
+      Node.isForInStatement(p) ||
+      Node.isWhileStatement(p) ||
+      Node.isDoStatement(p) ||
+      Node.isCaseClause(p) ||
+      Node.isDefaultClause(p) ||
+      Node.isCatchClause(p)
+    )
+      return false;
+    if (Node.isIfStatement(p) && child !== p.getExpression()) return false;
+    if (Node.isConditionalExpression(p) && child !== p.getCondition()) return false;
+    if (Node.isBinaryExpression(p)) {
+      const k = p.getOperatorToken().getKind();
+      if (
+        (k === ts.SyntaxKind.AmpersandAmpersandToken ||
+          k === ts.SyntaxKind.BarBarToken ||
+          k === ts.SyntaxKind.QuestionQuestionToken) &&
+        child === p.getRight()
+      )
+        return false;
+    }
+    if (Node.isTryStatement(p)) return false;
+  }
+  return true;
 }
 
 /**
@@ -6167,6 +6179,9 @@ function writtenIn(
       const use = refs[0];
       if (refs.length !== 1 || use === undefined) continue;
       if (enclosingFunction(use) !== fnOf || use.getStart() < st.getEnd()) continue;
+      // Not into a loop, a function, an arm or the right of a short circuit: there it would be made
+      // another number of times, which the check refuses after a lift of the whole function.
+      if (!evaluatedOnceThere(use, st.getParent())) continue;
       const parent = use.getParent();
       const bare =
         Node.isIdentifier(init) ||
