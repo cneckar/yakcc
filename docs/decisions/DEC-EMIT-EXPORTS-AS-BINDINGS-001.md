@@ -60,9 +60,13 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
      module has run, and no statement up to the getter reads the key. Where no function of the
      module reads the key, only a requirer does, once the module has run, and what runs before
      the getter does not matter; otherwise the condition above on calls holds too;
+   - **a read of the key inside the function that the statement making `x` binds to `x` (12-29)**,
+     TypeScript's recursion `const x = (…) => … exports.x(…)`, is not a read before the write: the
+     function runs only once called. R reads it as the function reading itself, the lifter's
+     `function-self` node for `const x = (…) => … x(…)`, not as a capture of `x`. A read of the key
+     at the making statement's top level, as it runs, still refuses;
    - otherwise R refuses (`binds key k, a name the closure has, written other than from a name of
-     its own`). This includes a function that reads itself through its key in the statement that
-     makes it, which the text cannot write as the stored graph does (magic-bytes.js).
+     its own`).
    A key no use reads is not bound, unless its name is free: its writes go, and their values are
    still computed where they do anything. **Bindings are declared without a value where the module
    starts** (`let a, b;`): a read before the write gives `undefined`, as the member read did, not a
@@ -186,3 +190,19 @@ of `module` is `module.exports = __toCommonJS(index_exports)`, and nothing in it
 the bundle. magic-bytes.js's two stay wrapped: its `merge` reads `exports.merge` inside the arrow it
 makes; letting that read through makes text that lifts to another graph, so the round trip
 (decision 4) refuses it, as it should.
+
+**A function that reads itself through its key (12-29, #1667).** magic-bytes.js's three are flat:
+`createComplexNode` calls `exports.createComplexNode`, `merge` calls `exports.merge`, and
+`filetypename` reaches both. R writes such a read as `function-self` (decision 3), and the round
+trip holds without change. Two more changes ship with it:
+- **The emitter's carriers are numbered apart.** Two statements of one module that each bind a
+  function reading itself declared `let __yakccDeclared0;` twice, a file that does not parse. A
+  carrier an earlier statement declared is now renamed to the next free number. Where none
+  collides, the text is unchanged.
+- **The carrier is typed and taken out.** A self-reading function is carried out of its block
+  (`let C; { const f = …; C = f; } let f = C;`), and its contract's signature was given nowhere,
+  so two roots measured `not a function`. The emitter now types the function where it stands. The
+  readable pass `constAtLoad` writes the three statements as `const f = <function>;`, kept only
+  where the module's statements lift back, with its undo in `statementsLiftBack`.
+
+The three roots' locks move, and no other of the 200 does.

@@ -868,6 +868,26 @@ describe("a module binding given its value once at load is written `const` (#166
     expect(out).toBe("const D = /^a+$/i;\nconst R = D;\nconsole.log(R.test('a'));\n");
   });
 
+  it("a function carried out of its block because it reads itself is written as its binding", () => {
+    // magic-bytes' createComplexNode (#1667 12-29): the emitter's block and carrier for a function
+    // that calls itself by name, written as the source writes it, its call a read of the `const`.
+    const text =
+      "let __yakccDeclared0;\n{\n  const count = (n: number): number => (n > 0 ? count(n - 1) + 1 : 0);\n  const $v1 = count;\n  __yakccDeclared0 = $v1;\n}\nlet count = __yakccDeclared0;\nconsole.log(count(3));\n";
+    const out = constAtLoad(text, text, []);
+    expect(out).toBe(
+      "const count = (n: number): number => (n > 0 ? count(n - 1) + 1 : 0);\nconsole.log(count(3));\n",
+    );
+    expect(() => statementsLiftBack(out, text, [])).not.toThrow();
+  });
+
+  it("not a carrier whose block holds more than the function, or whose name is written again", () => {
+    for (const text of [
+      "let __yakccDeclared0;\n{\n  const count = (n) => (n > 0 ? count(n - 1) : 0);\n  console.log(1);\n  __yakccDeclared0 = count;\n}\nlet count = __yakccDeclared0;\nconsole.log(count(3));\n",
+      "let __yakccDeclared0;\n{\n  const count = (n) => (n > 0 ? count(n - 1) : 0);\n  __yakccDeclared0 = count;\n}\nlet count = __yakccDeclared0;\ncount = null;\n",
+    ])
+      expect(constAtLoad(text, text, [])).not.toMatch(/^const count = \(n\)/m);
+  });
+
   it("not a binding assigned again, or counted up", () => {
     for (const text of [
       "let X;\nX = 1;\nX = 2;\nconsole.log(X);\n",
