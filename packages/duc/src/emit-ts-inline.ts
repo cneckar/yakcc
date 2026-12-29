@@ -6093,27 +6093,62 @@ export function valuesWrittenIn(text: string, stored: readonly StoredFunction[])
     const fns = declaredFunctions(file, s.name);
     const fn = fns[0];
     if (fns.length !== 1 || fn === undefined) continue;
-    const body = writtenIn(project, fn.getText());
-    if (body === fn.getText()) continue;
-    const candidate = `${out.slice(0, fn.getStart())}${body}${out.slice(fn.getEnd())}`;
-    try {
-      liftBack(candidate, [s]);
-    } catch (e) {
-      if (e instanceof LiftBackError) continue;
-      throw e;
+    const start = fn.getStart();
+    const before = out.slice(0, start);
+    const after = out.slice(fn.getEnd());
+    const lifts = (body: string): boolean => {
+      try {
+        liftBack(`${before}${body}${after}`, [s]);
+        return true;
+      } catch (e) {
+        if (e instanceof LiftBackError) return false;
+        throw e;
+      }
+    };
+    // All at once, which keeps the values' order among themselves; where that is refused, all
+    // but one, and so on: a value whose move is refused (into a loop) is left where it is.
+    const skip = new Set<string>();
+    let budget = 64;
+    for (;;) {
+      const all = writtenIn(project, fn.getText(), skip, false);
+      if (all.moved.length === 0 || budget-- <= 0) break;
+      if (lifts(all.text)) {
+        out = `${before}${all.text}${after}`;
+        break;
+      }
+      let left: string | undefined;
+      for (const name of all.moved) {
+        if (budget-- <= 0) break;
+        const but = writtenIn(project, fn.getText(), new Set([...skip, name]), false);
+        if (but.moved.length > 0 && lifts(but.text)) {
+          left = name;
+          out = `${before}${but.text}${after}`;
+          break;
+        }
+      }
+      if (left !== undefined) break;
+      skip.add(all.moved[0] as string);
     }
-    out = candidate;
   }
   return out;
 }
 
-/** A function's text with its single-use `$` consts written into their uses, until none is left. */
-function writtenIn(project: Project, fnText: string): string {
+/**
+ * A function's text with its single-use `$` consts written into their uses, until none is left
+ * (`once`: the first alone), past those in `skip`; and the names written in.
+ */
+function writtenIn(
+  project: Project,
+  fnText: string,
+  skip: ReadonlySet<string>,
+  once: boolean,
+): { text: string; moved: string[] } {
   let text = fnText;
-  for (let round = 0; round < 64; round++) {
+  const moved: string[] = [];
+  for (let round = 0; round < (once ? 1 : 64); round++) {
     const file = project.createSourceFile("fn.ts", `(${text});`, { overwrite: true });
     const top = file.getStatements()[0];
-    if (top === undefined) return fnText;
+    if (top === undefined) return { text: fnText, moved: [] };
     let done = false;
     for (const st of top.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
       if (st.getDeclarationKind() !== "const") continue;
@@ -6124,7 +6159,7 @@ function writtenIn(project: Project, fnText: string): string {
       const init = d.getInitializer();
       if (!Node.isIdentifier(nameNode) || init === undefined) continue;
       const name = nameNode.getText();
-      if (!name.startsWith("$")) continue;
+      if (!name.startsWith("$") || skip.has(name)) continue;
       const fnOf = enclosingFunction(st);
       const refs = top
         .getDescendantsOfKind(ts.SyntaxKind.Identifier)
@@ -6164,12 +6199,13 @@ function writtenIn(project: Project, fnText: string): string {
       let next = all;
       for (const e of edits) next = `${next.slice(0, e.pos)}${e.text}${next.slice(e.end)}`;
       text = next.slice(1, next.length - 2);
+      moved.push(name);
       done = true;
       break;
     }
-    if (!done) return text;
+    if (!done) return { text, moved };
   }
-  return text;
+  return { text, moved };
 }
 
 /** An emit refused because a function of the text about to be written is not its stored graph. */

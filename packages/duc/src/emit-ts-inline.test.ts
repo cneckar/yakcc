@@ -2043,6 +2043,22 @@ describe("valuesWrittenIn (#2348, format-duration's parseMs)", () => {
     expect(graphIdentity(liftAtom(out))).not.toBe(graphIdentity(liftAtom(emitted)));
   });
 
+  it("where all at once is refused, writes in each value that lifts back alone", () => {
+    const looped = emitted
+      .replace(
+        "function parseMs(ms) {",
+        "function parseMs(ms, xs) {\n  const $v30 = xs.length;\n  let t = 0;\n  for (const x of xs) {\n    t = t + $v30;\n  }",
+      )
+      .replace("ms: $v12 });", "ms: $v12, t });");
+    const m = { inputs: [{ k: "unknown" } as const, { k: "unknown" } as const] };
+    const s = [{ name: "parseMs", graph: byMeaning(liftAtom(looped), m), meaning: m }];
+    const out = valuesWrittenIn(looped, s);
+    expect(() => liftBack(out, s)).not.toThrow();
+    // Into the loop it would be read once a turn: it stays.
+    expect(out).toContain("const $v30 = xs.length;");
+    expect(out).toContain("hours: Math.trunc(ms / 3600000) % 24");
+  });
+
   it("writes nothing for a function with no contract, or where the result does not lift back", () => {
     expect(valuesWrittenIn(emitted, [{ name: "parseMs", graph: liftAtom(emitted) }])).toBe(emitted);
     const called = emitted.replace(
