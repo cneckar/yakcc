@@ -133,6 +133,7 @@ import { ducImplementationOf, sourceNamesOfSource } from "../persist/atom-persis
 import { specFromIntent } from "../persist/spec-from-intent.js";
 import { type DeclaredSignature, typedRootSource } from "./declared-types.js";
 import { type PureNames, esPurity } from "./es-purity.js";
+import { freshStoreLoops } from "./fresh-stores.js";
 import { type ElisionBasis, type ImportElision, importElision } from "./import-elision.js";
 import { type RootName, helperFunctionOf } from "./root-names.js";
 import { type SloppyContext, runsStrict, sloppyContextOf, sloppyReason } from "./sloppy.js";
@@ -163,7 +164,9 @@ export interface RootImplementation {
  * `interop-wildcard`, the wildcard helper back by soundness where its `_typeof` is Babel's
  * (DEC-SHAVE-INTEROP-WILDCARD-001), and `static-data`, a value the shave computes from literals and
  * data no code changes in place (DEC-SHAVE-STATIC-DATA-001), and `typed-arrays`, a typed array or
- * DataView made at load of literals or of such an array's buffer (DEC-SHAVE-TYPED-ARRAYS-001).
+ * DataView made at load of literals or of such an array's buffer (DEC-SHAVE-TYPED-ARRAYS-001), and
+ * `fresh-stores`, a counted loop that only stores into fresh literal objects, split into one loop per
+ * object so a slice keeps each with its object (DEC-SHAVE-FRESH-STORES-001).
  */
 export const PURITY_RULES = [
   "interop-default",
@@ -182,6 +185,7 @@ export const PURITY_RULES = [
   "new-regexp",
   "fresh-iife",
   "exports-object",
+  "fresh-stores",
 ] as const;
 let offText: string | undefined;
 let offSet = new Set<string>();
@@ -310,6 +314,10 @@ function splitStatements(
     scriptKind: ScriptKind.TS,
   });
   const texts: string[] = [];
+  // `fresh-stores` (DEC-SHAVE-FRESH-STORES-001): a loop filling fresh literal objects, one loop per
+  // object, each writing only its object; the text of each, to the object it writes.
+  const freshLoops = ruleOn("fresh-stores") ? freshStoreLoops(sf) : new Map();
+  const freshWrites = new Map<string, string>();
   for (const st of sf.getStatements()) {
     if (Node.isImportDeclaration(st) || Node.isEmptyStatement(st)) continue;
     if (Node.isExportDeclaration(st)) {
@@ -335,6 +343,14 @@ function splitStatements(
       if (st.hasModifier(SyntaxKind.DeclareKeyword)) return undefined;
       const prefix = `${st.hasExportKeyword() ? "export " : ""}${st.getDeclarationKind()} `;
       for (const d of st.getDeclarations()) texts.push(`${prefix}${d.getText()};`);
+      continue;
+    }
+    const fresh = freshLoops.get(st);
+    if (fresh !== undefined) {
+      for (const l of fresh.loops) {
+        texts.push(l.text);
+        freshWrites.set(l.text, l.writes);
+      }
       continue;
     }
     texts.push(st.getText());
@@ -742,10 +758,13 @@ function splitStatements(
   return lifted.map((l) => {
     // A TypeScript helper's statement, while the exports it reads `this.<helper>` off can have no
     // accessor: it reads a data property and makes functions (DEC-SHAVE-TYPESCRIPT-HELPERS-001).
+    const freshWrite = freshWrites.get(l.part.text);
     const e =
       tsHelpers.has(l.part.node) && clean.exports
         ? { runs: [], writes: [] }
-        : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
+        : freshWrite !== undefined
+          ? { runs: [], writes: [freshWrite] }
+          : effectOf(l.part.node, effectNames, ready.writable, { clean, functionNames });
     // A statement that may run code may change any value a static one was computed from: none is
     // kept past it. Otherwise each frozen name it binds gets its value, where that is static data.
     let inert = false;
