@@ -1275,10 +1275,12 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       "    $v52$--;",
       "    let $v13$ = c;",
       "    if ($v52$ % 2) {",
+      // (Format 8: a store rebinds no name, so the emitter writes the copy stored through as a
+      // const, not back to the name.)
       "      let $v20$ = table;",
       "      $v20$[$v52$] = $v52$ * 3;",
+      "      const $v20 = $v20$;",
       "      $v13$ = $v52$ * 3;",
-      "      table = $v20$;",
       "    }",
       "    c = $v13$;",
       "    i = $v52$;",
@@ -1465,8 +1467,8 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const code = inlined(
       "function f(W, n) { for (let k = 0; k < n; k++) { W[k] = k; } return W; }",
     );
-    expect(code).toContain("for (let $v8 = 0; $v8 < $v1; $v8++) {");
-    expect(code).toContain("$v0[$v8] = $v8;");
+    expect(code).toContain("for (let $v12 = 0; $v12 < $v1; $v12++) {");
+    expect(code).toContain("$v0[$v12] = $v12;");
   });
   it("writes a loop that steps by a compound assignment, the step anywhere in it, as a for", () => {
     const code = inlined(

@@ -4365,7 +4365,7 @@ function forLoopsOnce(project: Project, code: string): string {
       // assigns it either way.
       const at = st.findIndex(
         (n, k) =>
-          k + 2 < st.length - 1 &&
+          k + 1 < st.length - 1 &&
           Node.isVariableStatement(n) &&
           n.getDeclarationKind() === "let" &&
           n.getDeclarations().length === 1 &&
@@ -4404,11 +4404,18 @@ function forLoopsOnce(project: Project, code: string): string {
           continue;
         upd = `${v.getText()} ${step.getOperatorToken().getText()} ${step.getRight().getText()}`;
       } else continue;
-      if (!Node.isVariableStatement(b2) || b2.getDeclarationKind() !== "const") continue;
-      const [t1] = b2.getDeclarations();
-      if (b2.getDeclarations().length !== 1 || t1 === undefined) continue;
-      const after = t1.getNameNode();
-      if (!Node.isIdentifier(after) || t1.getInitializer()?.getText() !== tmp.getText()) continue;
+      // `const t = t$;` after the step, or none: the rounds may have written `i = t$` already, where
+      // nothing stood between the step and the write back (an outer loop whose inner loop was
+      // written first, format 8).
+      const [t1] = Node.isVariableStatement(b2) ? b2.getDeclarations() : [];
+      const held =
+        Node.isVariableStatement(b2) &&
+        b2.getDeclarationKind() === "const" &&
+        b2.getDeclarations().length === 1 &&
+        t1 !== undefined &&
+        Node.isIdentifier(t1.getNameNode()) &&
+        t1.getInitializer()?.getText() === tmp.getText();
+      const after = held && t1 !== undefined ? t1.getNameNode() : tmp;
       if (!Node.isExpressionStatement(last)) continue;
       const back = last.getExpression();
       if (
@@ -4420,9 +4427,10 @@ function forLoopsOnce(project: Project, code: string): string {
         continue;
       const fn = enclosingFunction(s0);
       const named = (n: string) => identifiersNamed(fn, n);
-      if (named(tmp.getText()).length !== 3 || named(after.getText()).length !== 2) continue;
+      if (held ? named(after.getText()).length !== 2 : false) continue;
+      if (named(tmp.getText()).length !== 3) continue;
       // Nothing in the body continues this loop, and nothing else in it assigns `i`.
-      const inner = [...st.slice(0, at), ...st.slice(at + 3, -1)];
+      const inner = [...st.slice(0, at), ...st.slice(at + (held ? 3 : 2), -1)];
       let ok = true;
       for (const n of inner)
         n.forEachDescendant((x, t) => {
