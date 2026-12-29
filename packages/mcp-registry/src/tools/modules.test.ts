@@ -39,6 +39,7 @@ import {
   indexFromRoots,
   isCRoot,
   kindsAdmit,
+  loaderNote,
   localRoots,
   machineReads,
   makeFindModulesTool,
@@ -1451,6 +1452,38 @@ describe("into is written once per file (#1822)", () => {
   });
 });
 
+describe("the loader note is said only for a bundle that has a loader (#1667 item B)", () => {
+  it("a bundle with require(...) is told its calls are its own loader, not imports", async () => {
+    // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const bundle =
+        'const m = {};\nfunction require(n) { return m[n]; }\nconst parse = () => require("./a");';
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => bundle, projectRoot: () => root }),
+      );
+      const r = await json(
+        tool.handler(
+          { id: "csv/parse", into: "s.ts", append: "export const solve = () => parse();" },
+          http,
+        ),
+      );
+      expect(r.note).toMatch(
+        /runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("loaderNote matches a call, not the word", () => {
+    expect(loaderNote('const x = require("y");')).toMatch(/own loader/);
+    expect(loaderNote("const x = require ('y');")).toMatch(/own loader/);
+    expect(loaderNote("// nothing is required here\nconst requirement = 1;")).toBe("");
+    expect(loaderNote("const parse = () => 1;")).toBe("");
+  });
+});
+
 describe("into with append writes the calling code in the same call (#1854 H4)", () => {
   it("the file holds the bundle, then the code, once; append needs into", async () => {
     const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
@@ -1462,10 +1495,9 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       const r = await json(tool.handler(call, http));
       expect(r).toMatchObject({ wrote: "s.ts", defines: "parse", lines: 2 });
       expect(r.note).toMatch(/then your code\. The file is complete/);
-      // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
-      expect(r.note).toMatch(
-        /runs as it is .*`require` calls .* its own loader.*not imports.*or rewrite it/,
-      );
+      // A bundle with no `require` gets no sentence about one (#1667, lane:c 12-29 item B).
+      expect(r.note).toMatch(/runs as it is: do not copy the bundle again or rewrite it/);
+      expect(r.note).not.toMatch(/require/);
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
         "const parse = () => 1;\nexport const solve = () => parse();\n",
