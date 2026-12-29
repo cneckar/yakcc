@@ -2218,6 +2218,14 @@ written after the final rounds (`elseIfChains` moved there from the joins), re-r
 14 rows of `readable.json` that differ from the file before are the shave's changes of #2786 and
 #2790, measured the same on main.
 
+**A name assigned its own value is not written (12-28).** Where the rounds have written a join's
+value and the name's as one, the join leaves `x = x;`. It does nothing, but the checker reads it as
+a new value of `x`'s declared type, so what an `if` had narrowed (`state.msecs` given a number when
+it was `undefined`, uuid's `updateV7State`) is widened again and `tsc --strict` refuses the read
+after it. `selfAssignments` removes the statement where the function lifts to the same graph. 5
+locks move: uuid `updateV7State` and `updateV1State`, @tinyhttp/cookie `serialize`, diff `tokenize`
+and `formatPatch`.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
