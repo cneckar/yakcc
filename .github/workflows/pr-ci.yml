@@ -102,7 +102,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # A checkout takes about 10 seconds; one whose fetch hangs fails here in 5 minutes and not at the
+      # job's limit (two hung to it on 12-28: #1667).
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -296,7 +299,10 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
+      # A checkout takes about 10 seconds; one whose fetch hangs fails here in 5 minutes and not at the
+      # job's limit (two hung to it on 12-28: #1667).
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
