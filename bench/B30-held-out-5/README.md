@@ -215,7 +215,7 @@ Other by-hand rewrites, in `plain`, where every session writes by hand:
 | `set-cookie-header` | 30 | `setCookie`, which does the same job as the task's `serializeCookie` |
 | `slug-german` | 3 | 27 sessions' functions are under the line rule |
 | `xxh32-text` | 19 | the UTF-8 helper they wrote, equivalent to `stringToBytes`; not the task's module (next row) |
-| `xxh64-bytes`, `xxh32-text` (the hash itself) | 0 | 13 roots, among them `pure-xxhash`'s `xxh32` and `xxh64`, reach `TextEncoder`, which `check_duplicates`' sandbox does not offer, so they are not indexed |
+| `xxh64-bytes`, `xxh32-text` (the hash itself) | 0 | when this ran, 13 roots, among them `pure-xxhash`'s `xxh32` and `xxh64`, reached `TextEncoder`, which the sandbox did not offer, so they were not indexed. The sandbox has offered it since (next section), and all 200 roots are now indexed. These two are still not found: their parameter is a type alias (`Input`), which `typedArgs` does not draw for |
 | `object-detailed-diff`, `unified-patch-text`, `uuid-version` | 0 | no own examples: their parameters are objects or ids that `typedArgs` does not draw, and no probe fits them |
 
 These misses are the scan's limits on this set, recorded as found. The scan reports a lower bound on missed reuse, not a count.
@@ -225,3 +225,18 @@ Rows: `results/missed-reuse.jsonl`, one per session. The table per arm and task 
 ```
 node scripts/missed-reuse-scan.mjs --registry bench/B30-held-out-5/.cache --rows <the three arms' rows> --tasks bench/B30-held-out-5/tasks.mjs --out <rows>
 ```
+
+### The sandbox's web globals (12-29, the steward's 20:25)
+
+The sandbox that lookup and find run candidates in, which is also `check_duplicates`', offered no `TextEncoder`. `pure-xxhash`'s fetch texts made one at load, so they failed with a `ReferenceError` before running. A lookup could not decide on them by running them.
+
+It now offers `TextEncoder` (with `encodeInto`), `TextDecoder` (UTF-8, with `fatal` and `ignoreBOM`), `atob` and `btoa`. They are written in JS and run in the sandbox's own realm, so no host object crosses in. Tests check them against Node's own implementations.
+
+Measured on this registry, before → after:
+- roots whose fetch text does not load in the lookup's runner: **13 → 1**. The 12 are `pure-xxhash`'s. The one left is `@sindresorhus/fnv1a`, which calls `require`;
+- roots that run on more inputs than before: 10;
+- roots in `check_duplicates`' index of the pin: 187 → 200.
+
+The missed-reuse table above is unchanged by it. That includes 0 none-task sessions flagged.
+
+`URL` and `URLSearchParams` are left out. Passing the host's objects would hand the code the outer realm's `Function`, which is a way out of the sandbox. Bringing them in needs an implementation that runs inside the sandbox's realm. They are named by 10 roots, almost all in `@magikmaker/email-validator`.
