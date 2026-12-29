@@ -49,7 +49,7 @@ The registry is what a user starts with: `yakcc init --local` in a fresh git rep
 
 5. **With `--promote`, only what passes enters** (P1, #2793). A root stays in the registry's catalog, with its behavior fingerprint, only if it is admitted, its duplicate check ran, and no `equivalent` other than itself is already stored. Otherwise the row says why (`notPromoted`):
    - `refused at <stage>`;
-   - `equivalent to <root>`: the duplicate check has recorded the link to the stored root, and no twin is added;
+   - `equivalent to <root>`: the duplicate check has recorded the link to the stored root, and no twin is added. Since 12-29 an equivalent counts only if it also agrees with the root on every one of the root's own stored tests that can be run (`agree.mjs`, the steward's condition of 22:45 12-28). The duplicate check probes with its own inputs. The stored tests are balanced across the root's distinct answers, so they hold the answers that tell two functions apart. Each row lists what it found in `equivalents` (`used`, `agreed`, and the first disagreement). A test whose arguments carry a mark (`[undefined]`, a BigInt, a date) does not decode exactly and is not run;
    - `the duplicate check did not run`.
 
    The catalog and the fingerprints are what a later lookup and duplicate check read (`listRootNames`, `listBehavior`), so a root left out cannot be found, reused or matched. Its graph stays stored, content-addressed, because a promoted root's closure may call it.
@@ -125,6 +125,8 @@ P1's bar in #2793: "on a 10-project dry run, every stored atom passes admission 
 - The other changed rows name the root kept in place of its twin. For example, s27 reuses s06's `levenshtein` where it also named s12's `solve`, and s29 reuses s07's luhn check where it also named s14's and s22's.
 - So sessions whose lookup names an earlier session's code for the same task fall from 15 to 12: s25, and s27 and s29, which still reuse the equivalent root kept.
 
+**Under the steward's condition (checked on 12-29 with `agree.mjs` on this run's stored tests):** 19 of the 20 equivalents agree with the root on every stored test. The 20th is s16's calc-expression `solve` against s01's. They agree on 16 of s16's 200 tests and differ on the other 184, all of them errors: s16's message names the position ("unexpected character 'D' at position 1") and s01's does not. Under the condition s16's `solve` enters, so 34 of 56 enter, with no pair that agrees on its stored tests.
+
 **What it does not do:**
 - A left-out root's graph is still stored, for the closures that call it. Search by a function's own code (`yakcc_resolve`) was not measured here.
 - `yakcc shave` itself still stores everything. This is the run's admission path, not the CLI's.
@@ -145,9 +147,12 @@ P1's bar in #2793: "on a 10-project dry run, every stored atom passes admission 
 **Lookup, without `--promote`:** in all 19 second sessions, the lookup names the first session's function for the same task, and it decides `reuse` (or `same`) in each. That includes set 4's 4.
 
 **With `--promote`:**
-- **39 of 64 roots enter.**
-- **25 are left out:** 3 refused, and 22 equivalent to a root already stored. Of the 22, 17 are equivalent to the same task's earlier session and 5 to another task's.
-- **Duplicate pairs among the 39: 0.** P1's bar holds on 38 sessions.
+This run has the steward's condition (`results/set-4-promote.json`, from the committed code). The run before it, without the condition, kept 22 out as equivalent and let 39 in.
+- **40 of 64 roots enter.**
+- **24 are left out:** 3 refused, and 21 equivalent to a root already stored that also agrees on every one of the root's stored tests. Of the 21, 16 are equivalent to the same task's earlier session and 5 to another task's.
+  - In 4 of the 21, part of the tests carry a mark and are not run: s24's `lru-ops` runs 91 of 200; s31's `daysFromCivil`, s35's and s36's run 199.
+- **The one the condition lets in:** s20's calc-expression `solve`. The duplicate check calls it equivalent to s01's. On s20's 200 stored tests they differ on 184, all of them errors whose message names the position in s20's and not in s01's.
+- **Duplicate pairs among the 40: 0 that agree on their stored tests.** The duplicate check alone calls one pair equivalent, s20 and s01, and the stored tests tell them apart. P1's bar holds on 38 sessions.
 - **Lookup:**
   - s31 no longer reuses s12's `solve`, which admission refuses.
   - s02 and s04 now decide `unread` ("no candidate could be run on the examples") where they decided `none`. With s01's refused `isDigit` and `tokenize` out of the catalog, the session candidates left cannot be run on their examples. Either way the lookup finds nothing.
