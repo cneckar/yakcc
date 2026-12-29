@@ -267,3 +267,30 @@ They emit today because the emitter wrote their reads in the source's order.
 **The fix, at the next version.** `byMeaning` treats a chain's first operation like any ordered one. When the types unorder it, what read its value as the token reads the heap's start: an ordered operation takes no token and drops `order`, as the lifter writes one after the start; a heap select or a loop's heap carry reads the start's `undefined`.
 
 It is not made now, because every root commits to the format version: all 200 locks and every root in the commons would move a week before the candidate, for 23 graphs (steward, #1667, 12-28).
+
+## For the next version: a member store rebinds the name it is written through (#2348)
+
+**The defect.** After `o.k = v` on a name `o` the lift holds (not a cell, not a binding outside the atom), the lifter binds `o` to the store's output, "the written object after the write" (`assignTo`, `lift.ts`). Whatever reads `o` after it reads that output. A store written through another name, `const t = o; t.k = v`, rebinds `t` only, and what reads `o` after it reads the object before the store. At run time the two are one object, so the programs are the same. Their graphs are not: the identity names which name the object was written through.
+
+It shows where the name is declared in the same text, so that the store's output flows somewhere. lane:native's case (#1667, 04:24 UTC 12-29):
+
+| Text | Identity |
+|---|---|
+| `f.K = 1; export function f(x) { return x + f.K; }` | `1b6668bee5af…`: the declaration binds `.K=(f, 1)` |
+| `{ const t = f; t.K = 1; } export function f…` (`let t` the same) | `da8d78ef8f53…`: the declaration binds `f`; nothing reads the store's output |
+| `export const o = {}; o.K = 1;` | `baf61f935a7d…` |
+| `export const o = {}; { const t = o; t.K = 1; }` | `68f1e77fc19f…` |
+
+Where the name is free (the shave stores `hash.BASE = …` as a statement of its own, #1958), or is a `var` assigned after the store, the two forms lift to one graph.
+
+So a statement the shave stored on its own cannot always be written back as its source wrote it into a file that declares the name. The emitter writes it through a copy, and the file lifts back to the stored graph. On main at 44f0d2c8 (the starter-pack lock check's emits):
+- **At module level, 4 pinned roots:** `fnv1a@1.1.1` `index.js#hash` (`hash.BASE = 0x811c9dc5`, `hash` a function declaration); and `cidr-regex@7.1.2`'s `dist/index.js#cidrRegex`, `#v4` and `#v6` (`const cidrRegex = (opts = {}) => …;` then `cidrRegex.v4 = v4;` and `cidrRegex.v6 = v6;`).
+- **Inside functions, the same form:** 35 more pinned closures write a store through a copy of a local name (`{ let $v$ = x; $v$.k = … }`), 39 of 200 in all. Whether this defect is what keeps each copy has not been measured one by one.
+
+It is not the heap-chain defect above: no order between operations is involved, only which name a store rebinds.
+
+**The fix, at the next version, to be measured before it is chosen.** One of:
+1. A member store rebinds no name: the heap token alone orders it before what reads the object after it, as it orders a store through a copy now.
+2. It rebinds every name the lift knows holds the same object.
+
+Option 1 is the smaller rule, and it makes the two forms one graph whichever name they write through. Either changes the identity of every graph with a member store on a held name, so it waits for the version that the heap-chain fix waits for.
