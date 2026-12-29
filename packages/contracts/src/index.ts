@@ -263,7 +263,10 @@ export {
   FIELD_FEEDBACK_SCHEMA_VERSION,
   MAX_WIRE_STRING,
   REASON_CODES,
+  SESSION_TAG_ENV,
+  SESSION_TAG_VALUE,
   funnelEventErrors,
+  sessionTagsFromEnv,
   validateFunnelEnvelope,
   wireEvent,
 } from "./field-feedback.js";
@@ -275,6 +278,7 @@ export type {
   FunnelEvent,
   ReasonCode,
   SessionContext,
+  SessionTag,
 } from "./field-feedback.js";
 
 // The north stars as ratios over funnel events (#2032): one computation for the lab and the field.

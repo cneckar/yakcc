@@ -35,6 +35,7 @@ import {
   projectArm,
   projectKey,
   sessionHeldOut,
+  sessionTagsFromEnv,
   wireEvent,
 } from "@yakcc/contracts";
 import { resolveTelemetryConfig } from "./telemetry-config.js";
@@ -142,6 +143,8 @@ export class FunnelRecorder {
     const model = modelFromEnv(env);
     if (this.context.model === undefined && model !== undefined)
       this.context = { ...this.context, model };
+    // A benchmark runner's tags (#2793 P4), from the environment; a normal session has none.
+    this.context = { ...sessionTagsFromEnv(env), ...this.context };
     // The project's experiment arm (#2034), when it is in one: always a known arm's name (an
     // unknown name is recorded as the default it falls back to), never the name as written.
     // A held-out session (#2457) carries the arm `holdout`, whatever arm its project names.

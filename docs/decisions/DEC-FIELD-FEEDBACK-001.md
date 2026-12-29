@@ -65,6 +65,11 @@ lab benchmark and for the field.
 7. **Arms.** `context.arm` names an experiment arm. An arm changes what the interface does, never
    what is sent, and a `local` or `airgapped` project is not put in one silently (#2034).
 
+8. **Session tags.** `context.projectType`, `context.agent` and `context.experiment` tag a
+   benchmark run's sessions (#2793 P4). A runner sets them from the environment; normal use sets
+   none, so they are absent. Each is an id, never text a user wrote (`SESSION_TAG_VALUE`), and a
+   collector refuses an envelope whose tag is not one.
+
 ## Conformance
 
 The fixture holds envelopes with the verdict a collector must give each. An emitter's tests check

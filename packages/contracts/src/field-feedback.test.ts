@@ -6,6 +6,7 @@ import {
   type FunnelEvent,
   MAX_WIRE_STRING,
   funnelEventErrors,
+  sessionTagsFromEnv,
   validateFunnelEnvelope,
   wireEvent,
 } from "./field-feedback.js";
@@ -89,5 +90,58 @@ describe("`check` (#2347 (ii), the steward 00:45 UTC 12-28)", () => {
     };
     expect(funnelEventErrors(end)).toEqual([]);
     expect(wireEvent(end)).toMatchObject({ checks: 2, fetchedAfterCheckKept: 1 });
+  });
+});
+
+describe("session tags (#2793 P4)", () => {
+  const envelope = (context: Record<string, unknown>) => ({
+    schemaVersion: 3,
+    sessionId: "s",
+    emittedAt: 1,
+    source: { cliVersion: "0", platform: "linux", nodeVersion: "v22" },
+    context,
+    events: [],
+  });
+
+  it("a normal session's environment sets none of the three", () => {
+    expect(sessionTagsFromEnv({})).toEqual({});
+    expect(sessionTagsFromEnv({ HOME: "/home/u", YAKCC_ARM: "default", YAKCC_MODEL: "m" })).toEqual(
+      {},
+    );
+    expect(
+      sessionTagsFromEnv({ YAKCC_PROJECT_TYPE: "", YAKCC_AGENT: "", YAKCC_EXPERIMENT: "" }),
+    ).toEqual({});
+  });
+
+  it("a runner's environment sets each, and a value that is not an id sets nothing", () => {
+    expect(
+      sessionTagsFromEnv({
+        YAKCC_PROJECT_TYPE: "web-back-end.cli-07",
+        YAKCC_AGENT: "claude-code",
+        YAKCC_EXPERIMENT: "b31_wave-1",
+      }),
+    ).toEqual({
+      projectType: "web-back-end.cli-07",
+      agent: "claude-code",
+      experiment: "b31_wave-1",
+    });
+    for (const bad of ["My Project", "-x", "x".repeat(65), "a/b", "Claude", "/home/u/repo"])
+      expect([bad, sessionTagsFromEnv({ YAKCC_AGENT: bad })]).toEqual([bad, {}]);
+  });
+
+  it("a collector takes an envelope with tags that are ids, or with none, and refuses any other", () => {
+    expect(validateFunnelEnvelope(envelope({})).ok).toBe(true);
+    expect(
+      validateFunnelEnvelope(envelope({ projectType: "cli", agent: "cursor", experiment: "b31" }))
+        .ok,
+    ).toBe(true);
+    for (const context of [
+      { agent: "My agent" },
+      { projectType: 3 },
+      { experiment: "x".repeat(65) },
+    ])
+      expect(validateFunnelEnvelope(envelope(context)).errors).toEqual([
+        `context.${Object.keys(context)[0]} is not a tag`,
+      ]);
   });
 });

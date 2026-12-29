@@ -236,6 +236,43 @@ export interface SessionContext {
    * unrelated one anywhere else; the directory cannot be read back from it.
    */
   readonly project?: string;
+  /**
+   * A benchmark run's tags (#2793 P4): the kind of project a session works in, the agent that ran
+   * it and the experiment it belongs to. A runner sets them from the environment
+   * (`SESSION_TAG_ENV`); in normal use none is set and the envelope carries none of the three.
+   */
+  readonly projectType?: string;
+  readonly agent?: string;
+  readonly experiment?: string;
+}
+
+/** Each session tag and the variable a runner sets it from (#2793 P4). */
+export const SESSION_TAG_ENV = {
+  projectType: "YAKCC_PROJECT_TYPE",
+  agent: "YAKCC_AGENT",
+  experiment: "YAKCC_EXPERIMENT",
+} as const;
+export type SessionTag = keyof typeof SESSION_TAG_ENV;
+
+/**
+ * A tag's value is an id a runner chose, never text a user wrote: a lowercase letter or digit,
+ * then letters, digits, `.`, `_` or `-`, 64 characters at most.
+ */
+export const SESSION_TAG_VALUE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+/**
+ * The session tags the environment sets. A variable that is unset, empty or not an id gives no
+ * tag, so a normal session has none.
+ */
+export function sessionTagsFromEnv(
+  env: Record<string, string | undefined>,
+): Partial<Record<SessionTag, string>> {
+  const tags: Partial<Record<SessionTag, string>> = {};
+  for (const [tag, name] of Object.entries(SESSION_TAG_ENV) as [SessionTag, string][]) {
+    const v = env[name];
+    if (v !== undefined && SESSION_TAG_VALUE.test(v)) tags[tag] = v;
+  }
+  return tags;
 }
 
 export interface FunnelEnvelope {
@@ -339,6 +376,12 @@ export function validateFunnelEnvelope(x: unknown): EnvelopeVerdict {
   if (typeof o.emittedAt !== "number") errors.push("emittedAt is not a time");
   if (typeof o.source !== "object" || o.source === null) errors.push("source is missing");
   if (typeof o.context !== "object" || o.context === null) errors.push("context is missing");
+  else
+    for (const tag of Object.keys(SESSION_TAG_ENV)) {
+      const v = (o.context as Record<string, unknown>)[tag];
+      if (v !== undefined && !(typeof v === "string" && SESSION_TAG_VALUE.test(v)))
+        errors.push(`context.${tag} is not a tag`);
+    }
   if (!Array.isArray(o.events))
     return { ok: false, errors: [...errors, "events is not a list"], unknownKinds: [] };
   o.events.forEach((raw, i) => {
