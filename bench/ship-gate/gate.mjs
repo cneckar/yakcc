@@ -3035,7 +3035,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
+    what: "A first fetch of a pinned root answers within 5 s, the slowest of the pack to make afresh included (pure-xxhash's `xxh64`, 82 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
     // The steward, #1667 12-26 12:30 and 13:20: a release always has the seed its emitter wrote,
     // so the step is expected to pass exactly when the pinned seed holds a text under the key this
     // build computes (readableKey: the readable passes' version, the raw lowering, the lifter, the
@@ -3049,7 +3049,12 @@ const STEPS = [
     computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
-      // The seed's text is served only under the key the fetch computes (readableKey).
+      // The seed's text is served only under the key the fetch computes (readableKey). The root is
+      // the pinned root slowest to make afresh, by measurement, so that a pass with the seed shows
+      // the seed is what made it fast (the steward, #1667 12-29 12:45): email-validator's
+      // `findingReasonCode` took 77 s until cneckar/yakcc#2833 left out its unread parts (3 s after);
+      // pure-xxhash's `xxh64` takes AFRESH_S, the median of ten timings (the ship gate README).
+      const AFRESH_S = 82;
       const build = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
         readFileSync(join(REPO, "packages", "duc", "src", "readable-version.ts"), "utf8"),
       )?.[1];
@@ -3079,9 +3084,9 @@ const STEPS = [
         };
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
-      ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
+      ).roots.find((r) => r.root === "pure-xxhash/src/xxh64.ts#xxh64");
       if (admitted === undefined)
-        return { ok: false, detail: "seeded.json has no findingReasonCode root" };
+        return { ok: false, detail: "seeded.json has no xxh64 root" };
       const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
       const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -3114,7 +3119,7 @@ const STEPS = [
         return {
           ok: wrote && ms <= 5_000,
           expected: held.present ? "pass" : "none",
-          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${lag}`,
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s; ${AFRESH_S} s made afresh, measured); ${lag}`,
         };
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
