@@ -933,21 +933,23 @@ function inlineStages(
   const joins = (text: string): string =>
     options.joins === false
       ? text
-      : p(elseAfterExit)(
-          p(resultReturns)(
-            p(returnStates)(
-              p(resultReturns)(
-                p(sameJoins)(
-                  p(logicalJoins)(
-                    p(storesThrough)(
-                      p(elementUpdates)(
-                        p(postfixUpdates)(
-                          p(cellLets)(
-                            p(updatesOnName)(
-                              p(namedWriteBacks)(
-                                p(defaultsAtParameter)(
-                                  p(loopHeadPatterns)(
-                                    p(joinsOnName)(p(guardConditions)(p(aliasCopies)(text))),
+      : p(unusedLets)(
+          p(elseAfterExit)(
+            p(resultReturns)(
+              p(returnStates)(
+                p(resultReturns)(
+                  p(sameJoins)(
+                    p(logicalJoins)(
+                      p(storesThrough)(
+                        p(elementUpdates)(
+                          p(postfixUpdates)(
+                            p(cellLets)(
+                              p(updatesOnName)(
+                                p(namedWriteBacks)(
+                                  p(defaultsAtParameter)(
+                                    p(loopHeadPatterns)(
+                                      p(joinsOnName)(p(guardConditions)(p(aliasCopies)(text))),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2269,6 +2271,40 @@ function usesMovedUp(project: Project, code: string): string {
  * (`obj`) where it has none and the name is no other binding's. Kept where the lift keeps the
  * function's graph (keptByLift).
  */
+/**
+ * `let $v;` that nothing in its function reads or writes, left where the passes before took every
+ * use of the value (@orcish/dag's `kahn`, the `undefined` a destructuring's joins started from):
+ * left out, where the text lifts to the same graph (#2348).
+ */
+function unusedLets(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const drop: Node[] = [];
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+    const list = st.getDeclarationList();
+    if (!(list.getFlags() & ts.NodeFlags.Let)) continue;
+    const ds = list.getDeclarations();
+    const d = ds[0];
+    if (ds.length !== 1 || d === undefined || d.getInitializer() !== undefined) continue;
+    const id = d.getNameNode();
+    if (!Node.isIdentifier(id) || !id.getText().startsWith("$")) continue;
+    const name = id.getText();
+    const scope = enclosingFunction(st);
+    const uses = scope
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((x) => x.getText() === name && x !== id);
+    if (uses.length === 0) drop.push(st);
+  }
+  let text = code;
+  for (const st of drop.sort((a, b) => b.getStart() - a.getStart())) {
+    let end = st.getEnd();
+    if (text[end] === "\n") end++;
+    let start = st.getStart();
+    while (start > 0 && (text[start - 1] === " " || text[start - 1] === "\t")) start--;
+    text = text.slice(0, start) + text.slice(end);
+  }
+  return text;
+}
+
 function aliasCopies(project: Project, code: string): string {
   let text = code;
   for (let round = 0; round < MAX_ROUNDS; round++) {

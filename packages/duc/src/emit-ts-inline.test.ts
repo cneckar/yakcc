@@ -930,6 +930,30 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(() => run(out, ["a", "x"])).toThrow("option sameSite is invalid");
   });
 
+  it("leaves out a let nothing reads (@orcish/dag's kahn)", () => {
+    const code = [
+      "function f(m) {",
+      "  let $v69;",
+      "  const r = [];",
+      "  for (const [id, deg] of m) {",
+      "    if (deg > 0) {",
+      "      r.push(id);",
+      "    }",
+      "  }",
+      "  return r;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toContain("$v69");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    const m = new Map([
+      ["a", 0],
+      ["b", 2],
+    ]);
+    expect(run(out, [m])).toEqual(run(code, [m]));
+  });
+
   it("writes a loop that tests its condition first thing as a while on it (@statewalker's commonPrefix)", () => {
     const code = [
       "function f(strings, prefix) {",
