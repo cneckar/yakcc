@@ -11667,7 +11667,17 @@ const STEPS = [
       const packed = await servePackedCli(ctx.tarball, dir);
       const npmrc = join(scratch, "docs-commands.npmrc");
       writeFileSync(npmrc, `@yakcc:registry=${packed.url}\n`);
-      const npmEnv = { NPM_CONFIG_USERCONFIG: npmrc, npm_config_userconfig: npmrc };
+      // npm's cache of its own too: npx keeps what it installed under the spec alone
+      // (`~/.npm/_npx/<hash of @yakcc/cli@<version>>`), whichever registry it came from, so a step
+      // before this one whose `init` ran the published build unserved left it there for this
+      // step's npx to run (CI, cneckar/yakcc#2827's shard 5: `init`'s MCP check failed).
+      const npmCache = join(scratch, "docs-commands-npm");
+      const npmEnv = {
+        NPM_CONFIG_USERCONFIG: npmrc,
+        npm_config_userconfig: npmrc,
+        NPM_CONFIG_CACHE: npmCache,
+        npm_config_cache: npmCache,
+      };
       // Ended when the step returns, or with the gate if the step throws.
       process.once("exit", () => packed.stop());
       let served;
@@ -11761,11 +11771,17 @@ const STEPS = [
         const from = printed.findIndex((l) => l.startsWith("yakcc is set up in "));
         const real = from < 0 ? [] : printed.slice(from).filter((l) => l !== "");
         const shown = guideLines.slice(open + 1, close).map(asGuide);
+        const warned = r.out
+          .split("\n")
+          .filter((l) => l.startsWith("warning:"))
+          .map(asGuide);
         if (r.code !== 0)
           failed.push(`${guideFile}: \`yakcc init\` exited ${r.code}: ${tail(r.out, 2)}`);
         else if (shown.join("\n") !== real.join("\n"))
           failed.push(
-            `${guideFile}: its \`init\` block is not what \`init\` prints; the block, from this run: ${real.join(" ⏎ ")}`,
+            `${guideFile}: its \`init\` block is not what \`init\` prints; the block, from this run: ${real.join(" ⏎ ")}${
+              warned.length > 0 ? `; its warnings: ${warned.join(" ⏎ ")}` : ""
+            }`,
           );
       }
       packed.stop();
