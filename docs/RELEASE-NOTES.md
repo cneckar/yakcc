@@ -153,6 +153,10 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 - **A project's mode stands.** 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project, look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag (`--peer`, `--local`, `--airgapped`) or `YAKCC_AIRGAP=1` changes it, and `init` says so in one line naming the old mode, the new one and what the project now sends.
 - **The old seed moves aside.** In a project 0.8.0-alpha.0 seeded, `init` moves its 25,033-atom registry aside to `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps your own atoms, and seeds the starter pack.
 
+## Fixed before this release
+
+**The MCP server could die of a corrupted heap under load, on main from 12-28 08:21 until cneckar/yakcc#2832.** To cap the heap of its warm-up and readable passes, the server set V8's `--max-old-space-size` to 0 and back at run time while it started each worker thread (cneckar/yakcc#2770), and it ended threads that ran past their cap with native work in flight. On a loaded machine, in a loop of the ship gate's `server-memory` sequence, the server crashed after `ready` with a glibc heap error (`double free or corruption`, `corrupted double-linked list`, `malloc.c: assertion failed`; exit 129) in 8 of 36 runs; with the flag change removed, still in 2 of 26 (lane:c, cneckar/yakcc#1667, 12-29). That work now runs in child processes started with their own heap flag: no flag changes in the server, no thread is ended, and a child that dies takes only itself. The fix crashed in none of 76 runs of the same loop, 48 of them at the load where main crashed. The ship gate now runs that sequence 30 times, three servers at a time (`server-no-crash`). No published build carried the fault.
+
 ## Not yet in this draft
 
 - **The readability of fetched code** (criterion 6): the steward read ten fetched modules, drawn by a seed stated beforehand, on 12-27 (#2348). Five were accepted and five refused:
