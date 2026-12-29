@@ -698,7 +698,11 @@ function inlineRound(file: SourceFile): TextEdit[] {
       if (ref.getStart() < stmt.getStart() || ref.getEnd() > stmt.getEnd()) continue;
       // A function made where it is used reads nothing as it is made (it holds its names, not their
       // values), so what is read before its use may be read before it is made.
-      if (!evaluatedOnce(ref, stmt)) continue;
+      // A function may be made in one arm of a choice (tslib's `__createBinding = Object.create ?
+      // function … : function …`): making it evaluates nothing, so making it only where it is used
+      // is the same.
+      const fnValue = init !== undefined && anonymousFunction(init) !== undefined;
+      if (!evaluatedOnce(ref, stmt) && !(fnValue && evaluatedOnce(ref, stmt, true))) continue;
       // Past what is not inert, in a block of the file's own (`let X; { … X = …; }`, the lifter's
       // binding of a module's name), only where the whole file lifts the same (bytes' `map`).
       const inModuleBlock =

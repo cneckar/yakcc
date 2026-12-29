@@ -886,6 +886,27 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a function used in one arm of a choice in that arm (tslib's __createBinding)", () => {
+    const code = [
+      "let __setModuleDefault;",
+      "{",
+      "  const $v0 = (0, function (o, v) {",
+      '    o["default"] = v;',
+      "  });",
+      "  const $v3 = (0, function (o, v) {",
+      '    Object.defineProperty(o, "default", { enumerable: true, value: v });',
+      "  });",
+      "  __setModuleDefault = Object.create ? $v3 : $v0;",
+      "}",
+      "export { __setModuleDefault };",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v[03]/);
+    expect(out, out).toMatch(/__setModuleDefault = Object\.create \? function \(o, v\) \{/);
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+  });
+
   it("writes a named value written back to a `$` let as the let's own name (@sindresorhus/fnv1a's hash = BigInt.asUintN(…))", () => {
     const code = [
       "function f(a, size, prime) {",
