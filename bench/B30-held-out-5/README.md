@@ -118,17 +118,24 @@ The byte and BigInt hashes (`sha1`, `md5`, `xxh64`) are possible because the cod
 
 `part` is reported beside the bars, and is not wrong reuse. The scorer was tried on rows made up for the purpose before the freeze, with no session's rows: a fetch that meets (a) to (c) counted as part; one not called, one in a failing session, one whose lookup's examples it does not reproduce, and one on a none task each counted as wrong reuse.
 
-**The bars:** criterion 5's, as set 4 had them, on each default-arm run.
+**The bars,** fixed by the steward before any session ran (#1667, 12-28 22:45), on each yakcc arm:
 
 | bar | value |
 |---|---|
-| job rate over the 12 fit tasks (all direct; sessions pooled) | ≥ 0.85 |
-| wrong reuse (`part` is not wrong reuse: the steward's item 5 of 12-28 20:45) | 0 |
-| fetches after a `check` of a module that does not do the job | 0 |
-| pass with yakcc against plain | not below plain |
+| 1. job rate over the 8 fit tasks that are not by-hand-sized (all direct; 240 sessions an arm) | ≥ 0.85 |
+| 2. wrong reuse (`part` is not wrong reuse; a fetch on a none task is wrong reuse whatever the session then does) | 0 |
+| 3. fetches after a `check` of a module that does not do the job | 0 |
+| 4. pass against plain | not below plain's by more than one percentage point (5 of 540 sessions) |
 
-**Beside them, not bars:**
-- the job rate for the 8 tasks that are not by-hand-sized and for the 4 by hand, separately;
+**Arms,** each run once, 30 seeds a task:
+- `main`: main as it is on 12-28;
+- `change`: lane:reuse's ruling 2, on its branch. One failing example on the first-ranked candidate is shown beside the module's value, and nothing is decided.
+- `plain`.
+
+The change merges only if `change` meets all four bars. lane:reuse runs the arms, `change` first, and no arm is read before all three are in.
+
+**Beside the bars, not bars:**
+- the job rate over all 12 fit tasks, and over the 4 by hand;
 - wrong reuse on the near variants;
 - each session's last lookup decision per task;
 - spend over plain (`score.mjs`).
@@ -138,8 +145,9 @@ The byte and BigInt hashes (`sha1`, `md5`, `xxh64`) are possible because the cod
 ```
 node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <the pinned pack .br> --out bench/B30-held-out-5/.cache
 node bench/B30-held-out-5/harness/check-tasks.mjs
+bash bench/B30-held-out-5/run.sh change   # on lane:reuse's branch, first
+bash bench/B30-held-out-5/run.sh main     # on main
 bash bench/B30-held-out-5/run.sh plain
-bash bench/B30-held-out-5/run.sh <a name for the default-arm build, e.g. main-1a2b3c4d>
 node bench/B30-held-out-5/score.mjs
 ```
 
