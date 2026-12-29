@@ -708,16 +708,17 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   return p(elseIfChains)(
     r(true)(
-    p(selfAssignments)(
-      joins(
-        r(true)(
-          p(negatedBranches)(
-            p(elseIfChains)(
-              p(armStarts)(
-                p(onceBindings)(
-                  p(keyNamedFunctions)(
-                    p(moduleBindings)(
-                      p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+      p(selfAssignments)(
+        joins(
+          r(true)(
+            p(negatedBranches)(
+              p(elseIfChains)(
+                p(armStarts)(
+                  p(onceBindings)(
+                    p(keyNamedFunctions)(
+                      p(moduleBindings)(
+                        p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+                      ),
                     ),
                   ),
                 ),
@@ -727,7 +728,6 @@ function inlineStages(
         ),
       ),
     ),
-    )
   );
 }
 
