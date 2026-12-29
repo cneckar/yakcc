@@ -32,6 +32,17 @@ describe("namedValues (#2348, item 2)", () => {
     expect(named("const $v1 = o.h >>> 15; return [$v1, $v1];")).toContain("const hShifted =");
   });
 
+  it("names a let given a value and then only updated as it names a const (xxh32's imulResult)", () => {
+    const out = named(
+      "  let $v48 = Math.imul(o, 3);\n  $v48 ^= $v48 >>> 13;\n  return $v48 >>> 0;",
+    );
+    expect(out).toContain("let imulResult = Math.imul(o, 3);");
+    expect(out).toContain("imulResult ^= imulResult >>> 13;");
+    expect(named("  let $v48 = Math.imul(o, 3);\n  $v48 = g($v48);\n  return $v48;")).toContain(
+      "$v48",
+    );
+  });
+
   it("names a value assigned where it is first read as it names a const (uuid's parse)", () => {
     const out = named("  let $v52;\n  return [($v52 = parseInt(o, 16)) >>> 8, $v52 & 255];");
     expect(out).toContain("let parsed;");

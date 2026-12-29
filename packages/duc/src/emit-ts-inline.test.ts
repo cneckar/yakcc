@@ -886,6 +886,65 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a named value written back to a `$` let as the let's own name (@sindresorhus/fnv1a's hash = BigInt.asUintN(…))", () => {
+    const code = [
+      "function f(a, size, prime) {",
+      "  let $v17 = 7n;",
+      "  for (let index = 0; index < a.length; index++) {",
+      "    let $v18$ = $v17;",
+      "    $v18$ ^= BigInt(a[index]);",
+      "    const hash = BigInt.asUintN(size, $v18$ * prime);",
+      "    $v17 = hash;",
+      "  }",
+      "  return $v17;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v1[78]/);
+    expect(out, out).toMatch(/\bhash \^= BigInt\(a\[index\]\);/);
+    expect(out, out).toMatch(/\bhash = BigInt\.asUintN\(size, hash \* prime\);/);
+    for (const a of [
+      [[1, 2, 3], 32, 16777619n],
+      [[], 64, 3n],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a const copied to be updated at once as the update of a let (xxh32's h ^= h >>> 13)", () => {
+    const code = [
+      "function f(h) {",
+      "  const $v8 = Math.imul(h, 3);",
+      "  let $v71$ = $v8;",
+      "  $v71$ ^= $v8 >>> 13;",
+      "  return $v71$ >>> 0;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v71\$/);
+    expect(out, out).toMatch(/let \$v8 = Math\.imul\(h, 3\);\n\s+\$v8 \^= \$v8 >>> 13;/);
+    for (const a of [[7], [-123456789]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a named value written back where its name is read again", () => {
+    const code = [
+      "function f(a) {",
+      "  let $v17 = 1;",
+      "  for (let i = 0; i < a.length; i++) {",
+      "    const hash = $v17 * a[i];",
+      "    $v17 = hash;",
+      "    a[i] = hash;",
+      "  }",
+      "  return $v17;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/\$v17/);
+    expect(run(out, [[2, 3]])).toEqual(run(code, [[2, 3]]));
+  });
+
   it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
     const code = [
       "function f(s, h) {",

@@ -939,7 +939,9 @@ function inlineStages(
                       p(elementUpdates)(
                         p(postfixUpdates)(
                           p(cellLets)(
-                            p(updatesOnName)(p(defaultsAtParameter)(p(aliasCopies)(text))),
+                            p(updatesOnName)(
+                              p(namedWriteBacks)(p(defaultsAtParameter)(p(aliasCopies)(text))),
+                            ),
                           ),
                         ),
                       ),
@@ -1736,10 +1738,24 @@ function updatesOnName(project: Project, code: string): string {
       );
       // Only where the copy is made in a loop, whose turn the chain of copies is.
       const carried = st.getAncestors().some((a) => Node.isIterationStatement(a));
+      // A const copied to be updated at once (xxh32's `let t$ = $v; t$ ^= $v >>> 13;`, the
+      // source's `h ^= h >>> 13`): the copy's first write is the next statement, a compound
+      // assignment, and the const is read after the copy only there.
+      const next = st.getNextSibling();
+      const updatedAtOnce =
+        constList !== undefined &&
+        deadAfter &&
+        next !== undefined &&
+        Node.isExpressionStatement(next) &&
+        firstWrite === next.getExpression() &&
+        Node.isBinaryExpression(firstWrite) &&
+        firstWrite.getOperatorToken().getKind() >= ts.SyntaxKind.FirstCompoundAssignment &&
+        firstWrite.getOperatorToken().getKind() <= ts.SyntaxKind.LastCompoundAssignment;
       if (
         valueName &&
         (!isLet || n.endsWith("$")) &&
-        !(isLet && n.endsWith("$") && deadAfter && carried)
+        !(isLet && n.endsWith("$") && deadAfter && carried) &&
+        !updatedAtOnce
       )
         continue;
       // A function within that declares its own `n` reads that one, not this.
@@ -1802,9 +1818,34 @@ function updatesOnName(project: Project, code: string): string {
         return false;
       };
       const lastBack = Math.max(-1, ...backs.map((b) => b.getEnd()));
+      // A later `n = E;` in the copy's block, after the copy's last use or with it in `E`, gives
+      // `n` its value again (@sindresorhus/fnv1a's `hash ^= …; hash = BigInt.asUintN(size, hash *
+      // fnvPrime);`): what reads `n` after it reads that value, as it did.
+      const tempEnd = Math.max(...temps.map((r) => r.getEnd()));
+      const kill = st
+        .getParentOrThrow()
+        .getChildSyntaxList()
+        ?.getChildren()
+        .find((x) => {
+          if (x.getStart() <= st.getStart() || !Node.isExpressionStatement(x)) return false;
+          const b = x.getExpression();
+          return (
+            Node.isBinaryExpression(b) &&
+            b.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            b.getLeft().getText() === n &&
+            tempEnd <= x.getEnd() &&
+            !backs.includes(x)
+          );
+        });
+      const killed = (r: Node) =>
+        kill !== undefined &&
+        (r.getStart() >= kill.getEnd() ||
+          (r === (kill as ExpressionStatement).getExpression().getChildAtIndex(0) &&
+            backs.length === 0));
       if (
         refs.some(
           (r) =>
+            !killed(r) &&
             writes.some((w) => w.getEnd() <= r.getStart() && !exclusive(w, r)) &&
             (backs.length === 0 || r.getStart() < lastBack),
         )
@@ -2351,6 +2392,68 @@ function aliasCopies(project: Project, code: string): string {
         break;
       }
     }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A value the source named, written back to a `$` let and read nowhere else, is the let's own name
+ * (#2348, the steward's ranked list, loop-carried lets: @sindresorhus/fnv1a's `hash = BigInt.asUintN
+ * (size, hash * fnvPrime);` in a loop, which came out `const hash = BigInt.asUintN(…); $v17 =
+ * hash;`): `const N = E; X = N;` is `X = E;` and `X` is written `N`, where `N` binds nothing else
+ * in the file. Kept where the lift keeps the function's graph (keptByLift).
+ */
+function namedWriteBacks(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file))
+      for (let i = 0; i + 1 < list.length; i++) {
+        const decl = list[i] as Node;
+        const back = list[i + 1] as Node;
+        if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") continue;
+        const ds = decl.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+        if (!Node.isIdentifier(d.getNameNode())) continue;
+        const name = d.getName();
+        const value = d.getInitializer();
+        if (name.includes("$") || value === undefined) continue;
+        if (!Node.isExpressionStatement(back)) continue;
+        const b = back.getExpression();
+        if (
+          !Node.isBinaryExpression(b) ||
+          b.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken
+        )
+          continue;
+        if (b.getRight().getText() !== name || !Node.isIdentifier(b.getLeft())) continue;
+        const x = b.getLeft().getText();
+        if (!x.startsWith("$")) continue;
+        const fn = enclosingFunction(decl);
+        if (byFn.has(fn) || Node.isSourceFile(fn)) continue;
+        // `N` is this const and its one read, nowhere else in the function (another function's
+        // `N` is its own).
+        if (identifiersNamed(fn, name).filter((r) => !memberName(r)).length !== 2) continue;
+        const xs = identifiersNamed(fn, x);
+        if (xs.some((r) => enclosingFunction(r) !== fn)) continue;
+        const own = declarationsNamed(fn, x);
+        if (own.length !== 1) continue;
+        byFn.set(fn, [
+          {
+            key: String(decl.getStart()),
+            edits: [
+              removal(text, decl),
+              { pos: b.getRight().getStart(), end: b.getRight().getEnd(), text: value.getText() },
+              ...xs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: name })),
+            ],
+          },
+        ]);
+      }
     if (byFn.size === 0) break;
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
     if (kept.length === 0) break;
