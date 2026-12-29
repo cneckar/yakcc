@@ -43,7 +43,7 @@ import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
-import type { DucGraph, ValueId } from "./types.js";
+import type { DucGraph, DucNode, ValueId } from "./types.js";
 
 /**
  * One atom of a closure: its graph, and the name the closure's atoms reference it by. An atom is a
@@ -149,6 +149,11 @@ export interface ModulePart {
    * (DEC-SHAVE-STATIC-DATA-001): running it as the file loads cannot be told apart.
    */
   readonly inert?: boolean;
+  /**
+   * Kept whatever reads it (withoutUnread): TypeScript's helpers, which R writes as statements
+   * (DEC-EMIT-EXPORTS-AS-BINDINGS-001, the steward's ruling item 4 of 12-23).
+   */
+  readonly kept?: boolean;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -158,6 +163,120 @@ function withNames(
 ): EmitSignature | undefined {
   if (names === undefined) return signature;
   return { ...(signature ?? { inputs: [] }), values: names };
+}
+
+/**
+ * The closure without the module parts that make only names nothing reads (#2348): a function
+ * declaration, or a statement its record calls inert (DEC-SHAVE-STATIC-DATA-001), whose names no
+ * other part of any module, no other atom and no export reads. Making one runs nothing, so leaving
+ * it out cannot be told apart. Applied to R's flat closure, where a key R no longer writes leaves
+ * the function it held (rolldown's getters, email-validator's `providerOfEmail`) read by nothing.
+ * Repeated until nothing more goes: what only a part left out read goes too. A name is counted read
+ * where any module reads it, so a name two modules declare is kept for both.
+ */
+export function withoutUnread(closure: GraphClosure): GraphClosure {
+  const keep = new Set<string>(closure.exports);
+  for (const a of closure.atoms) if (a.binding !== undefined) keep.add(a.binding.name);
+  let atoms = closure.atoms;
+  let changed = false;
+  for (;;) {
+    // Each name's readers: the parts (by atom and index) and atoms whose graphs read it.
+    const readers = new Map<string, Set<string>>();
+    const read = (name: string, by: string) => {
+      let r = readers.get(name);
+      if (r === undefined) readers.set(name, (r = new Set()));
+      r.add(by);
+    };
+    atoms.forEach((a, ai) => {
+      if (a.parts === undefined) for (const n of freeNamesOf(a.graph)) read(n, `${ai}`);
+      else
+        a.parts.forEach((p, pi) => {
+          for (const n of freeNamesOf(p.graph)) read(n, `${ai}:${pi}`);
+        });
+    });
+    const unread = (n: string, self: string) =>
+      !keep.has(n) && [...(readers.get(n) ?? [])].every((r) => r === self);
+    let gone = false;
+    const next = atoms.map((a, ai) => {
+      if (a.parts === undefined) return a;
+      let edited = false;
+      const parts = a.parts.flatMap((p, pi): ModulePart[] => {
+        const self = `${ai}:${pi}`;
+        // R's bindings, declared without a value (`let a, b;`): only those something reads.
+        const header = bareLet(p);
+        if (header !== undefined) {
+          const left = header.filter((n) => !unread(n, self));
+          if (left.length === header.length) return [p];
+          edited = true;
+          return left.length === 0
+            ? []
+            : [{ ...p, declares: left, graph: liftAtom(`let ${left.join(", ")};`) }];
+        }
+        const droppable =
+          p.kept !== true && (p.kind === "function" || p.inert === true || makesOnly(p.graph));
+        const names = [...p.declares, ...writtenFreeNames(p.graph)];
+        if (!droppable || names.length === 0 || !names.every((n) => unread(n, self))) return [p];
+        edited = true;
+        return [];
+      });
+      if (edited) gone = true;
+      return edited ? { ...a, parts } : a;
+    });
+    if (!gone) break;
+    atoms = next;
+    changed = true;
+  }
+  return changed ? { ...closure, atoms } : closure;
+}
+
+/** The names a part declares without a value and does nothing else (`let a, b;`); else undefined. */
+function bareLet(p: ModulePart): readonly string[] | undefined {
+  if (p.kind !== "statement" || p.declares.length === 0) return undefined;
+  const [only, ...rest] = p.graph.nodes;
+  return rest.length === 0 &&
+    only?.kind === "op" &&
+    only.inputs.length === 0 &&
+    only.label === `declares:${JSON.stringify(p.declares)}`
+    ? p.declares
+    : undefined;
+}
+
+/**
+ * Whether running a statement only makes values and binds them: literals, reads of names,
+ * functions and arrows, a class that runs nothing as it is made (no static field or block), object
+ * and array literals of these, `void` of one, and `new RegExp(…)` of literals (a regular expression
+ * literal, as the lift reads one). Nothing it does is a call, a spread or a member read, which could
+ * run code; reading a name the program read as it loaded did not throw there either.
+ */
+function makesOnly(g: DucGraph): boolean {
+  if (g.branches !== undefined && g.branches.length > 0) return false;
+  const made = new Map<string, DucNode>();
+  for (const n of g.nodes) for (const v of n.outputs) made.set(v as string, n);
+  return g.nodes.every((n) => {
+    if (n.kind === "literal-source" || n.kind === "diamond-source") return true;
+    if (n.kind !== "op" || n.region !== undefined || n.loop !== undefined) return false;
+    const label = n.label ?? "";
+    if (label.startsWith("declares:") || label === "js.void" || label === "ArrayLiteral")
+      return true;
+    // An assignment to a name (`crc32 = l`): binds, runs nothing.
+    if (label === "binding=") return made.get(n.inputs[0] as string)?.kind === "diamond-source";
+    if (label === "closure" || label === "async closure" || label === "function")
+      return n.closure !== undefined;
+    if (label.startsWith("object:")) return /^object:\[("[^"]*",?)*\]$/.test(label);
+    if (label.startsWith("class:")) {
+      const entries = JSON.parse(label.slice("class:".length)) as unknown[][];
+      return !entries.some((e) => e[0] === "block" || (e[0] === "field" && e[2] === true));
+    }
+    if (label === "NewExpression") {
+      const callee = made.get(n.inputs[0] as string);
+      return (
+        callee?.kind === "diamond-source" &&
+        callee.diamond?.symbol === "RegExp" &&
+        n.inputs.slice(1).every((v) => made.get(v as string)?.kind === "literal-source")
+      );
+    }
+    return false;
+  });
 }
 
 /** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
@@ -827,7 +946,8 @@ export const tsClosureBackend: GraphBackend = {
     // flat: R's graph, checked part by part; where R refuses, the closure as it is.
     if (hoistable(closure))
       try {
-        const rewritten = exportsAsBindings(closure);
+        const bound = exportsAsBindings(closure);
+        const rewritten = bound !== closure ? withoutUnread(bound) : bound;
         if (rewritten !== closure) {
           contents = tsClosureText(rewritten, true, tag, true);
           from = rewritten;
