@@ -170,7 +170,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "821bd2a234bdbe0ea97dc177eaa4dfdab1c96cc29bca27a068278912134dca38",
+        "sha256": "bc2542cea0f1e9be8e4734140a4c68e083b124028ccd3662d64a4a2ae9049e7e",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/utils.js#stringToBytes",
@@ -202,7 +202,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "d1f317a07924e8610d263995f9e564d2801baf46c84dc291dddb32212a2a0904",
+        "sha256": "ce49eb98fac86d7031751745e5ef2523f99ba61edbe81d17714942bdc8f083ff",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
@@ -238,7 +238,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "6e7e1315284bb2919d312ad24ca58a81da30ff1229fbcd95ed0ac3871bbf7eda",
+        "sha256": "e674918265362d57aa672287cc10b2db4bc137d45db51f05227d538d68adbc7b",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
@@ -270,7 +270,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "af2fc1f7bc4b1126a84fc3787877fa501fc09dd7c9f8c2f4c8f356a432ffca47",
+        "sha256": "158a7a5f645799844b249eb9e4cd7b1e0c98dabc73907a87b394cdc35ef3fdee",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
@@ -302,7 +302,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "e4ea9d68bd3278a994fd4e31a811194ebef78523677d315ea632680eefc8c2ea",
+        "sha256": "e75a42b3d1269a8c903ce0c1851e3a816918b1897bd5aa7faa2a932480b1970d",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6",
@@ -402,7 +402,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "6336b92faf193432bdeae9b7d3e467927de8e5f2a017b876a14b14a02c163180",
+        "sha256": "1f2c07a6aa61a8aabe0d5379fc2ffbfea30428c253aa7de8bd99b67e939b7dec",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/unparse.js#unparse",
@@ -3693,7 +3693,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "52ebc386e8971d9652d91956d716ab1d131404aa7914f12501c252a5c796898f",
+        "sha256": "831b7c7e8b98be5ba02c2b8d911ffc2697cbb80b8c7a02212e53bef6631c9d30",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/utils.js#writeBytes",
@@ -3757,7 +3757,7 @@
       "licence": "MIT",
       "integrity": "sha512-J5jyKGazGBU4hL64oBudCObLGtvGWB49cq7FeKOKo2S5CuDQv1ojVvPyPGXCL9Wd4kkflUq3VAPa3pABVQPNGw==",
       "lock": {
-        "sha256": "c379169374ed8b5302fe2fe1648305a0042ac06da948d66a5a85223d8514882e",
+        "sha256": "1ab51cfb1d5168a57b7c0fd6393b6ce35f32ffcb3d08baa6476000a21f1bed6a",
         "roots": [
           {
             "root": "react-native-uuid/dist/cjs/parse.js#parse",
