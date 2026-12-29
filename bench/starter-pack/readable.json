@@ -32,9 +32,9 @@
   },
   "dollarParams": 4,
   "params": 2254,
-  "filesOverDollarLocalShare": 129,
-  "dollarLocals": 5330,
-  "locals": 9386,
+  "filesOverDollarLocalShare": 128,
+  "dollarLocals": 5301,
+  "locals": 9348,
   "emptyBlocks": 29,
   "zeroAsAny": 26,
   "parenLiterals": 0,
@@ -52,10 +52,10 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 28561,
+  "lines": 28509,
   "sourceLines": 33003,
-  "sizeMedian": 1.4,
-  "strictFallbacks": 1,
+  "sizeMedian": 1.39,
+  "strictFallbacks": 0,
   "worst": [
    {
     "root": "@aegenet/belt-crc32/dist/index.cjs#l",
@@ -124,7 +124,7 @@
    "structure": false,
    "scaffolding": false,
    "size": true,
-   "typeChecks": false
+   "typeChecks": true
   },
   "emitFailed": []
  },
@@ -2006,8 +2006,8 @@
    "surface": "declared",
    "params": 5,
    "dollarParams": 0,
-   "locals": 11,
-   "dollarLocals": 6,
+   "locals": 6,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2024,8 +2024,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 44,
-   "strictFallback": "closure.ts is written without the readable rewrites tsc --strict refuses: tsc --strict refuses the emitted text: TS2322 at 1253: Type 'number | undefined' is not assignable to type 'number'.   Type 'undefined' is not assignable to type 'number'.",
+   "lines": 31,
    "sourceLines": 26
   },
   {
@@ -2189,8 +2188,8 @@
    "surface": "declared",
    "params": 41,
    "dollarParams": 0,
-   "locals": 121,
-   "dollarLocals": 70,
+   "locals": 120,
+   "dollarLocals": 69,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2207,7 +2206,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 382,
+   "lines": 381,
    "sourceLines": 256
   },
   {
@@ -2631,8 +2630,8 @@
    "surface": "declared",
    "params": 88,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2649,7 +2648,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1117,
+   "lines": 1114,
    "sourceLines": 2442
   },
   {
@@ -2657,8 +2656,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2675,7 +2674,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1117,
+   "lines": 1114,
    "sourceLines": 2442
   },
   {
@@ -2683,8 +2682,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2701,7 +2700,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1154,
+   "lines": 1151,
    "sourceLines": 2442
   },
   {
@@ -2709,8 +2708,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2727,7 +2726,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1154,
+   "lines": 1151,
    "sourceLines": 2442
   },
   {
@@ -2735,8 +2734,8 @@
    "surface": "declared",
    "params": 89,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2753,7 +2752,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1164,
+   "lines": 1161,
    "sourceLines": 2442
   },
   {
@@ -2761,8 +2760,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2779,7 +2778,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1127,
+   "lines": 1124,
    "sourceLines": 2442
   },
   {
@@ -2787,8 +2786,8 @@
    "surface": "declared",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2805,7 +2804,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1127,
+   "lines": 1124,
    "sourceLines": 2442
   },
   {
@@ -2813,8 +2812,8 @@
    "surface": "other types",
    "params": 87,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2831,7 +2830,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1117,
+   "lines": 1114,
    "sourceLines": 2442
   },
   {
@@ -2839,8 +2838,8 @@
    "surface": "declared",
    "params": 89,
    "dollarParams": 0,
-   "locals": 295,
-   "dollarLocals": 149,
+   "locals": 292,
+   "dollarLocals": 147,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -2857,7 +2856,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1155,
+   "lines": 1152,
    "sourceLines": 2442
   },
   {
@@ -4607,8 +4606,8 @@
    "surface": "declared",
    "params": 21,
    "dollarParams": 0,
-   "locals": 91,
-   "dollarLocals": 43,
+   "locals": 90,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4625,7 +4624,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 255,
+   "lines": 252,
    "sourceLines": 151
   },
   {
@@ -4633,8 +4632,8 @@
    "surface": "declared",
    "params": 21,
    "dollarParams": 0,
-   "locals": 91,
-   "dollarLocals": 43,
+   "locals": 90,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4651,7 +4650,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 255,
+   "lines": 252,
    "sourceLines": 151
   },
   {
@@ -4685,8 +4684,8 @@
    "surface": "declared",
    "params": 26,
    "dollarParams": 1,
-   "locals": 109,
-   "dollarLocals": 46,
+   "locals": 108,
+   "dollarLocals": 45,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4703,7 +4702,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 304,
+   "lines": 301,
    "sourceLines": 177
   },
   {
@@ -4737,8 +4736,8 @@
    "surface": "declared",
    "params": 45,
    "dollarParams": 0,
-   "locals": 194,
-   "dollarLocals": 118,
+   "locals": 193,
+   "dollarLocals": 117,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4755,7 +4754,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 606,
+   "lines": 605,
    "sourceLines": 389
   },
   {
@@ -4971,8 +4970,8 @@
    "surface": "declared",
    "params": 6,
    "dollarParams": 0,
-   "locals": 11,
-   "dollarLocals": 2,
+   "locals": 10,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4989,7 +4988,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 36,
+   "lines": 35,
    "sourceLines": 41
   },
   {
