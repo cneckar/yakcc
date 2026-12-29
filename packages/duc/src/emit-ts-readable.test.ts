@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import {
   type StrictReport,
+  declarationsIndented,
   exportedInPlace,
   genericsImplemented,
   markersOmitted,
@@ -404,6 +405,46 @@ describe("a value a short circuit narrows is read where the test narrows it (#23
 `;
     expect(readableText(calls, "f.ts", [{ name: "f", graph: liftAtom(calls) }], false)).toContain(
       "const $v2 = g(s);",
+    );
+  });
+});
+
+describe("declarationsIndented (#2348, lane:c's edge 8 of 12-29)", () => {
+  it("writes a namespace's members two spaces in under a declaration at column 0 (bytes' BytesOptions)", () => {
+    const given = [
+      'type Unit = `${"k" | "m"}b`;',
+      "interface BytesOptions {",
+      "        /**",
+      "         * Number of decimal places to include.",
+      "         */",
+      "        decimalPlaces?: number | undefined;",
+      "        unit?: Unit | undefined;",
+      "    }",
+    ].join("\n");
+    expect(declarationsIndented(given)).toBe(
+      [
+        'type Unit = `${"k" | "m"}b`;',
+        "interface BytesOptions {",
+        "  /**",
+        "   * Number of decimal places to include.",
+        "   */",
+        "  decimalPlaces?: number | undefined;",
+        "  unit?: Unit | undefined;",
+        "}",
+      ].join("\n"),
+    );
+  });
+
+  it("writes tabs and nested members a level each, and leaves two-space text and a multi-line template alone", () => {
+    const tabs = "interface O {\n\tsize?: 32 | 64;\n\tinner: {\n\t\tk: string;\n\t};\n}";
+    expect(declarationsIndented(tabs)).toBe(
+      "interface O {\n  size?: 32 | 64;\n  inner: {\n    k: string;\n  };\n}",
+    );
+    const two = "interface O {\n  a: number;\n}";
+    expect(declarationsIndented(two)).toBe(two);
+    const template = "type T = `a\n        b`;\ninterface O {\n    a: T;\n}";
+    expect(declarationsIndented(template)).toBe(
+      "type T = `a\n        b`;\ninterface O {\n  a: T;\n}",
     );
   });
 });

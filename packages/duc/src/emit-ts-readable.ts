@@ -49,7 +49,8 @@ export function readableText(
   // them with it.
   const split = leadingDeclarations(text);
   if (split === undefined) return readableCode(text, path, stored, strict, (t) => t, report);
-  const put = (t: string): string => withDeclarations(t, split.declarations);
+  const declarations = declarationsIndented(split.declarations);
+  const put = (t: string): string => withDeclarations(t, declarations);
   return put(readableCode(split.code, path, stored, strict, put, report));
 }
 
@@ -86,6 +87,55 @@ export function leadingDeclarations(
     declarations: text.slice(start, end),
     code: `${text.slice(0, start)}${text.slice(end).replace(/^\n+/, "")}`,
   };
+}
+
+/**
+ * A declarations block with each declaration's lines after its first indented from column 0 by
+ * two spaces a level (#2348, lane:c's edge 8 of 12-29). A package's `.d.ts` often declares its
+ * types inside a namespace, so the text the record gives keeps that depth: `interface
+ * BytesOptions {` at column 0 and its members at 8. A declaration's closing line sets level 0, the
+ * least indented line between sets level 1, and each further step of that size is another level;
+ * what is left over (a doc comment's ` *`) is kept. A declaration with a string or template that
+ * spans lines is kept as it is.
+ */
+export function declarationsIndented(declarations: string): string {
+  const sf = ts.createSourceFile("d.ts", declarations, ts.ScriptTarget.Latest, true);
+  const edits: { pos: number; end: number; text: string }[] = [];
+  for (const st of sf.statements) {
+    let spans = false;
+    const visit = (n: ts.Node): void => {
+      if (
+        (ts.isStringLiteral(n) ||
+          ts.isNoSubstitutionTemplateLiteral(n) ||
+          ts.isTemplateLiteralTypeNode(n) ||
+          ts.isTemplateExpression(n)) &&
+        n.getText(sf).includes("\n")
+      )
+        spans = true;
+      ts.forEachChild(n, visit);
+    };
+    visit(st);
+    if (spans) continue;
+    const text = st.getText(sf);
+    const lines = text.split("\n");
+    if (lines.length < 3) continue;
+    const indent = (l: string): number => l.length - l.trimStart().length;
+    const base = indent(lines[lines.length - 1] as string);
+    const inner = lines.slice(1, -1).filter((l) => l.trim() !== "");
+    if (inner.some((l) => indent(l) < base)) continue;
+    const step = Math.min(...inner.map((l) => indent(l) - base));
+    if (!(step > 0) || (base === 0 && step === 2)) continue;
+    const out = lines.map((l, i) => {
+      if (i === 0 || l.trim() === "") return i === 0 ? l : "";
+      const d = indent(l) - base;
+      return `${" ".repeat(2 * Math.floor(d / step) + (d % step))}${l.trimStart()}`;
+    });
+    edits.push({ pos: st.getStart(sf), end: st.getEnd(), text: out.join("\n") });
+  }
+  let result = declarations;
+  for (const e of edits.reverse())
+    result = `${result.slice(0, e.pos)}${e.text}${result.slice(e.end)}`;
+  return result;
 }
 
 /** A text with a declarations block written after its header comments. */
