@@ -3035,18 +3035,26 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root, and to fail where it holds none (an emitter change before its pin)",
+    what: "A first fetch of a pinned root answers within 5 s, the slowest of the pack to make afresh included (pure-xxhash's `xxh64`, 82 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
     // The steward, #1667 12-26 12:30 and 13:20: a release always has the seed its emitter wrote,
     // so the step is expected to pass exactly when the pinned seed holds a text under the key this
     // build computes (readableKey: the readable passes' version, the raw lowering, the lifter, the
     // graph format and the closure), and to fail while a change to any of them runs ahead of its
     // pin. A READABLE_VERSION alone misses a lowering change (cneckar/yakcc#2669 moves the raw
     // text, not the version). The nightly fails while the versions differ (seeded-check.mjs
-    // --readable), as for seeded.json.
+    // --readable), as for seeded.json. The steward, #1667 12-29 12:45: where the seed holds no text
+    // under the build's key the step expects nothing (`none`), since a fetch inside the bar is never
+    // a fault; it expected `fail` there until a change that made the root fast to make afresh
+    // (cneckar/yakcc#2833) passed it.
     computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
-      // The seed's text is served only under the key the fetch computes (readableKey).
+      // The seed's text is served only under the key the fetch computes (readableKey). The root is
+      // the pinned root slowest to make afresh, by measurement, so that a pass with the seed shows
+      // the seed is what made it fast (the steward, #1667 12-29 12:45): email-validator's
+      // `findingReasonCode` took 77 s until cneckar/yakcc#2833 left out its unread parts (3 s after);
+      // pure-xxhash's `xxh64` takes AFRESH_S, the median of ten timings (the ship gate README).
+      const AFRESH_S = 82;
       const build = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
         readFileSync(join(REPO, "packages", "duc", "src", "readable-version.ts"), "utf8"),
       )?.[1];
@@ -3076,9 +3084,9 @@ const STEPS = [
         };
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
-      ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
+      ).roots.find((r) => r.root === "pure-xxhash/src/xxh64.ts#xxh64");
       if (admitted === undefined)
-        return { ok: false, detail: "seeded.json has no findingReasonCode root" };
+        return { ok: false, detail: "seeded.json has no xxh64 root" };
       const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
       const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -3107,11 +3115,11 @@ const STEPS = [
           return { ok: false, expected: "pass", detail: `the build's key: ${held.error}` };
         const lag = held.present
           ? `the seed holds the build's key ${held.key.slice(0, 12)}`
-          : `the seed holds no text under the build's key ${held.key.slice(0, 12)}: expected to fail until the pin`;
+          : `the seed holds no text under the build's key ${held.key.slice(0, 12)}: reported, expecting nothing until the pin`;
         return {
           ok: wrote && ms <= 5_000,
-          expected: held.present ? "pass" : "fail",
-          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${lag}`,
+          expected: held.present ? "pass" : "none",
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s; ${AFRESH_S} s made afresh, measured); ${lag}`,
         };
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
@@ -12438,7 +12446,10 @@ try {
         outcome = r.ok ? "pass" : "fail";
         detail = r.detail ?? "";
       }
-      if (step.computesExpected && (r.expected === "pass" || r.expected === "fail"))
+      if (
+        step.computesExpected &&
+        (r.expected === "pass" || r.expected === "fail" || r.expected === "none")
+      )
         expected = r.expected;
     }
     if (outcome === "pass") passed.add(step.id);
