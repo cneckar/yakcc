@@ -2052,11 +2052,66 @@ function cellLets(project: Project, code: string): string {
  * A postfix update the lift wrote out, written as one (#2348, the steward's 01:40 on 12-29, item
  * 3; `const i = nextIndex++;`): `const i = -(-A); let t$ = i; t$++; A = t$;`, where `-(-A)` is the
  * update's value (`A` as a number, or a BigInt) and nothing else refers to `t$`, is
- * `const i = A++;` (or `--`). Kept where the lift keeps the function's graph (keptByLift).
+ * `const i = A++;` (or `--`); so is `const i = -(-A); A = i; A--;`, the same once its copy is written
+ * back to the name (crc32's `if (!(k--)) break;`). Kept where the lift keeps the function's graph
+ * (keptByLift).
  */
 function postfixUpdates(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const byFn = new Map<Node, Checked[]>();
+  // The update written back to its name first (namedWriteBacks): `const i = -(-A); A = i; A--;`.
+  for (const list of statementLists(file))
+    for (let k = 0; k + 2 < list.length; k++) {
+      const [s0, s1, s2] = [list[k], list[k + 1], list[k + 2]] as Node[];
+      if (!Node.isVariableStatement(s0) || s0.getDeclarationKind() !== "const") continue;
+      if (!Node.isExpressionStatement(s1) || !Node.isExpressionStatement(s2)) continue;
+      const d0 = s0.getDeclarations();
+      const i = d0[0];
+      if (d0.length !== 1 || i === undefined || !Node.isIdentifier(i.getNameNode())) continue;
+      const neg = i.getInitializer();
+      if (neg === undefined || !Node.isPrefixUnaryExpression(neg)) continue;
+      if (neg.getOperatorToken() !== ts.SyntaxKind.MinusToken) continue;
+      let inner: Node = neg.getOperand();
+      while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+      if (
+        !Node.isPrefixUnaryExpression(inner) ||
+        inner.getOperatorToken() !== ts.SyntaxKind.MinusToken
+      )
+        continue;
+      const a = inner.getOperand();
+      if (!Node.isIdentifier(a)) continue;
+      const back = s1.getExpression();
+      if (
+        !Node.isBinaryExpression(back) ||
+        back.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+        back.getLeft().getText() !== a.getText() ||
+        back.getRight().getText() !== i.getName()
+      )
+        continue;
+      const up = s2.getExpression();
+      if (!Node.isPostfixUnaryExpression(up) && !Node.isPrefixUnaryExpression(up)) continue;
+      const op = up.getOperatorToken();
+      if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) continue;
+      if (up.getOperand().getText() !== a.getText()) continue;
+      const fn = enclosingFunction(s0);
+      if (fn === file || functionAtom(fn, "") === undefined) continue;
+      const sign = op === ts.SyntaxKind.PlusPlusToken ? "++" : "--";
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(s0.getStart()),
+          edits: [
+            {
+              pos: s0.getStart(),
+              end: s0.getEnd(),
+              text: `const ${i.getName()} = ${a.getText()}${sign};`,
+            },
+            removal(code, s1),
+            removal(code, s2),
+          ],
+        },
+      ]);
+    }
   for (const list of statementLists(file))
     for (let k = 0; k + 3 < list.length; k++) {
       const [s0, s1, s2, s3] = [list[k], list[k + 1], list[k + 2], list[k + 3]] as Node[];

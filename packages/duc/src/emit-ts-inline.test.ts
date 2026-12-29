@@ -543,6 +543,27 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(run(out, [["a", "b"]])).toEqual(run(code, [["a", "b"]]));
   });
 
+  it("writes a postfix update written back to its name first as one (crc32's `k--`)", () => {
+    const code = [
+      "function f(c) {",
+      "  let $n2_v44$ = 8;",
+      "  for (;;) {",
+      "    const $n2_v43 = -(-$n2_v44$);",
+      "    $n2_v44$ = $n2_v43;",
+      "    $n2_v44$--;",
+      "    if (!$n2_v43) break;",
+      "    c = (c & 1) ? (3988292384 ^ (c >>> 1)) : (c >>> 1);",
+      "  }",
+      "  return [c, $n2_v44$];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toContain("if (!($n2_v44$--)) break;");
+    expect(out, out).not.toContain("-(-");
+    expect(run(out, [5])).toEqual(run(code, [5]));
+  });
+
   it("writes a do-while the lift carried with a flag as one (@orcish/dag's recordSCC)", () => {
     const source =
       "function f(stack, root) { const scc = []; let w; do { w = stack.pop(); scc.push(w); } while (w !== root); return scc; }";
