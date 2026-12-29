@@ -136,7 +136,7 @@ P1's bar in #2793: "on a 10-project dry run, every stored atom passes admission 
 **What ran:**
 - `--with-set-4`, without and with `--promote`, one after the other.
 - 38 sessions, 64 roots. Set 4 adds 8 sessions: `next-permutation`, `ms-to-parts`, `zigzag-rows` and `clock-duration`, two each.
-- Built at e7e15739, which is main 2749d2b6 with the emitter's one-line contract header. That change opens as its own pull request. Without it, s30's emit is refused at strict: the agent's return type, written a member a line, ended the header's comment.
+- Built at e7e15739, which is main 2749d2b6 with the emitter's one-line contract header. That change is #2815, merged since. Without it, s30's emit is refused at strict: the agent's return type, written a member a line, ended the header's comment.
 - Its seeded project holds no behavior fingerprint for the starter pack, as on main since #2805. The duplicate check found no starter-pack function in either run.
 
 **Admission: 61 of 64** (`solve`: 37 of 38). All 8 of set 4's roots are admitted.
