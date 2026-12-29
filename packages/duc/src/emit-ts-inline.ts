@@ -946,7 +946,9 @@ function inlineStages(
                             p(updatesOnName)(
                               p(namedWriteBacks)(
                                 p(defaultsAtParameter)(
-                                  p(loopHeadPatterns)(p(joinsOnName)(p(aliasCopies)(text))),
+                                  p(loopHeadPatterns)(
+                                    p(joinsOnName)(p(guardConditions)(p(aliasCopies)(text))),
+                                  ),
                                 ),
                               ),
                             ),
@@ -2613,6 +2615,94 @@ function joinsOnName(project: Project, code: string): string {
           },
         ]);
       }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A loop that tests its condition first thing is a `while` on it (#2348, the steward's ranked
+ * list: @statewalker's `while (prefix && !strings[i]?.startsWith(prefix))`, which came out `while
+ * (true) { const $c$ = prefix && …; if (!$c$) break; … }`): `while (true) { if (!(C)) break; … }`,
+ * or the same with `const X = C;` before the test and `X` read nowhere else, is `while (C) { … }`.
+ * Kept where the lift keeps the function's graph (keptByLift).
+ */
+function guardConditions(project: Project, code: string): string {
+  let text = code;
+  const bare = (e: Node): Node => {
+    let x = e;
+    while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+    return x;
+  };
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const loop of file.getDescendantsOfKind(ts.SyntaxKind.WhileStatement)) {
+      if (loop.getExpression().getKind() !== ts.SyntaxKind.TrueKeyword) continue;
+      const body = loop.getStatement();
+      if (!Node.isBlock(body)) continue;
+      const fn = enclosingFunction(loop);
+      if (byFn.has(fn)) continue;
+      const sts = body.getStatements();
+      // `if (!(T)) break;`, unlabelled, with no else.
+      const guard = (st: Node | undefined): Node | undefined => {
+        if (st === undefined || !Node.isIfStatement(st) || st.getElseStatement() !== undefined)
+          return undefined;
+        const then = st.getThenStatement();
+        const brk = Node.isBlock(then)
+          ? then.getStatements().length === 1
+            ? then.getStatements()[0]
+            : undefined
+          : then;
+        if (brk === undefined || !Node.isBreakStatement(brk) || brk.getLabel() !== undefined)
+          return undefined;
+        const t = bare(st.getExpression());
+        if (
+          !Node.isPrefixUnaryExpression(t) ||
+          t.getOperatorToken() !== ts.SyntaxKind.ExclamationToken
+        )
+          return undefined;
+        return t.getOperand();
+      };
+      let cond: string | undefined;
+      let drop = 0;
+      const g0 = guard(sts[0]);
+      if (g0 !== undefined) {
+        cond = bare(g0).getText();
+        drop = 1;
+      } else {
+        const s0 = sts[0];
+        const g1 = guard(sts[1]);
+        if (s0 === undefined || !Node.isVariableStatement(s0) || g1 === undefined) continue;
+        const ds = s0.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+        const init = d.getInitializer();
+        const x = bare(g1);
+        if (init === undefined || !Node.isIdentifier(d.getNameNode()) || !Node.isIdentifier(x))
+          continue;
+        if (x.getText() !== d.getName()) continue;
+        if (identifiersNamed(fn, d.getName()).length !== 2) continue;
+        cond = init.getText();
+        drop = 2;
+      }
+      const first = sts[0] as Node;
+      const last = sts[drop - 1] as Node;
+      const head = loop.getExpression();
+      byFn.set(fn, [
+        {
+          key: String(loop.getStart()),
+          edits: [
+            { pos: head.getStart(), end: head.getEnd(), text: cond },
+            removal(text, first),
+            ...(drop === 2 ? [removal(text, last)] : []),
+          ],
+        },
+      ]);
+    }
     if (byFn.size === 0) break;
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
     if (kept.length === 0) break;

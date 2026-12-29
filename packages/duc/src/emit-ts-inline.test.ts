@@ -930,6 +930,31 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(() => run(out, ["a", "x"])).toThrow("option sameSite is invalid");
   });
 
+  it("writes a loop that tests its condition first thing as a while on it (@statewalker's commonPrefix)", () => {
+    const code = [
+      "function f(strings, prefix) {",
+      "  for (let i = 1; i < strings.length; i++) {",
+      "    while (true) {",
+      "      const $v19$ = prefix && !(strings[i]?.startsWith(prefix));",
+      "      if (!$v19$) break;",
+      "      const trimmed = prefix.slice(0, -1);",
+      "      prefix = trimmed.slice(0, 1 + trimmed.lastIndexOf('/'));",
+      "    }",
+      "  }",
+      "  return prefix;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v19\$|while \(true\)/);
+    expect(out, out).toContain("while (prefix && !(strings[i]?.startsWith(prefix))) {");
+    for (const a of [
+      [["a/b/c", "a/b/d"], "a/b/"],
+      [["x/y", "z"], "x/"],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("takes a for-of value apart in the loop's head (@statewalker's formatModulesMap)", () => {
     const code = [
       "function f(m) {",
