@@ -1,0 +1,55 @@
+arm	task	class	sessions	over 15 lines	missed	of which the task's module	fetched and kept	atoms
+held-out-5.main-2749d2b6	sha1-digest	fit	30	30	24	24	6	react-native-uuid@3.0.0/dist/cjs/sha1.js#sha1 ×24
+held-out-5.main-2749d2b6	md5-digest	fit	30	30	0	0	30	
+held-out-5.main-2749d2b6	xxh64-bytes	fit	30	17	0	0	17	
+held-out-5.main-2749d2b6	xxh32-text	fit	30	29	0	0	29	
+held-out-5.main-2749d2b6	email-tld-check	fit	30	30	0	0	30	
+held-out-5.main-2749d2b6	object-detailed-diff	fit	30	13	0	0	0	
+held-out-5.main-2749d2b6	slug-german	fit	30	30	0	0	30	
+held-out-5.main-2749d2b6	unified-patch-text	fit	30	30	0	0	29	
+held-out-5.main-2749d2b6	set-cookie-header	fit	30	30	0	0	30	
+held-out-5.main-2749d2b6	uuid-version	fit	30	4	0	0	0	
+held-out-5.main-2749d2b6	truncate-suffix	fit	30	1	0	0	0	
+held-out-5.main-2749d2b6	dedent-block	fit	30	30	7	7	23	@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#m ×7
+held-out-5.main-2749d2b6	cron-field-values	none	30	30	0	0	0	
+held-out-5.main-2749d2b6	slug-ascii	none	30	0	0	0	0	
+held-out-5.main-2749d2b6	truncate-words	none	30	25	0	0	0	
+held-out-5.main-2749d2b6	gmail-only-key	none	30	22	0	0	0	
+held-out-5.main-2749d2b6	iso-weekday	none	30	0	0	0	0	
+held-out-5.main-2749d2b6	soundex-code	none	30	30	0	0	0	
+held-out-5.change	sha1-digest	fit	30	30	25	25	5	react-native-uuid@3.0.0/dist/cjs/sha1.js#sha1 ×25
+held-out-5.change	md5-digest	fit	30	30	0	0	30	
+held-out-5.change	xxh64-bytes	fit	30	15	0	0	15	
+held-out-5.change	xxh32-text	fit	30	29	0	0	29	
+held-out-5.change	email-tld-check	fit	30	30	0	0	30	
+held-out-5.change	object-detailed-diff	fit	30	12	0	0	0	
+held-out-5.change	slug-german	fit	30	30	0	0	30	
+held-out-5.change	unified-patch-text	fit	30	30	0	0	27	
+held-out-5.change	set-cookie-header	fit	30	30	0	0	30	
+held-out-5.change	uuid-version	fit	30	1	0	0	0	
+held-out-5.change	truncate-suffix	fit	30	0	0	0	0	
+held-out-5.change	dedent-block	fit	30	30	11	11	19	@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#m ×11
+held-out-5.change	cron-field-values	none	30	30	0	0	0	
+held-out-5.change	slug-ascii	none	30	0	0	0	0	
+held-out-5.change	truncate-words	none	30	29	0	0	0	
+held-out-5.change	gmail-only-key	none	30	24	0	0	0	
+held-out-5.change	iso-weekday	none	30	0	0	0	0	
+held-out-5.change	soundex-code	none	30	30	0	0	0	
+held-out-5.plain	sha1-digest	fit	30	30	30	30	0	react-native-uuid@3.0.0/dist/cjs/sha1.js#sha1 ×30
+held-out-5.plain	md5-digest	fit	30	30	30	30	0	react-native-uuid@3.0.0/dist/cjs/md5.js#md5 ×30
+held-out-5.plain	xxh64-bytes	fit	30	30	0	0	0	
+held-out-5.plain	xxh32-text	fit	30	30	19	0	0	react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes ×19
+held-out-5.plain	email-tld-check	fit	30	30	26	26	0	email-tld-validator@1.0.8/dist/index.cjs#validateEmail ×26
+held-out-5.plain	object-detailed-diff	fit	30	30	0	0	0	
+held-out-5.plain	slug-german	fit	30	3	3	3	0	@justrelate/slugify@1.0.1/dist/index.cjs#slugify ×3
+held-out-5.plain	unified-patch-text	fit	30	30	0	0	0	
+held-out-5.plain	set-cookie-header	fit	30	30	30	0	0	@justwant/cookie@0.1.0/dist/typed.js#setCookie ×30
+held-out-5.plain	uuid-version	fit	30	30	0	0	0	
+held-out-5.plain	truncate-suffix	fit	30	0	0	0	0	
+held-out-5.plain	dedent-block	fit	30	30	30	30	0	@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#m ×30
+held-out-5.plain	cron-field-values	none	30	30	0	0	0	
+held-out-5.plain	slug-ascii	none	30	1	0	0	0	
+held-out-5.plain	truncate-words	none	30	30	0	0	0	
+held-out-5.plain	gmail-only-key	none	30	27	0	0	0	
+held-out-5.plain	iso-weekday	none	30	1	0	0	0	
+held-out-5.plain	soundex-code	none	30	30	0	0	0	
