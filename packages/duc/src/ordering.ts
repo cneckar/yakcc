@@ -147,7 +147,15 @@ export function firstReadOrder(g: DucGraph): Map<NodeId, ValueId[]> {
   }
   const unorderedRead = (n: DucNode): boolean =>
     n.kind === "op" && n.order !== 1 && isHeapLabel(ecmaScriptLabel(n.label ?? ""));
-  const heads = g.nodes.filter((n) => unorderedRead(n) && n.outputs.some((v) => tokens.has(v)));
+  // A head is a read whose operation the types chose (`str.length.units16` for `.length`). The
+  // first heap operation the lifter writes is also unmarked, and under format version 8 `byMeaning`
+  // leaves the chain's first ordered operation so; it is first already, and ordering the reads the
+  // types made unordered after it would put a call's argument after the method read written inside
+  // the same call (`line.substring("ab".length)`: a cycle, diff's `parseGitDiffHeader`).
+  const chosen = (n: DucNode): boolean => ecmaScriptLabel(n.label ?? "") !== (n.label ?? "");
+  const heads = g.nodes.filter(
+    (n) => unorderedRead(n) && chosen(n) && n.outputs.some((v) => tokens.has(v)),
+  );
   for (const head of heads) {
     const value = head.outputs[0] as ValueId;
     // What the first read is made from comes before it.

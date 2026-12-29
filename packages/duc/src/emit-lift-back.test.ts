@@ -74,6 +74,30 @@ describe("the emitted text lifted back to the stored graph (#2348, the steward 1
     expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
   });
 
+  it("writes a method read that is the chain's first after a string's length it takes (format 8, diff's parseGitDiffHeader)", () => {
+    // The literal's `.length` was the lifter's first heap operation; its type makes it unordered,
+    // so `line.substring` is first now and takes no token. The length is still the call's argument.
+    const source = [
+      "function header(line) {",
+      '  const rest = line.substring("diff --git ".length);',
+      '  return rest.startsWith("x");',
+      "}",
+    ].join("\n");
+    const meaning = contractSignature({
+      inputs: [{ type: "unknown" }],
+      outputs: [{ type: "boolean" }],
+    });
+    const s: StoredFunction = {
+      name: "header",
+      graph: byMeaning(liftAtom(source), meaning),
+      meaning,
+    };
+    const raw = emitted(s);
+    expect(raw).toContain('"diff --git ".length');
+    expect(() => liftBack(raw, [s])).not.toThrow();
+    expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
+  });
+
   const clampSource = [
     "function clamp(x, lo, hi) {",
     "  if (x < lo) return lo;",
