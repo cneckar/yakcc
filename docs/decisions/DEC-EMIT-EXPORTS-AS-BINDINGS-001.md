@@ -22,9 +22,15 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
    - Every use of `exports` is a read or write of a constant key (`.k`, `.k=`). Nothing passes the
      object, returns it, enumerates it, reads it whole, or assigns `exports`. Uses inside a
      function the module makes, or inside a loop, are followed through the capture or invariant.
-   - The one named exception is TypeScript's header,
-     `Object.defineProperty(exports, "__esModule", { value: true })`. It is dropped only when
-     nothing reads `__esModule`; a read of `__esModule` refuses.
+   - The named exceptions are two headers and one export form:
+     - TypeScript's header, `Object.defineProperty(exports, "__esModule", { value: true })`. It is
+       dropped only when nothing reads `__esModule`; a read of `__esModule` refuses.
+     - rolldown's and tsdown's header, `Object.defineProperty(exports, Symbol.toStringTag, { value:
+       "Module" })` (12-28). It is dropped: R reads the object only by constant keys, so nothing can
+       read the property.
+     - rolldown's export of a module's own name, `Object.defineProperty(exports, "k", { enumerable:
+       true, get: function () { return x; } })` (12-28). A read of `k` runs the getter, which reads
+       `x` as it then is. The key is bound to `x` as in decision 3 below; the definition goes.
    - Nothing reads `module`, or the module's own top-level `this` (its exports), except
      TypeScript's helpers as decision 7 allows, and `module.exports = v` in a module that no
      module of the closure requires (an esbuild bundle's `module.exports = __toCommonJS(..)`).
@@ -48,6 +54,12 @@ wrapped (`module_…: { exports, b }`, `let exports: any = …`). Of those, 16 w
      level (after any `exports.k = void 0`), `x` is never assigned again, no statement up to the
      last write reads the key, and no statement up to it calls or lets go a function of the
      module, so nothing can read the key before it is written. The key's writes then go;
+   - **or, for a key a getter exports (12-28), the name `x` it returns**, when nothing else writes
+     the key, `x` is assigned only by the module's own statements before the getter, as they run
+     (`let X; { X = class … }`, the lift's `var X = class …`), so it no longer changes once the
+     module has run, and no statement up to the getter reads the key. Where no function of the
+     module reads the key, only a requirer does, once the module has run, and what runs before
+     the getter does not matter; otherwise the condition above on calls holds too;
    - otherwise R refuses (`binds key k, a name the closure has, written other than from a name of
      its own`). This includes a function that reads itself through its key in the statement that
      makes it, which the text cannot write as the stored graph does (magic-bytes.js).
