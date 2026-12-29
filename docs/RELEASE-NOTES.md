@@ -154,6 +154,14 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 - **Reuse at every size.** On small tasks, sessions already take a module where one fits. Forcing a lookup for everything did not add reuse, and reduced it on larger tasks.
 - **A project's mode stands.** 0.8.0-alpha.0 made a `local` or `airgapped` project `global` when `init` ran again with no flag (the upgrade path), so the next `shave` sent its atoms to the commons. To check a project, look at `mode` in its `.yakccrc.json`. From this version the file's mode stands unless a flag (`--peer`, `--local`, `--airgapped`) or `YAKCC_AIRGAP=1` changes it, and `init` says so in one line naming the old mode, the new one and what the project now sends.
 - **The old seed moves aside.** In a project 0.8.0-alpha.0 seeded, `init` moves its 25,033-atom registry aside to `.yakcc/registry.sqlite.0.8.0-alpha.0`, keeps your own atoms, and seeds the starter pack.
+- **Graph format version 8.** This version stores graphs at format version 8 and still reads the version-7 graphs a 0.8.0-alpha.0 project holds; nothing in the project has to be shaved again ([DEC-DUC-FORMAT-001](decisions/DEC-DUC-FORMAT-001.md)).
+  - **A contract's `nondeterministic` says more.** It used to mean that a result can differ between runs. It now means that a result or an effect can: a nondeterministic value that reaches an operation the atom runs for its effect is declared too. Seven of the starter pack's atoms gain it, all module statements, none a pinned root:
+    - `@magikmaker/email-validator` (`dist/dns`): `memory.set(domain, { verdict, until: Date.now() + memorySeconds * 1e3 })`;
+    - `uuid` (`v1`, `v7`): `msecs ??= Date.now()`, and the `v7Bytes(options.random ?? options.rng?.() ?? rng(), …)` branch;
+    - `react-native-uuid` (`rng`, `v7`): the pool refill `crypto.getRandomValues(pool)`, and `msecs = Date.now()`;
+    - `cookie-es`: the `switch` over a parsed cookie's attributes, which caps its `expires` at a date taken from the clock (`new Date(Date.now() + COOKIE_MAX_AGE_LIMIT * 1e3)`);
+    - a statement `Date.now()` whose value nothing reads. Nothing a run of it does can differ, and the rule marks it all the same: the output of an operation nothing reads counts as observed.
+  - **The hosted commons reads format 7 and older until it is redeployed.** Until then it refuses every version-8 graph. A project in `global` mode keeps those atoms queued and sends them once the commons reads version 8. Nothing is lost, and until then nothing of version 8 reaches the commons.
 
 ## Fixed before this release
 
