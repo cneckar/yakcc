@@ -1,5 +1,5 @@
 {
- "text": "fetched: what yakcc_get_module writes, the same as emit for 200 of 200 roots (fetch-is-emit.mjs, same build)",
+ "text": "emit only",
  "bars": {
   "surface": 0,
   "dollarParams": 0,
@@ -32,8 +32,8 @@
   "dollarParams": 4,
   "params": 2254,
   "filesOverDollarLocalShare": 129,
-  "dollarLocals": 5341,
-  "locals": 9397,
+  "dollarLocals": 5330,
+  "locals": 9386,
   "emptyBlocks": 29,
   "zeroAsAny": 26,
   "parenLiterals": 0,
@@ -51,7 +51,7 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 28583,
+  "lines": 28561,
   "sourceLines": 33003,
   "sizeMedian": 1.4,
   "worst": [
@@ -1223,8 +1223,8 @@
    "surface": "declared",
    "params": 4,
    "dollarParams": 0,
-   "locals": 34,
-   "dollarLocals": 25,
+   "locals": 33,
+   "dollarLocals": 24,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1241,7 +1241,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 111,
+   "lines": 109,
    "sourceLines": 54
   },
   {
@@ -2203,7 +2203,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 383,
+   "lines": 382,
    "sourceLines": 256
   },
   {
@@ -2913,8 +2913,8 @@
    "surface": "declared",
    "params": 4,
    "dollarParams": 0,
-   "locals": 9,
-   "dollarLocals": 7,
+   "locals": 4,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2931,7 +2931,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 47,
+   "lines": 37,
    "sourceLines": 19
   },
   {
@@ -3043,8 +3043,8 @@
    "surface": "declared",
    "params": 3,
    "dollarParams": 0,
-   "locals": 15,
-   "dollarLocals": 12,
+   "locals": 10,
+   "dollarLocals": 7,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3061,7 +3061,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 69,
+   "lines": 61,
    "sourceLines": 25
   },
   {
@@ -4751,7 +4751,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 607,
+   "lines": 606,
    "sourceLines": 389
   },
   {
