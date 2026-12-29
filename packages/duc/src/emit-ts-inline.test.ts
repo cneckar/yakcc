@@ -618,6 +618,28 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(out, out).toMatch(/_byteToHex\[i\] = [^;]+;\n\s+_hexToByte\[_byteToHex\[i\]\] = i;/);
   });
 
+  it("writes a short circuit the emitter wrote as a join as one (ini-simple-parser's inferNumber)", () => {
+    const code = [
+      "function f(value) {",
+      "  const firstChar = value.charCodeAt(0);",
+      "  const $n0_v29 = (firstChar !== 43) && (firstChar !== 45) && (46 !== firstChar);",
+      "  let $n0_v5$ = $n0_v29;",
+      "  if ($n0_v29) {",
+      "    $n0_v5$ = (firstChar < 48) || (firstChar > 57);",
+      "  }",
+      "  if ($n0_v5$) {",
+      "    return value;",
+      "  }",
+      "  return Number(value);",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$n0_v29|let \$n0_v5\$/);
+    expect(out, out).toContain("&& ((firstChar < 48) || (firstChar > 57))");
+    for (const a of [["+1"], ["x"], ["7"], [".5"]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",

@@ -827,8 +827,10 @@ function inlineStages(
           p(resultReturns)(
             p(returnStates)(
               p(resultReturns)(
-                p(storesThrough)(
-                  p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                p(logicalJoins)(
+                  p(storesThrough)(
+                    p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                  ),
                 ),
               ),
             ),
@@ -2110,6 +2112,89 @@ function storesThrough(project: Project, code: string): string {
             edits: [
               removal(text, s0),
               { pos: obj.getStart(), end: obj.getEnd(), text: base.getText() },
+            ],
+          },
+        ]);
+      }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A short circuit the emitter wrote as a join, written as one (#2348, the steward's 01:40 on 12-29:
+ * ini-simple-parser's `inferNumber`, "one four-way test written as three named booleans and a
+ * flag"): `let j$ = c; if (c) { j$ = d; }` is `const j$ = c && d;`, and `let j$ = c; if (!c) { j$ =
+ * d; }` is `const j$ = c || d;` (`c` a name), where nothing else writes `j$`: the value is `c`
+ * unless the test takes the arm, which evaluates `d` as the operator does. The rounds then write
+ * it where it is used. Kept where the lift keeps the function's graph (keptByLift).
+ */
+function logicalJoins(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const taken: [number, number][] = [];
+    for (const list of statementLists(file))
+      for (let i = 0; i + 1 < list.length; i++) {
+        const decl = list[i] as Node;
+        const ifs = list[i + 1] as Node;
+        if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") continue;
+        if (!Node.isIfStatement(ifs) || ifs.getElseStatement() !== undefined) continue;
+        const ds = decl.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+        const j = d.getName();
+        const c = d.getInitializer();
+        if (!j.startsWith("$") || c === undefined || !Node.isIdentifier(c)) continue;
+        let test: Node = ifs.getExpression();
+        while (Node.isParenthesizedExpression(test)) test = test.getExpression();
+        let op: "&&" | "||";
+        if (Node.isIdentifier(test) && test.getText() === c.getText()) op = "&&";
+        else if (
+          Node.isPrefixUnaryExpression(test) &&
+          test.getOperatorToken() === ts.SyntaxKind.ExclamationToken &&
+          test.getOperand().getText() === c.getText()
+        )
+          op = "||";
+        else continue;
+        const arm = ifs.getThenStatement();
+        const only = Node.isBlock(arm) ? arm.getStatements() : [arm];
+        const st = only[0];
+        if (only.length !== 1 || st === undefined || !Node.isExpressionStatement(st)) continue;
+        const w = st.getExpression();
+        if (
+          !Node.isBinaryExpression(w) ||
+          w.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+          w.getLeft().getText() !== j
+        )
+          continue;
+        const fn = enclosingFunction(decl);
+        if (fn === file || functionAtom(fn, "") === undefined) continue;
+        // Written only here.
+        if (identifiersNamed(fn, j).filter((r) => written(r)).length !== 1) continue;
+        if (identifiersNamed(w.getRight(), j).length > 0) continue;
+        if (taken.some(([a, b]) => decl.getStart() < b && a < ifs.getEnd())) continue;
+        taken.push([decl.getStart(), ifs.getEnd()]);
+        const right = w.getRight();
+        const wrap = (e: Node) =>
+          Node.isBinaryExpression(e) || Node.isConditionalExpression(e)
+            ? `(${e.getText()})`
+            : e.getText();
+        byFn.set(fn, [
+          ...(byFn.get(fn) ?? []),
+          {
+            key: String(decl.getStart()),
+            edits: [
+              {
+                pos: decl.getStart(),
+                end: decl.getEnd(),
+                text: `const ${j} = ${c.getText()} ${op} ${wrap(right)};`,
+              },
+              removal(text, ifs),
             ],
           },
         ]);
