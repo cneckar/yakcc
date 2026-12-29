@@ -2084,6 +2084,10 @@ function usesMovedUp(project: Project, code: string): string {
  */
 function storesThrough(project: Project, code: string): string {
   let text = code;
+  // A rewrite the lift refused is not tried again in a later round: by its statements' text, since
+  // the rounds' edits move its position. (On validator's 4,207-line closure a second round lifted
+  // the whole file 65 times to refuse the 33 the first had refused; the lifter keeps what it lifts.)
+  const refused = new Set<string>();
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
     const byFn = new Map<Node, Checked[]>();
@@ -2113,12 +2117,14 @@ function storesThrough(project: Project, code: string): string {
         if (!Node.isIdentifier(obj) || obj.getText() !== t) continue;
         const fn = enclosingFunction(s0);
         if (identifiersNamed(fn, t).length !== 2) continue;
+        const key = `${s0.getText()}\n${s1.getText()}`;
+        if (refused.has(key)) continue;
         if (taken.some(([a, b]) => s0.getStart() < b && a < s1.getEnd())) continue;
         taken.push([s0.getStart(), s1.getEnd()]);
         byFn.set(fn, [
           ...(byFn.get(fn) ?? []),
           {
-            key: String(s0.getStart()),
+            key,
             edits: [
               removal(text, s0),
               { pos: obj.getStart(), end: obj.getEnd(), text: base.getText() },
@@ -2127,7 +2133,7 @@ function storesThrough(project: Project, code: string): string {
         ]);
       }
     if (byFn.size === 0) break;
-    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    const kept = keptByLift(text, file, byFn, refused, ITSELF, 0);
     if (kept.length === 0) break;
     text = edited(text, 0, kept);
   }
