@@ -2304,23 +2304,6 @@ drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag'
 once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
 the unread bindings the bindings above showed from 85 to 15.
 
-**A function that reads itself through its key is written flat (12-29).** magic-bytes.js's
-`tree.js` is TypeScript output in which `createComplexNode` calls `exports.createComplexNode` and
-`merge` calls `exports.merge`. R refused a key read in the statement that makes the name it binds,
-so `filetypename`, `createComplexNode` and `merge` were written as module replays. R now reads such
-a read, inside the function, as the function reading itself (`function-self`); one at the
-statement's top level, as it runs, still refuses (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 3).
-- Two self-reading functions in one module declared the emitter's carrier `__yakccDeclared0`
-  twice; carriers are now numbered apart.
-- The emitter gives a self-reading function its contract's signature inside the carrier, and the
-  readable pass `constAtLoad` writes the carrier as `const f = <function>`. Without these,
-  `createComplexNode` and `merge` measured `not a function`.
-
-3 locks move, the 3 stated on #1667, and the other 197 match. Wrappers go from 8 to 5, the declared
-surfaces stay at 199, and lines over the 200 fall from 17,383 to 17,053: `filetypename` 1,156 to
-962, `createComplexNode` 168 to 68, `merge` 175 to 139. Each of the three computes as
-magic-bytes.js 1.14.2 does on the samples tried, and passes `tsc --strict`.
-
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

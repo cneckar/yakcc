@@ -4323,11 +4323,6 @@ export function constAtLoad(
     const name = d.getName();
     if (writes.get(name) !== 1) return;
     const next = sts[i + 1];
-    const carried = carriedFunction(sts, i, name, assignment, new Set(writes.keys()));
-    if (carried !== undefined) {
-      edits.push(carried);
-      return;
-    }
     let value: Node | undefined = assignment(next, name);
     if (value === undefined && Node.isBlock(next)) {
       const inner = next.getStatements();
@@ -4365,124 +4360,7 @@ export function constAtLoad(
     return text;
   }
   const before = notLiftingBack(text, stored);
-
   return [...notLiftingBack(next, stored)].every((n) => before.has(n)) ? next : text;
-}
-
-/**
- * A function that reads itself by its own name, as the emitter carries it out of its block (#1667
- * 12-29, magic-bytes' `createComplexNode`): `let C; { const f = <function>; C = f; }` then
- * `let f = C;` (or `const`), the block's only statements, written `const f = <function>;`, whose own reads of
- * `f` are of that `const`, as in the source. The edit, from `let C;` to the `const f = C;` after the
- * block, or undefined where the three statements are not of that shape.
- */
-function carriedFunction(
-  sts: readonly Node[],
-  i: number,
-  carrier: string,
-  assignment: (st: Node | undefined, name: string) => Node | undefined,
-  written: ReadonlySet<string> = new Set(),
-): TextEdit | undefined {
-  const [block, after] = [sts[i + 1], sts[i + 2]];
-  if (!/^__yakccDeclared\d+$/.test(carrier) || !Node.isBlock(block)) return undefined;
-  if (!Node.isVariableStatement(after) || after.getDeclarationKind() === "var") return undefined;
-  const inner = block.getStatements();
-  if (inner.length < 2 || inner.length > 3 || !Node.isVariableStatement(inner[0])) return undefined;
-  const made = inner[0] as VariableStatement;
-  const [f, ...others] = made.getDeclarations();
-  const value = f?.getInitializer();
-  if (f === undefined || others.length > 0 || made.getDeclarationKind() !== "const")
-    return undefined;
-  if (!Node.isIdentifier(f.getNameNode()) || value === undefined) return undefined;
-  if (!Node.isArrowFunction(value) && !Node.isFunctionExpression(value)) return undefined;
-  // `C = f;`, or through the emitter's one temporary, `const $v = f; C = $v;`.
-  let given = assignment(inner[inner.length - 1], carrier);
-  if (inner.length === 3) {
-    const held = Node.isVariableStatement(inner[1])
-      ? (inner[1] as VariableStatement).getDeclarations()
-      : [];
-    const v = held.length === 1 ? held[0]?.getInitializer() : undefined;
-    if (!Node.isIdentifier(v) || v.getText() !== f.getName()) return undefined;
-    if (!Node.isIdentifier(given) || given.getText() !== held[0]?.getName()) return undefined;
-    given = v;
-  }
-  if (!Node.isIdentifier(given) || given.getText() !== f.getName()) return undefined;
-  // Written nowhere else: as a `const`, a write would throw.
-  if (written.has(f.getName())) return undefined;
-  const [g, ...more] = after.getDeclarations();
-  const read = g?.getInitializer();
-  if (g === undefined || more.length > 0 || g.getName() !== f.getName()) return undefined;
-  if (!Node.isIdentifier(read) || read.getText() !== carrier) return undefined;
-  const type = g.getTypeNode() ?? f.getTypeNode();
-  return {
-    pos: sts[i]?.getStart() ?? 0,
-    end: after.getEnd(),
-    text: `${after.hasExportKeyword() ? "export " : ""}const ${f.getName()}${type !== undefined ? `: ${type.getText()}` : ""} = ${value.getText()};`,
-  };
-}
-
-/**
- * The names the emitter carries out of their blocks, each with its carrier and the keyword it
- * declares the name with: `let C;`, a block, then `let f = C;` (or `const`) gives f → [C, let].
- */
-function carriersOf(text: string): Map<string, readonly [string, string]> {
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
-  const sts = file.getStatements();
-  const out = new Map<string, readonly [string, string]>();
-  sts.forEach((st, i) => {
-    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") return;
-    const [d, ...more] = st.getDeclarations();
-    if (d === undefined || more.length > 0 || d.getInitializer() !== undefined) return;
-    if (!/^__yakccDeclared\d+$/.test(d.getName()) || !Node.isBlock(sts[i + 1])) return;
-    const after = sts[i + 2];
-    if (!Node.isVariableStatement(after)) return;
-    const [g, ...others] = after.getDeclarations();
-    const read = g?.getInitializer();
-    if (g === undefined || others.length > 0 || !Node.isIdentifier(read)) return;
-    if (read.getText() === d.getName())
-      out.set(g.getName(), [d.getName(), after.getDeclarationKind()]);
-  });
-  return out;
-}
-
-/**
- * carriedFunction's undo: each top-level `const f = <function>;` whose name the emitter carried,
- * written as the emitter writes it, `let C;`, then `{ const f = <function>; C = f; }`, then
- * `let f = C;` (or `const`, as the emitter declared it).
- */
-function functionsCarried(
-  text: string,
-  carriers: ReadonlyMap<string, readonly [string, string]>,
-): string {
-  if (carriers.size === 0) return text;
-  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
-  const file = project.createSourceFile("written.ts", text, { overwrite: true });
-  const declared = new Set(
-    file
-      .getStatements()
-      .flatMap((st) =>
-        Node.isVariableStatement(st) ? st.getDeclarations().map((d) => d.getName()) : [],
-      ),
-  );
-  const edits: TextEdit[] = [];
-  for (const st of file.getStatements()) {
-    if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") continue;
-    const [d, ...more] = st.getDeclarations();
-    const value = d?.getInitializer();
-    if (d === undefined || more.length > 0 || value === undefined) continue;
-    if (!Node.isArrowFunction(value) && !Node.isFunctionExpression(value)) continue;
-    const [carrier, kind] = carriers.get(d.getName()) ?? [];
-    if (carrier === undefined || declared.has(carrier)) continue;
-    const type = d.getTypeNode();
-    const typed = type !== undefined ? `: ${type.getText()}` : "";
-    edits.push({
-      pos: st.getStart(),
-      end: st.getEnd(),
-      text: `let ${carrier};\n{\n  const ${d.getName()}${typed} = ${value.getText()};\n  ${carrier} = ${d.getName()};\n}\n${st.hasExportKeyword() ? "export " : ""}${kind} ${d.getName()} = ${carrier};`,
-    });
-  }
-  return edits.length === 0 ? text : edited(text, 0, edits);
 }
 
 /** The names the text declares at its top level with `let` and no value (`let X;`). */
@@ -4548,9 +4426,6 @@ export function statementsLiftBack(
   // A binding the emitter declared and gave its value at load, written `const` (constAtLoad), is
   // read as the emitter wrote it: declared, then assigned.
   text = constsAsLets(text, declaredUnset(emitted));
-  // A function carried out of its block, written `const f = <function>;` (carriedFunction), is read
-  // as the emitter wrote it, in its block.
-  text = functionsCarried(text, carriersOf(emitted));
   if (statementsIdentity(text, stored) === flat) return;
   // Else read as the shave read them, each statement alone (what it reads of another statement a
   // free name). Either reading is the lifter's exact one, so the same graph under either is the

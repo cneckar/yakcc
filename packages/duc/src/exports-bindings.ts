@@ -816,15 +816,11 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
   const name = x;
   const declared = declaredValue(f, name);
   if (declared === undefined) return undefined;
-  // Read in the statement that makes `x`, as the statement runs: there `x` is not yet bound. Read
-  // inside the function the statement makes, as `const x = (…) => … exports.x(…)`: the function
-  // reads itself, `function-self`, as the lifter reads `const x = (…) => … x(…)` (`rewrite`).
-  const making = f.parts[declared.part];
+  // Read in the statement that makes `x` (a function reading itself through the key): there `x` is
+  // not yet bound, and the text would read it through a cell.
   if (
-    making?.kind === "statement" &&
-    (f.own[declared.part] as Use[]).some(
-      (u) => u.kind === "read" && u.key === key && u.graph === making.graph,
-    )
+    (f.own[declared.part] as Use[]).some((u) => u.kind === "read" && u.key === key) &&
+    f.parts[declared.part]?.kind === "statement"
   )
     return undefined;
   if (getters && writes) return undefined;
@@ -1013,7 +1009,6 @@ function rewrite(
   from: ReadonlyMap<ValueId, Resolver>,
   module: string,
   closure = false,
-  self?: string,
 ): { graph: DucGraph; captured: string[] } {
   const objects = new Map(from);
   // Inside a loop an object is its invariant.
@@ -1047,20 +1042,6 @@ function rewrite(
     const have = base.get(name);
     if (have !== undefined) return have;
     const v = fresh();
-    // The function this graph is, read through its own key: the function itself, as the lifter
-    // reads a const arrow that names itself (`const g = (n) => g(n - 1)`).
-    if (closure && name === self) {
-      added.push({
-        id: nodeId(`n${nextNode++}`),
-        kind: "op",
-        inputs: [],
-        outputs: [v],
-        label: "function-self",
-        origin: { kind: "FunctionSelf", text: name },
-      });
-      base.set(name, v);
-      return v;
-    }
     if (closure) {
       captured.push(name);
       added.push({
@@ -1222,17 +1203,7 @@ function rewrite(
       if (param !== undefined) inner.set(param.outputs[0] as ValueId, r);
     });
     if (inner.size === 0) continue;
-    // A closure this statement declares under its own name (`const g = (…) => …`): reading that
-    // name is reading itself.
-    const declaredAs =
-      !closure &&
-      n.name !== undefined &&
-      g.nodes.some(
-        (m) => m.inputs[0] === n.outputs[0] && m.label === `declares:${JSON.stringify([n.name])}`,
-      )
-        ? n.name
-        : undefined;
-    const r = rewrite(n.closure, inner, module, true, declaredAs);
+    const r = rewrite(n.closure, inner, module, true);
     let inputs = [...n.inputs];
     let graph = r.graph;
     // The new captures after the old ones, the closure's own parameters after them.
