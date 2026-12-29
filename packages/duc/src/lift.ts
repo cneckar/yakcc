@@ -177,7 +177,7 @@ function liftAtomUncached(source: string, options: LiftOptions): DucGraph {
  */
 /** The functions in a statement, itself included: each makes a closure when it runs. */
 function functionsWithin(node: Node): Node[] {
-  const fns: Node[] = node.getDescendants().filter(isFunctionLikeNode);
+  const fns: Node[] = descendantsOfKinds(node, FUNCTION_LIKE_KINDS);
   if (isFunctionLikeNode(node)) fns.unshift(node);
   return fns;
 }
@@ -590,7 +590,7 @@ export function reachableSource(file: SourceFile): SourceFile {
  */
 function enumsAsEmitted(sf: SourceFile): string | undefined {
   const text = sf.getFullText();
-  for (const node of sf.getDescendants()) {
+  for (const node of descendantsOfKinds(sf, ENUM_OR_MODULE_KINDS)) {
     const isEnum = Node.isEnumDeclaration(node) && !node.isConstEnum();
     const isNamespace =
       Node.isModuleDeclaration(node) &&
@@ -1045,14 +1045,9 @@ function forVarDeclaredBefore(sf: SourceFile): string | undefined {
     const names = new Set(init.getDeclarations().flatMap((d) => patternNames(d.getNameNode())));
     // The scope `var` binds in: the nearest function around the loop, or the file.
     const scope: Node = loop.getFirstAncestor((a) => isFunctionLikeNode(a)) ?? sf;
-    const captured = scope
-      .getDescendants()
-      .some(
-        (fn) =>
-          fn !== scope &&
-          (isFunctionLikeNode(fn) || Node.isClassStaticBlockDeclaration(fn)) &&
-          fn.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => names.has(id.getText())),
-      );
+    const captured = descendantsOfKinds(scope, FUNCTION_OR_STATIC_BLOCK_KINDS).some((fn) =>
+      fn.getDescendantsOfKind(SyntaxKind.Identifier).some((id) => names.has(id.getText())),
+    );
     // The statement it is, past its labels, and whether a statement can stand before it there.
     let statement: Node = loop;
     while (Node.isLabeledStatement(statement.getParent())) statement = statement.getParentOrThrow();
@@ -1144,7 +1139,7 @@ function loopVarsDeclaredBefore(sf: SourceFile): string | undefined {
       return false;
     return true;
   };
-  for (const loop of sf.getDescendants().filter(isLoop)) {
+  for (const loop of descendantsOfKinds(sf, LOOP_KINDS)) {
     const body = (loop as Node & { getStatement(): Node }).getStatement();
     const statements = varStatements(body);
     if (statements.length === 0) continue;
@@ -1229,21 +1224,11 @@ function perPassForBinding(sf: SourceFile): string | undefined {
     const header: Node[] = [init];
     for (const part of [loop.getCondition(), loop.getIncrementor()])
       if (part !== undefined) header.push(part);
-    if (
-      header.some((n) =>
-        n.getDescendants().some((d) => isFunctionLikeNode(d) || Node.isClassExpression(d)),
-      )
-    )
+    if (header.some((n) => descendantsOfKinds(n, FUNCTION_OR_CLASS_EXPRESSION_KINDS).length > 0))
       continue;
-    const nested = body
-      .getDescendants()
-      .filter(
-        (d) =>
-          isFunctionLikeNode(d) ||
-          Node.isClassStaticBlockDeclaration(d) ||
-          (Node.isBlock(d) && Node.isTryStatement(d.getParent())) ||
-          Node.isCatchClause(d),
-      );
+    const nested = descendantsOfKinds(body, NESTED_SCOPE_KINDS).filter(
+      (d) => !Node.isBlock(d) || Node.isTryStatement(d.getParent()),
+    );
     if (nested.length === 0) continue;
     const ownDeclared = new Set(
       body
@@ -7489,11 +7474,29 @@ function isLiteralExpression(node: Node): boolean {
   );
 }
 
+/**
+ * The kinds ts-morph's `getKindName` names `JSDoc…`: the first name `SyntaxKind` gives each value,
+ * as `@ts-morph/common`'s `getSyntaxKindName` takes it.
+ */
+const JSDOC_KINDS: ReadonlySet<number> = (() => {
+  const first = new Map<number, string>();
+  for (const name of Object.keys(ts.SyntaxKind).filter((k) =>
+    Number.isNaN(Number.parseInt(k, 10)),
+  )) {
+    const value = (ts.SyntaxKind as unknown as Record<string, number>)[name] as number;
+    if (!first.has(value)) first.set(value, name);
+  }
+  return new Set([...first].filter(([, name]) => name.startsWith("JSDoc")).map(([kind]) => kind));
+})();
+
 /** Whether an identifier node is a *value read* (not a declaration name, property key, etc.). */
 function isValueRead(id: import("ts-morph").Identifier): boolean {
   // Names inside JSDoc (tags such as @param, @returns, and type expressions) are
   // documentation, not value reads.
-  if (id.getFirstAncestor((n) => n.getKindName().startsWith("JSDoc")) !== undefined) return false;
+  // On the compiler's parents, as ts-morph names their kinds: wrapping each ancestor of every name
+  // was a seventh of a whole-text lift (lane:native's readable passes, #2836).
+  for (let a = id.compilerNode.parent; a !== undefined; a = a.parent)
+    if (JSDOC_KINDS.has(a.kind)) return false;
   const parent = id.getParent();
   if (parent === undefined) return false;
   // A name in a type (an annotation, a cast's type, a type argument, `implements`) is a type, never
@@ -7798,6 +7801,39 @@ function descendantsOfKind<K extends SyntaxKind>(node: Node, kind: K): KindToNod
   return out;
 }
 
+/**
+ * The descendants of `node` whose kind is one of `kinds`, in `getDescendants`' order, found on the
+ * compiler's nodes and wrapping only those: `getDescendants` wraps every node and token, and the
+ * passes before a lift that walked the whole text so were a fifth of a lift of a large closure
+ * (lane:native's readable passes lift the whole text again and again, #2836).
+ */
+function descendantsOfKinds(node: Node, kinds: ReadonlySet<SyntaxKind>): Node[] {
+  const sf = node.getSourceFile();
+  const out: Node[] = [];
+  forEachCompilerDescendant(node.compilerNode, (d) => {
+    if (kinds.has(d.kind)) out.push(wrappedNode(sf, d));
+  });
+  return out;
+}
+
+const FUNCTION_OR_STATIC_BLOCK_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  ...FUNCTION_LIKE_KINDS,
+  SyntaxKind.ClassStaticBlockDeclaration,
+]);
+const FUNCTION_OR_CLASS_EXPRESSION_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  ...FUNCTION_LIKE_KINDS,
+  SyntaxKind.ClassExpression,
+]);
+/** A function, a static block, a catch clause, or a block (kept when it is a try statement's). */
+const NESTED_SCOPE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  ...FUNCTION_OR_STATIC_BLOCK_KINDS,
+  SyntaxKind.Block,
+  SyntaxKind.CatchClause,
+]);
+const ENUM_OR_MODULE_KINDS: ReadonlySet<SyntaxKind> = new Set([
+  SyntaxKind.EnumDeclaration,
+  SyntaxKind.ModuleDeclaration,
+]);
 /**
  * The ts-morph node of a compiler node of `sf`. ts-morph wraps a node's parent first, by recursion:
  * its ancestors not wrapped yet are wrapped here first, outermost first (#1370: a node at the
