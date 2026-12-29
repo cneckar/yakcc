@@ -104,8 +104,7 @@ with this change: 8 of the 200 locks move, all react-native-uuid, and 192 hold.
 
 - **Checks:** each of the 8 is strict-ok, and passes the differential, with the package's declared
   parameter types, and the machine check. Its emit is the lock re-recorded here.
-- **Moved only by the split loop:** no root outside react-native-uuid moves; no other module in
-  the pack has a loop the rule takes.
+- **Outside react-native-uuid:** no root moves.
 - **Unmoved:** react-native-uuid's `md5`, `sha1`, `validate` and `version` read neither table
   before or after.
 
