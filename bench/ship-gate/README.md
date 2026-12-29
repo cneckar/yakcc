@@ -28,7 +28,15 @@ same detail, since that failure is what stops this shard's steps.
 | pass, expected fail | **A gap closed.** The gate fails until the entry is flipped. | Flip the entry to `pass` in the same pull request. |
 | skipped | A tool the step needs is not installed (for example `llc`). | Install it; CI has it. |
 
-A step marked `computesExpected` (`first-fetch-fast`) works out its own expected outcome, and `expected.json` says `computed` for it; an edit there cannot change what it is held to. `first-fetch-fast` expects pass where the pinned seed holds a text under the key this build computes for the root (`readableKey`, worked out with the repository's built packages from the project's registry, as a fetch works it out), and nothing where it holds none (a change to the readable passes or to the lowering that runs ahead of its pin): there it computes `none`, its outcome is reported (`reported`) and decides nothing, since a fetch inside the bar is never a fault (the steward, #1667 12-26 12:30 and 13:20, and 12-29 12:45; DEC-BOOTSTRAP-SEED-ASSET-001).
+A step marked `computesExpected` (`first-fetch-fast`) works out its own expected outcome, and `expected.json` says `computed` for it; an edit there cannot change what it is held to. `first-fetch-fast` expects pass where the pinned seed holds a text under the key this build computes for the root (`readableKey`, worked out with the repository's built packages from the project's registry, as a fetch works it out), and nothing where it holds none (a change to the readable passes or to the lowering that runs ahead of its pin): there it computes `none`, its outcome is reported (`reported`) and decides nothing, since a fetch inside the bar is never a fault (the steward, #1667 12-26 12:30 and 13:20, and 12-29 12:45; DEC-BOOTSTRAP-SEED-ASSET-001). The root it fetches is the pinned root slowest to make afresh, so that a pass with the seed shows the seed is what made it fast. Until cneckar/yakcc#2833 that was email-validator's `findingReasonCode` (77 s afresh, 3 s once its unread parts were left out). On 12-29 the ten largest pinned roots by lines were each made afresh once (`yakcc emit --target ts`, main at cneckar/yakcc#2833, 4 cores). pure-xxhash's `xxh64` (76.6 s), `xxh64Pair` (74.7 s) and diff's `applyPatches` (64.1 s) led, and the next was glob-to-regex's `toRegex` (47.7 s). Those three were then timed ten times each, alternating:
+
+| Root | Min | Median | Max |
+|---|---:|---:|---:|
+| `pure-xxhash/src/xxh64.ts#xxh64` | 76.0 s | 81.7 s | 85.0 s |
+| `pure-xxhash/src/xxh64.ts#xxh64Pair` | 74.3 s | 80.2 s | 83.8 s |
+| `diff/libcjs/patch/apply.js#applyPatches` | 61.4 s | 64.4 s | 69.5 s |
+
+The step fetches `xxh64`. Its margin over `xxh64Pair` is 1.5 s (2%) at the median, with the ranges overlapping. The two share their closure, so either shows the same thing. Over `applyPatches` the margin is 17 s (27%). The step's detail gives the afresh time, 82 s, beside the fetch's.
 
 **Shipped means every row says pass.** The order in which to get there is in
 [issue #1667](https://github.com/cneckar/yakcc/issues/1667).
