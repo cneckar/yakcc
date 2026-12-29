@@ -159,6 +159,11 @@ What an event holds:
   `decideByExamples`' reason (`only-one-passes`, `named`, `entry-point`, `several-pass`,
   `none-passes`, `not-runnable`, `too-few-examples`).
 - **The model id** comes from `YAKCC_MODEL`, `ANTHROPIC_MODEL` or `CLAUDE_MODEL`, when one is set.
+- **A benchmark run's tags** (#2793 P4): `context.projectType`, `context.agent` and
+  `context.experiment`, from `YAKCC_PROJECT_TYPE`, `YAKCC_AGENT` and `YAKCC_EXPERIMENT`, which a
+  runner sets. Each value is an id (a lowercase letter or digit, then letters, digits, `.`, `_` or
+  `-`, at most 64 characters); a variable that is unset, empty or not an id gives no tag. In normal
+  use none is set and an envelope carries none of the three.
 
 Every event is recorded on this machine in every mode, in `<telemetry dir>/funnel/<session>.jsonl`.
 The session is the id Claude Code gives: a hook takes its payload's `session_id`, and the MCP server
