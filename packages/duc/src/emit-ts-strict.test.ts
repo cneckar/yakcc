@@ -70,6 +70,25 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toContain("const first = { matches: undefined, bytes: {} };");
   });
 
+  it("types an object's declaration any where a property's value read from it does not fit", () => {
+    // email-validator's `findingOfStatus`: a module's `const CODES = {..}`, which R writes flat
+    // (no longer a `let CODES: any` cell), widens its values to `string`, where the declared
+    // return type wants a union of literals.
+    const text = [
+      'type Code = "mailbox_invalid" | "mailbox_unknown";',
+      "interface Finding { code: Code; status: string }",
+      'const CODES = { invalid: "mailbox_invalid", unknown: "mailbox_unknown" };',
+      'export function findingOf(status: "invalid" | "unknown"): Finding {',
+      "  return { code: CODES[status], status: status };",
+      "}",
+      "",
+    ].join("\n");
+    expect(errors(text)).toContain("TS2322");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain('const CODES: any = { invalid: "mailbox_invalid"');
+  });
+
   it("types a class field with neither type nor initializer any, as it does a bare let", () => {
     // ts-xxhash's `class Uint32 { value; constructor(v) { this.value = BigInt(v) & mask32; } }`.
     const g = liftAtom(
