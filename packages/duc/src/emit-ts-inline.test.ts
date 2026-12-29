@@ -752,6 +752,34 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
+    const code = [
+      "function f(s, h) {",
+      "  let $v24 = h;",
+      "  for (let i = 0; i < s.length; i++) {",
+      "    const $v9 = s.charCodeAt(i);",
+      "    let $v31$ = $v24;",
+      "    $v31$ ^= $v9;",
+      "    const $v16 = ($v31$ << 24) + ($v31$ << 8);",
+      "    let $v27$ = $v31$;",
+      "    $v27$ += $v16;",
+      "    $v24 = $v27$;",
+      "  }",
+      "  return $v24 >>> 0;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(31|27)\$/);
+    expect(out, out).toMatch(/\bh \^= /);
+    expect(out, out).toMatch(/\bh \+= /);
+    for (const a of [
+      ["abc", 7],
+      ["", 1],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",

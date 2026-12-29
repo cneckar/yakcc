@@ -1704,8 +1704,27 @@ function updatesOnName(project: Project, code: string): string {
             Node.isVariableStatement(list.getParent()),
         );
       if (own.length !== 1 || !(isParam || isLet || constList !== undefined)) continue;
-      // Not a join (`$v3$`), which the returns read as one.
-      if (valueName && (!isLet || n.endsWith("$"))) continue;
+      // Not a join (`$v3$`), which the returns read as one, but where nothing reads it after the
+      // copy (fnv1a's `h ^= …; h += …;`, written `let a$ = h; a$ ^= …; let b$ = a$; b$ += …; h =
+      // b$;`): the copy is then the join's last use, and the join goes on in its name.
+      // Read after the copy only up to the copy's first write (whose value reads `n` as the copy),
+      // and written nowhere after it.
+      const firstWrite = identifiersNamed(fn, temp)
+        .filter((r) => r !== d.getNameNode() && written(r))
+        .map((r) => r.getParentOrThrow())[0];
+      const deadAfter = identifiersNamed(fn, n).every(
+        (r) =>
+          r.getStart() < st.getStart() ||
+          (!written(r) && firstWrite !== undefined && r.getEnd() <= firstWrite.getEnd()),
+      );
+      // Only where the copy is made in a loop, whose turn the chain of copies is.
+      const carried = st.getAncestors().some((a) => Node.isIterationStatement(a));
+      if (
+        valueName &&
+        (!isLet || n.endsWith("$")) &&
+        !(isLet && n.endsWith("$") && deadAfter && carried)
+      )
+        continue;
       // A function within that declares its own `n` reads that one, not this.
       const declares = (g: Node) =>
         declarationsNamed(g, n).some((z) => enclosingFunction(z) === g || z.getParent() === g);
@@ -1784,6 +1803,8 @@ function updatesOnName(project: Project, code: string): string {
           const l = loopOf(r);
           if (l === undefined || l === fn) return false;
           if (!within(st, l)) return r.getStart() > init.getEnd();
+          // `n` declared in the loop is the turn's own: a read ahead of the copy reads this turn's.
+          if (own.some((z) => within(z, l))) return false;
           return backs.length === 0 && r.getStart() < st.getStart();
         })
       )
