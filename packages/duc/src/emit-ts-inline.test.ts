@@ -252,6 +252,34 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
   });
 
+  it("writes a store in a loop on the name, and leaves another block's value of the same emitter name (format 8, react-native-uuid's utils.js)", () => {
+    const code = [
+      "const a = [];",
+      "const b = {};",
+      "{",
+      "  let i = 0;",
+      "  for (; i < 3; i++) {",
+      "    let $v15$ = a;",
+      "    $v15$[i] = i;",
+      "    const $v15 = $v15$;",
+      "  }",
+      "}",
+      "{",
+      "  let i = 0;",
+      "  while (i < 3) {",
+      "    const $v15 = a[i];",
+      "    b[$v15] = i;",
+      "    i++;",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("    a[i] = i;");
+    expect(out).not.toContain("const a = a[i]");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+  });
+
   it("writes an element's key and the left of its own level's operator without parentheses (item 8)", () => {
     const source =
       'function f(arr, offset, t) { return arr[offset + 0] + arr[offset + 1] + "-" + (t - 1 - 2) * 2 * 3; }';

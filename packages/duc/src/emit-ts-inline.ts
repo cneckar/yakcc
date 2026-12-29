@@ -4149,7 +4149,13 @@ function writesThrough(project: Project, code: string): string {
         // The copy is read only in the three statements.
         if (named(temp.getText()).length !== 3) continue;
         const end = s2.getEnd();
-        const afterUses = named(after.getText()).filter((x) => x !== after);
+        // The reads of the const after it: in the block that declares it. A module's statements are
+        // blocks of one file, each numbering its own values, so another block's `$v15` is another
+        // value (react-native-uuid's `utils.js`, format 8).
+        const block = s2.getParentOrThrow();
+        const afterUses = named(after.getText()).filter(
+          (x) => x !== after && x.getStart() >= block.getStart() && x.getEnd() <= block.getEnd(),
+        );
         let ok: boolean;
         let written = base.getText();
         // A copy of a const that holds `this`, read nowhere after: the write is to `this`, which a
