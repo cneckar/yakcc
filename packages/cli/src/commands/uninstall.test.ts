@@ -278,6 +278,53 @@ describe("uninstall --purge — removes .yakcc/ and .yakccrc.json (EC-S2-T3)", (
   });
 });
 
+describe("uninstall --purge — the cache directory's parent, when init made it (#1667 12-29 07:45)", () => {
+  const setUp = async (fakeHome: string): Promise<void> => {
+    mkdirSync(join(fakeHome, ".claude"), { recursive: true });
+    await init(
+      ["--target", tmpDir, "--ide", "claude-code", "--no-seed", "--local"],
+      new CollectingLogger(),
+      { overrideHome: fakeHome },
+    );
+  };
+
+  it("removes ~/.cache with the last project when init made it and it is left empty", async () => {
+    const fakeHome = join(tmpDir, "fakehome-cache-made");
+    await setUp(fakeHome);
+    // What the starter pack's download leaves there.
+    mkdirSync(join(fakeHome, ".cache", "yakcc", "seed"), { recursive: true });
+    const logger = new CollectingLogger();
+    expect(
+      await uninstall(["--target", tmpDir, "--purge"], logger, { overrideHome: fakeHome }),
+    ).toBe(0);
+    expect(existsSync(join(fakeHome, ".cache"))).toBe(false);
+    expect(existsSync(join(fakeHome, ".yakcc"))).toBe(false);
+    expect(logger.logLines.join("\n")).toContain(join(fakeHome, ".cache"));
+  });
+
+  it("keeps ~/.cache when it was there before init", async () => {
+    const fakeHome = join(tmpDir, "fakehome-cache-there");
+    mkdirSync(join(fakeHome, ".cache"), { recursive: true });
+    await setUp(fakeHome);
+    mkdirSync(join(fakeHome, ".cache", "yakcc", "seed"), { recursive: true });
+    await uninstall(["--target", tmpDir, "--purge"], new CollectingLogger(), {
+      overrideHome: fakeHome,
+    });
+    expect(existsSync(join(fakeHome, ".cache", "yakcc"))).toBe(false);
+    expect(existsSync(join(fakeHome, ".cache"))).toBe(true);
+  });
+
+  it("keeps ~/.cache that init made when something else has written there since", async () => {
+    const fakeHome = join(tmpDir, "fakehome-cache-shared");
+    await setUp(fakeHome);
+    mkdirSync(join(fakeHome, ".cache", "other-tool"), { recursive: true });
+    await uninstall(["--target", tmpDir, "--purge"], new CollectingLogger(), {
+      overrideHome: fakeHome,
+    });
+    expect(existsSync(join(fakeHome, ".cache", "other-tool"))).toBe(true);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // EC-S2-T4 — `--ide <single>` targets one IDE only
 // ---------------------------------------------------------------------------

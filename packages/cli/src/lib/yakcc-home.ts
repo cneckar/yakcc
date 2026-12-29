@@ -9,7 +9,7 @@
  * set up, those `runs.log` names; either counts while its `.yakccrc.json` is still there.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { findProjectRc } from "@yakcc/contracts";
@@ -34,6 +34,35 @@ export function yakccCacheDir(home?: string, env: NodeJS.ProcessEnv = process.en
 }
 
 const projectsFile = (home?: string): string => join(yakccHome(home), "projects");
+
+const madeCacheBaseFile = (home?: string): string => join(yakccHome(home), "made-cache-base");
+
+/**
+ * Before yakcc first writes its cache directory: when the directory that holds it (`~/.cache`, or
+ * `$XDG_CACHE_HOME`) does not exist yet, records that yakcc is making it, so the last
+ * `uninstall --purge` removes it too if it is then empty (lane:c's first-ten-minutes run, the
+ * steward, #1667 12-29 07:45). A directory that was there before is never recorded. Never throws.
+ */
+export function noteCacheBase(home?: string, env: NodeJS.ProcessEnv = process.env): void {
+  try {
+    const base = dirname(yakccCacheDir(home, env));
+    if (existsSync(base)) return;
+    mkdirSync(yakccHome(home), { recursive: true });
+    writeFileSync(madeCacheBaseFile(home), `${base}\n`);
+  } catch {
+    // Not recorded: the purge then leaves that directory, as it always did.
+  }
+}
+
+/** The cache directory's parent when yakcc made it (`noteCacheBase`); read before `~/.yakcc` goes. */
+export function madeCacheBase(home?: string): string | undefined {
+  try {
+    const base = readFileSync(madeCacheBaseFile(home), "utf8").trim();
+    return base === "" ? undefined : base;
+  } catch {
+    return undefined;
+  }
+}
 
 function recorded(home?: string): string[] {
   try {

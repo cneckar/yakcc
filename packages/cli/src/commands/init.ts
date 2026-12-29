@@ -119,7 +119,7 @@ import {
   verifyHooks,
   verifyMcpEntry,
 } from "../lib/verify-hooks.js";
-import { recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
+import { noteCacheBase, recordProject, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
 
 /**
  * The agents yakcc is run in on every change (the steward, #1667 12-28 17:45): "supported". The
@@ -805,6 +805,9 @@ export async function init(
   // for before the registry (refreshNpxPin, #1667 12-24 17:40). An airgapped init asks nothing.
   if (verify && !isAirgapped) refreshNpxPin(targetDir, opts?.runHook);
   const hookChecks = verify ? verifyHooks(targetDir, opts?.runHook) : [];
+
+  // Before anything is downloaded into the cache directory: whether yakcc is making its parent.
+  noteCacheBase(opts?.overrideHome);
 
   // -------------------------------------------------------------------------
   // 7. Seed bootstrap corpus (unless --no-seed)

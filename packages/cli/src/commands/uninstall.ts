@@ -31,16 +31,22 @@
 //   Visibility is via the summary line, not a confirmation gate. Uses rmSync with
 //   { recursive: true, force: true } per C4 (cross-platform path safety).
 
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, rmSync, rmdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Logger } from "../index.js";
 import { removeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { type IdeName, KNOWN_IDE_NAMES, detectInstalledIdes } from "../lib/ide-detect.js";
 import { removeMcpJsonEntry } from "../lib/mcp-config.js";
 import { restoreOriginals } from "../lib/originals.js";
-import { forgetProject, otherProjects, yakccCacheDir, yakccHome } from "../lib/yakcc-home.js";
+import {
+  forgetProject,
+  madeCacheBase,
+  otherProjects,
+  yakccCacheDir,
+  yakccHome,
+} from "../lib/yakcc-home.js";
 import { RC_FILENAME, readRc } from "../lib/yakccrc.js";
 import { removeDiscoverySnippet } from "./discovery-snippet.js";
 import { hooksAiderInstall } from "./hooks-aider-install.js";
@@ -350,12 +356,27 @@ export async function uninstall(
     const others = otherProjects(targetDir, opts?.overrideHome);
     const places = [yakccHome(opts?.overrideHome), yakccCacheDir(opts?.overrideHome)];
     if (others.length === 0) {
+      // The cache directory's parent, when `init` made it: removed after, if it is left empty.
+      const base = madeCacheBase(opts?.overrideHome);
       const removed = places.filter((p) => existsSync(p));
       for (const p of removed) {
         try {
           rmSync(p, { recursive: true, force: true });
         } catch (err) {
           logger.error(`warning: cannot remove ${p}: ${String(err)}`);
+        }
+      }
+      if (
+        base !== undefined &&
+        base === dirname(yakccCacheDir(opts?.overrideHome)) &&
+        existsSync(base) &&
+        readdirSync(base).length === 0
+      ) {
+        try {
+          rmdirSync(base);
+          removed.push(base);
+        } catch (err) {
+          logger.error(`warning: cannot remove ${base}: ${String(err)}`);
         }
       }
       if (removed.length > 0)
