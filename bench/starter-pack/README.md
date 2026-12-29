@@ -2245,6 +2245,18 @@ undefined` to `d: number`: its `switch` over `JitterStrategy` is exhaustive, and
 tests the last case with an `if`, after which the join keeps its `undefined`, which the checker
 does not rule out by narrowing.
 
+**An exhaustive switch is written as one; strict fallbacks recorded at 0 (12-29).** A `switch`
+whose cases each return and that has no `default` is lifted as a run of tests on the name, ending
+in a join of `undefined` for the value no case takes. `exhaustiveSwitches` writes it as the
+`switch` again, where the function lifts to the same graph, so the checker sees that every case
+returns. @nodii/retry's `applyJitter` then type-checks under `--strict`, and
+`EXPECTED_STRICT_FALLBACKS` is empty: `fetch-is-emit.mjs` fails on any fallback from here on. 16
+locks move, the 16 named on #2348 at 12-28 21:18: `applyJitter`; email-validator's 9 roots that
+reach `switch (outcome.kind)` (`editDistance`, `likelyTypoMessage`, `findingReasonCode`,
+`verdictOfFindings`, `validateEmailAddress`, `gatePolicy`, `reviewPolicy`, `toHex`,
+`findingOfStatus`); @orcish/dag `topologicalSort`, `topologicalGenerations` and `redundantEdges`;
+diff `tokenize` and `formatPatch`; @textlint/regexp-string-matcher `createRegExp`.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
