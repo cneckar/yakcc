@@ -638,3 +638,81 @@ describe("a candidate that fails only the session's postconditions (#2634, stewa
     expect(off.text).not.toMatch(/fails your postcondition/);
   });
 });
+
+describe("yakcc_lookup: bytes in examples (#2347, the steward 12-29 18:45)", () => {
+  const unhurried = { YAKCC_LOOKUP_BUDGET_MS: "120000" };
+  // One module that takes bytes and returns bytes, as sha1-digest's did.
+  const bytesIndex = parseModuleIndex({
+    version: 1,
+    model: "test-model",
+    entries: [
+      {
+        id: "lib/reverseBytes",
+        pkg: "lib",
+        sourceFile: "lib/bytes.ts",
+        name: "reverseBytes",
+        text: "lib › reverseBytes(b: Uint8Array) → Uint8Array [entry]\nThe bytes in reverse order.\nno host APIs",
+        closureTokens: 300,
+        closure: ["lib/reverseBytes"],
+      },
+    ],
+    vectors: [[1, 0]],
+    sources: {
+      "lib/reverseBytes":
+        "function reverseBytes(b: Uint8Array): Uint8Array { return Uint8Array.from(b).reverse(); }",
+    },
+  });
+  let loads = 0;
+  const bytesDeps = (): ModuleToolDeps => ({
+    loadIndex: async () => {
+      loads++;
+      return bytesIndex;
+    },
+    embed: async () => ({ vector: Float32Array.from([1, 0]), model: "test-model" }),
+  });
+
+  it("names $bytes in its example text", () => {
+    const tool = makeLookupTool(bytesDeps(), unhurried);
+    const schema = tool.inputSchema as unknown as {
+      properties: { examples: { description: string } };
+    };
+    expect(schema.properties.examples.description).toContain('{ "$bytes": [97, 98, 99] }');
+  });
+
+  it("runs a module that takes bytes on examples written as $bytes, and reuses it", async () => {
+    const r = await ask(makeLookupTool(bytesDeps(), unhurried), {
+      need: "reverse a byte array",
+      examples: [
+        { args: [{ $bytes: [1, 2, 3] }], returns: { $bytes: [3, 2, 1] } },
+        { args: [{ $bytes: [] }], returns: { $bytes: [] } },
+      ],
+    });
+    expect(r.text).toMatch(/^Decision — reuse lib\/reverseBytes: /);
+    expect(r.text).toMatch(/passes 2\/2 of your examples/);
+  });
+
+  it("refuses bytes written in a form the runner does not read, by name, before searching", async () => {
+    loads = 0;
+    const r = await ask(makeLookupTool(bytesDeps(), unhurried), {
+      need: "reverse a byte array",
+      examples: [
+        { args: [{ $type: "Uint8Array", "0": 1, "1": 2 }], returns: [2, 1] },
+        { args: [{ $type: "Uint8Array" }], returns: [] },
+      ],
+    });
+    const body = JSON.parse(r.text) as { error: string; message: string };
+    expect(body.error).toBe("invalid_input");
+    expect(body.message).toMatch(/^examples\[0\]\.args\[0\] is /);
+    expect(body.message).toMatch(/this is not a form the runner reads/);
+    expect(body.message).toContain('{ "$bytes": [97, 98, 99] }');
+    expect(loads).toBe(0);
+  });
+
+  it("refuses even one such example, which would otherwise decide nothing", async () => {
+    const r = await ask(makeLookupTool(bytesDeps(), unhurried), {
+      need: "reverse a byte array",
+      examples: [{ args: [{ $type: "Buffer", data: [1, 2] }], returns: [2, 1] }],
+    });
+    expect(JSON.parse(r.text).error).toBe("invalid_input");
+  });
+});

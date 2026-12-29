@@ -67,6 +67,7 @@ import {
   callMany,
   loadFunction,
   stripTypes,
+  unreadExamples,
   valueKey,
   withArgument,
 } from "../behavior.js";
@@ -3300,7 +3301,7 @@ export type SpecializedRoot =
  * tagged values the runner already decodes.
  */
 export const EXAMPLES_JSON =
-  'Write the examples as JSON, not JavaScript: a line break inside a string as \\n; undefined as { "$type": "undefined" }, NaN as { "$type": "NaN" }, Infinity as { "$type": "Infinity" }, a BigInt as { "$bigint": "123" }.';
+  'Write the examples as JSON, not JavaScript: a line break inside a string as \\n; undefined as { "$type": "undefined" }, NaN as { "$type": "NaN" }, Infinity as { "$type": "Infinity" }, a BigInt as { "$bigint": "123" }, bytes (a Uint8Array or Buffer) as { "$bytes": [97, 98, 99] }. Any other "$type" is refused, not guessed at.';
 
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
@@ -3523,6 +3524,14 @@ export function makeFindModulesTool(
           "invalid_input",
           "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
         );
+      // A value the runner cannot decode is refused by name, before anything runs on it (the
+      // steward, #2347 12-29 18:45): run as a plain object, it fails the module that would do the job.
+      {
+        const unread =
+          unreadExamples(a.examples as ModuleExample[] | undefined) ??
+          unreadExamples(a.heldOut as ModuleExample[] | undefined, "heldOut");
+        if (unread !== null) return error("invalid_input", unread);
+      }
       if (
         a.k !== undefined &&
         (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
