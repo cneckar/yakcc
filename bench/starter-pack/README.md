@@ -2284,7 +2284,7 @@ refused both, so 15 roots were written as module replays. R now drops the header
 read, and binds a getter's key to the name it returns where nothing else writes the key and the name
 is assigned only by the module's own statements before it. 15 locks move, the count stated on #2348
 at 00:43: email-validator 12, `@aegenet/belt-crc32` `l` and `@js-fns/xxhash`'s two, none a replay
-now. email-validator's `index.cjs` roots go from 1,103–1,150 lines to about 700.
+now. email-validator's `index.cjs` roots go from 1,103–1,150 lines to 700–747.
 
 ## Recall by a description (#1309)
 
