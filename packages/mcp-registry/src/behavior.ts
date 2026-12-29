@@ -160,6 +160,185 @@ export function unreadExamples(
   return null;
 }
 
+/**
+ * Deterministic web globals the sandbox offers (the steward, #1667 12-29 20:25): TextEncoder (with
+ * encodeInto), TextDecoder (UTF-8, fatal and ignoreBOM), atob and btoa. Written in JS and run in the
+ * sandbox's own realm, so no host object crosses in (a host constructor would hand the code the
+ * outer realm's Function). Checked against Node's own in behavior.test.ts. 13 of set 5's pinned
+ * roots did not load without TextEncoder, so a lookup could not decide on them by running them.
+ */
+export const SHIMS = String.raw`
+// Deterministic web globals, written in JS so they live in the sandbox's own realm.
+(function (g) {
+  "use strict";
+  // Code points of a string, with an unpaired surrogate as U+FFFD (as TextEncoder does).
+  function codePoint(s, i) {
+    var c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length) {
+      var d = s.charCodeAt(i + 1);
+      if (d >= 0xdc00 && d <= 0xdfff) return [0x10000 + ((c - 0xd800) << 10) + (d - 0xdc00), 2];
+    }
+    if (c >= 0xd800 && c <= 0xdfff) return [0xfffd, 1];
+    return [c, 1];
+  }
+  function utf8(cp, out) {
+    if (cp < 0x80) out.push(cp);
+    else if (cp < 0x800) out.push(0xc0 | (cp >> 6), 0x80 | (cp & 63));
+    else if (cp < 0x10000) out.push(0xe0 | (cp >> 12), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+    else
+      out.push(0xf0 | (cp >> 18), 0x80 | ((cp >> 12) & 63), 0x80 | ((cp >> 6) & 63), 0x80 | (cp & 63));
+  }
+  function TextEncoder() {
+    if (!(this instanceof TextEncoder)) throw new TypeError("Constructor TextEncoder requires 'new'");
+  }
+  Object.defineProperty(TextEncoder.prototype, "encoding", { get: function () { return "utf-8"; } });
+  TextEncoder.prototype.encode = function (input) {
+    var s = input === undefined ? "" : String(input);
+    var out = [];
+    for (var i = 0; i < s.length; ) {
+      var r = codePoint(s, i);
+      utf8(r[0], out);
+      i += r[1];
+    }
+    return new Uint8Array(out);
+  };
+  TextEncoder.prototype.encodeInto = function (input, dest) {
+    if (!(dest instanceof Uint8Array)) throw new TypeError("The \"dest\" argument must be an instance of Uint8Array.");
+    var s = String(input);
+    var read = 0;
+    var written = 0;
+    for (var i = 0; i < s.length; ) {
+      var r = codePoint(s, i);
+      var bytes = [];
+      utf8(r[0], bytes);
+      if (written + bytes.length > dest.length) break;
+      for (var j = 0; j < bytes.length; j++) dest[written++] = bytes[j];
+      i += r[1];
+      read += r[1];
+    }
+    return { read: read, written: written };
+  };
+
+  function TextDecoder(label, options) {
+    if (!(this instanceof TextDecoder)) throw new TypeError("Constructor TextDecoder requires 'new'");
+    var l = label === undefined ? "utf-8" : String(label).trim().toLowerCase();
+    if (l !== "utf-8" && l !== "utf8" && l !== "unicode-1-1-utf-8")
+      throw new RangeError('The "' + label + '" encoding is not supported');
+    this._fatal = !!(options && options.fatal);
+    this._ignoreBOM = !!(options && options.ignoreBOM);
+  }
+  Object.defineProperty(TextDecoder.prototype, "encoding", { get: function () { return "utf-8"; } });
+  Object.defineProperty(TextDecoder.prototype, "fatal", { get: function () { return this._fatal; } });
+  Object.defineProperty(TextDecoder.prototype, "ignoreBOM", { get: function () { return this._ignoreBOM; } });
+  TextDecoder.prototype.decode = function (input) {
+    var b;
+    if (input === undefined) b = new Uint8Array(0);
+    else if (input instanceof ArrayBuffer) b = new Uint8Array(input);
+    else if (ArrayBuffer.isView(input)) b = new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    else throw new TypeError('The "input" argument must be an instance of ArrayBuffer or ArrayBufferView.');
+    var fatal = this._fatal;
+    var out = "";
+    var cps = [];
+    var flush = function () {
+      out += String.fromCodePoint.apply(null, cps);
+      cps = [];
+    };
+    var bad = function () {
+      if (fatal) throw new TypeError("The encoded data was not valid for encoding utf-8");
+      cps.push(0xfffd);
+    };
+    // The WHATWG UTF-8 decoder: each maximal ill-formed subpart becomes one U+FFFD.
+    var i = 0;
+    var n = b.length;
+    while (i < n) {
+      var x = b[i];
+      if (x < 0x80) {
+        cps.push(x);
+        i++;
+      } else {
+        var need;
+        var lower = 0x80;
+        var upper = 0xbf;
+        var cp;
+        if (x >= 0xc2 && x <= 0xdf) { need = 1; cp = x & 0x1f; }
+        else if (x >= 0xe0 && x <= 0xef) {
+          need = 2; cp = x & 0xf;
+          if (x === 0xe0) lower = 0xa0;
+          if (x === 0xed) upper = 0x9f;
+        } else if (x >= 0xf0 && x <= 0xf4) {
+          need = 3; cp = x & 0x7;
+          if (x === 0xf0) lower = 0x90;
+          if (x === 0xf4) upper = 0x8f;
+        } else { bad(); i++; continue; }
+        var j = 1;
+        var ok = true;
+        for (; j <= need; j++) {
+          var y = b[i + j];
+          if (i + j >= n || y < lower || y > upper) { ok = false; break; }
+          lower = 0x80;
+          upper = 0xbf;
+          cp = (cp << 6) | (y & 0x3f);
+        }
+        if (ok) { cps.push(cp); i += need + 1; }
+        else { bad(); i += j; }
+      }
+      if (cps.length > 4096) flush();
+    }
+    flush();
+    if (!this._ignoreBOM && out.charCodeAt(0) === 0xfeff) out = out.slice(1);
+    return out;
+  };
+
+  var B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function invalid(msg) {
+    var e = new Error(msg);
+    e.name = "InvalidCharacterError";
+    return e;
+  }
+  function btoa(input) {
+    if (arguments.length === 0) throw new TypeError('The "data" argument must be specified');
+    var s = String(input);
+    var out = "";
+    for (var i = 0; i < s.length; i += 3) {
+      var a = s.charCodeAt(i);
+      var b2 = i + 1 < s.length ? s.charCodeAt(i + 1) : -1;
+      var c = i + 2 < s.length ? s.charCodeAt(i + 2) : -1;
+      if (a > 255 || b2 > 255 || c > 255) throw invalid("Invalid character");
+      out += B64[a >> 2];
+      out += B64[((a & 3) << 4) | (b2 < 0 ? 0 : b2 >> 4)];
+      out += b2 < 0 ? "=" : B64[((b2 & 15) << 2) | (c < 0 ? 0 : c >> 6)];
+      out += c < 0 ? "=" : B64[c & 63];
+    }
+    return out;
+  }
+  function atob(input) {
+    if (arguments.length === 0) throw new TypeError('The "data" argument must be specified');
+    var s = String(input).replace(/[\t\n\f\r ]/g, "");
+    if (s.length % 4 === 0) s = s.replace(/==?$/, "");
+    if (s.length % 4 === 1 || /[^A-Za-z0-9+/]/.test(s)) throw invalid("The string to be decoded is not correctly encoded.");
+    var out = "";
+    var buf = 0;
+    var bits = 0;
+    for (var i = 0; i < s.length; i++) {
+      buf = (buf << 6) | B64.indexOf(s[i]);
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        out += String.fromCharCode((buf >> bits) & 255);
+      }
+    }
+    return out;
+  }
+  var define = function (name, value) {
+    Object.defineProperty(g, name, { value: value, writable: true, configurable: true, enumerable: false });
+  };
+  define("TextEncoder", TextEncoder);
+  define("TextDecoder", TextDecoder);
+  define("btoa", btoa);
+  define("atob", atob);
+})(globalThis);
+`;
+
 // Probe values and argument patterns (identical to bench/B12-need-to-code/harness/cards.mjs).
 type Tagged = unknown;
 const P: Record<string, readonly Tagged[]> = {
@@ -407,6 +586,7 @@ export function loadFunction(
   if (!pick || !/^[A-Za-z_$][\w$]*$/.test(pick)) throw new Error("no function found in the code");
   const context = vm.createContext({});
   vm.runInContext(CODEC, context);
+  vm.runInContext(SHIMS, context);
   // A C closure's memory helpers, for the C adapter (#2130): bytes in, bytes out.
   vm.runInContext(
     `globalThis.__fn = (function(){ ${js}\n; if (typeof ykBytes === "function" && typeof ykRead === "function") globalThis.__ykC = { put: ykBytes, read: ykRead }; return typeof ${pick} === "function" ? ${pick} : undefined; })();`,
@@ -987,6 +1167,7 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
     try {
       const context = vm.createContext({});
       vm.runInContext(CODEC, context);
+      vm.runInContext(SHIMS, context);
       const loaded = new Map<string, { exports: unknown; __picked?: Record<string, unknown> }>();
       const load = (path: string): { exports: unknown; __picked?: Record<string, unknown> } => {
         const hit = loaded.get(path);
