@@ -1,0 +1,513 @@
+{
+  "frozen": {
+    "commit": "b2dde507a896a0203733bb9b3b9152bc58224699",
+    "pin": "starter-pack-2026-12-28-bed8d5fc5998",
+    "roots": 200
+  },
+  "arms": [
+    "change",
+    "main-2749d2b6",
+    "plain"
+  ],
+  "perArm": {
+    "change": {
+      "job": {
+        "done": 214,
+        "runs": 240,
+        "rate": 0.8916666666666667,
+        "over": "the 8 fit tasks not by-hand-sized",
+        "bar": 0.85
+      },
+      "jobAllFit": {
+        "done": 310,
+        "runs": 360,
+        "rate": 0.8611111111111112
+      },
+      "jobByHand": {
+        "done": 96,
+        "runs": 120,
+        "rate": 0.8
+      },
+      "part": 0,
+      "wrongReuse": 13,
+      "wrongReuseOnNearVariants": 12,
+      "fetchesAfterCheck": {
+        "all": 0,
+        "notDoingTheJob": 0
+      },
+      "pass": 1,
+      "plainPass": 0.9814814814814815,
+      "passBar": 0.9714814814814815,
+      "met": false
+    },
+    "main-2749d2b6": {
+      "job": {
+        "done": 213,
+        "runs": 240,
+        "rate": 0.8875,
+        "over": "the 8 fit tasks not by-hand-sized",
+        "bar": 0.85
+      },
+      "jobAllFit": {
+        "done": 318,
+        "runs": 360,
+        "rate": 0.8833333333333333
+      },
+      "jobByHand": {
+        "done": 105,
+        "runs": 120,
+        "rate": 0.875
+      },
+      "part": 0,
+      "wrongReuse": 16,
+      "wrongReuseOnNearVariants": 15,
+      "fetchesAfterCheck": {
+        "all": 0,
+        "notDoingTheJob": 0
+      },
+      "pass": 1,
+      "plainPass": 0.9814814814814815,
+      "passBar": 0.9714814814814815,
+      "met": false
+    }
+  },
+  "perTask": {
+    "sha1-digest": {
+      "change": {
+        "runs": 30,
+        "job": 5,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 25,
+          "reuse": 4,
+          "none": 1
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 6,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 22,
+          "reuse": 6,
+          "none": 2
+        }
+      }
+    },
+    "md5-digest": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 30
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 30
+        }
+      }
+    },
+    "xxh64-bytes": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 30
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 30
+        }
+      }
+    },
+    "xxh32-text": {
+      "change": {
+        "runs": 30,
+        "job": 29,
+        "part": 0,
+        "wrongReuse": 1,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 29,
+          "reuse": 1
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 29,
+        "part": 0,
+        "wrongReuse": 1,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 30
+        }
+      }
+    },
+    "email-tld-check": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 20,
+          "no lookup": 10
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 15,
+          "no lookup": 15
+        }
+      }
+    },
+    "object-detailed-diff": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 16,
+          "no lookup": 14
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 28,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 14,
+          "reuse": 14,
+          "unverified": 2
+        }
+      }
+    },
+    "slug-german": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      }
+    },
+    "unified-patch-text": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 26,
+          "no lookup": 4
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 28,
+          "no lookup": 2
+        }
+      }
+    },
+    "set-cookie-header": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 30
+        }
+      }
+    },
+    "uuid-version": {
+      "change": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 26,
+          "no lookup": 4
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 30,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 20,
+          "no lookup": 10
+        }
+      }
+    },
+    "truncate-suffix": {
+      "change": {
+        "runs": 30,
+        "job": 17,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 17,
+          "none": 10,
+          "unverified": 3
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 22,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 6,
+          "reuse": 22,
+          "unverified": 2
+        }
+      }
+    },
+    "dedent-block": {
+      "change": {
+        "runs": 30,
+        "job": 19,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "check": 8,
+          "reuse": 19,
+          "none": 1,
+          "unverified": 2
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": 23,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "reuse": 23,
+          "unverified": 2,
+          "none": 5
+        }
+      }
+    },
+    "cron-field-values": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 6,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 3,
+          "none": 21,
+          "unverified": 6
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 11,
+        "pass": 30,
+        "decisions": {
+          "none": 14,
+          "no lookup": 8,
+          "unverified": 8
+        }
+      }
+    },
+    "slug-ascii": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 19,
+          "none": 11
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "none": 13,
+          "unverified": 17
+        }
+      }
+    },
+    "truncate-words": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 16,
+          "none": 14
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 15,
+          "none": 15
+        }
+      }
+    },
+    "gmail-only-key": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 1,
+        "pass": 30,
+        "decisions": {
+          "unverified": 30
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 30
+        }
+      }
+    },
+    "iso-weekday": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 5,
+        "pass": 30,
+        "decisions": {
+          "no lookup": 5,
+          "check": 18,
+          "unverified": 7
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 4,
+        "pass": 30,
+        "decisions": {
+          "unverified": 8,
+          "check": 18,
+          "no lookup": 4
+        }
+      }
+    },
+    "soundex-code": {
+      "change": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 24,
+          "none": 6
+        }
+      },
+      "main-2749d2b6": {
+        "runs": 30,
+        "job": null,
+        "part": 0,
+        "wrongReuse": 0,
+        "pass": 30,
+        "decisions": {
+          "unverified": 24,
+          "none": 6
+        }
+      }
+    }
+  },
+  "spendOverPlain": {
+    "change": 1.2518055197806255,
+    "main-2749d2b6": 1.2566997782165648
+  }
+}
