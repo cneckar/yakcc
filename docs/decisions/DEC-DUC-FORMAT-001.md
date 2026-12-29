@@ -294,3 +294,12 @@ It is not the heap-chain defect above: no order between operations is involved, 
 2. It rebinds every name the lift knows holds the same object.
 
 Option 1 is the smaller rule, and it makes the two forms one graph whichever name they write through. Either changes the identity of every graph with a member store on a held name, so it waits for the version that the heap-chain fix waits for.
+
+**Measured 12-29, on a branch, against 7 of duc's 226 test files** (`lift`, `lift-semantics`, `emit-ts`, `emit-lift-back`, `emit-ts-strict`, `by-meaning`, `canonical`; 405 tests). Neither option is ready as written:
+
+| | Both forms one graph | Under that option | Fails |
+|---|---|---|---|
+| Option 1 | yes, the copy form's identity (`da8d78ef…`; `68f1e77f…`) | `return o` after `o.v = n` returns the object before the store, so the graph no longer says `n` reaches the result; the emitter writes a copy for a direct store too | 3: two influence tests in `lift.test.ts`, one in `emit-ts.test.ts` |
+| Option 2 | yes, the direct form's identity (`1b6668be…`; `baf61f93…`), so text that stores on the name keeps its graph | the emitter writes a store whose object keeps its old value through a copy (a cell written as `{ value }`), and that copy now rebinds the name too | 17 round trips in `emit-ts.test.ts` and `lift-semantics.test.ts` |
+
+It is also wider than a copy. On main, `(o).v = n` lifts to another graph than `o.v = n` (`5361e09a…` and `f45fc9aa…`), since only a store through a bare name rebinds it. Option 2 leaves that difference, and the emitter would be left to use it as its way to write a store that rebinds nothing. Only option 1 takes the name a store is written through out of identity. It needs influence to follow the heap token from a store to the reads ordered after it, and the emitter to write a store on the name. That is the version's first work after the tag (steward, #1667, 09:45 UTC 12-29).
