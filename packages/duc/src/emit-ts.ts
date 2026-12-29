@@ -1446,7 +1446,22 @@ function emitFunction(
       if (!ok || lets.length + starts.length !== 1 || members.some((v) => find(v) !== root)) {
         // Not one variable: the first value keeps the name and the rest take the emitter's, as
         // where the source gives a name once, so a name that repeats never reads worse (#2348).
+        // A value made in a loop or an arm that holds none of the name's others, and that none
+        // of theirs holds, keeps it too: each is declared where no other is seen (the `deg` of
+        // two loops, @orcish/dag's `kahn`, #2348).
         variables.set(members[0] as ValueId, name);
+        // Where each is declared: a carry before its loop, a join before its choice.
+        const regionOf = (v: ValueId): string | undefined =>
+          carryAt.get(v)?.loop.region ?? joinAt.get(v)?.node.region ?? producer.get(v)?.region;
+        for (const v of members.slice(1)) {
+          const r = regionOf(v);
+          if (r === undefined || carryAt.has(v) || taken.has(v)) continue;
+          if (inline.has(producer.get(v)?.id ?? "")) continue;
+          const apart = members.every(
+            (o) => o === v || (!isPrefix(regionOf(o), r) && !isPrefix(r, regionOf(o))),
+          );
+          if (apart && !captured(v)) variables.set(v, name);
+        }
         continue;
       }
       for (const v of starts) declaredAs.set(v, "let");
