@@ -34,7 +34,7 @@ export const READABLE_SOURCES = [
 ] as const;
 
 /** sha256 of READABLE_SOURCES' contents, in order (scripts/readable-version.mjs). */
-export const READABLE_VERSION = "bd0044e6905ce15c4930206720e04d8b704b8b4d66a3c288e0bbdf906d5f3910";
+export const READABLE_VERSION = "1e49d7f4fb82f3fac859c22b06bcb840d678c7533ccabaef5ab1628a62436f5a";
 
 /**
  * The key of a root's readable text: what the readable passes read (the root's name, the raw
