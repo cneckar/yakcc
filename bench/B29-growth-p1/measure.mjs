@@ -33,6 +33,8 @@ const { values } = parseArgs({
     "select-only": { type: "boolean" },
     // Admit as the starter pack does (200 calls), as the 12-28 results were.
     "pack-budget": { type: "boolean" },
+    // P1's contribution path (#2793): only an admitted root with no equivalent stored enters.
+    promote: { type: "boolean" },
   },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
@@ -201,6 +203,43 @@ function tool(name, args) {
     return JSON.parse(run.stdout);
   } catch {
     return `ERROR ${firstLine(run.stderr) ?? run.status}`;
+  }
+}
+
+/**
+ * What enters the registry from one session (P1, #2793): the package's catalog rows and behavior
+ * fingerprints cut down to `ids`, the roots promoted. Those two are what a later lookup and
+ * duplicate check read (`listRootNames`, `listBehavior`), so a root left out cannot be found,
+ * reused or matched. Its graph stays stored, content-addressed, for the roots whose closures call it.
+ */
+function promote(pkg, ids) {
+  const script = `
+    const { openRegistry } = await import(${JSON.stringify(pathToFileURL(join(REPO, "packages", "registry", "dist", "index.js")).href)});
+    const [path, pkg, ids] = JSON.parse(process.argv[1]);
+    const keep = new Set(ids);
+    const reg = await openRegistry(path);
+    try {
+      const rows = await reg.listRootNames(pkg);
+      await reg.replaceRootNames(pkg, rows.filter((r) => keep.has(r.id)));
+      const [fragment] = (await reg.listBehavior?.(pkg)) ?? [];
+      const entries = fragment === undefined ? [] : JSON.parse(fragment.entries);
+      const kept = entries.filter((e) => keep.has(e.id));
+      if (fragment !== undefined)
+        await reg.replaceBehavior(pkg, kept.length === 0 ? null : { ...fragment, entries: JSON.stringify(kept) });
+      const after = await reg.listRootNames(pkg);
+      process.stdout.write(JSON.stringify({ catalog: [rows.length, after.length], behavior: [entries.length, kept.length] }));
+    } finally {
+      await reg.close();
+    }`;
+  const run = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", script, JSON.stringify([registryPath, pkg, ids])],
+    { cwd: project, env: toolEnv, encoding: "utf8", timeout: 300_000 },
+  );
+  try {
+    return JSON.parse(run.stdout);
+  } catch {
+    return { error: firstLine(run.stderr) ?? String(run.status) };
   }
 }
 
@@ -459,6 +498,28 @@ for (const s of sessions) {
       raw: parsed === undefined ? undefined : dup.slice(0, 3000),
     };
   }
+
+  // 4. With --promote, what enters (P1, #2793): an admitted root whose duplicate check ran and
+  // found no equivalent already stored, other than itself. A root with one is linked to it (the
+  // check recorded the link) and is not added as a twin; a refused one is listed with its stage.
+  if (values.promote) {
+    for (const p of row.perRoot) {
+      const twin = p.duplicates.neighbors.find(
+        (n) => n.verdict === "equivalent" && n.id !== p.root,
+      );
+      p.promoted = p.admitted && p.duplicates.error === undefined && twin === undefined;
+      if (!p.promoted)
+        p.notPromoted = !p.admitted
+          ? `refused at ${p.refused.stage}`
+          : p.duplicates.error !== undefined
+            ? "the duplicate check did not run"
+            : `equivalent to ${twin.id}`;
+    }
+    row.promote = promote(
+      s.pkg,
+      row.perRoot.filter((p) => p.promoted).map((p) => p.root.slice(s.pkg.length + 1)),
+    );
+  }
   results.push(row);
   console.log(
     JSON.stringify({
@@ -476,6 +537,7 @@ for (const s of sessions) {
       dups: row.perRoot.flatMap((p) =>
         p.duplicates.neighbors.map((n) => `${p.name}~${n.id}:${n.verdict}`),
       ),
+      ...(row.promote ? { promote: row.promote } : {}),
     }),
   );
 }

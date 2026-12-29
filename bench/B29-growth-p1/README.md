@@ -46,6 +46,13 @@ The registry is what a user starts with: `yakcc init --local` in a fresh git rep
    - An admitted root keeps a sample of its agreed calls as its tests (`tests.json` beside its emit in the work directory), each call once, at most 200, taken in turn from each distinct answer, so the most common answer cannot fill the set. The row records `tests` and `answers`.
 
    `--pack-budget` admits as the pack does, as the 12-28 results below were measured.
+
+5. **With `--promote`, only what passes enters** (P1, #2793). A root stays in the registry's catalog, with its behavior fingerprint, only if it is admitted, its duplicate check ran, and no `equivalent` other than itself is already stored. Otherwise the row says why (`notPromoted`):
+   - `refused at <stage>`;
+   - `equivalent to <root>`: the duplicate check has recorded the link to the stored root, and no twin is added;
+   - `the duplicate check did not run`.
+
+   The catalog and the fingerprints are what a later lookup and duplicate check read (`listRootNames`, `listBehavior`), so a root left out cannot be found, reused or matched. Its graph stays stored, content-addressed, because a promoted root's closure may call it.
 4. **`yakcc_check_duplicates`** runs on each root, with the session's code, the root's name, the need as its description, and the stored root. Equivalent and near neighbors are recorded as links, as the tool records them for a user. We note whether each neighbor is a starter-pack root or an earlier session's.
 
 ## Results
@@ -102,3 +109,22 @@ The full report is on #2793. In short:
 **Duplicate check:** 49 roots also list themselves, the root it is stored under, as `equivalent`.
 - The measure checks after storing, and the tool recognises the root as the caller's own, so it records no link (`unrecorded`: "it is your own root").
 - Those 49 rows, the same count as in this morning's runs, are not counted in the figures here.
+
+### 12-28 night, P1's contribution path (`results/promote.json`)
+
+The same run as above (the same code, the same 30 sessions), with `--promote`.
+
+P1's bar in #2793: "on a 10-project dry run, every stored atom passes admission or is listed with why not, and no duplicate pair is stored." **Met:**
+- **33 of 56 roots enter the registry.** Each is admitted, with no equivalent stored before it.
+- **The 23 left out are each listed with the reason:**
+  - 3 refused, at the stages above;
+  - 20 equivalent to a root already stored: 15 to the earlier session's function for the same task, and 5 to another task's (a `levenshtein`, a luhn check, a `utf8Bytes`).
+- **Duplicate pairs among the 33: 0.** In the run above, without `--promote`, 21 admitted roots were stored beside an equivalent.
+
+**What it does to the lookup:** one decision changes. s25's lookup decided `reuse` on s10's `solve`, which admission refuses at strict. With `--promote`, s10's `solve` is not in the catalog, and s25's lookup decides `none`.
+- The other changed rows name the root kept in place of its twin. For example, s27 reuses s06's `levenshtein` where it also named s12's `solve`, and s29 reuses s07's luhn check where it also named s14's and s22's.
+- So sessions whose lookup names an earlier session's code for the same task fall from 15 to 12: s25, and s27 and s29, which still reuse the equivalent root kept.
+
+**What it does not do:**
+- A left-out root's graph is still stored, for the closures that call it. Search by a function's own code (`yakcc_resolve`) was not measured here.
+- `yakcc shave` itself still stores everything. This is the run's admission path, not the CLI's.

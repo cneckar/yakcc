@@ -6,10 +6,12 @@ import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import {
   exportedInPlace,
+  genericsImplemented,
   markersOmitted,
   markersRestored,
   readableText,
 } from "./emit-ts-readable.js";
+import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
 
@@ -162,5 +164,43 @@ describe("markersOmitted: the shave's statement marker leaves the text (the stew
   it("leaves `void 0;` that is not followed by a function-bound const", () => {
     const other = "void 0;\nconst n = 1;\nvoid 0;\nconst f = () => n;\n";
     expect(markersOmitted(other, other)).toBe("void 0;\nconst n = 1;\nconst f = () => n;\n");
+  });
+});
+
+describe("genericsImplemented: a generic export the checker cannot prove (#2348, the miss on #2763)", () => {
+  // parse-ms's shape: the body builds the result from a value of the bound, not of `T`.
+  const text = [
+    "type Parts<T extends number | bigint = number> = { whole: T; };",
+    "function wholeNumber(n: number) {",
+    "  return { whole: Math.trunc(n) };",
+    "}",
+    "function parse<T extends number | bigint>(value: T, label?: string): Parts<T> {",
+    '  if ("number" === typeof value) {',
+    "    return wholeNumber(value);",
+    "  }",
+    '  throw new TypeError("not a number");',
+    "}",
+    "export { parse };",
+    "",
+  ].join("\n");
+
+  it("writes the declared signature as an overload over an implementation typed as the contract is", () => {
+    const out = genericsImplemented(text);
+    expect(out).toContain(
+      "function parse<T extends number | bigint>(value: T, label?: string): Parts<T>;\n" +
+        "function parse(value: unknown, label?: unknown): unknown {\n",
+    );
+    expect(() => strictTypeScript(text)).toThrow(StrictTypeScriptError);
+    expect(() => strictTypeScript(out)).not.toThrow();
+  });
+
+  it("leaves a function with no type parameters, one not exported, one with a default, one already overloaded", () => {
+    for (const other of [
+      "function f(x: number): number {\n  return x;\n}\nexport { f };\n",
+      "function g<T>(x: T): T {\n  return x;\n}\n",
+      "function h<T>(x: T, n = 1): T {\n  return x;\n}\nexport { h };\n",
+      "function k<T>(x: T): T;\nfunction k(x: unknown): unknown {\n  return x;\n}\nexport { k };\n",
+    ])
+      expect(genericsImplemented(other)).toBe(other);
   });
 });

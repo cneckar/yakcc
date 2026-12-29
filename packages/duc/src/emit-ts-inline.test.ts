@@ -1097,6 +1097,48 @@ describe("a result carried with a flag is written as the returns it was lifted f
     sameGraph(text, out);
   });
 
+  it("an else arm left one `if` only once its condition is written in place is written `else if` (parse-ms)", () => {
+    const text = [
+      "function whole(ms) {",
+      "  return Math.trunc(ms);",
+      "}",
+      "function big(ms) {",
+      "  return ms / 1000n;",
+      "}",
+      "function parse(ms) {",
+      "  const kind = typeof ms;",
+      "  let $v4$;",
+      "  let $v26$;",
+      '  if ("number" === kind) {',
+      "    const ok = Number.isFinite(ms);",
+      "    let $v23$ = undefined;",
+      "    if (ok) {",
+      "      $v23$ = whole(ms);",
+      "    }",
+      "    $v4$ = $v23$;",
+      "    $v26$ = ok ? true : false;",
+      "  } else {",
+      '    const $v15 = kind === "bigint";',
+      "    let $v14$ = undefined;",
+      "    if ($v15) {",
+      "      $v14$ = big(ms);",
+      "    }",
+      "    $v4$ = $v14$;",
+      "    $v26$ = $v15 ? true : false;",
+      "  }",
+      "  if (!$v26$) {",
+      '    throw new TypeError("no");',
+      "  }",
+      "  return $v4$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/\$v(4|14|15|23|26)/);
+    expect(out).toContain('} else if (kind === "bigint") {\n    return big(ms);\n  }');
+    sameGraph(text, out);
+  });
+
   it("not a flag read anywhere else, or an arm whose code after the return is not under the flag", () => {
     for (const text of [
       // The flag is read again.
