@@ -8,7 +8,7 @@ import type { ModuleEntry } from "@yakcc/discovery-search";
 import { openRegistry } from "@yakcc/registry";
 import { describe, expect, it } from "vitest";
 import { card, writtenInsteadLine } from "./tools/lookup.js";
-import { localRoots } from "./tools/modules.js";
+import { linkInputs, localRoots } from "./tools/modules.js";
 import { WRITTEN_INSTEAD_CHECKER, checkWrittenInstead } from "./written-instead.js";
 
 // The steward's example: months from 0 and Sunday 0, against months from 1 and Sunday 7.
@@ -257,5 +257,16 @@ describe("the lookup card shows a verified link (#2793 P5 (3))", () => {
       if (before === undefined) Reflect.deleteProperty(process.env, "YAKCC_REGISTRY_PATH");
       else process.env.YAKCC_REGISTRY_PATH = before;
     }
+  });
+
+  it("gives the distinguishing run the links' examples first, of the right arity, once each", () => {
+    const e = entry([
+      note,
+      { ...note, id: "b@1/x.js#x" },
+      { ...note, example: [1, 2] },
+      { id: "s", reason: "too-large" },
+    ]);
+    expect(linkInputs([e, undefined, e], 3)).toEqual([[2024, 1, 7]]);
+    expect(linkInputs([e], 2)).toEqual([[1, 2]]);
   });
 });

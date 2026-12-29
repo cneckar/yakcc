@@ -1598,6 +1598,28 @@ let cachedEmbedder:
   | Promise<{ embed(t: string): Promise<Float32Array>; modelId: string }>
   | undefined;
 
+/**
+ * The examples of the verified written-instead-of links on these entries (#2793 P5 (3)), each an
+ * argument list of the given arity, once each: inputs known to tell two atoms apart, which the
+ * distinguishing run tries before the generated ones.
+ */
+export function linkInputs(
+  entries: readonly (ModuleEntry | undefined)[],
+  arity: number,
+): unknown[][] {
+  const seen = new Set<string>();
+  const out: unknown[][] = [];
+  for (const e of entries)
+    for (const w of e?.writtenInstead ?? []) {
+      if (w.example === undefined || w.example.length !== arity) continue;
+      const k = JSON.stringify(w.example);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push([...w.example]);
+    }
+  return out;
+}
+
 /** A root of the registry's catalog, as GET /v1/roots serves it (#1657). */
 export interface ServedRoot {
   readonly pkg: string;
@@ -3766,7 +3788,15 @@ export function makeFindModulesTool(
           ) {
             const { picked, tried } = distinguish(
               new Map(among.map((id) => [id, loadedById.get(id) as Loaded])),
-              generateInputs(examples, spec?.inputs),
+              [
+                // A written-instead-of link's example first (#2793 P5 (3)): an input already shown
+                // to tell an atom apart from one written instead of it.
+                ...linkInputs(
+                  among.map((id) => hits.find((h) => h.entry.id === id)?.entry),
+                  examples[0]?.args.length ?? 0,
+                ),
+                ...generateInputs(examples, spec?.inputs),
+              ],
             );
             if (picked.length > 0) distinguishAsk = picked;
             else if (tried > 0) {
