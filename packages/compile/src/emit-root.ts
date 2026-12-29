@@ -377,6 +377,20 @@ function setsMembersOf(g: DucGraph, name: string): boolean {
   // `crc32.signed = function …`): the declared value is a member write's result.
   if (read?.kind === "op" && read.label !== ".value=" && /^\.[^=]+=$/.test(read.label ?? ""))
     return true;
+  // From graph format 8 a store rebinds no name: the declared value is the function itself, and the
+  // member write takes it as its object (its first input).
+  const declared = at < 0 ? undefined : declares.inputs[at];
+  if (
+    declared !== undefined &&
+    g.nodes.some(
+      (n) =>
+        n.kind === "op" &&
+        n.label !== ".value=" &&
+        /^\.[^=]+=$/.test(n.label ?? "") &&
+        n.inputs[0] === declared,
+    )
+  )
+    return true;
   // The binding's cell: what its declared value is read from (`.value` of the cell).
   if (read?.kind !== "op" || read.label !== ".value") return false;
   const cell = read.inputs[0];
