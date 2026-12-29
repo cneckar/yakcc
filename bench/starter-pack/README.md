@@ -2226,6 +2226,37 @@ after it. `selfAssignments` removes the statement where the function lifts to th
 locks move: uuid `updateV7State` and `updateV1State`, @tinyhttp/cookie `serialize`, diff `tokenize`
 and `formatPatch`.
 
+**A fallback is a strict refusal (12-28).** The steward's ruling (#1667, 12-28 19:45): one check,
+read by `emit-check.mjs`, `readable.mjs` and `fetch-is-emit.mjs` alike, bar 0, recorded at whatever
+it reads and flipped to 0 when it reads 0. Where `tsc --strict` refuses the readable text and its
+generic exports written as overloads, `emit --strict` writes a fallback: the text without its joins
+written as returns, `any` on the join `let`s the checker cannot type, or, where that is refused too,
+the emitter's text. (The paragraph above says the file went back to the emitter's text; for the six
+roots of the pin it was the first of these, #1667 12-28 20:20.) `emit --strict` now says so on a
+line of its own, `strict fallback: <file> is written without the readable rewrites tsc --strict
+refuses: <the checker's error>`, and the three scripts read that line (`strict-fallback.mjs`):
+`emit-check.mjs` fails a root's strict stage on it, `readable.mjs` counts `strictFallbacks` against
+a bar of 0 (`bars.typeChecks`), and `fetch-is-emit.mjs`, which the nightly runs over the pack, says
+the count and fails where the roots that fall back are not the ones recorded in
+`EXPECTED_STRICT_FALLBACKS`. **Recorded at 1:** with the generic-return overloads and the
+self-assignment pass, 199 of the 200 roots emit their readable text under `--strict`, measured on
+the fresh shave of the 58 packages; @nodii/retry's `applyJitter` falls back, TS2322 `number |
+undefined` to `d: number`: its `switch` over `JitterStrategy` is exhaustive, and the lifted text
+tests the last case with an `if`, after which the join keeps its `undefined`, which the checker
+does not rule out by narrowing.
+
+**An exhaustive switch is written as one; strict fallbacks recorded at 0 (12-29).** A `switch`
+whose cases each return and that has no `default` is lifted as a run of tests on the name, ending
+in a join of `undefined` for the value no case takes. `exhaustiveSwitches` writes it as the
+`switch` again, where the function lifts to the same graph, so the checker sees that every case
+returns. @nodii/retry's `applyJitter` then type-checks under `--strict`, and
+`EXPECTED_STRICT_FALLBACKS` is empty: `fetch-is-emit.mjs` fails on any fallback from here on. 16
+locks move, the 16 named on #2348 at 12-28 21:18: `applyJitter`; email-validator's 9 roots that
+reach `switch (outcome.kind)` (`editDistance`, `likelyTypoMessage`, `findingReasonCode`,
+`verdictOfFindings`, `validateEmailAddress`, `gatePolicy`, `reviewPolicy`, `toHex`,
+`findingOfStatus`); @orcish/dag `topologicalSort`, `topologicalGenerations` and `redundantEdges`;
+diff `tokenize` and `formatPatch`; @textlint/regexp-string-matcher `createRegExp`.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

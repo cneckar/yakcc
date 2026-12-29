@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { graphIdentity } from "./canonical.js";
 import {
+  type StrictReport,
   exportedInPlace,
   genericsImplemented,
   markersOmitted,
@@ -202,5 +203,139 @@ describe("genericsImplemented: a generic export the checker cannot prove (#2348,
       "function k<T>(x: T): T;\nfunction k(x: unknown): unknown {\n  return x;\n}\nexport { k };\n",
     ])
       expect(genericsImplemented(other)).toBe(other);
+  });
+});
+
+// @nodii/retry's applyJitter as the emitter writes it: a `switch` over a union, each case
+// returning, the last test a join of `undefined` for the value no case takes.
+const applyJitterText = `type JitterStrategy = "none" | "full" | "equal" | "decorrelated" | {
+    kind: "proportional";
+    pct: number;
+};
+type RandomFn = () => number;
+
+function applyJitter(d: number, strategy: JitterStrategy, random: RandomFn, ctx: { baseDelayMs: number; maxDelayMs: number; previousDelayMs: number; }): number {
+  const $v26 = typeof strategy;
+  const $v17 = "object" === $v26;
+  let $v7$;
+  if ($v17) {
+    const $v12 = strategy.pct;
+    const $v47 = random();
+    const $v32 = $v47 * 2;
+    const $v8 = $v32 - 1;
+    const $v6 = $v12 * $v8;
+    const $v25 = 1 + $v6;
+    const $v28 = d * $v25;
+    $v7$ = $v28;
+  } else {
+    const $v13 = strategy === "none";
+    let $v4$ = d;
+    if ($v13) {
+    } else {
+      const $v18 = strategy === "full";
+      let $v15$;
+      if ($v18) {
+        const $v45 = random();
+        const $v41 = $v45 * d;
+        $v15$ = $v41;
+      } else {
+        const $v19 = strategy === "equal";
+        let $v27$;
+        if ($v19) {
+          const $v5 = d / 2;
+          const $v29 = random();
+          const $v21 = d / 2;
+          const $v43 = $v29 * $v21;
+          const $v33 = $v5 + $v43;
+          $v27$ = $v33;
+        } else {
+          const $v49 = strategy === "decorrelated";
+          let $v30$ = undefined;
+          if ($v49) {
+            const lo = ctx.baseDelayMs;
+            const $v52 = ctx.previousDelayMs;
+            const hi = $v52 * 3;
+            const span = hi - lo;
+            const $v10 = span > 0;
+            const v = $v10 ? (lo + (random() * span)) : lo;
+            const $v20 = ctx.maxDelayMs;
+            const $v24 = Math.min($v20, v);
+            $v30$ = $v24;
+          }
+          const $v30 = $v30$;
+          $v27$ = $v30;
+        }
+        const $v27 = $v27$;
+        $v15$ = $v27;
+      }
+      const $v15 = $v15$;
+      $v4$ = $v15;
+    }
+    const $v4 = $v4$;
+    $v7$ = $v4;
+  }
+  const $v7 = $v7$;
+  return $v7;
+}
+export { applyJitter };
+`;
+
+describe("a strict fallback is said (the steward, #1667 12-28 19:45)", () => {
+  // A function declared to return a number whose tests on a string do not take every string, as
+  // a JavaScript source's declaration can say (`f("c")` returns undefined): its readable text,
+  // `switch (s) { case "a": return d; case "b": return d * 2; }`, falls off the end, which
+  // `tsc --strict` refuses (TS2366), so the text without its joins, `any` on the join, is the one
+  // written: a fallback.
+  const text = `export function f(d: number, s: string): number {
+  let $v4$ = d;
+  if (s === "a") {
+  } else {
+    let $v30$ = undefined;
+    if (s === "b") {
+      $v30$ = d * 2;
+    }
+    $v4$ = $v30$;
+  }
+  return $v4$;
+}
+`;
+  const code = text;
+
+  it("where the readable text is refused, the report says why", () => {
+    const report: StrictReport = {};
+    readableText(text, "f.ts", [{ name: "f", graph: liftAtom(code) }], true, report);
+    expect(report.fallback).toMatch(
+      /^tsc --strict refuses the emitted text: TS2366 at \d+: Function lacks ending return statement/,
+    );
+  });
+
+  it("where it is typed, the report says nothing", () => {
+    const ok =
+      "export function g(s: string): string { const $v1 = s.trim(); return $v1.toUpperCase(); }";
+    const report: StrictReport = {};
+    readableText(ok, "g.ts", [{ name: "g", graph: liftAtom(ok) }], true, report);
+    expect(report).toEqual({});
+  });
+});
+
+describe("an exhaustive switch is written as one (#2348, @nodii/retry's applyJitter)", () => {
+  const code = applyJitterText.slice(applyJitterText.indexOf("function applyJitter"));
+  const stored = [{ name: "applyJitter", graph: liftAtom(code) }];
+
+  it("the run of tests on the strategy is its switch, with nothing after it", () => {
+    const out = readableText(applyJitterText, "j.ts", stored, false);
+    expect(out).toContain(
+      '  switch (strategy) {\n    case "none":\n      return d;\n    case "full":\n      return random() * d;',
+    );
+    expect(out).toContain("      return Math.min(ctx.maxDelayMs, v);\n    }\n  }\n}");
+    expect(out).not.toMatch(/\$v\d+\$/);
+  });
+
+  it("which tsc --strict types, so the strict text is the readable one", () => {
+    const report: StrictReport = {};
+    const out = readableText(applyJitterText, "j.ts", stored, true, report);
+    expect(report).toEqual({});
+    expect(out).toContain("switch (strategy)");
+    expect(out.slice(out.indexOf("function applyJitter"))).not.toContain("any");
   });
 });

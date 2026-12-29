@@ -24,7 +24,10 @@
 // emitter's own text checked to lift back (emitterFetchText), so a fetch on the pack is never
 // `ready: false` whatever its budget. It is checked in this process, against the project's
 // registry, with this checkout's packages, as the fetch's emittedRoot makes it.
-// Exits 1 when any root differs, either count is not 0, or any root lacks its floor.
+// The one strict check (strict-fallback.mjs, the steward, #1667 12-28 19:45): a root whose strict
+// text is a fallback is counted, and the roots that fall back must be the ones recorded there.
+// Exits 1 when any root differs, either count is not 0, any root lacks its floor, or the strict
+// fallbacks are not the recorded ones.
 
 import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -32,6 +35,7 @@ import { availableParallelism } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { EXPECTED_STRICT_FALLBACKS, strictFallback } from "./strict-fallback.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -130,7 +134,10 @@ await Promise.all(
       const r = await run(["emit", roots[i].root, "--target", "ts", "--strict", "-o", out]);
       emitted[i] =
         r.code === 0
-          ? { text: emittedBody(readFileSync(join(out, "closure.ts"), "utf8")) }
+          ? {
+              text: emittedBody(readFileSync(join(out, "closure.ts"), "utf8")),
+              fallback: strictFallback(r.out),
+            }
           : {
               refused: /\brefused: /.test(r.out),
               strict: /tsc --strict refuses/.test(r.out),
@@ -196,6 +203,7 @@ for (const [i, r] of roots.entries()) {
     same,
     ...(floors[i] !== null ? { floor: floors[i] } : {}),
     ...(answer.written !== undefined ? { written: answer.written } : {}),
+    ...(e.fallback !== undefined ? { strictFallback: e.fallback } : {}),
     ...(e.text !== undefined
       ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
       : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
@@ -216,9 +224,30 @@ console.log(
 );
 for (const d of differ) console.log(`  differs: ${JSON.stringify(d)}`);
 for (const d of degraded) console.log(`  ${d.written}: ${d.root}`);
+// The one strict check (strict-fallback.mjs): a fallback is a strict refusal; the roots that fall
+// back must be the ones recorded, and the count is said whatever it is.
+const fellBack = rows.filter((r) => r.strictFallback !== undefined).map((r) => r.root);
+const unexpected = fellBack.filter((r) => !EXPECTED_STRICT_FALLBACKS.includes(r));
+const recovered = EXPECTED_STRICT_FALLBACKS.filter((r) => !fellBack.includes(r));
+console.log(
+  `fetch-is-emit: strict fallbacks ${fellBack.length} of ${rows.length} (recorded ${EXPECTED_STRICT_FALLBACKS.length}; the bar is 0)`,
+);
+for (const r of rows.filter((x) => x.strictFallback !== undefined))
+  console.log(
+    `  ${EXPECTED_STRICT_FALLBACKS.includes(r.root) ? "recorded" : "NEW"}: ${r.root}: ${r.strictFallback}`,
+  );
+for (const r of recovered) console.log(`  no longer falls back (take it off the record): ${r}`);
 const floorless = rows.filter((r) => r.floor !== undefined);
 console.log(
   `fetch-is-emit: ${rows.length - floorless.length} of ${rows.length} roots have their floor (the emitter's text lifts back; expected all)`,
 );
 for (const f of floorless) console.log(`  no floor: ${f.root}: ${f.floor}`);
-process.exit(differ.length === 0 && degraded.length === 0 && floorless.length === 0 ? 0 : 1);
+process.exit(
+  differ.length === 0 &&
+    degraded.length === 0 &&
+    floorless.length === 0 &&
+    unexpected.length === 0 &&
+    recovered.length === 0
+    ? 0
+    : 1,
+);

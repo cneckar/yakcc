@@ -34,6 +34,26 @@ describe("emit provenance (#2348)", () => {
     expect(contractLine("f", undefined)).toBe("f: no contract stored");
   });
 
+  it("writes a type laid out over several lines in the one line, so the comment does not end", () => {
+    // B29's s30 (#2793): an agent's return type, a member a line, ended the header's comment and
+    // `days: number;` was read as code (TS2693 under --strict).
+    const line = contractLine("solve", {
+      inputs: [{ name: "o", type: "{\n  a: string;\r\n  b: number;\n}" }],
+      outputs: [{ type: "{\n  days: number;\u2028  hours: number;\n}" }],
+      effects: [],
+      level: "L0",
+    });
+    expect(line).toBe(
+      "solve(o: { a: string; b: number; }): { days: number; hours: number; }; effects none; level L0",
+    );
+    const h = provenanceHeader([{ ...root, contract: line }], "r");
+    expect(h.split("\n").every((l) => l === "" || l.startsWith("//"))).toBe(true);
+    // A type on one line is written as it is, its spacing included.
+    expect(contractLine("g", { inputs: [{ name: "x", type: "a  |  b" }], outputs: [] })).toBe(
+      "g(x: a  |  b): void; effects none; level unknown",
+    );
+  });
+
   it("heads a module with each root's hashes and contract, and not what a registry records", () => {
     const h = provenanceHeader([root], "yakcc emit p/a.js#f --target ts");
     expect(h.split("\n").every((l) => l === "" || l.startsWith("//"))).toBe(true);

@@ -34,16 +34,25 @@ interface ContractJson {
   readonly level?: string;
 }
 
+/**
+ * A type as it goes in the one line: a type written over several lines (an object type an agent
+ * laid out a member a line) has each line break, with the indentation around it, as one space.
+ * In a line comment a line break would end the comment, and the rest would be read as code.
+ */
+function oneLine(type: string): string {
+  return type.replace(/[^\S\r\n\u2028\u2029]*[\r\n\u2028\u2029]+\s*/g, " ");
+}
+
 /** A contract's one line, under the name the root is exported by. */
 export function contractLine(name: string, contract: ContractJson | undefined): string {
   if (contract === undefined) return `${name}: no contract stored`;
   const params = (contract.inputs ?? [])
     .map(
       (p, i) =>
-        `${p.name !== undefined && p.name !== "" ? p.name : `arg${i}`}: ${p.type ?? "unknown"}`,
+        `${p.name !== undefined && p.name !== "" ? p.name : `arg${i}`}: ${oneLine(p.type ?? "unknown")}`,
     )
     .join(", ");
-  const result = contract.outputs?.[0]?.type ?? "void";
+  const result = oneLine(contract.outputs?.[0]?.type ?? "void");
   const effects =
     contract.effects !== undefined && contract.effects.length > 0
       ? contract.effects.join(", ")
