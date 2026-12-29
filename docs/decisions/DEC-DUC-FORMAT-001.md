@@ -333,3 +333,33 @@ The rule is the smaller change, but its 21 contract changes are not noise. Most 
 - **The rule's 21** are atoms that are not functions: 17 statements or expressions (`msecs ??= Date.now();`) and 4 blocks. The shave stores a module's statements as atoms of their own (#1958). The experiment's `%result` closes only a function's body, so none of the 21 gets one.
 
 So neither form, as tried, gives `nondeterministic` to every atom whose run can store a value that differs between runs. A result-heap form for the version must also close a statement atom's graph, and its count there is not measured.
+
+## Version 8 (2026-12-31)
+
+The two defects above are fixed, and one inference rule with them. The plan, with its measurements, is lane:core's of 16:07 UTC 12-29 on #1667, approved by the steward at 18:45.
+
+**What changes.**
+- **A. The heap chain's first read** (`by-meaning.ts`): where the types unorder a chain's first heap operation, what read its value as the token reads the heap's start. `a.length < b.length` and `const n = b.length; a.length < n` are one graph.
+- **B. A member store rebinds no name** (option 1 above, `lift.ts`): the heap token alone orders it. So that it stays sound, influence takes the output of an operation that nothing reads (one the lifter keeps only for its effect) to flow to every observation (`influence.ts`); and a contract's `nondeterministic` is derived when a nondeterministic value reaches such an operation (`base-set.ts`). `o.v = n; return o`, `const t = o; t.v = n; return o` and `(o).v = n; return o` are one graph, and `n` reaches the result in all three.
+- **C. A typed array's, an ArrayBuffer's and a DataView's sizes are integers** (`infer-types.ts`), as a string's length is: the two forms of lane:native's pair (#2348, 13:03 UTC 12-29) are one graph.
+- **The emitter** (`ordering.ts`, `firstReadOrder`): a head read is one whose operation the types chose. Under A the chain's first read is unmarked, as the lifter writes it, and taking it for a head wrote `line.substring("ab".length)` with a cycle (diff's `parseGitDiffHeader`). Version-7 graphs keep their order.
+
+**What it moves**, counted as the shave makes an identity (lift, `byMeaning` under the block's contract, `graphIdentity`), with the version number left at 7:
+
+| | The pack (9,461 pairs) | The 12-27 registry (10,593) |
+|---|---:|---:|
+| A | 3 | 1 |
+| B | 36 | 183 |
+| C | 1 | 0 |
+| All three | 38 | 184 |
+
+Of the 200 pinned roots, 32 move by graph root (all from B), 22 of them also by contract (21 by `names` only, and `@js-fns/xxhash`'s `xxh64` gains its declared types), and 32 more by emitted bytes only. The version byte moves every root.
+
+**What a contract says.** `nondeterministic` now means that a result or an effect can differ between runs; before, only a result. Seven of the pack's atoms gain it, all module statements and none a pinned root, and 23 of the 12-27 registry's (the 21 measured above and the 2 void functions only the result-heap form caught). The release notes list the seven. One of them, a statement `Date.now()` whose value nothing reads, can do nothing that differs; the rule marks it all the same, since the output of an operation nothing reads counts as observed.
+
+**The migration.** As for versions 4 to 7:
+- Graphs stored at versions 1 to 7 are still read, under the roots they were stored with.
+- A receiver re-lifting a version-7 graph's source gets the version-8 graph wherever this applies, and refuses the old one (check 3). The graph is stored at version 8 by shaving its source again.
+- The math roots' table is regenerated; every root changes, because a root commits to the format version.
+- The starter pack's locks, its admission differential, `fetch-is-emit`, the two-shave comparison and the manifest are recorded again in the same pull request, and the seed is pinned again after the night it lands.
+- A commons on an older build reads versions up to 7 and refuses version 8 graphs; a sender keeps them queued until it reads them.
