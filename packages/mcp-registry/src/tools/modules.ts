@@ -24,6 +24,7 @@
  *   Both tools follow DEC-MCP-ERROR-AS-CONTENT-004: errors come back as content, never thrown.
  */
 
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
@@ -38,7 +39,6 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
-import type { Worker } from "node:worker_threads";
 import { type NeedSpec, projectArm, validateNeedSpec } from "@yakcc/contracts";
 import {
   type ModuleEntry,
@@ -82,7 +82,7 @@ import {
 } from "./bindings.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
-import { capWorkerHeap, newCappedWorker } from "./worker-cap.js";
+import { endedPastCap, forkCapped, unrefChild } from "./worker-cap.js";
 
 /**
  * A path with its symbolic links resolved, for one that may not exist yet: its deepest existing
@@ -2059,7 +2059,7 @@ function warmWorkerUrl(): URL | null {
  * server's keys go with it at each start, so it emits only what the server does not hold.
  */
 class WarmWorker {
-  private worker: Worker | undefined;
+  private worker: ChildProcess | undefined;
 
   constructor(
     private readonly url: URL,
@@ -2073,16 +2073,14 @@ class WarmWorker {
     readonly name: string;
   }): Promise<WarmEmitted | undefined> {
     if (this.worker === undefined) {
-      this.worker = newCappedWorker(this.url, {
-        resourceLimits: { maxOldGenerationSizeMb: warmHeapMb() },
-        workerData: { path: this.path, cached: [...emittedCache.keys()] },
+      // A process with its own heap cap (worker-cap.ts): past it V8 ends the process, and the root
+      // it was emitting is left to a lookup.
+      this.worker = forkCapped(this.url, warmHeapMb(), {
+        path: this.path,
+        cached: [...emittedCache.keys()],
       });
       // A server that is closing does not wait for its warm-up.
-      this.worker.unref();
-      // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts): past it, the
-      // worker is ended, and the root it was emitting is left to a lookup.
-      const capped = this.worker;
-      capWorkerHeap(capped, warmHeapMb(), () => void capped.terminate());
+      unrefChild(this.worker);
     }
     const worker = this.worker;
     return new Promise((resolve) => {
@@ -2097,7 +2095,7 @@ class WarmWorker {
       // next one starts a fresh worker.
       const onError = () => {
         if (this.worker === worker) this.worker = undefined;
-        void worker.terminate();
+        worker.kill();
         done(undefined);
       };
       const onExit = () => {
@@ -2107,7 +2105,7 @@ class WarmWorker {
       worker.on("message", onMessage);
       worker.on("error", onError);
       worker.on("exit", onExit);
-      worker.postMessage({ entry });
+      worker.send({ entry });
     });
   }
 
@@ -2115,7 +2113,7 @@ class WarmWorker {
   end(): void {
     const w = this.worker;
     this.worker = undefined;
-    if (w !== undefined) void w.terminate();
+    if (w !== undefined) w.kill();
   }
 }
 
@@ -2507,41 +2505,43 @@ function readableOnWorker(
       ),
     );
   return new Promise((resolve, reject) => {
-    // The worker's heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
-    // of garbage on a 4,207-line text instead of collecting (lane:native, 03:34).
-    const worker = newCappedWorker(url, {
-      resourceLimits: { maxOldGenerationSizeMb: readableHeapMb() },
-    });
+    // The passes' heap is capped (the steward, #1667 12-27 03:45): uncapped, V8 grew it to 1.2 GB
+    // of garbage on a 4,207-line text instead of collecting (lane:native, 03:34). In a process of
+    // their own, started with that cap (worker-cap.ts).
+    const child = forkCapped(url, readableHeapMb());
     // A server that is closing does not wait for a text nobody asked for yet.
-    worker.unref();
-    const tooLargeError = () => {
-      const big = new Error(
-        `the readable passes ran past the worker's ${readableHeapMb()} MB heap`,
-      );
-      big.name = "ReadableTooLarge";
-      return big;
+    unrefChild(child);
+    let settled = false;
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
     };
-    // The cap holds where NODE_OPTIONS overrides resourceLimits (worker-cap.ts).
-    const unwatch = capWorkerHeap(worker, readableHeapMb(), () => {
-      void worker.terminate();
-      reject(tooLargeError());
+    child.once("message", (message) => {
+      const m = message as { made?: { text: string; unchecked?: string }; error?: Error };
+      settle(() => {
+        child.kill();
+        if (m.made !== undefined) resolve(m.made);
+        else {
+          const e = new Error(m.error?.message ?? "the readable passes failed");
+          e.name = m.error?.name ?? "Error";
+          reject(e);
+        }
+      });
     });
-    worker.once("message", (m: { made?: { text: string; unchecked?: string }; error?: Error }) => {
-      unwatch();
-      void worker.terminate();
-      if (m.made !== undefined) resolve(m.made);
-      else {
-        const e = new Error(m.error?.message ?? "the readable passes failed");
-        e.name = m.error?.name ?? "Error";
-        reject(e);
-      }
-    });
-    worker.once("error", (e: Error & { code?: string }) => {
-      unwatch();
-      if (e.code !== "ERR_WORKER_OUT_OF_MEMORY") return reject(e);
-      reject(tooLargeError());
-    });
-    worker.postMessage({ text, path, stored, undeclared });
+    child.once("error", (e) => settle(() => reject(e)));
+    child.once("exit", (code, signal) =>
+      settle(() => {
+        if (endedPastCap(code, signal)) {
+          const big = new Error(
+            `the readable passes ran past their process's ${readableHeapMb()} MB heap`,
+          );
+          big.name = "ReadableTooLarge";
+          reject(big);
+        } else reject(new Error(`the readable passes' process exited (${signal ?? code})`));
+      }),
+    );
+    child.send({ text, path, stored, undeclared });
   });
 }
 
