@@ -1377,7 +1377,7 @@
       "licence": "MIT",
       "integrity": "sha512-MQW1eu2TqEcj/eBu9D4IRUYZx+D0+ehxuYuMo8R07p/R3y6Aicx78d+F2UzQSI57ETQrIgu1v9MW5TqwU6PfMg==",
       "lock": {
-        "sha256": "2f8a3734e7118a196702a35df9f227332ae3053076658ab65813ba77ad4f9a5f",
+        "sha256": "5a30b825a544fe8f427b3125827415cc726abac08a93af24f4b6f9efbe7eb737",
         "roots": [
           {
             "root": "@tinyhttp/cookie/dist/index.js#serialize",
@@ -2591,7 +2591,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "612ded23e122f2cf7e3c235af481300eb8d04cbf04ff01f7734f0c886e42f49a",
+        "sha256": "11c454c5c85d8edf9c2b3439f636ee15821d8b9748509a9b59e6517903fcbec0",
         "roots": [
           {
             "root": "diff/libcjs/diff/line.js#tokenize",
@@ -3493,7 +3493,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "84cd41ba8efe273852a760d61f59965c8170f7b4abdea0610a8bdf4818d2bcb5",
+        "sha256": "509d5a2ce2bbbb652fe140a56430c77637c3bc3cf23c3a86e6ecd94fc659037f",
         "roots": [
           {
             "root": "uuid/dist-node/v7.js#updateV7State",
@@ -3661,7 +3661,7 @@
       "licence": "MIT",
       "integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
       "lock": {
-        "sha256": "d4763db9ff9c19e33d93a8e8f2207d6c124bf812ca5952176ef508bc4beb9356",
+        "sha256": "5d45b65cfa05561ab95243fceb579c01e945c3d907076c6f2564840f134b3ad4",
         "roots": [
           {
             "root": "uuid/dist-node/v1.js#updateV1State",
@@ -5782,7 +5782,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "a51c8e3cc0a68b79a18393c1de66063e1277973e029787fdd28299306bc14b74",
+        "sha256": "68a678a0c2a2c81c660acc99c28431230436919913163a99e8cd288a27e4d527",
         "roots": [
           {
             "root": "diff/libcjs/patch/create.js#formatPatch",
