@@ -1,0 +1,5207 @@
+{
+  "node": "22.23.5",
+  "write": [
+    {
+      "input": "5A===\udc00\ud800",
+      "length": 10,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "e40000000000000000000000"
+    },
+    {
+      "input": "5A=\udc00\ud800",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "e40000000000000000000000"
+    },
+    {
+      "input": "HuaVfZ😀\udc00\udc00",
+      "length": 9,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "1ee6957d0000000000000000"
+    },
+    {
+      "input": "HuaVfZ😀\udc00\udc00",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "1ee6957d0000000000000000"
+    },
+    {
+      "input": "+Hc=Z😀a￿",
+      "length": 5,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "f87700000000000000000000"
+    },
+    {
+      "input": "-HcZ😀a￿",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "f87719000000000000000000"
+    },
+    {
+      "input": "RYpfXgRu7Q==9￿€",
+      "length": 5,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "458a5f5e0400000000000000"
+    },
+    {
+      "input": "RYpfXgRu7Q9￿€",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "458a5f5e0400000000000000"
+    },
+    {
+      "input": "hA==Ā/€㴽=",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "840000000000000000000000"
+    },
+    {
+      "input": "hAĀ/€㴽=",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "840000000000000000000000"
+    },
+    {
+      "input": "zv4=€Āf😀\ud800",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "zv4€Āf😀\ud800",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\udc00㴽￿￿",
+      "length": 10,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\udc00㴽￿￿",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "uFq89VkAbwG1nw==+\udc00\udc00",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "uFq89VkAbwG1nw+\udc00\udc00",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "mAA=€￿￿",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "980000000000000000000000"
+    },
+    {
+      "input": "mAA€￿￿",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "980000000000000000000000"
+    },
+    {
+      "input": "iRwtrkBS8r8=\udc00￿/\udc00\ud800",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "891c2dae0000000000000000"
+    },
+    {
+      "input": "iRwtrkBS8r8\udc00￿/\udc00\ud800",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "891c2dae0000000000000000"
+    },
+    {
+      "input": "/wP9AULb3wgBAA==㴽㴽Ā€ =€😀\ud800",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "_wP9AULb3wgBAA㴽㴽Ā€ =€😀\ud800",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "l5Gl5g==㴽",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "979100000000000000000000"
+    },
+    {
+      "input": "l5Gl5g㴽",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "979100000000000000000000"
+    },
+    {
+      "input": "qfIQ2kHYj3xb3A==\udc00a",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "a90000000000000000000000"
+    },
+    {
+      "input": "qfIQ2kHYj3xb3A\udc00a",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "a90000000000000000000000"
+    },
+    {
+      "input": "sE4=￿\udc00€/￿€+ ",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "b00000000000000000000000"
+    },
+    {
+      "input": "sE4￿\udc00€/￿€+ ",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "b00000000000000000000000"
+    },
+    {
+      "input": "yvY=\udc00Ā/😀",
+      "length": 12,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "caf600000000000000000000"
+    },
+    {
+      "input": "yvY\udc00Ā/😀",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "caf63f000000000000000000"
+    },
+    {
+      "input": "BgEGp7QC4g==_+\udc00€Ā",
+      "length": 7,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "060106a7b402e20000000000"
+    },
+    {
+      "input": "BgEGp7QC4g_+\udc00€Ā",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "060106a7b402e20000000000"
+    },
+    {
+      "input": "vw8=f\ud800Ā\udc00",
+      "length": 10,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "bf0f00000000000000000000"
+    },
+    {
+      "input": "vw8f\ud800Ā\udc00",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "bf0f1f000000000000000000"
+    },
+    {
+      "input": "lQ==￿\ud800￿Ā㴽",
+      "length": 11,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "950000000000000000000000"
+    },
+    {
+      "input": "lQ￿\ud800￿Ā㴽",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "950000000000000000000000"
+    },
+    {
+      "input": "dCY=￿fé",
+      "length": 11,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "742600000000000000000000"
+    },
+    {
+      "input": "dCY￿fé",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "74261f000000000000000000"
+    },
+    {
+      "input": "VnCOTIwdzCg7￿ĀÿĀ_",
+      "length": 9,
+      "encoding": "base64",
+      "written": 9,
+      "hex": "56708e4c8c1dcc283b000000"
+    },
+    {
+      "input": "VnCOTIwdzCg7￿ĀÿĀ_",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 9,
+      "hex": "56708e4c8c1dcc283b000000"
+    },
+    {
+      "input": "lFEH//0==\udc00㴽\udc009",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "lFEH__0=\udc00㴽\udc009",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "BbpAtL0=9😀=㴽ÿZ\ud800",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "05ba40b40000000000000000"
+    },
+    {
+      "input": "BbpAtL09😀=㴽ÿZ\ud800",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "05ba40b40000000000000000"
+    },
+    {
+      "input": "LwW6/xb8a￿_㴽Ā\ud800",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "2f0500000000000000000000"
+    },
+    {
+      "input": "LwW6_xb8a￿_㴽Ā\ud800",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "2f0500000000000000000000"
+    },
+    {
+      "input": "+2sGAwUACAA=+€㴽𐀀-😀\ud800Ā",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "fb6b00000000000000000000"
+    },
+    {
+      "input": "-2sGAwUACAA+€㴽𐀀-😀\ud800Ā",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "fb6b00000000000000000000"
+    },
+    {
+      "input": "s4z6WQo9tpI3XQ==😀€_㴽\ud800_ 😀",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "b38cfa000000000000000000"
+    },
+    {
+      "input": "s4z6WQo9tpI3XQ😀€_㴽\ud800_ 😀",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "b38cfa000000000000000000"
+    },
+    {
+      "input": "sdIFEA==\ud800€",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "b1d200000000000000000000"
+    },
+    {
+      "input": "sdIFEA\ud800€",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "b1d200000000000000000000"
+    },
+    {
+      "input": "㴽\udc00€a-_😀",
+      "length": 10,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "㴽\udc00€a-_😀",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "YiNlkfIRzQ==㴽\ud8009",
+      "length": 6,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "62236591f211000000000000"
+    },
+    {
+      "input": "YiNlkfIRzQ㴽\ud8009",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "62236591f211000000000000"
+    },
+    {
+      "input": "gecMWA==Z_😀€",
+      "length": 5,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "81e70c580000000000000000"
+    },
+    {
+      "input": "gecMWAZ_😀€",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "81e70c580600000000000000"
+    },
+    {
+      "input": "\ud800￿￿😀9Ā",
+      "length": 8,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\ud800￿￿😀9Ā",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "bw==a\udc00￿\ud800€😀",
+      "length": 9,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "6f0000000000000000000000"
+    },
+    {
+      "input": "bwa\udc00￿\ud800€😀",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "6f0600000000000000000000"
+    },
+    {
+      "input": "wqh5iXE5Tf3nĀ",
+      "length": 7,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "c2a8798971394d0000000000"
+    },
+    {
+      "input": "wqh5iXE5Tf3nĀ",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "c2a8798971394d0000000000"
+    },
+    {
+      "input": "L04l3Q==\udc00",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "2f4e25000000000000000000"
+    },
+    {
+      "input": "L04l3Q\udc00",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "2f4e25000000000000000000"
+    },
+    {
+      "input": "ZZU=\udc00-fZ㴽",
+      "length": 7,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "659500000000000000000000"
+    },
+    {
+      "input": "ZZU\udc00-fZ㴽",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "65953e7d0000000000000000"
+    },
+    {
+      "input": "bJnt😀ĀZé=féé",
+      "length": 7,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "6c99ed000000000000000000"
+    },
+    {
+      "input": "bJnt😀ĀZé=féé",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "6c99ed000000000000000000"
+    },
+    {
+      "input": "aEfwZ￿é_\udc00 ￿",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "684700000000000000000000"
+    },
+    {
+      "input": "aEfwZ￿é_\udc00 ￿",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "684700000000000000000000"
+    },
+    {
+      "input": "😀",
+      "length": 10,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "😀",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "vzLdn0s=€",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "bf3200000000000000000000"
+    },
+    {
+      "input": "vzLdn0s€",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "bf3200000000000000000000"
+    },
+    {
+      "input": "OOx1\ud800",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "38ec75000000000000000000"
+    },
+    {
+      "input": "OOx1\ud800",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "38ec75000000000000000000"
+    },
+    {
+      "input": "4jA=\udc00/\ud800a",
+      "length": 8,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "e23000000000000000000000"
+    },
+    {
+      "input": "4jA\udc00/\ud800a",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "e2303f000000000000000000"
+    },
+    {
+      "input": "fQ==😀Ā_+€ÿ😀",
+      "length": 4,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "7d0000000000000000000000"
+    },
+    {
+      "input": "fQ😀Ā_+€ÿ😀",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "7d0000000000000000000000"
+    },
+    {
+      "input": "BjOBmx4EhIo=-\ud800\ud800\ud800/9㴽",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "063300000000000000000000"
+    },
+    {
+      "input": "BjOBmx4EhIo-\ud800\ud800\ud800/9㴽",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "063300000000000000000000"
+    },
+    {
+      "input": "A/8WQ4OVBkg=\udc00/😀=ÿ/€Ā",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "030000000000000000000000"
+    },
+    {
+      "input": "A_8WQ4OVBkg\udc00/😀=ÿ/€Ā",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "030000000000000000000000"
+    },
+    {
+      "input": "Jw==ZĀ\udc00",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "270000000000000000000000"
+    },
+    {
+      "input": "JwZĀ\udc00",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "270000000000000000000000"
+    },
+    {
+      "input": "Ft2H\ud800=㴽\ud800Ā￿_",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "16dd87000000000000000000"
+    },
+    {
+      "input": "Ft2H\ud800=㴽\ud800Ā￿_",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "16dd87000000000000000000"
+    },
+    {
+      "input": "vSQ+aPg=\ud800ÿ-￿",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "vSQ-aPg\ud800ÿ-￿",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "IQc=㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "IQc㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\ud800",
+      "length": 8,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\ud800",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "uw==Ā/Ā😀\udc00\ud800f",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "bb0000000000000000000000"
+    },
+    {
+      "input": "uwĀ/Ā😀\udc00\ud800f",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "bb0000000000000000000000"
+    },
+    {
+      "input": "G6KFTQ==9 😀ÿ+ \udc00￿",
+      "length": 7,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "1ba2854d0000000000000000"
+    },
+    {
+      "input": "G6KFTQ9 😀ÿ+ \udc00￿",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "1ba2854d0f00000000000000"
+    },
+    {
+      "input": "\ud800ÿa㴽€😀=",
+      "length": 11,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\ud800ÿa㴽€😀=",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "+CpQpM9PHas=f\udc00㴽\udc00",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "f82a50000000000000000000"
+    },
+    {
+      "input": "-CpQpM9PHasf\udc00㴽\udc00",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "f82a50000000000000000000"
+    },
+    {
+      "input": "7Pl6EzbAiQYF 𐀀9\ud800",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "ecf97a000000000000000000"
+    },
+    {
+      "input": "7Pl6EzbAiQYF 𐀀9\ud800",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "ecf97a000000000000000000"
+    },
+    {
+      "input": "Ā",
+      "length": 8,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Ā",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "￿㴽€😀￿\udc00㴽㴽",
+      "length": 5,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "￿㴽€😀￿\udc00㴽㴽",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "3M3LWMs=€",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "dc0000000000000000000000"
+    },
+    {
+      "input": "3M3LWMs€",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "dc0000000000000000000000"
+    },
+    {
+      "input": "vLDz😀-",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "bcb000000000000000000000"
+    },
+    {
+      "input": "vLDz😀-",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "bcb000000000000000000000"
+    },
+    {
+      "input": "/TRz￿",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "fd3400000000000000000000"
+    },
+    {
+      "input": "_TRz￿",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "fd3400000000000000000000"
+    },
+    {
+      "input": "bgHtMsEA9a😀😀㴽\udc00￿_",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "6e01ed320000000000000000"
+    },
+    {
+      "input": "bgHtMsEA9a😀😀㴽\udc00￿_",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "6e01ed320000000000000000"
+    },
+    {
+      "input": "\ud800😀€",
+      "length": 2,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "\ud800😀€",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "4DKdAa+fH6/Yyg==\udc00😀",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "4DKdAa-fH6_Yyg\udc00😀",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "svM9vmqTpYU=㴽9-é😀é😀",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "b2f33d000000000000000000"
+    },
+    {
+      "input": "svM9vmqTpYU㴽9-é😀é😀",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "b2f33d000000000000000000"
+    },
+    {
+      "input": "w61V/numqA==€+\ud8009€/𐀀",
+      "length": 6,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "c3ad55fe7ba6000000000000"
+    },
+    {
+      "input": "w61V_numqA€+\ud8009€/𐀀",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "c3ad55fe7ba6000000000000"
+    },
+    {
+      "input": "ZEocuZy/aPCw3g==ÿa_€ÿ€éf㴽",
+      "length": 7,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "644a1cb99cbf680000000000"
+    },
+    {
+      "input": "ZEocuZy_aPCw3gÿa_€ÿ€éf㴽",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "644a1cb99cbf680000000000"
+    },
+    {
+      "input": "NI4=9€￿f",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "340000000000000000000000"
+    },
+    {
+      "input": "NI49€￿f",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "340000000000000000000000"
+    },
+    {
+      "input": "ZP0f9gYKRhAFBA==Z￿_aaÿ",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "ZP0f9gYKRhAFBAZ￿_aaÿ",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "rpf3+😀㴽",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "ae9700000000000000000000"
+    },
+    {
+      "input": "rpf3+😀㴽",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "ae9700000000000000000000"
+    },
+    {
+      "input": "nRzxuLRsp5zDé😀",
+      "length": 8,
+      "encoding": "base64",
+      "written": 8,
+      "hex": "9d1cf1b8b46ca79c00000000"
+    },
+    {
+      "input": "nRzxuLRsp5zDé😀",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 8,
+      "hex": "9d1cf1b8b46ca79c00000000"
+    },
+    {
+      "input": "gteQbvn5\udc00㴽",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "82d700000000000000000000"
+    },
+    {
+      "input": "gteQbvn5\udc00㴽",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "82d700000000000000000000"
+    },
+    {
+      "input": "o5GC2EqBFw==￿ÿ ",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "a39182000000000000000000"
+    },
+    {
+      "input": "o5GC2EqBFw￿ÿ ",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "a39182000000000000000000"
+    },
+    {
+      "input": "COU512ZOSEw=㴽 Z㴽/",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "08e500000000000000000000"
+    },
+    {
+      "input": "COU512ZOSEw㴽 Z㴽/",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "08e500000000000000000000"
+    },
+    {
+      "input": "gQHfYg==Ā￿_ÿ\ud800\ud800㴽",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "8101df000000000000000000"
+    },
+    {
+      "input": "gQHfYgĀ￿_ÿ\ud800\ud800㴽",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "8101df000000000000000000"
+    },
+    {
+      "input": "QrQ=_f\ud800😀Āf￿😀😀",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "42b400000000000000000000"
+    },
+    {
+      "input": "QrQ_f\ud800😀Āf￿😀😀",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "42b400000000000000000000"
+    },
+    {
+      "input": "dRjLE05aÿ\udc00a/Ā",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "751800000000000000000000"
+    },
+    {
+      "input": "dRjLE05aÿ\udc00a/Ā",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "751800000000000000000000"
+    },
+    {
+      "input": "￿",
+      "length": 4,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "￿",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "mxE=㴽\ud800",
+      "length": 11,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "9b1100000000000000000000"
+    },
+    {
+      "input": "mxE㴽\ud800",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "9b1100000000000000000000"
+    },
+    {
+      "input": "hPXxLsUrFYM=😀 \ud800",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "840000000000000000000000"
+    },
+    {
+      "input": "hPXxLsUrFYM😀 \ud800",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "840000000000000000000000"
+    },
+    {
+      "input": "EQqRNDpuYQ==\udc00Z9a",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "110a91340000000000000000"
+    },
+    {
+      "input": "EQqRNDpuYQ\udc00Z9a",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "110a91340000000000000000"
+    },
+    {
+      "input": "ja/WEIulusqc2Q===ÿ㴽😀-",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "ja_WEIulusqc2Q=ÿ㴽😀-",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "jHAFmp2sBiI=😀/￿",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "jHAFmp2sBiI😀/￿",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "MI4mYUBp_é\udc00f\udc00",
+      "length": 10,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "308e26614069fd0000000000"
+    },
+    {
+      "input": "MI4mYUBp_é\udc00f\udc00",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "308e26614069fd0000000000"
+    },
+    {
+      "input": "fLess7s07Pk=￿㴽€😀€/-㴽a",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "7c0000000000000000000000"
+    },
+    {
+      "input": "fLess7s07Pk￿㴽€😀€/-㴽a",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "7c0000000000000000000000"
+    },
+    {
+      "input": "SkL5qA==ĀĀ+ÿ\ud800+€",
+      "length": 8,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "4a42f9a80000000000000000"
+    },
+    {
+      "input": "SkL5qAĀĀ+ÿ\ud800+€",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "4a42f9a80fbe000000000000"
+    },
+    {
+      "input": "5C3ESmns7u2S6g==㴽Āf㴽 㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "5C3ESmns7u2S6g㴽Āf㴽 㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Bw4=㴽😀\ud800",
+      "length": 3,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "070e00000000000000000000"
+    },
+    {
+      "input": "Bw4㴽😀\ud800",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "070e00000000000000000000"
+    },
+    {
+      "input": "Cjw=Ā€é😀\ud800",
+      "length": 9,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "0a3c00000000000000000000"
+    },
+    {
+      "input": "CjwĀ€é😀\ud800",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "0a3c00000000000000000000"
+    },
+    {
+      "input": "IaHTiUoXmmM=ĀĀZ\udc00㴽/",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "IaHTiUoXmmMĀĀZ\udc00㴽/",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "wcAhyg==€😀é㴽￿",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "c1c000000000000000000000"
+    },
+    {
+      "input": "wcAhyg€😀é㴽￿",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "c1c000000000000000000000"
+    },
+    {
+      "input": "PwwG7A==㴽+9 €ÿ",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "PwwG7A㴽+9 €ÿ",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "4EcFAwf8coT7hA==😀㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "4EcFAwf8coT7hA😀㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "AAXSBH++//0=😀ff",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "0005d2000000000000000000"
+    },
+    {
+      "input": "AAXSBH--__0😀ff",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "0005d2000000000000000000"
+    },
+    {
+      "input": "8XzwWdcNZm1reg==€f㴽😀㴽f",
+      "length": 11,
+      "encoding": "base64",
+      "written": 10,
+      "hex": "f17cf059d70d666d6b7a0000"
+    },
+    {
+      "input": "8XzwWdcNZm1reg€f㴽😀㴽f",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 11,
+      "hex": "f17cf059d70d666d6b7a0700"
+    },
+    {
+      "input": "G9n78Q===\udc00",
+      "length": 9,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "1bd9fbf10000000000000000"
+    },
+    {
+      "input": "G9n78Q=\udc00",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "1bd9fbf10000000000000000"
+    },
+    {
+      "input": "OA==é￿ÿĀ",
+      "length": 6,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "380000000000000000000000"
+    },
+    {
+      "input": "OAé￿ÿĀ",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "380000000000000000000000"
+    },
+    {
+      "input": "kuOenTRscSquĀ\ud800",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "92e300000000000000000000"
+    },
+    {
+      "input": "kuOenTRscSquĀ\ud800",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "92e300000000000000000000"
+    },
+    {
+      "input": "O337￿😀ÿ",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "3b7dfb000000000000000000"
+    },
+    {
+      "input": "O337￿😀ÿ",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "3b7dfb000000000000000000"
+    },
+    {
+      "input": "z6BZ6nVLeYw=㴽😀",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "cfa059000000000000000000"
+    },
+    {
+      "input": "z6BZ6nVLeYw㴽😀",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "cfa059000000000000000000"
+    },
+    {
+      "input": "74E=￿€/😀㴽",
+      "length": 8,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "ef8100000000000000000000"
+    },
+    {
+      "input": "74E￿€/😀㴽",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "ef813f000000000000000000"
+    },
+    {
+      "input": "TT0G\ud800㴽",
+      "length": 9,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "4d3d06000000000000000000"
+    },
+    {
+      "input": "TT0G\ud800㴽",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "4d3d06000000000000000000"
+    },
+    {
+      "input": "q0PWnw==😀￿ ",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "ab4300000000000000000000"
+    },
+    {
+      "input": "q0PWnw😀￿ ",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "ab4300000000000000000000"
+    },
+    {
+      "input": "Pg==㴽aÿ",
+      "length": 6,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "3e0000000000000000000000"
+    },
+    {
+      "input": "Pg㴽aÿ",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "3e0000000000000000000000"
+    },
+    {
+      "input": "1nici8NT+NYYhw==ÿ\ud800😀",
+      "length": 12,
+      "encoding": "base64",
+      "written": 10,
+      "hex": "d6789c8bc353f8d618870000"
+    },
+    {
+      "input": "1nici8NT-NYYhwÿ\ud800😀",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 10,
+      "hex": "d6789c8bc353f8d618870000"
+    },
+    {
+      "input": "GaqQcaw=￿\udc00",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "190000000000000000000000"
+    },
+    {
+      "input": "GaqQcaw￿\udc00",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "190000000000000000000000"
+    },
+    {
+      "input": "LbvEZFDyaw==€€Ā_😀",
+      "length": 7,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "2dbbc46450f26b0000000000"
+    },
+    {
+      "input": "LbvEZFDyaw€€Ā_😀",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "2dbbc46450f26b0000000000"
+    },
+    {
+      "input": "5MzP7bOiba7XĀ+￿\udc00Ā€",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "e40000000000000000000000"
+    },
+    {
+      "input": "5MzP7bOiba7XĀ+￿\udc00Ā€",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "e40000000000000000000000"
+    },
+    {
+      "input": "AQ==😀￿ aĀ",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "010000000000000000000000"
+    },
+    {
+      "input": "AQ😀￿ aĀ",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "010000000000000000000000"
+    },
+    {
+      "input": "uQ==_-9a😀€a€=",
+      "length": 12,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "b90000000000000000000000"
+    },
+    {
+      "input": "uQ_-9a😀€a€=",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "b90ffef50000000000000000"
+    },
+    {
+      "input": "qw==\udc00=Ā\ud800Ā=\ud800a￿",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "ab0000000000000000000000"
+    },
+    {
+      "input": "qw\udc00=Ā\ud800Ā=\ud800a￿",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "ab0000000000000000000000"
+    },
+    {
+      "input": "6t6DVGPlcQ==\ud800ÿÿ=😀_",
+      "length": 12,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "eade835463e5710000000000"
+    },
+    {
+      "input": "6t6DVGPlcQ\ud800ÿÿ=😀_",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "eade835463e5710000000000"
+    },
+    {
+      "input": "QdnBBAI=\ud800\ud800\ud800Āf😀€",
+      "length": 11,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "41d9c1040200000000000000"
+    },
+    {
+      "input": "QdnBBAI\ud800\ud800\ud800Āf😀€",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "41d9c104021f000000000000"
+    },
+    {
+      "input": "Lw==_😀\ud800㴽ÿ",
+      "length": 6,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "2f0000000000000000000000"
+    },
+    {
+      "input": "Lw_😀\ud800㴽ÿ",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "2f0f00000000000000000000"
+    },
+    {
+      "input": "upBwy6gmf€\udc00/_\udc00-😀€",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "ba9000000000000000000000"
+    },
+    {
+      "input": "upBwy6gmf€\udc00/_\udc00-😀€",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "ba9000000000000000000000"
+    },
+    {
+      "input": "Np1frw==ZZ€\ud800+￿\udc00+",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "360000000000000000000000"
+    },
+    {
+      "input": "Np1frwZZ€\ud800+￿\udc00+",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "360000000000000000000000"
+    },
+    {
+      "input": "uFk=é\ud800/+Zÿ€😀Ā",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "b80000000000000000000000"
+    },
+    {
+      "input": "uFké\ud800/+Zÿ€😀Ā",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "b80000000000000000000000"
+    },
+    {
+      "input": "t+4h￿a€+㴽㴽😀𐀀",
+      "length": 9,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "b7ee216b0000000000000000"
+    },
+    {
+      "input": "t-4h￿a€+㴽㴽😀𐀀",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "b7ee216b0000000000000000"
+    },
+    {
+      "input": "z4aJpeYLM9qT=𐀀9￿㴽",
+      "length": 8,
+      "encoding": "base64",
+      "written": 8,
+      "hex": "cf8689a5e60b33da00000000"
+    },
+    {
+      "input": "z4aJpeYLM9qT=𐀀9￿㴽",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 8,
+      "hex": "cf8689a5e60b33da00000000"
+    },
+    {
+      "input": "a\ud800￿￿",
+      "length": 9,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "a\ud800￿￿",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "fQ==€f€",
+      "length": 3,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "7d0000000000000000000000"
+    },
+    {
+      "input": "fQ€f€",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "7d0700000000000000000000"
+    },
+    {
+      "input": "pwhF8+ch+zivMQ==\udc00\udc00",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "pwhF8-ch-zivMQ\udc00\udc00",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "3jTZxyxH㴽￿ 9㴽㴽9",
+      "length": 7,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "de34d9c72c47000000000000"
+    },
+    {
+      "input": "3jTZxyxH㴽￿ 9㴽㴽9",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "de34d9c72c47000000000000"
+    },
+    {
+      "input": "S+hctE3eZA==f\ud800",
+      "length": 7,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "4be85cb44dde640000000000"
+    },
+    {
+      "input": "S-hctE3eZAf\ud800",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "4be85cb44dde640000000000"
+    },
+    {
+      "input": "UM/+w8QXpw==㴽\udc00€€+",
+      "length": 11,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "50cffec3c417a70000000000"
+    },
+    {
+      "input": "UM_-w8QXpw㴽\udc00€€+",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "50cffec3c417a70000000000"
+    },
+    {
+      "input": "+HrbĀZÿ\udc00_Ā",
+      "length": 11,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "f87adb670000000000000000"
+    },
+    {
+      "input": "-HrbĀZÿ\udc00_Ā",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "f87adb670000000000000000"
+    },
+    {
+      "input": "/tBHAfr8B5g=Ā/Ā\udc00￿éf㴽Z",
+      "length": 6,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "fed04701fafc000000000000"
+    },
+    {
+      "input": "_tBHAfr8B5gĀ/Ā\udc00￿éf㴽Z",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "fed04701fafc000000000000"
+    },
+    {
+      "input": "a\udc00\udc00😀😀",
+      "length": 2,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "a\udc00\udc00😀😀",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "jFk=Ā😀",
+      "length": 8,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "8c5900000000000000000000"
+    },
+    {
+      "input": "jFkĀ😀",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "8c5900000000000000000000"
+    },
+    {
+      "input": "6FonTR7vsp1a0A==aĀ\ud800㴽Z+",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "e85a274d0000000000000000"
+    },
+    {
+      "input": "6FonTR7vsp1a0AaĀ\ud800㴽Z+",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "e85a274d0000000000000000"
+    },
+    {
+      "input": "kqXBaÿ￿㴽㴽",
+      "length": 12,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "92a5c1000000000000000000"
+    },
+    {
+      "input": "kqXBaÿ￿㴽㴽",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "92a5c1000000000000000000"
+    },
+    {
+      "input": "sPtRf6A=9€ Āf-￿",
+      "length": 8,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "b0fb517fa000000000000000"
+    },
+    {
+      "input": "sPtRf6A9€ Āf-￿",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "b0fb517fa03d7f0000000000"
+    },
+    {
+      "input": "sw==/\ud800😀€€=",
+      "length": 9,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "b30000000000000000000000"
+    },
+    {
+      "input": "sw/\ud800😀€€=",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "b30f00000000000000000000"
+    },
+    {
+      "input": "ddm8uKtDjUrJ3w==Ā_Z-ĀĀ9_a",
+      "length": 11,
+      "encoding": "base64",
+      "written": 10,
+      "hex": "75d9bcb8ab438d4ac9df0000"
+    },
+    {
+      "input": "ddm8uKtDjUrJ3wĀ_Z-ĀĀ9_a",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 11,
+      "hex": "75d9bcb8ab438d4ac9df0f00"
+    },
+    {
+      "input": "/DTa3+jO6Q==￿",
+      "length": 8,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "fc34dadfe8cee90000000000"
+    },
+    {
+      "input": "_DTa3-jO6Q￿",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "fc34dadfe8cee90000000000"
+    },
+    {
+      "input": "Qcht￿",
+      "length": 9,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "41c86d000000000000000000"
+    },
+    {
+      "input": "Qcht￿",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "41c86d000000000000000000"
+    },
+    {
+      "input": "hQ3WRc5rKLQ=😀￿é\udc00",
+      "length": 5,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "850dd645ce00000000000000"
+    },
+    {
+      "input": "hQ3WRc5rKLQ😀￿é\udc00",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "850dd645ce00000000000000"
+    },
+    {
+      "input": "é😀",
+      "length": 12,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "é😀",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "V0nXgbj8qus=￿€ 㴽__😀㴽f",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "V0nXgbj8qus￿€ 㴽__😀㴽f",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "-😀=é㴽😀€\udc00",
+      "length": 12,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "-😀=é㴽😀€\udc00",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "a9g=-￿=😀㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "a9g-￿=😀㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "0bXz8A==\ud800",
+      "length": 11,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "d1b5f3f00000000000000000"
+    },
+    {
+      "input": "0bXz8A\ud800",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "d1b5f3f00000000000000000"
+    },
+    {
+      "input": "+z+3ZZw=😀￿￿￿Ā=",
+      "length": 10,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "fb3fb7659c00000000000000"
+    },
+    {
+      "input": "-z-3ZZw😀￿￿￿Ā=",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "fb3fb7659c00000000000000"
+    },
+    {
+      "input": "k/vQ=Ā€",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "93fbd0000000000000000000"
+    },
+    {
+      "input": "k_vQ=Ā€",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "93fbd0000000000000000000"
+    },
+    {
+      "input": "lA==\udc00",
+      "length": 10,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "940000000000000000000000"
+    },
+    {
+      "input": "lA\udc00",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "940000000000000000000000"
+    },
+    {
+      "input": "EbI=\ud800_\ud800_Ā€😀9",
+      "length": 4,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "11b200000000000000000000"
+    },
+    {
+      "input": "EbI\ud800_\ud800_Ā€😀9",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "11b23f000000000000000000"
+    },
+    {
+      "input": "c0DMsAf05A==é㴽9￿￿",
+      "length": 11,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "7340ccb007f4e40000000000"
+    },
+    {
+      "input": "c0DMsAf05Aé㴽9￿￿",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "7340ccb007f4e40000000000"
+    },
+    {
+      "input": "2/gpoQQ=é￿-éa\udc00￿",
+      "length": 12,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "dbf829a10400000000000000"
+    },
+    {
+      "input": "2_gpoQQé￿-éa\udc00￿",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "dbf829a1043e000000000000"
+    },
+    {
+      "input": "wxZ4ÿ￿Ā\udc00€Ā㴽\ud800😀",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "wxZ4ÿ￿Ā\udc00€Ā㴽\ud800😀",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "LJJybg==㴽 Z_￿é\udc00\ud800",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "2c9272000000000000000000"
+    },
+    {
+      "input": "LJJybg㴽 Z_￿é\udc00\ud800",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "2c9272000000000000000000"
+    },
+    {
+      "input": "ufGDNGJ3uzE==€㴽+😀9￿\ud800",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "b9f183340000000000000000"
+    },
+    {
+      "input": "ufGDNGJ3uzE=€㴽+😀9￿\ud800",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "b9f183340000000000000000"
+    },
+    {
+      "input": "DMQZr4veHrkH😀",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "0cc419af0000000000000000"
+    },
+    {
+      "input": "DMQZr4veHrkH😀",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "0cc419af0000000000000000"
+    },
+    {
+      "input": "AatMzShVpA==😀￿é",
+      "length": 10,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "01ab4ccd2855a40000000000"
+    },
+    {
+      "input": "AatMzShVpA😀￿é",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "01ab4ccd2855a40000000000"
+    },
+    {
+      "input": "Tf0avQ8=_€",
+      "length": 9,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "4dfd1abd0f00000000000000"
+    },
+    {
+      "input": "Tf0avQ8_€",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "4dfd1abd0f3f000000000000"
+    },
+    {
+      "input": "MybN6gcDz30=㴽\ud800",
+      "length": 11,
+      "encoding": "base64",
+      "written": 8,
+      "hex": "3326cdea0703cf7d00000000"
+    },
+    {
+      "input": "MybN6gcDz30㴽\ud800",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 8,
+      "hex": "3326cdea0703cf7d00000000"
+    },
+    {
+      "input": "Āé\udc00𐀀",
+      "length": 6,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Āé\udc00𐀀",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Ā￿㴽㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Ā￿㴽㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "SMnIVA==😀-￿+  ",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "48c9c8540000000000000000"
+    },
+    {
+      "input": "SMnIVA😀-￿+  ",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "48c9c8540000000000000000"
+    },
+    {
+      "input": "ICte4C2mj1g=\udc00",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "202b5e000000000000000000"
+    },
+    {
+      "input": "ICte4C2mj1g\udc00",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "202b5e000000000000000000"
+    },
+    {
+      "input": "Ā",
+      "length": 12,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Ā",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "𐀀€Ā",
+      "length": 12,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "𐀀€Ā",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "ud7ol6o=\ud800=㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "ud7ol6o\ud800=㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "vAIAg1Y=fĀĀ=😀-㴽Ā㴽",
+      "length": 11,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "bc0200835600000000000000"
+    },
+    {
+      "input": "vAIAg1YfĀĀ=😀-㴽Ā㴽",
+      "length": 11,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "bc020083561f000000000000"
+    },
+    {
+      "input": "258CFO78+hVYvw==Ā㴽",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "db9f02000000000000000000"
+    },
+    {
+      "input": "258CFO78-hVYvwĀ㴽",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "db9f02000000000000000000"
+    },
+    {
+      "input": "Nvkmo3XkUA==Ā",
+      "length": 10,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "36f926a375e4500000000000"
+    },
+    {
+      "input": "Nvkmo3XkUAĀ",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "36f926a375e4500000000000"
+    },
+    {
+      "input": "Eg==Z￿ a€\ud800😀€",
+      "length": 7,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "120000000000000000000000"
+    },
+    {
+      "input": "EgZ￿ a€\ud800😀€",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "12065a000000000000000000"
+    },
+    {
+      "input": "lA==Z\udc00\udc00😀€\udc00/￿\ud800",
+      "length": 7,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "940000000000000000000000"
+    },
+    {
+      "input": "lAZ\udc00\udc00😀€\udc00/￿\ud800",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "940600000000000000000000"
+    },
+    {
+      "input": "fx3ogQg=_￿",
+      "length": 5,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "7f1de8810800000000000000"
+    },
+    {
+      "input": "fx3ogQg_￿",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "7f1de8810800000000000000"
+    },
+    {
+      "input": "6KmH6w==\ud800 😀+€\udc00/",
+      "length": 10,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "e8a987eb0000000000000000"
+    },
+    {
+      "input": "6KmH6w\ud800 😀+€\udc00/",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "e8a987eb0000000000000000"
+    },
+    {
+      "input": "pM4K￿￿a😀😀ÿ",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "pM4K￿￿a😀😀ÿ",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "DlM=\udc00",
+      "length": 10,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "0e5300000000000000000000"
+    },
+    {
+      "input": "DlM\udc00",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "0e5300000000000000000000"
+    },
+    {
+      "input": "RisMmm7g30g0zg==€\ud800+9f￿\udc00\ud800/",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "462b0c000000000000000000"
+    },
+    {
+      "input": "RisMmm7g30g0zg€\ud800+9f￿\udc00\ud800/",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "462b0c000000000000000000"
+    },
+    {
+      "input": "QfgoGeoiltc=\ud800fÿ\udc00😀\udc00é9\udc00",
+      "length": 12,
+      "encoding": "base64",
+      "written": 8,
+      "hex": "41f82819ea2296d700000000"
+    },
+    {
+      "input": "QfgoGeoiltc\ud800fÿ\udc00😀\udc00é9\udc00",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 9,
+      "hex": "41f82819ea2296d71f000000"
+    },
+    {
+      "input": "/=/9😀é",
+      "length": 9,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "/=/9😀é",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Pj37\udc00😀ÿ__a",
+      "length": 9,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "3e3dfb000000000000000000"
+    },
+    {
+      "input": "Pj37\udc00😀ÿ__a",
+      "length": 9,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "3e3dfb000000000000000000"
+    },
+    {
+      "input": "RRtqqg==Ā€￿￿",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "451b6a000000000000000000"
+    },
+    {
+      "input": "RRtqqgĀ€￿￿",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "451b6a000000000000000000"
+    },
+    {
+      "input": "tXkq+㴽9㴽/€",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "b57900000000000000000000"
+    },
+    {
+      "input": "tXkq+㴽9㴽/€",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "b57900000000000000000000"
+    },
+    {
+      "input": "PpMhqlGh/Q==￿_9+\ud800😀",
+      "length": 8,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "3e9321aa51a1fd0000000000"
+    },
+    {
+      "input": "PpMhqlGh_Q￿_9+\ud800😀",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 8,
+      "hex": "3e9321aa51a1fd0f00000000"
+    },
+    {
+      "input": "BL9MEp0s￿㴽Ā\udc00é€😀",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "040000000000000000000000"
+    },
+    {
+      "input": "BL9MEp0s￿㴽Ā\udc00é€😀",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "040000000000000000000000"
+    },
+    {
+      "input": "ebuIzPfvfw==😀éa\udc00",
+      "length": 5,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "79bb88ccf700000000000000"
+    },
+    {
+      "input": "ebuIzPfvfw😀éa\udc00",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "79bb88ccf700000000000000"
+    },
+    {
+      "input": "Z\udc00",
+      "length": 4,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "Z\udc00",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "efDTrw==a_ÿ+é9-\udc00",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "79f0d3000000000000000000"
+    },
+    {
+      "input": "efDTrwa_ÿ+é9-\udc00",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "79f0d3000000000000000000"
+    },
+    {
+      "input": "pK79akZFJTm1+😀Ā￿",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "a4ae00000000000000000000"
+    },
+    {
+      "input": "pK79akZFJTm1+😀Ā￿",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "a4ae00000000000000000000"
+    },
+    {
+      "input": "AY4wcALzmXC2㴽+-9Z\ud8009ÿ+",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "018e00000000000000000000"
+    },
+    {
+      "input": "AY4wcALzmXC2㴽+-9Z\ud8009ÿ+",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "018e00000000000000000000"
+    },
+    {
+      "input": "AVIGdfokEQGuDQ==￿9=￿￿\udc00",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "AVIGdfokEQGuDQ￿9=￿￿\udc00",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "+wU=a😀ÿĀf\udc00\udc00f",
+      "length": 12,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "fb0500000000000000000000"
+    },
+    {
+      "input": "-wUa😀ÿĀf\udc00\udc00f",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "fb051a000000000000000000"
+    },
+    {
+      "input": "sQCevg==😀",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "b10000000000000000000000"
+    },
+    {
+      "input": "sQCevg😀",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "b10000000000000000000000"
+    },
+    {
+      "input": "YgUAntjC\udc00f",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "6205009e0000000000000000"
+    },
+    {
+      "input": "YgUAntjC\udc00f",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "6205009e0000000000000000"
+    },
+    {
+      "input": "o93FhwSi6u8Obg==_\ud800㴽/￿￿€㴽€",
+      "length": 6,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "a3ddc58704a2000000000000"
+    },
+    {
+      "input": "o93FhwSi6u8Obg_\ud800㴽/￿￿€㴽€",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "a3ddc58704a2000000000000"
+    },
+    {
+      "input": "bXpQdn7hYQ==\udc00㴽￿\udc00",
+      "length": 12,
+      "encoding": "base64",
+      "written": 7,
+      "hex": "6d7a50767ee1610000000000"
+    },
+    {
+      "input": "bXpQdn7hYQ\udc00㴽￿\udc00",
+      "length": 12,
+      "encoding": "base64url",
+      "written": 7,
+      "hex": "6d7a50767ee1610000000000"
+    },
+    {
+      "input": "AAJE€éĀ€é ",
+      "length": 5,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "000244000000000000000000"
+    },
+    {
+      "input": "AAJE€éĀ€é ",
+      "length": 5,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "000244000000000000000000"
+    },
+    {
+      "input": "1GyubftQXjY=￿㴽\udc00",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "d40000000000000000000000"
+    },
+    {
+      "input": "1GyubftQXjY￿㴽\udc00",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "d40000000000000000000000"
+    },
+    {
+      "input": "MJSaWn0xKI8=Ā￿",
+      "length": 4,
+      "encoding": "base64",
+      "written": 4,
+      "hex": "30949a5a0000000000000000"
+    },
+    {
+      "input": "MJSaWn0xKI8Ā￿",
+      "length": 4,
+      "encoding": "base64url",
+      "written": 4,
+      "hex": "30949a5a0000000000000000"
+    },
+    {
+      "input": "T1I2+2in50m51g==ÿÿ㴽",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "4f0000000000000000000000"
+    },
+    {
+      "input": "T1I2-2in50m51gÿÿ㴽",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "4f0000000000000000000000"
+    },
+    {
+      "input": "N6Q5f😀a_€/",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "37a400000000000000000000"
+    },
+    {
+      "input": "N6Q5f😀a_€/",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "37a400000000000000000000"
+    },
+    {
+      "input": "jsM6WEeeqxMu_+Ā😀/Ā ",
+      "length": 6,
+      "encoding": "base64",
+      "written": 6,
+      "hex": "8ec33a58479e000000000000"
+    },
+    {
+      "input": "jsM6WEeeqxMu_+Ā😀/Ā ",
+      "length": 6,
+      "encoding": "base64url",
+      "written": 6,
+      "hex": "8ec33a58479e000000000000"
+    },
+    {
+      "input": "mA==€Ā\udc00é\udc00😀\ud800ÿé",
+      "length": 1,
+      "encoding": "base64",
+      "written": 1,
+      "hex": "980000000000000000000000"
+    },
+    {
+      "input": "mA€Ā\udc00é\udc00😀\ud800ÿé",
+      "length": 1,
+      "encoding": "base64url",
+      "written": 1,
+      "hex": "980000000000000000000000"
+    },
+    {
+      "input": "Mlj4EiM=Ā㴽￿Z€€￿",
+      "length": 10,
+      "encoding": "base64",
+      "written": 5,
+      "hex": "3258f8122300000000000000"
+    },
+    {
+      "input": "Mlj4EiMĀ㴽￿Z€€￿",
+      "length": 10,
+      "encoding": "base64url",
+      "written": 5,
+      "hex": "3258f8122300000000000000"
+    },
+    {
+      "input": "oI4JjGwi0rSx\ud800ZĀ￿€_",
+      "length": 2,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "a08e00000000000000000000"
+    },
+    {
+      "input": "oI4JjGwi0rSx\ud800ZĀ￿€_",
+      "length": 2,
+      "encoding": "base64url",
+      "written": 2,
+      "hex": "a08e00000000000000000000"
+    },
+    {
+      "input": "P/wB+ASPCDR4ÿZ/\ud800=Ā",
+      "length": 8,
+      "encoding": "base64",
+      "written": 8,
+      "hex": "3ffc01f8048f083400000000"
+    },
+    {
+      "input": "P_wB-ASPCDR4ÿZ/\ud800=Ā",
+      "length": 8,
+      "encoding": "base64url",
+      "written": 8,
+      "hex": "3ffc01f8048f083400000000"
+    },
+    {
+      "input": "5w==㴽",
+      "length": 0,
+      "encoding": "base64",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "5w㴽",
+      "length": 0,
+      "encoding": "base64url",
+      "written": 0,
+      "hex": "000000000000000000000000"
+    },
+    {
+      "input": "lMU=ĀfĀ= Ā=",
+      "length": 7,
+      "encoding": "base64",
+      "written": 2,
+      "hex": "94c500000000000000000000"
+    },
+    {
+      "input": "lMUĀfĀ= Ā=",
+      "length": 7,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "94c51f000000000000000000"
+    },
+    {
+      "input": "6kCPokIJ2w==😀\ud800//",
+      "length": 3,
+      "encoding": "base64",
+      "written": 3,
+      "hex": "ea408f000000000000000000"
+    },
+    {
+      "input": "6kCPokIJ2w😀\ud800//",
+      "length": 3,
+      "encoding": "base64url",
+      "written": 3,
+      "hex": "ea408f000000000000000000"
+    }
+  ],
+  "fill": [
+    {
+      "input": "￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā￿ +€€-f\udc00",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fbe7fbe7fbe7fbe700"
+    },
+    {
+      "input": "Ā￿ +€€-f\udc00",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fbe7fbe7fbe7fbe700"
+    },
+    {
+      "input": "￿\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/\udc00𐀀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/\udc00𐀀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+㴽f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+㴽f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "𐀀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "𐀀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿9￿€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿9￿€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+Ā😀😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+Ā😀😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a㴽+😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a㴽+😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "aĀ\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "aĀ\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽😀Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽😀Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800/+ÿ𐀀/😀\udc00",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffefffefffefffef00"
+    },
+    {
+      "input": "\ud800/+ÿ𐀀/😀\udc00",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffefffefffefffef00"
+    },
+    {
+      "input": "=\ud800￿+",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=\ud800￿+",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é=Z\ud800€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é=Z\ud800€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Ā/_😀㴽",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "￿Ā/_😀㴽",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": " 㴽éa😀\ud800=￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " 㴽éa😀\ud800=￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\udc00Ā\ud800😀\udc00_㴽-",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\udc00Ā\ud800😀\udc00_㴽-",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€_\udc00+9/",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€_\udc00+9/",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Z€￿+",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "Z€￿+",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "\udc00😀Zéÿ \udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00😀Zéÿ \udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " _㴽😀\udc009",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " _㴽😀\udc009",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800ÿ9_\udc00\ud800a￿",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f7f6f7f6f7f6f7f600"
+    },
+    {
+      "input": "\ud800ÿ9_\udc00\ud800a￿",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f7f6f7f6f7f6f7f600"
+    },
+    {
+      "input": "_€\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_€\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€€-=😀\udc00￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€€-=😀\udc00￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z=_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z=_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800éÿ😀㴽a",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800éÿ😀㴽a",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "𐀀😀￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "𐀀😀￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€Z\udc00😀\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€Z\udc00😀\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800€ a㴽f😀f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800€ a㴽f😀f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ€-\ud800Ā\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ€-\ud800Ā\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀Z\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀Z\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀fa",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀fa",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Āÿ9Ā/Z😀€",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f7f6f7f6f7f6f7f600"
+    },
+    {
+      "input": "Āÿ9Ā/Z😀€",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f7f6f7f6f7f6f7f600"
+    },
+    {
+      "input": "𐀀😀㴽_ Z😀f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "𐀀😀㴽_ Z😀f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a€㴽f㴽￿㴽😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a€㴽f㴽￿㴽😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€Z +",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "€Z +",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "f😀=Z+_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "f😀=Z+_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€㴽ÿéZ 㴽 ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€㴽ÿéZ 㴽 ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "é éé9Ā￿Āa",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f5f5f5f5f5f5f5f500"
+    },
+    {
+      "input": "é éé9Ā￿Āa",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f5f5f5f5f5f5f5f500"
+    },
+    {
+      "input": "😀fĀ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀fĀ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9😀￿9aĀ\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9😀￿9aĀ\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀a_++_㴽\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀a_++_㴽\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽\ud800/",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽\ud800/",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "+\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800😀9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800😀9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9Ā/9f\ud8009Ā=",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f7ff5ff7ff5ff7ff00"
+    },
+    {
+      "input": "9Ā/9f\ud8009Ā=",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f7ff5ff7ff5ff7ff00"
+    },
+    {
+      "input": "=㴽f€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=㴽f€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00_ÿ￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00_ÿ￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " Āf/㴽Ā/￿",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "007f7f7f7f7f7f7f7f00"
+    },
+    {
+      "input": " Āf/㴽Ā/￿",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "007f7f7f7f7f7f7f7f00"
+    },
+    {
+      "input": "Z\ud800a+",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "0065af65af65af65af00"
+    },
+    {
+      "input": "Z\ud800a+",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "0065af65af65af65af00"
+    },
+    {
+      "input": "😀\ud800/😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀\ud800/😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Ā￿€€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Ā￿€€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \ud800😀￿-",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \ud800😀￿-",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " é+㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " é+㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é_😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é_😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿf\udc00f+f Ā",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "007dff9f7dff9f7dff00"
+    },
+    {
+      "input": "ÿf\udc00f+f Ā",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "007dff9f7dff9f7dff00"
+    },
+    {
+      "input": "=￿㴽++ĀZ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=￿㴽++ĀZ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "éĀ_😀Z😀Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "éĀ_😀Z😀Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ㴽㴽😀￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ㴽㴽😀￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā㴽=€Ā-=9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā㴽=€Ā-=9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_㴽ĀĀaZ😀\udc00😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_㴽ĀĀaZ😀\udc00😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "f😀㴽f￿_\ud800😀\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "f😀㴽f￿_\ud800😀\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "éÿ￿=€Ā㴽㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "éÿ￿=€Ā㴽㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€Z_/+f=",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "0067fffe67fffe67ff00"
+    },
+    {
+      "input": "€Z_/+f=",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "0067fffe67fffe67ff00"
+    },
+    {
+      "input": "😀\ud800=￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀\ud800=￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800 \udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800 \udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿZ😀€😀ZĀ￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿZ😀€😀ZĀ￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=/㴽￿fĀ€㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=/㴽￿fĀ€㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-ĀZ\udc00Ā=+㴽€",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f9f9f9f9f9f9f9f900"
+    },
+    {
+      "input": "-ĀZ\udc00Ā=+㴽€",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f9f9f9f9f9f9f9f900"
+    },
+    {
+      "input": "￿=😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿=😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā㴽￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā㴽￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00€\ud800㴽=Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00€\ud800㴽=Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿😀\udc00😀_a€Āé",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿😀\udc00😀_a€Āé",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽😀a\udc00\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽😀a\udc00\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-😀😀é",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-😀😀é",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=㴽㴽\ud800é㴽Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=㴽㴽\ud800é㴽Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00 ￿￿\ud800￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00 ￿￿\ud800￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿€㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿€㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_€€ÿÿ㴽/",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_€€ÿÿ㴽/",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€ €Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€ €Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀㴽Ā\udc00😀 ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀㴽Ā\udc00😀 ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800ÿĀ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800ÿĀ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " -+ 㴽a\udc00ÿ",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fbfbfbfbfbfbfbfb00"
+    },
+    {
+      "input": " -+ 㴽a\udc00ÿ",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fbfbfbfbfbfbfbfb00"
+    },
+    {
+      "input": "é😀㴽ÿa㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "é😀㴽ÿa㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā_\udc00+㴽\udc00😀a",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "Ā_\udc00+㴽\udc00😀a",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "\ud800😀😀a\ud800=Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800😀😀a\ud800=Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_ÿ㴽㴽9\udc00€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_ÿ㴽㴽9\udc00€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " €\ud800￿-\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " €\ud800￿-\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00-",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00-",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿĀ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿĀ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ZZ-Z￿\ud800",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00659f99659f99659f00"
+    },
+    {
+      "input": "ZZ-Z￿\ud800",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00659f99659f99659f00"
+    },
+    {
+      "input": "9😀=😀\udc00/😀￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9😀=😀\udc00/😀￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽 ￿€Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00㴽 ￿€Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€😀\udc00=￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€😀\udc00=￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ\ud800😀㴽㴽€￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ\ud800😀㴽㴽€￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=😀￿_㴽😀\udc00\udc00é",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=😀￿_㴽😀\udc00\udc00é",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽😀99",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽😀99",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a😀￿/\ud800+/Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a😀￿/\ud800+/Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "  😀Āÿ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "  😀Āÿ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-Ā㴽-9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-Ā㴽-9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800\ud800￿/",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800\ud800￿/",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Z-￿￿￿Ā",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "Z-￿￿￿Ā",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00676767676767676700"
+    },
+    {
+      "input": "㴽Ā€😀㴽__ 😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽Ā€😀㴽__ 😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-\udc00😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-\udc00😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00=ÿĀ￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00=ÿĀ￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€__",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "€__",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "㴽㴽_f9+€f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽㴽_f9+€f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800aĀ/",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "006b6b6b6b6b6b6b6b00"
+    },
+    {
+      "input": "\ud800\ud800aĀ/",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "006b6b6b6b6b6b6b6b00"
+    },
+    {
+      "input": "😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿\ud800€ÿ=\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿\ud800€ÿ=\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ€\udc00😀€é€=Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ€\udc00😀€é€=Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00Ā\udc00é",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00Ā\udc00é",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā € +€\ud800㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā € +€\ud800㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€_/ĀZ 😀",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fff6fff6fff6fff600"
+    },
+    {
+      "input": "€_/ĀZ 😀",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fff6fff6fff6fff600"
+    },
+    {
+      "input": "㴽a\ud800_=€\ud80099",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽a\ud800_=€\ud80099",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Z😀😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Z😀😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9￿😀㴽-\udc00㴽Z",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "9￿😀㴽-\udc00㴽Z",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "fZ= 9\ud800",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "007d7d7d7d7d7d7d7d00"
+    },
+    {
+      "input": "fZ= 9\ud800",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "007d7d7d7d7d7d7d7d00"
+    },
+    {
+      "input": "=éĀ😀ĀĀ/9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=éĀ😀ĀĀ/9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \ud800😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \ud800😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "éf￿\ud800é￿_/",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "007fff7fff7fff7fff00"
+    },
+    {
+      "input": "éf￿\ud800é￿_/",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "007fff7fff7fff7fff00"
+    },
+    {
+      "input": "￿€Ā￿㴽￿€9㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿€Ā￿㴽￿€9㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€𐀀㴽€a",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀€𐀀㴽€a",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_é😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_é😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿é",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "--\ud800ÿZ=",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fbe6fbe6fbe6fbe600"
+    },
+    {
+      "input": "--\ud800ÿZ=",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fbe6fbe6fbe6fbe600"
+    },
+    {
+      "input": "a😀€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "a😀€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800€_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800€_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "f㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "f㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Āÿ\udc00\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Āÿ\udc00\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀😀=-/9f",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀😀=-/9f",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€+€😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€+€😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=Āé㴽€\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=Āé㴽€\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Ā=-😀9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿Ā=-😀9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800€99",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00f7f7f7f7f7f7f7f700"
+    },
+    {
+      "input": "Ā\ud800€99",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00f7f7f7f7f7f7f7f700"
+    },
+    {
+      "input": "￿a㴽㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿a㴽㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00\udc00￿a😀",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00\udc00\udc00￿a😀",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/9Ā😀",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "/9Ā😀",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "Ā+\ud800+_\ud800/Ā=",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fbeffffbeffffbef00"
+    },
+    {
+      "input": "Ā+\ud800+_\ud800/Ā=",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fbeffffbeffffbef00"
+    },
+    {
+      "input": "=€+  ĀĀ ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "=€+  ĀĀ ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ㴽-￿éÿ€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ÿ㴽-￿éÿ€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \udc00é😀_Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " \udc00é😀_Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/é\ud800€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/é\ud800€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽/",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800㴽/",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "-\udc00/f€￿",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fbf7fbf7fbf7fbf700"
+    },
+    {
+      "input": "-\udc00/f€￿",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fbf7fbf7fbf7fbf700"
+    },
+    {
+      "input": "Ā\udc00￿9😀Ā9\udc00￿",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\udc00￿9😀Ā9\udc00￿",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿ \ud800-",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿ \ud800-",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀a￿\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀a￿\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": " Ā__ééZ€",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00fff6fff6fff6fff600"
+    },
+    {
+      "input": " Ā__ééZ€",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00fff6fff6fff6fff600"
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "é㴽Āÿ_\udc00aéĀ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "é㴽Āÿ_\udc00aéĀ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "_+￿",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "_+￿",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffffffffffffff00"
+    },
+    {
+      "input": "Ā",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€😀\udc00Z\ud800😀a_",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "€😀\udc00Z\ud800😀a_",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā9",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā9",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽\ud800ĀZ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "㴽\ud800ĀZ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀Z😀Ā-😀€",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀Z😀Ā-😀€",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "/_￿/\udc00￿￿f",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00ffffdfffffdfffff00"
+    },
+    {
+      "input": "/_￿/\udc00￿￿f",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00ffffdfffffdfffff00"
+    },
+    {
+      "input": "Ā\ud800 ",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā\ud800 ",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀=",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "😀=",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ĀĀ+",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "ĀĀ+",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā€f\ud800\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā€f\ud800\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\ud800",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00Z é\udc00Ā\udc00",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "\udc00Z é\udc00Ā\udc00",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "￿￿￿é￿Zf",
+      "encoding": "base64",
+      "threw": false,
+      "hex": "00656565656565656500"
+    },
+    {
+      "input": "￿￿￿é￿Zf",
+      "encoding": "base64url",
+      "threw": false,
+      "hex": "00656565656565656500"
+    },
+    {
+      "input": "Ā€㴽㴽ÿ-",
+      "encoding": "base64",
+      "threw": true,
+      "hex": null
+    },
+    {
+      "input": "Ā€㴽㴽ÿ-",
+      "encoding": "base64url",
+      "threw": true,
+      "hex": null
+    }
+  ]
+}

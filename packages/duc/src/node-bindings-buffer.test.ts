@@ -71,6 +71,25 @@ const text = fc
   .map((a) => a.join(""));
 const ENCODINGS = ["utf8", "utf16le", "latin1", "ascii", "hex", "base64", "base64url"] as const;
 
+/**
+ * Base64 and base64url input holding a character above U+00FF: Node changed how it decodes that
+ * between 22.23.5 and 22.24.0 (#1667, steward 12-29 04:10). There the binding's contract is the
+ * pinned Node's Buffer, checked from cases recorded on it (scripts/record-buffer-base64.mjs) on any
+ * host, and against the host only where the host is the pinned Node.
+ */
+type Recorded = {
+  node: string;
+  write: { input: string; length: number; encoding: string; written: number; hex: string }[];
+  fill: { input: string; encoding: string; threw: boolean; hex: string | null }[];
+};
+const pinned = JSON.parse(
+  readFileSync(new URL("./__fixtures__/node/buffer-base64-pinned.json", import.meta.url), "utf8"),
+) as Recorded;
+const pin = readFileSync(new URL("../../../.github/node-version", import.meta.url), "utf8").trim();
+const hostIsPinned = process.versions.node === pin;
+const pinnedOnly = (e: string, s: string) =>
+  e.startsWith("base64") && [...s].some((c) => c.charCodeAt(0) > 0xff);
+
 describe("the native boot's buffer binding, as Node's Buffer (#1361 P2)", () => {
   it("its encodings are numbered as Node's", () => {
     expect(encodings).toEqual([
@@ -111,6 +130,8 @@ describe("the native boot's buffer binding, as Node's Buffer (#1361 P2)", () => 
             e === "utf8" || e === "latin1" || e === "ascii"
               ? binding[`${e}WriteStatic`](got, input, 0, length)
               : (binding[`${e === "utf16le" ? "ucs2" : e}Write`] as Fn).call(got, input, 0, length);
+          // (Outside the pinned host, this region is checked from the recorded cases below.)
+          if (pinnedOnly(e, input) && !hostIsPinned) continue;
           expect([m, got.toString("hex")]).toEqual([n, want.toString("hex")]);
         }
       }),
@@ -152,6 +173,7 @@ describe("the native boot's buffer binding, as Node's Buffer (#1361 P2)", () => 
             threw = true;
           }
           const r = binding.fill(got, s, 1, 9, e);
+          if (pinnedOnly(e, s) && !hostIsPinned) continue;
           expect([r === -1, got.toString("hex")]).toEqual([
             threw,
             threw ? "00000000000000000000" : want.toString("hex"),
@@ -160,6 +182,26 @@ describe("the native boot's buffer binding, as Node's Buffer (#1361 P2)", () => 
       }),
       { numRuns: 2000 },
     );
+  });
+
+  it("decodes base64 holding a character above U+00FF as the pinned Node does, on any host", () => {
+    // The pin moving re-records the cases in the same change (DEC-DUC-NODE-BASE-SET-001).
+    expect(pinned.node).toBe(pin);
+    expect(pinned.write.some((c) => pinnedOnly(c.encoding, c.input))).toBe(true);
+    for (const c of pinned.write) {
+      const got = Buffer.alloc(12);
+      const m = (binding[`${c.encoding}Write`] as Fn).call(got, c.input, 0, c.length);
+      expect([c.input, m, got.toString("hex")]).toEqual([c.input, c.written, c.hex]);
+    }
+    for (const c of pinned.fill) {
+      const got = Buffer.alloc(10);
+      const r = binding.fill(got, c.input, 1, 9, c.encoding);
+      expect([c.input, r === -1, got.toString("hex")]).toEqual([
+        c.input,
+        c.threw,
+        c.threw ? "00000000000000000000" : c.hex,
+      ]);
+    }
   });
 
   it("swaps, checks UTF-8 and ASCII, and converts base64 as atob and btoa", () => {
