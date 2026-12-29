@@ -2321,6 +2321,13 @@ function valueRuns(project: Project, code: string): string {
         const run: { decl: Node; ref: Node; written: string; assign?: string }[] = [];
         for (let i = k - 1; i >= 0; i--) {
           const decl = list[i] as Node;
+          // A `let` with no value (one an earlier run assigns where first read) evaluates nothing.
+          if (
+            Node.isVariableStatement(decl) &&
+            decl.getDeclarationKind() === "let" &&
+            decl.getDeclarations().every((x) => x.getInitializer() === undefined)
+          )
+            continue;
           if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") break;
           const ds = decl.getDeclarations();
           const d = ds[0];
