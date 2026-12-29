@@ -184,7 +184,10 @@ export function withoutUnread(closure: GraphClosure): GraphClosure {
     const readers = new Map<string, Set<string>>();
     const read = (name: string, by: string) => {
       let r = readers.get(name);
-      if (r === undefined) readers.set(name, (r = new Set()));
+      if (r === undefined) {
+        r = new Set();
+        readers.set(name, r);
+      }
       r.add(by);
     };
     atoms.forEach((a, ai) => {
