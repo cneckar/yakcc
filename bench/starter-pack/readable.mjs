@@ -36,6 +36,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { strictFallback } from "./strict-fallback.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..");
@@ -61,6 +62,7 @@ export const BARS = {
   issueNumbers: 0,
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
+  strictFallbacks: 0, // roots whose `--strict` text is a fallback (strict-fallback.mjs)
 };
 
 /** The language's and the host's global names (`URL`, `Map`, `Buffer`), as Node has them. */
@@ -607,6 +609,7 @@ export function summarize(rows) {
     lines: sum("lines"),
     sourceLines: sum("sourceLines"),
     sizeMedian: Number(median(ratios).toFixed(2)),
+    strictFallbacks: rows.filter((r) => r.strictFallback !== undefined).length,
     worst: rows
       .filter((r) => r.sourceLines > 0)
       .map((r) => ({
@@ -639,6 +642,7 @@ export function summarize(rows) {
       t.issueNumbers <= BARS.issueNumbers &&
       t.requiresInPure <= BARS.requiresInPure,
     size: t.sizeMedian <= BARS.sizeMedian,
+    typeChecks: t.strictFallbacks <= BARS.strictFallbacks,
   };
   return t;
 }
@@ -712,6 +716,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
     const text = readFileSync(join(o, "closure.ts"), "utf8");
     const m = measure(ts, text, name, a.surface?.signature);
+    const fallback = strictFallback(`${r.stdout}${r.stderr}`);
+    if (fallback !== undefined) m.strictFallback = fallback;
     let lines = earlier.get(a.root);
     if (reg !== undefined)
       lines = sourceLines(

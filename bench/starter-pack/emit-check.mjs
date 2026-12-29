@@ -4,7 +4,8 @@
 //
 // Whether each pure atom of the starter pack's candidates (yield.mjs's count, by ambient.mjs)
 // emits as the pack's output must (cneckar/yakcc#2348): `yakcc emit <root> --target ts` succeeds,
-// the text has no import, `tsc --strict` accepts it (strictTypeScript of @yakcc/duc), and a second
+// the text has no import, `tsc --strict` accepts it (strictTypeScript of @yakcc/duc) and `yakcc
+// emit --strict` writes it without a fallback (strict-fallback.mjs), and a second
 // emit gives the same bytes. A root is a pure statement that declares a function by name
 // (`<pkg>/<file>#<name>`); a pure function a statement makes without a name (`exports.f =
 // function`) has no root to emit by and is counted apart. A root that emits cleanly then has to
@@ -33,6 +34,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { catalogName, catalogOf } from "./catalog-names.mjs";
 import { machineCheck } from "./machine.mjs";
+import { EXPECTED_STRICT_FALLBACKS, strictFallback } from "./strict-fallback.mjs";
 import { checkAgainstDeclaration, differentialParams, surfaceSource } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -290,18 +292,35 @@ for (const y of yields.packages) {
           continue;
         }
         row.emitted++;
-        let typed;
-        try {
-          typed = strictTypeScript(text);
-          row.strict++;
-        } catch (e) {
+        // The one strict check (strict-fallback.mjs, the steward, #1667 12-28 19:45): what
+        // `yakcc emit --strict` writes, which the seed holds and a fetch writes, must be the
+        // readable text; a fallback is a strict refusal, unless it is one recorded there. The
+        // text the surface is measured on is the emitted text typed by the strict pass, or, where
+        // it is the strict emit that types it (a generic export written as an overload), that.
+        const strictOut = join(out, "s");
+        const strictEmit = yakcc(["emit", rootId, "--target", "ts", "--strict", "-o", strictOut]);
+        const fellBack = strictFallback(`${strictEmit.stdout}${strictEmit.stderr}`);
+        if (
+          strictEmit.status !== 0 ||
+          (fellBack !== undefined && !EXPECTED_STRICT_FALLBACKS.includes(rootId))
+        ) {
           row.failures.push({
             root: rootId,
             stage: "strict",
-            why: String(e.message).slice(0, 200),
+            why: (fellBack !== undefined
+              ? `a fallback: ${fellBack}`
+              : firstLine(strictEmit.stderr || strictEmit.stdout)
+            ).slice(0, 200),
           });
           continue;
         }
+        let typed;
+        try {
+          typed = strictTypeScript(text);
+        } catch {
+          typed = readFileSync(join(strictOut, "closure.ts"), "utf8");
+        }
+        row.strict++;
         // The surface (the steward's rulings of 21:55 UTC 12-21 and 01:35 UTC 12-22 on #2348): its
         // types are read from the package's own declarations, then `@types/<package>`, then the
         // contract; the body must type-check against a declared signature; a root none of the

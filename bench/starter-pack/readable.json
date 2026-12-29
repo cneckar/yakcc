@@ -19,7 +19,8 @@
   "wrappers": 0,
   "issueNumbers": 0,
   "requiresInPure": 0,
-  "sizeMedian": 1.5
+  "sizeMedian": 1.5,
+  "strictFallbacks": 0
  },
  "summary": {
   "roots": 200,
@@ -54,6 +55,7 @@
   "lines": 28561,
   "sourceLines": 33003,
   "sizeMedian": 1.4,
+  "strictFallbacks": 1,
   "worst": [
    {
     "root": "@aegenet/belt-crc32/dist/index.cjs#l",
@@ -121,7 +123,8 @@
    "names": false,
    "structure": false,
    "scaffolding": false,
-   "size": true
+   "size": true,
+   "typeChecks": false
   },
   "emitFailed": []
  },
@@ -2022,6 +2025,7 @@
    "requires": 0,
    "pure": true,
    "lines": 44,
+   "strictFallback": "closure.ts is written without the readable rewrites tsc --strict refuses: tsc --strict refuses the emitted text: TS2322 at 1253: Type 'number | undefined' is not assignable to type 'number'.   Type 'undefined' is not assignable to type 'number'.",
    "sourceLines": 26
   },
   {

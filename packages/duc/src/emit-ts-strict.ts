@@ -743,7 +743,9 @@ function annotateStrict(project: Project, text: string, fileName: string): strin
         }
       }
       unfixed ??= `TS${d.getCode()} at ${start ?? "?"}: ${ts.flattenDiagnosticMessageText(
-        d.getMessageText() as string | ts.DiagnosticMessageChain,
+        // The compiler's own text: ts-morph wraps a chained message in an object of its own,
+        // which the compiler's flattening reads as `undefined`.
+        d.compilerObject.messageText,
         " ",
       )}`;
     }
