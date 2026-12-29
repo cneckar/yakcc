@@ -19,9 +19,8 @@ export function strictFallback(output) {
 /**
  * The pack's roots whose strict text is a fallback, recorded at what the check reads (the
  * steward's 19:45: recorded at whatever it reads, the bar flipped to 0 when it is 0). A root that
- * falls back and is not here, or one here that no longer does, fails fetch-is-emit.
- * - @nodii/retry's `applyJitter`: its `switch` falls off the end for a strategy the type
- *   excludes, so the join it returns is `number | undefined` against `d: number` (TS2322); the
- *   text without the joins types it, `any` on the join.
+ * falls back and is not here, or one here that no longer does, fails fetch-is-emit. None: the last,
+ * @nodii/retry's `applyJitter`, is written as the `switch` its source has (exhaustiveSwitches),
+ * which the checker types.
  */
-export const EXPECTED_STRICT_FALLBACKS = ["@nodii/retry/dist/jitter.js#applyJitter"];
+export const EXPECTED_STRICT_FALLBACKS = [];
