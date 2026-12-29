@@ -945,7 +945,9 @@ function inlineStages(
                           p(cellLets)(
                             p(updatesOnName)(
                               p(namedWriteBacks)(
-                                p(defaultsAtParameter)(p(loopHeadPatterns)(p(aliasCopies)(text))),
+                                p(defaultsAtParameter)(
+                                  p(loopHeadPatterns)(p(joinsOnName)(p(aliasCopies)(text))),
+                                ),
                               ),
                             ),
                           ),
@@ -2528,6 +2530,89 @@ function loopHeadPatterns(project: Project, code: string): string {
       edits.push({ pos: v.getNameNode().getStart(), end: v.getNameNode().getEnd(), text: head });
       byFn.set(fn, [{ key: String(loop.getStart()), edits }]);
     }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A join whose value is only written back to a name, right after the choice that makes it, is that
+ * name (#2348, the steward's ranked list: @tinyhttp/cookie's `switch (sameSite) { case "lax": str
+ * += "; SameSite=Lax"; … }`, which came out `let $j$; if (…) { let c$ = str; c$ += …; $j$ = c$; }
+ * … str = $j$;`): `let J; S N = J;`, where `J` is read nowhere else and no read of `N` in an arm
+ * of `S` comes after that arm's write of `J`, is `S` with `J` written `N`. The copies in the arms
+ * are then updates on `N` (updatesOnName). Kept where the lift keeps the function's graph
+ * (keptByLift).
+ */
+function joinsOnName(project: Project, code: string): string {
+  let text = code;
+  const within = (x: Node, l: Node) => x.getAncestors().includes(l);
+  // The arm of `choice`'s chain of `if`s that `x` is in: its innermost block within the chain.
+  const arm = (x: Node, choice: Node) =>
+    x.getAncestors().find((y) => Node.isBlock(y) && within(y, choice));
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file))
+      for (let i = 0; i + 2 < list.length; i++) {
+        const decl = list[i] as Node;
+        const choice = list[i + 1] as Node;
+        const back = list[i + 2] as Node;
+        if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "let") continue;
+        const ds = decl.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+        if (!Node.isIdentifier(d.getNameNode()) || !d.getName().startsWith("$")) continue;
+        const init = d.getInitializer();
+        if (init !== undefined && init.getText() !== "undefined") continue;
+        if (!Node.isIfStatement(choice) || !Node.isExpressionStatement(back)) continue;
+        const b = back.getExpression();
+        if (
+          !Node.isBinaryExpression(b) ||
+          b.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken
+        )
+          continue;
+        const j = d.getName();
+        const right = b.getRight();
+        const left = b.getLeft();
+        if (!Node.isIdentifier(right) || right.getText() !== j || !Node.isIdentifier(left))
+          continue;
+        const n = left.getText();
+        const fn = enclosingFunction(decl);
+        if (byFn.has(fn)) continue;
+        const js = identifiersNamed(fn, j).filter((r) => r !== d.getNameNode());
+        // `J` written in the choice and read only by the write back.
+        const writesJ = js.filter((r) => r !== right);
+        if (writesJ.length === 0) continue;
+        if (writesJ.some((r) => !written(r) || !within(r, choice) || enclosingFunction(r) !== fn))
+          continue;
+        // `N` is the function's own, and no arm reads it after its write of `J`.
+        const own = declarationsNamed(fn, n).filter(
+          (z) => enclosingFunction(z) === fn || z.getParent() === fn,
+        );
+        if (own.length !== 1) continue;
+        const ns = identifiersNamed(choice, n);
+        if (ns.some((r) => enclosingFunction(r) !== fn)) continue;
+        if (
+          ns.some((r) =>
+            writesJ.some((w) => w.getStart() < r.getStart() && arm(w, choice) === arm(r, choice)),
+          )
+        )
+          continue;
+        byFn.set(fn, [
+          {
+            key: String(decl.getStart()),
+            edits: [
+              removal(text, decl),
+              removal(text, back),
+              ...writesJ.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: n })),
+            ],
+          },
+        ]);
+      }
     if (byFn.size === 0) break;
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
     if (kept.length === 0) break;

@@ -886,6 +886,50 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a join only written back to a name as that name (@tinyhttp/cookie's sameSite)", () => {
+    const code = [
+      "function f(s, sameSite) {",
+      "  let str = s;",
+      "  if (sameSite) {",
+      "    let $v81$;",
+      '    if ((true === sameSite) || ("strict" === sameSite)) {',
+      "      let $v36$ = str;",
+      '      $v36$ += "; SameSite=Strict";',
+      "      $v81$ = $v36$;",
+      '    } else if ("lax" === sameSite) {',
+      "      let $v5$ = str;",
+      '      $v5$ += "; SameSite=Lax";',
+      "      $v81$ = $v5$;",
+      "    } else {",
+      "      let $v8$ = undefined;",
+      '      if ("none" === sameSite) {',
+      "        let $v26$ = str;",
+      '        $v26$ += "; SameSite=None";',
+      "        $v8$ = $v26$;",
+      "      } else {",
+      '        throw new TypeError("option sameSite is invalid");',
+      "      }",
+      "      $v81$ = $v8$;",
+      "    }",
+      "    str = $v81$;",
+      "  }",
+      "  return str;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(81|36|5|8|26)\$/);
+    expect(out, out).toContain('str += "; SameSite=Lax";');
+    for (const a of [
+      ["a=b", "lax"],
+      ["a=b", true],
+      ["a=b", "none"],
+      ["a=b", undefined],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+    expect(() => run(out, ["a", "x"])).toThrow("option sameSite is invalid");
+  });
+
   it("takes a for-of value apart in the loop's head (@statewalker's formatModulesMap)", () => {
     const code = [
       "function f(m) {",
