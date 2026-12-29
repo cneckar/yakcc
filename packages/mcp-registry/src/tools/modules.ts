@@ -4086,6 +4086,17 @@ export function makeFindModulesTool(
   return tool;
 }
 
+/**
+ * The loader note, only for a bundle that has one (#1667, lane:c 12-29 item B). Sessions read a
+ * bundle's `require(...)` as imports and rewrote it (B16 phase9f, #2347), so a bundle that carries
+ * its own loader says so; a bundle without one gets no sentence about calls it does not make.
+ */
+export function loaderNote(bundle: string): string {
+  return /\brequire\s*\(/.test(bundle)
+    ? " (the `require` calls inside the bundle are its own loader over the files it carries, not imports)"
+    : "";
+}
+
 /** yakcc_get_module, over the given dependencies. */
 export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
   return {
@@ -4237,7 +4248,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             defines: entry.name,
             ...said,
             ...licenceShown(entry),
-            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
+            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is${loaderNote(bundle)}: do not copy the bundle again or rewrite it.`,
           });
         return text({
           id: a.id,
