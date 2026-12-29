@@ -3035,7 +3035,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "A first fetch of a pinned root answers within 5 s, the largest of the pack included (`@magikmaker/email-validator`'s `findingReasonCode`, 77 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
+    what: "A first fetch of a pinned root answers within 5 s, the slowest of the pack to make afresh included (pure-xxhash's `xxh64`, 82 s made afresh): the seed carries each pinned root's readable text. Expected to pass where the seed holds a text under the key this build computes for the root; where it holds none (an emitter change before its pin) the step is reported and expects nothing",
     // The steward, #1667 12-26 12:30 and 13:20: a release always has the seed its emitter wrote,
     // so the step is expected to pass exactly when the pinned seed holds a text under the key this
     // build computes (readableKey: the readable passes' version, the raw lowering, the lifter, the
@@ -3049,7 +3049,12 @@ const STEPS = [
     computesExpected: true,
     async run() {
       // The steward, #2348 12-26 01:10: a first fetch of 77 s is not something a session waits for.
-      // The seed's text is served only under the key the fetch computes (readableKey).
+      // The seed's text is served only under the key the fetch computes (readableKey). The root is
+      // the pinned root slowest to make afresh, by measurement, so that a pass with the seed shows
+      // the seed is what made it fast (the steward, #1667 12-29 12:45): email-validator's
+      // `findingReasonCode` took 77 s until cneckar/yakcc#2833 left out its unread parts (3 s after);
+      // pure-xxhash's `xxh64` takes AFRESH_S, the median of ten timings (the ship gate README).
+      const AFRESH_S = 82;
       const build = /READABLE_VERSION = "([0-9a-f]{64})"/.exec(
         readFileSync(join(REPO, "packages", "duc", "src", "readable-version.ts"), "utf8"),
       )?.[1];
@@ -3079,9 +3084,9 @@ const STEPS = [
         };
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
-      ).roots.find((r) => r.root.endsWith("dist/index.cjs#findingReasonCode"));
+      ).roots.find((r) => r.root === "pure-xxhash/src/xxh64.ts#xxh64");
       if (admitted === undefined)
-        return { ok: false, detail: "seeded.json has no findingReasonCode root" };
+        return { ok: false, detail: "seeded.json has no xxh64 root" };
       const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
       const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -3114,7 +3119,7 @@ const STEPS = [
         return {
           ok: wrote && ms <= 5_000,
           expected: held.present ? "pass" : "none",
-          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s); ${lag}`,
+          detail: `${id}: ${wrote ? "written" : `not written (${answer.slice(0, 80)})`} in ${(ms / 1000).toFixed(1)} s (bar 5 s; ${AFRESH_S} s made afresh, measured); ${lag}`,
         };
       } catch (e) {
         return { ok: false, expected: "pass", detail: e.message };
@@ -3385,12 +3390,12 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`, each written or `ready: false` as `fetch-within-budget` takes it; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
+    what: "The first MCP server after a shave of two packages (a seeded `init`, then `yakcc shave` of semver and of validator: the server's warm-up makes their new roots runnable) never holds more than 1.5 GB, itself and the processes it starts for its capped work together, with a fetch of two of those new roots made during that warm-up, whose readable passes run (semver's `maxSatisfying` and validator's `csCzCheck`, each written or `ready: false` as `fetch-within-budget` takes it; a pack root's readable text comes with the seed), and holds under 600 MB once the warm-up, the fetches and their readable passes are over (the median of 5 s, 30 s after the last of them, nothing asked; the server writes its cache as each root's passes end and as the warm-up ends)",
     async run() {
       // The steward, #1667 12-27 03:45 and 04:10: "peak for a fetch of any pinned root under 1.5
       // GB, idle server under 600 MB ... A gate step on the probe holds both." The server is the
       // largest process of the session's group (`npx` runs it under `npm exec` and a shell), read
-      // from /proc every 200 ms: its resident set, worker threads included.
+      // from /proc every 200 ms: its resident set, and those of the processes it started (below).
       if (process.platform !== "linux") return { ok: false, detail: "needs Linux's /proc" };
       // Two roots of the packages this step shaves, whose readable passes run when fetched: since
       // the nightly pin serves the pack's readable texts with the seed, a fetch of a pack root
@@ -3402,8 +3407,8 @@ const STEPS = [
         "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
         "validator@13.15.35/lib/isTaxID.js#csCzCheck",
       ];
-      // What the server says when a root's readable passes run past the worker's heap:
-      // `[mcp-registry] readable: <id> too large, the readable passes ran past the worker's N MB heap`.
+      // What the server says when a root's readable passes run past their process's heap:
+      // `[mcp-registry] readable: <id> too large, the readable passes ran past their process's N MB heap`.
       const tooLargeIn = (said) =>
         [...said.matchAll(/\[mcp-registry\] readable: (\S+) too large, (.*)/g)].map(
           (m) => `${m[1]} (${m[2]})`,
@@ -3430,23 +3435,55 @@ const STEPS = [
       const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
       const entry = JSON.parse(readFileSync(join(dir, ".mcp.json"), "utf8")).mcpServers?.yakcc;
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      // The server and the processes it started: its capped work (the warm-up's emits, the
+      // readable passes) runs in child processes with their own heap flag (worker-cap.ts, #1667
+      // 12-29), where it ran on worker threads the server's resident set counted. The server is the
+      // innermost process of the group whose last argument is `mcp` (`npx` runs it under `npm exec`
+      // and a shell, and the CLI runs itself again with its memory bounded); the largest process
+      // stands in where none says `mcp`.
       const serverMb = (pgid) => {
-        let most = 0;
+        const procs = [];
         for (const pid of readdirSync("/proc")) {
           if (!/^\d+$/.test(pid)) continue;
           try {
             const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
-            // pgrp is the 5th field, after the parenthesised command (which may hold spaces).
-            if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) !== pgid) continue;
+            // pgrp is the 5th field and ppid the 4th, after the parenthesised command (which may
+            // hold spaces).
+            const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+            if (Number(fields[2]) !== pgid) continue;
+            // A process that has exited and is not yet reaped (a zombie) has no VmRSS line and
+            // holds no memory: 0, not NaN (a capped child ended at a fetch's end read NaN, and with
+            // it the peak, on cneckar/yakcc#2832's gate).
             const kb = Number(
-              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1],
+              /VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0,
             );
-            if (kb > most) most = kb;
+            const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
+            procs.push({
+              pid: Number(pid),
+              ppid: Number(fields[1]),
+              kb,
+              mcp: args.at(-1) === "mcp",
+            });
           } catch {
             // The process ended between the listing and the read.
           }
         }
-        return most / 1024;
+        const mcp = procs.filter((p) => p.mcp);
+        const server =
+          mcp.find((p) => !mcp.some((c) => c.ppid === p.pid)) ??
+          procs.reduce((a, p) => (p.kb > (a?.kb ?? -1) ? p : a), undefined);
+        if (server === undefined) return 0;
+        // Its descendants, at any depth.
+        const tree = new Set([server.pid]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const p of procs)
+            if (!tree.has(p.pid) && tree.has(p.ppid)) {
+              tree.add(p.pid);
+              grew = true;
+            }
+        }
+        return procs.filter((p) => tree.has(p.pid)).reduce((n, p) => n + p.kb, 0) / 1024;
       };
       const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
       let got;
@@ -3587,6 +3624,107 @@ const STEPS = [
         )
           .map(([k, mb]) => `${mb.toFixed(0)} MB when ${k}`)
           .join(", ")}`,
+      };
+    },
+  },
+  {
+    id: "server-no-crash",
+    part: 2,
+    issue: 1667,
+    needs: ["install"],
+    what: "The server-memory sequence 30 times, three servers at a time, each on a fresh copy of one project (a seeded `init`, then `yakcc shave` of semver and of validator): start the server from `.mcp.json`, fetch semver's `maxSatisfying` and validator's `csCzCheck` 5 s in, during the warm-up, wait for the passes and the warm-up to end (the cache's three writes), stop it. No server exits before it is stopped",
+    async run() {
+      // The steward, #1667 12-29 08:45, step 5: "a gate step that loops the sequence 30 times stays
+      // afterwards, whatever the cause was". The server crashed natively (`corrupted double-linked
+      // list`, `free(): invalid next size`, exit 129) in 6 of 18 runs of this sequence while it set
+      // V8's heap flag at run time to cap a worker, and in 1 of 18 without the flip, where capped
+      // threads were still ended with native work in flight; its capped work now runs in child
+      // processes (worker-cap.ts). A crash at that rate fails 30 runs all but certainly.
+      if (process.platform === "win32") return { ok: false, detail: "needs a POSIX process group" };
+      const ids = [
+        "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
+        "validator@13.15.35/lib/isTaxID.js#csCzCheck",
+      ];
+      const base = join(scratch, "server-no-crash");
+      mkdirSync(base, { recursive: true });
+      writeFileSync(join(base, "package.json"), '{"name":"app","version":"1.0.0"}');
+      const go = (args) => yakcc(args, { cwd: base, timeout: 900_000 });
+      const made = go(["init", "--local", "--ide", "claude-code"]);
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const fixture = join(REPO, "packages", "shave", "src", "__fixtures__", "module-graph");
+      for (const pkg of ["semver-7.8.0", "validator-13.15.35"]) {
+        const sh = go(["shave", join(fixture, pkg), "--offline"]);
+        if (sh.code !== 0) return { ok: false, detail: `shave ${pkg} ${failedWith(sh, 3)}` };
+      }
+      const entry = JSON.parse(readFileSync(join(base, ".mcp.json"), "utf8")).mcpServers?.yakcc;
+      if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+      const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+      const once = async (n) => {
+        const dir = join(scratch, `server-no-crash-${n}`);
+        rmSync(dir, { recursive: true, force: true });
+        cpSync(base, dir, { recursive: true });
+        // The packed CLI the gate installed, not the published one `.mcp.json`'s `npx` would fetch.
+        symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+        const cache = join(dir, ".yakcc", "emitted-roots.cache.json");
+        const written = () => (existsSync(cache) ? statSync(cache).mtimeMs : 0);
+        try {
+          return await mcpSession(
+            entry,
+            async (request, _pgid, server) => {
+              const before = written();
+              const t0 = Date.now();
+              await sleep(5_000);
+              for (const [k, id] of ids.entries()) {
+                if (!server().alive) break;
+                await request(
+                  "tools/call",
+                  { name: "yakcc_get_module", arguments: { id, into: `src/crash-${k}.ts` } },
+                  240_000,
+                ).catch(() => {});
+              }
+              let writes = 0;
+              let last = before;
+              while (server().alive && writes < ids.length + 1 && Date.now() - t0 < 600_000) {
+                const m = written();
+                if (m > last) {
+                  writes++;
+                  last = m;
+                }
+                await sleep(250);
+              }
+              const s = server();
+              return { n, writes, alive: s.alive, how: s.how, stderr: s.stderr };
+            },
+            dir,
+          );
+        } catch (e) {
+          // The server gone before it answered, or a call it never answered.
+          return { n, writes: 0, alive: false, how: "", stderr: e.message };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
+      };
+      const runs = [];
+      let next = 0;
+      await Promise.all(
+        [0, 1, 2].map(async () => {
+          while (next < 30) runs.push(await once(next++));
+        }),
+      );
+      const crashed = runs.filter((r) => !r.alive);
+      const unfinished = runs.filter((r) => r.alive && r.writes < ids.length + 1);
+      return {
+        ok: crashed.length === 0,
+        detail:
+          crashed.length === 0
+            ? `30 of 30 servers ran to their stop (${30 - unfinished.length} with the passes and the warm-up over, ${unfinished.length} still in them at 600 s)`
+            : `${crashed.length} of 30 servers exited before they were stopped: ${crashed
+                .slice(0, 3)
+                .map(
+                  (r) =>
+                    `run ${r.n} (${r.how || "no exit status"}, after ${r.writes} of the cache's ${ids.length + 1} writes): ${r.stderr || "nothing on stderr"}`,
+                )
+                .join("; ")}`,
       };
     },
   },
