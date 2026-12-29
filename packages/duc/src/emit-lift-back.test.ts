@@ -62,8 +62,15 @@ describe("the emitted text lifted back to the stored graph (#2348, the steward 1
       meaning,
     };
     const raw = emitted(s);
-    expect(raw.indexOf("$v0.length")).toBeLessThan(raw.indexOf("$v1.length"));
     expect(() => liftBack(raw, [s])).not.toThrow();
+    // Format 8: the token no longer names either read, so the source lifts back with either first.
+    const bFirst = source.replace(
+      "  if (a.length < b.length) {",
+      "  const m = b.length;\n  if (a.length < m) {",
+    );
+    expect(bFirst).not.toBe(source);
+    expect(() => liftBack(source, [s])).not.toThrow();
+    expect(() => liftBack(bFirst, [s])).not.toThrow();
     expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
   });
 
