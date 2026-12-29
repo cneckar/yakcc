@@ -340,6 +340,25 @@ describe("an exhaustive switch is written as one (#2348, @nodii/retry's applyJit
   });
 });
 
+describe("a value read in another's statement moves after its reader (#2348, parse-ms's parseNumber)", () => {
+  // The object's calls run in the order written. `$v4`'s `Math.trunc` is the last of them and
+  // reads `$v1`, so it can move into the object only before `$v1` moves into it, and `$v2` and
+  // `$v3` only beside it: each was refused alone, and a refused move used to stay refused.
+  const text = `export function parts(ms: number, t: number): { minutes: number; seconds: number; micro: number } {
+  const $v1 = t / 1000;
+  const $v2 = Math.trunc(ms / 60000);
+  const $v3 = Math.trunc(ms % 60000 / 1000);
+  const $v4 = Math.trunc($v1);
+  return ({ minutes: $v2, seconds: $v3, micro: $v4 });
+}
+`;
+  it("every value is written where the object reads it", () => {
+    expect(readableText(text, "p.ts", [{ name: "parts", graph: liftAtom(text) }], false)).toContain(
+      "return ({ minutes: Math.trunc(ms / 60000), seconds: Math.trunc(ms % 60000 / 1000), micro: Math.trunc(t / 1000) });",
+    );
+  });
+});
+
 describe("a value a short circuit narrows is read where the test narrows it (#2348, B29's isDigit)", () => {
   // `ch !== undefined && ch >= "0" && ch <= "9"`: the lift evaluates the two comparisons before
   // the test, as values, so the emitter writes them first, where `ch` is not narrowed and
@@ -363,6 +382,18 @@ describe("a value a short circuit narrows is read where the test narrows it (#23
     const report: StrictReport = {};
     readableText(text, "d.ts", stored, true, report);
     expect(report).toEqual({});
+  });
+
+  it("`void 0` is moved under it too (diff's `tokenize`)", () => {
+    const v = `export function f(a: number | null | undefined): number {
+  const $v1 = void 0;
+  const $v2 = a !== $v1;
+  return ((a !== null) && $v2) ? a : Infinity;
+}
+`;
+    expect(readableText(v, "v.ts", [{ name: "f", graph: liftAtom(v) }], false)).toContain(
+      "return ((a !== null) && (a !== (void 0))) ? a : Infinity;",
+    );
   });
 
   it("a value that calls is not moved under the short circuit", () => {

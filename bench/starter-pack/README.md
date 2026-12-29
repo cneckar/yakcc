@@ -2268,6 +2268,15 @@ magic-bytes.js 3, path-to-regexp 2, glob-to-regex.js 2, and one each in rfc6902,
 @tkh44/bytes, @tinyhttp/cookie, @theholocron/object-utils, @rotorsoft/act-patch,
 @pnpm/deps.graph-sequencer, @lukeed/ms, @justwant/cookie and @fast-csv/format.
 
+**A value is moved after the reader that reads it (12-29).** parse-ms's `parseNumber` kept five
+`Math.trunc` temporaries above the object literal that reads them: each move was refused alone,
+because the object's last call stayed before it, and that call could not move while its own value
+was being moved. `liftedMoves` now moves the reader first and its values in a later round, and
+tries again a move refused beside one its reader took. 23 locks move, the count stated on #2348
+before the measure: email-validator 12, pure-xxhash 4 (`xxh32`, `xxh32Digest`, `xxh32Update`,
+`xxh64Update`), diff 4 (`applyPatches`, `formatPatch`, `tokenize`, `unixToWin`), magic-bytes.js 2,
+and parse-ms `parseMilliseconds`.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

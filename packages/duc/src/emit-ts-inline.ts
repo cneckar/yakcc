@@ -298,7 +298,7 @@ function inert(n: Node, assigned: Set<string>): boolean {
 
 /**
  * Whether evaluating `e` can do nothing but give its value: names, literals, member reads of
- * them, and the operators of comparison, arithmetic and `typeof` over those. Such a value is
+ * them, and the operators of comparison, arithmetic, `typeof` and `void` over those. Such a value is
  * the same where it is evaluated only when a short circuit takes its side (narrowedMoves).
  */
 function effectFree(e: Node): boolean {
@@ -315,7 +315,7 @@ function effectFree(e: Node): boolean {
   )
     return true;
   if (Node.isPropertyAccessExpression(e)) return effectFree(e.getExpression());
-  if (Node.isTypeOfExpression(e)) return effectFree(e.getExpression());
+  if (Node.isTypeOfExpression(e) || Node.isVoidExpression(e)) return effectFree(e.getExpression());
   if (Node.isPrefixUnaryExpression(e))
     return (
       [ts.SyntaxKind.ExclamationToken, ts.SyntaxKind.MinusToken, ts.SyntaxKind.PlusToken].includes(
@@ -2644,9 +2644,14 @@ function withConstantsFree(text: string, names: ReadonlySet<string>): string {
 function liftedMoves(project: Project, code: string): string {
   let text = code;
   const refused = new Set<string>();
+  const retried = new Set<string>();
   for (let round = 0; round < MAX_MOVE_ROUNDS; round++) {
+    let displaced = false;
     const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
-    const byFn = new Map<Node, { st: Node; use: Node; item: Checked }[]>();
+    const byFn = new Map<
+      Node,
+      { st: Node; use: Node; at: Node; displacer: boolean; item: Checked }[]
+    >();
     for (const st of file.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
       if (st.getDeclarationKind() !== "const") continue;
       const decls = st.getDeclarations();
@@ -2682,13 +2687,23 @@ function liftedMoves(project: Project, code: string): string {
       const rep = replacement(use, init);
       const key = `${name.getText()}\u0000${init.getText()}`;
       if (rep === undefined || refused.has(key)) continue;
-      // Moves that do not touch each other's text.
+      // Moves that do not touch each other's text. Where a value is read in another's statement,
+      // the reader moves first and the value in a later round: the reader keeps its place among
+      // the calls only by moving with the values beside it (parse-ms's `parseNumber`, whose
+      // `Math.trunc(totalNanoseconds / 1000)` is the last of an object's seven calls, #2348).
       const moves = byFn.get(fn) ?? [];
       const inside = (n: Node, m: { st: Node }) =>
         m.st.getStart() <= n.getStart() && n.getEnd() <= m.st.getEnd();
-      if (moves.some((m) => inside(use, m) || inside(m.use, { st }))) continue;
+      if (moves.some((m) => inside(use, m))) continue;
+      let displacer = false;
+      for (let k = moves.length - 1; k >= 0; k--)
+        if (inside((moves[k] as { use: Node }).use, { st })) {
+          moves.splice(k, 1);
+          displacer = true;
+        }
+      displaced ||= displacer;
       const edits = [removal(text, st), { pos: use.getStart(), end: use.getEnd(), text: rep }];
-      moves.push({ st, use, item: { key, edits } });
+      moves.push({ st, use, at, displacer, item: { key, edits } });
       byFn.set(fn, moves);
     }
     const kept = keptByLift(
@@ -2699,7 +2714,26 @@ function liftedMoves(project: Project, code: string): string {
       ITSELF,
       0,
     );
-    if (kept.length === 0) break;
+    // A value its refused reader displaced is tried in the next round, the reader left refused.
+    if (kept.length === 0) {
+      if (displaced) continue;
+      break;
+    }
+    // A value refused beside one its reader's statement took is tried again: it may move once
+    // that one has (parse-ms's `days` to `milliseconds`, refused beside `microseconds`). A reader
+    // that displaced its values and was refused is tried once more, as it was before its values
+    // moved or were refused (pure-xxhash's `lane4High`).
+    const took = new Set(kept);
+    for (const ms of byFn.values()) {
+      const ats = new Set(ms.filter((m) => took.has(m.item.edits[0] as TextEdit)).map((m) => m.at));
+      for (const m of ms) {
+        if (ats.has(m.at)) refused.delete(m.item.key);
+        else if (m.displacer && !retried.has(m.item.key)) {
+          retried.add(m.item.key);
+          refused.delete(m.item.key);
+        }
+      }
+    }
     text = edited(text, 0, kept);
   }
   return text;
