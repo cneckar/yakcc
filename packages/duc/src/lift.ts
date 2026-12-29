@@ -7489,8 +7489,23 @@ const JSDOC_KINDS: ReadonlySet<number> = (() => {
   return new Set([...first].filter(([, name]) => name.startsWith("JSDoc")).map(([kind]) => kind));
 })();
 
+/**
+ * isValueRead's answers by the compiler's node: it reads only the tree, whose nodes the compiler
+ * never changes in place, and a lift asks it of each name about six times (18,202 calls over 2,791
+ * names in diff's `applyPatches`).
+ */
+const valueReads = new WeakMap<ts.Node, boolean>();
+
 /** Whether an identifier node is a *value read* (not a declaration name, property key, etc.). */
 function isValueRead(id: import("ts-morph").Identifier): boolean {
+  const known = valueReads.get(id.compilerNode);
+  if (known !== undefined) return known;
+  const read = isValueReadUncached(id);
+  valueReads.set(id.compilerNode, read);
+  return read;
+}
+
+function isValueReadUncached(id: import("ts-morph").Identifier): boolean {
   // Names inside JSDoc (tags such as @param, @returns, and type expressions) are
   // documentation, not value reads.
   // On the compiler's parents, as ts-morph names their kinds: wrapping each ancestor of every name
