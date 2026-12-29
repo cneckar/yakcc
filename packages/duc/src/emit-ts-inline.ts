@@ -740,6 +740,8 @@ export function inlineSingleUse(
   code: string,
   options: { readonly joins?: boolean; readonly stored?: readonly StoredFunction[] } = {},
 ): string {
+  liftsLeft = LIFT_BUDGET;
+  budgetSpent = false;
   const once = inlineStages(code, options.joins, undefined);
   const stored = options.stored;
   if (stored === undefined) return once;
@@ -752,6 +754,40 @@ export function inlineSingleUse(
   const watched = stored.filter((s) => failing.has(s.name) && !fine.has(s.name));
   if (watched.length === 0) return once;
   return inlineStages(code, options.joins, watched);
+}
+
+/**
+ * The work the passes of one inlineSingleUse may do (the steward, #1667 12-29 18:45: "the readable
+ * passes for one root stop after a stated total of work, keep what they have, and say so"): the
+ * characters of the texts they lift to decide a rewrite, counted whether or not a cache answers,
+ * so what is written does not depend on what was lifted before. Past it, each rewrite still to
+ * decide is refused: the text is what the passes had kept. The checks of the text written
+ * (liftBack, statementsLiftBack) are not counted. Measured (cneckar/yakcc#2836): validator's isTaxID
+ * closure (165 KB, `csCzCheck`) lifts 7.9 million without it, its passes then 1.6 times main's; at
+ * 4 million, 1.14 times. Of the 200 pinned roots four lift more and stop at it: pure-xxhash's
+ * `xxh64` and `xxh64Pair` (10.3 million, 155 s), diff's `applyPatches` (8.6) and glob-to-regex's
+ * `toRegex` (5.3).
+ */
+export const LIFT_BUDGET = 4_000_000;
+
+/** What a text written at the budget says (StrictReport.budget, a fetch's note). */
+export const BUDGET_SAID = `the readable passes stopped at their budget (${LIFT_BUDGET.toLocaleString("en-US")} characters lifted to decide rewrites): the text is what they had made readable by then`;
+let liftsLeft = LIFT_BUDGET;
+let budgetSpent = false;
+
+/** Whether `n` more characters may be lifted; false once the budget is spent (and stays spent). */
+function spent(n: number): boolean {
+  if (budgetSpent || n > liftsLeft) {
+    budgetSpent = true;
+    return false;
+  }
+  liftsLeft -= n;
+  return true;
+}
+
+/** Whether the last inlineSingleUse stopped at its budget (LIFT_BUDGET), its text what it had kept. */
+export function readableBudgetSpent(): boolean {
+  return budgetSpent;
 }
 
 /**
@@ -2116,6 +2152,10 @@ function storesThrough(project: Project, code: string): string {
         const obj = target.getExpression();
         if (!Node.isIdentifier(obj) || obj.getText() !== t) continue;
         const fn = enclosingFunction(s0);
+        // Not a statement of the file's own: each is decided by lifting the whole text, and over
+        // the 200 pinned roots the lift refused all 28 (validator's isTaxID: 22, about 40 lifts of
+        // its 165 KB text, for a module that ends refused).
+        if (Node.isSourceFile(fn)) continue;
         if (identifiersNamed(fn, t).length !== 2) continue;
         const key = `${s0.getText()}\n${s1.getText()}`;
         if (refused.has(key)) continue;
@@ -3320,6 +3360,7 @@ function keepsGraph(at: Node, code: string, edit: TextEdit | readonly TextEdit[]
   const all: readonly TextEdit[] = "pos" in edit ? [edit] : edit;
   const fn = enclosingFunction(at);
   if (Node.isSourceFile(fn)) {
+    if (!spent(2 * code.length)) return false;
     try {
       return (
         graphIdentity(liftAtom(flatAtom(code))) ===
@@ -3338,7 +3379,7 @@ function keepsGraph(at: Node, code: string, edit: TextEdit | readonly TextEdit[]
 function sameGraph(fn: Node, before: string, after: string): boolean {
   const a = functionAtom(fn, before);
   const b = functionAtom(fn, after);
-  if (a === undefined || b === undefined) return false;
+  if (a === undefined || b === undefined || !spent(a.length + b.length)) return false;
   try {
     return graphIdentity(liftAtom(a)) === graphIdentity(liftAtom(b));
   } catch {
@@ -3390,7 +3431,10 @@ function liftedAs(
   atom: string,
   undo: Undo,
   tag: string = undo === ITSELF ? "itself" : undo.name,
+  // A check of the text written (liftBack) is not a rewrite's decision: not counted (LIFT_BUDGET).
+  charged = true,
 ): { id: string; undone: number } | undefined {
+  if (charged && !spent(atom.length)) return undefined;
   const file = liftCacheFile(atom, tag);
   if (file !== undefined) {
     try {
@@ -5105,7 +5149,12 @@ function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): v
       undoNegatedBranches(literalTokensDropped(importsFree(unlinked(s.graph)))).graph,
     );
     const text = withStoredParameters(moduleNamesRead(atom), s.name, s.graph);
-    const got = liftedAs(text, undo, `stored ${JSON.stringify(meaning ?? null)} imports free`);
+    const got = liftedAs(
+      text,
+      undo,
+      `stored ${JSON.stringify(meaning ?? null)} imports free`,
+      false,
+    );
     if (got?.id === want) return;
     // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
     // registry from before the shave applied them): the text lifted the same way.
@@ -5117,6 +5166,7 @@ function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): v
             literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
           ),
         "stored null imports free",
+        false,
       );
       if (plain?.id === want) return;
     }

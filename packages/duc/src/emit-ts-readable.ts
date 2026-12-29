@@ -9,12 +9,14 @@ import { ts } from "ts-morph";
 import type { GraphClosure } from "./emit-closure.js";
 import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
+  BUDGET_SAID,
   type StoredFunction,
   constAtLoad,
   destructuredParameters,
   inlineSingleUse,
   keepStatements,
   liftBack,
+  readableBudgetSpent,
   statementsLiftBack,
   tryReturns,
   undoDrift,
@@ -63,6 +65,8 @@ export function readableText(
  */
 export interface StrictReport {
   fallback?: string;
+  /** Set where the readable passes stopped at their budget (LIFT_BUDGET): what they had kept. */
+  budget?: string;
 }
 
 /**
@@ -175,6 +179,7 @@ function readableCode(
       stored,
     );
   const inlined = readable(true);
+  if (readableBudgetSpent() && report !== undefined) report.budget = BUDGET_SAID;
   let final = inlined;
   if (strict) {
     // Where the checker cannot type the text, the text without the joins rewritten (a join's value
