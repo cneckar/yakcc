@@ -980,6 +980,25 @@ Of the 135 roots short of the declared surface: 58 have `any` or `unknown` on it
 By rank, the 200: rank 1 25, rank 2 18, rank 3 33, rank 4 14, rank 5 12, rank 6 11, rank 7 23,
 rank 8 51, rank 9 13.
 
+### A package unpublished from npm (12-29): @nodii/retry leaves, 195
+
+**`@nodii/retry@0.1.1` is no longer on npm.** Its package document and its tarball answer 404 since
+the afternoon of 12-29; the other 57 packages' tarballs answer 200. The recipe (`build-seed.mjs`)
+re-shaves every root from its published tarball, so the lock check, the pin (`starter-seed`) and
+`bootstrap-accumulate` stopped at it (#1667, lane:c 18:31).
+
+- **Its 5 roots leave `admitted.json`:** `baseDelayForAttempt`, `applyJitter`, `isFinalAttempt`,
+  `isFinalAttemptFromAttemptsMade` and `remainingAttempts` (`dist/policy.js`). The pack is 195
+  roots from 57 packages.
+- **That is a miss against the bar of 200** ("The draw doubled for 200", above), and below track
+  C's 200 to 500. The way back is the same draw, not a new search: rank 9's next packages in
+  `list.json`'s topic order after `@theholocron/object-utils` (`path-to-glob-pattern@2.0.1`,
+  `pcre-to-regexp@1.1.0`), then rank 10, through the same stages, until 200.
+- **`readable.json`** loses the 5 rows; its summary is recomputed by `readable.mjs`'s `summarize`
+  (surfaceDeclared 194 of 195, lines 17,292, `$` locals 3,507, strict fallbacks 0). Records of
+  earlier runs (`emit-check.json`, `recall.json`, `machine-check/`, the held-out sets' rows) stay
+  as they were measured; `seeded.json` is rewritten by the next pin.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
