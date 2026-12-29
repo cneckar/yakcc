@@ -189,3 +189,39 @@ The other one is a fetch on xxh32-text of a module that is neither the job nor a
 - spend over plain: 1.25× / 1.26×.
 
 `score.json` is `score.mjs`'s output as run.
+
+## Missed reuses (#2793 P3, 12-29)
+
+The missed-reuse scan (`scripts/missed-reuse-scan.mjs`, DEC-MCP-MISSED-REUSE-001) was run over all three arms' rows after the set was read, as the bar for using the scan. It takes every function a session wrote whose closure in the file is over the 15-line rule and checks it against this registry with `yakcc_check_duplicates`. A function that an atom reproduces (verdict `equivalent`), and that the session did not fetch, counts as a missed reuse. No model is called.
+
+- **Atoms' own examples.** The pinned atoms carry no stored examples. Each one's fetch text is run on inputs drawn by the kind of each declared parameter (`typedArgs`, one fixed list for every atom), and its outputs on those inputs become its own examples.
+- **What is not counted:**
+  - functions the session's fetched module carries;
+  - roots that hand back their argument on every input they ran;
+  - `near` verdicts, which are listed in the rows but not counted.
+
+**Bar (the steward, #1667 12-29 19:26): it finds the known by-hand rewrites and flags none of the none tasks. Met.**
+
+- **SHA-1:** the yakcc arms hold 49 `sha1-digest` sessions that wrote SHA-1 by hand instead of fetching it (24 `main`, 25 `change`). All 49 are flagged as reproducing `react-native-uuid`'s `sha1`.
+- **None tasks:** across all 540 none-task sessions in the three arms, 0 are flagged.
+
+Other by-hand rewrites, in `plain`, where every session writes by hand:
+
+| task | flagged | |
+|---|---:|---|
+| `sha1-digest`, `md5-digest` | 30, 30 | the task's module |
+| `email-tld-check` | 26 | the task's module |
+| `dedent-block` | 30 | the task's module (also 7 in `main` and 11 in `change`) |
+| `set-cookie-header` | 30 | `setCookie`, which does the same job as the task's `serializeCookie` |
+| `slug-german` | 3 | 27 sessions' functions are under the line rule |
+| `xxh32-text` | 19 | the UTF-8 helper they wrote, equivalent to `stringToBytes`; not the task's module (next row) |
+| `xxh64-bytes`, `xxh32-text` (the hash itself) | 0 | 13 roots, among them `pure-xxhash`'s `xxh32` and `xxh64`, reach `TextEncoder`, which `check_duplicates`' sandbox does not offer, so they are not indexed |
+| `object-detailed-diff`, `unified-patch-text`, `uuid-version` | 0 | no own examples: their parameters are objects or ids that `typedArgs` does not draw, and no probe fits them |
+
+These misses are the scan's limits on this set, recorded as found. The scan reports a lower bound on missed reuse, not a count.
+
+Rows: `results/missed-reuse.jsonl`, one per session. The table per arm and task is `results/missed-reuse.tsv`.
+
+```
+node scripts/missed-reuse-scan.mjs --registry bench/B30-held-out-5/.cache --rows <the three arms' rows> --tasks bench/B30-held-out-5/tasks.mjs --out <rows>
+```

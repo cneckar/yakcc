@@ -253,13 +253,23 @@ const kindOf = (v: Tagged): string =>
     : v !== null && typeof v === "object"
       ? "$date" in (v as object)
         ? "date"
-        : "object"
+        : "$bytes" in (v as object)
+          ? "bytes"
+          : "object"
       : typeof v;
+
+/** A declared type that holds bytes: a typed byte array, a Buffer, or a list of numbers read as one. */
+const BYTES_TYPE =
+  /^(?:readonly\s+)?(?:Uint8Array|Uint8ClampedArray|Buffer|ArrayBuffer)(?:<[^>]*>)?$/;
+const BYTE_LIST_TYPE = /^ArrayLike<number>$/;
 
 /** The kinds a declared parameter type admits, or null for any. */
 export function kindsOf(type: string | undefined): Set<string> | null {
   const t = String(type ?? "").trim();
   if (!t || /\bany\b|\bunknown\b|^[A-Z]$|^T\b/.test(t)) return null;
+  // Bytes (#2793 P3): a byte array is passed as { "$bytes": [...] }; `ArrayLike<number>` takes a list too.
+  if (BYTES_TYPE.test(t)) return new Set(["bytes"]);
+  if (BYTE_LIST_TYPE.test(t)) return new Set(["bytes", "array"]);
   if (!/\|/.test(t) && /(\[\]|^Array<.*>|^readonly .*|^\[.*\])$/.test(t)) return new Set(["array"]);
   const kinds = new Set<string>();
   if (/\bstring\b|["'`]/.test(t)) kinds.add("string");
@@ -1183,6 +1193,19 @@ export function findNeighbors(
       typedNew,
       e.probes.filter((_, j) => keep[j]),
     );
+    // The stored definition's own examples, run on the new function (#2793 P3): where no probe
+    // fits the declared types (bytes, say), they are the only inputs that can find it.
+    const own = e.examples.filter((x) => fitsTypes(x.args, paramTypes));
+    if (own.length > 0) {
+      const x = compareRuns(
+        own.map((o) => [...o.args]),
+        own.map((o) => call(f, o.args)),
+        own.map((o) => o.run),
+      );
+      c.comparable += x.comparable;
+      c.agree += x.agree;
+      c.informative += x.informative;
+    }
     // The caller's examples, run on the stored side too, when its code is in the index.
     if (exampleArgs.length > 0) {
       const s = loadStored(index, e.sourceFile, e.name);
