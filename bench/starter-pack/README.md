@@ -2365,14 +2365,20 @@ the third read).** The second step takes the next constructs by the files they c
 - a `let` nothing reads is left out;
 - a postfix update written back to its name first is written as one (crc32's `k--`).
 
-Each rewrite is kept only where the function lifts to the same graph. 72 locks move, all 200 still
-strict-ok. The bar, stated on #2348 beforehand, was the instrument at 51 or under. It is met with no
-margin: 63 to 51 on this shave, the 8 replays among them. From a fresh shave of react-native-uuid,
-as admitted.json records it, the figures are 56 to 44. Over the 200, `$` locals fall from 2,910 to
-2,342, locals from 5,594 to 5,041, lines from 16,430 to 15,750, and `0 as any` from 14 to 6. No
-row's lines rise by 5%. Five rise by a line or two: cidr-regex's three roots, @justrelate/slugify
-and @justwant/cookie's `defineCookie`. In each, a value takes the source's own name through a join
-(`body`, `low`), where the emitter had reassigned another name.
+Each rewrite is kept only where the function lifts to the same graph. The bar, stated on #2348
+beforehand, was the instrument at 51 or under. Measured on the 195 roots left after `@nodii/retry`
+was dropped, with react-native-uuid from a fresh shave as admitted.json records it: 72 locks move,
+all 195 still strict-ok, and the instrument goes from 56 files to 44, the 8 replays among them.
+Against the loops' and joins' change before it:
+- `$` locals fall from 3,108 to 2,685, locals from 5,788 to 5,394, lines from 16,691 to 16,205, and
+  `0 as any` from 14 to 6.
+- No row's lines rise by 5%. Six rise:
+  - cidr-regex's three roots, @justrelate/slugify and @justwant/cookie's `defineCookie` by a line or
+    two. In each, a value takes the source's own name through a join (`body`, `low`), where the
+    emitter had reassigned another name.
+  - diff's `applyPatches` (1,559 to 1,609 lines), which stops at the readable budget at a
+    different point.
+- Its passes stop at the readable budget too; validator's `csCzCheck` is 1.14 times main's.
 
 ## Recall by a description (#1309)
 
