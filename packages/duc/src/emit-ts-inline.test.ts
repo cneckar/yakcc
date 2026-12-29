@@ -886,6 +886,48 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("takes a for-of value apart in the loop's head (@statewalker's formatModulesMap)", () => {
+    const code = [
+      "function f(m) {",
+      "  const out = [];",
+      "  for (const $v127 of Object.entries(m)) {",
+      "    const [$v61$, uri] = $v127;",
+      "    out.push({ name: $v61$, uri: uri });",
+      "  }",
+      "  const group = {};",
+      "  for (const $v76 of out) {",
+      "    const name = $v76.name;",
+      "    const uri2 = $v76.uri;",
+      "    group[name] = uri2.slice(1);",
+      "  }",
+      "  return group;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(127|61|76)/);
+    expect(out, out).toContain("for (const [name, uri] of Object.entries(m)) {");
+    expect(out, out).toContain("out.push({ name, uri: uri });");
+    expect(out, out).toContain("for (const { name, uri: uri2 } of out) {");
+    for (const a of [[{ a: "xy", b: "zw" }], [{}]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a for-of value read after it is taken apart", () => {
+    const code = [
+      "function f(m) {",
+      "  const out = [];",
+      "  for (const $v76 of m) {",
+      "    const name = $v76.name;",
+      "    out.push(name, $v76);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toContain("for (const $v76 of m) {");
+  });
+
   it("writes a function used in one arm of a choice in that arm (tslib's __createBinding)", () => {
     const code = [
       "let __setModuleDefault;",

@@ -944,7 +944,9 @@ function inlineStages(
                         p(postfixUpdates)(
                           p(cellLets)(
                             p(updatesOnName)(
-                              p(namedWriteBacks)(p(defaultsAtParameter)(p(aliasCopies)(text))),
+                              p(namedWriteBacks)(
+                                p(defaultsAtParameter)(p(loopHeadPatterns)(p(aliasCopies)(text))),
+                              ),
                             ),
                           ),
                         ),
@@ -2395,6 +2397,136 @@ function aliasCopies(project: Project, code: string): string {
         byFn.set(fn, [{ key: `${fn.getStart()}:${root}`, edits }]);
         break;
       }
+    }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A `for … of` whose value the body only takes apart, first thing, takes it apart in its head
+ * (#2348, the steward's ranked list: @statewalker's `for (const [name, uri] of
+ * Object.entries(modulesMap))`, which came out `for (const $v of …) { const [$n$, uri] = $v;`):
+ * `const P = V;`, or `const a = V.a; const b = V.b;` run of reads of `V`'s keys, as the first
+ * statements of the body, with `V` a `$` name read nowhere else, is `for (const P of E)`. A `$` name
+ * the pattern binds that is read once, as the value of a key `k` (`{ name: $n$ }`), is written `k`
+ * where `k` binds nothing in the file. Kept where the lift keeps the function's graph (keptByLift).
+ */
+function loopHeadPatterns(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    // `k` names nothing the loop can see: no declaration whose scope holds the loop, and no
+    // read of it in the loop (a global's).
+    const visible = (k: string, loop: Node) =>
+      file.getDescendantsOfKind(ts.SyntaxKind.Identifier).some((i) => {
+        if (i.getText() !== k || memberName(i)) return false;
+        const p = i.getParent();
+        if (Node.isPropertyAssignment(p) && p.getNameNode() === i) return false;
+        if (i.getStart() >= loop.getStart() && i.getEnd() <= loop.getEnd()) return true;
+        const decl =
+          (Node.isVariableDeclaration(p) ||
+            Node.isParameterDeclaration(p) ||
+            Node.isFunctionDeclaration(p) ||
+            Node.isBindingElement(p) ||
+            Node.isClassDeclaration(p)) &&
+          p.getNameNode() === i;
+        if (!decl) return false;
+        const scope = p
+          .getAncestors()
+          .find(
+            (x) =>
+              Node.isBlock(x) ||
+              Node.isSourceFile(x) ||
+              Node.isForOfStatement(x) ||
+              Node.isForStatement(x) ||
+              Node.isForInStatement(x),
+          );
+        return (
+          scope !== undefined &&
+          scope.getStart() <= loop.getStart() &&
+          loop.getEnd() <= scope.getEnd()
+        );
+      });
+    for (const loop of file.getDescendantsOfKind(ts.SyntaxKind.ForOfStatement)) {
+      const fn = enclosingFunction(loop);
+      if (byFn.has(fn)) continue;
+      const init = loop.getInitializer();
+      if (!Node.isVariableDeclarationList(init) || init.getDeclarationKind() !== "const") continue;
+      const vd = init.getDeclarations();
+      const v = vd[0];
+      if (vd.length !== 1 || v === undefined || v.getTypeNode() !== undefined) continue;
+      if (!Node.isIdentifier(v.getNameNode()) || !v.getName().startsWith("$")) continue;
+      const body = loop.getStatement();
+      if (!Node.isBlock(body)) continue;
+      const sts = body.getStatements();
+      const name = v.getName();
+      const reads = identifiersNamed(loop, name).filter((r) => r !== v.getNameNode());
+      if (identifiersNamed(fn, name).length !== reads.length + 1) continue;
+      // `const P = V;` first: the pattern itself.
+      const single = (st: Node | undefined): VariableDeclaration | undefined => {
+        if (st === undefined || !Node.isVariableStatement(st)) return undefined;
+        if (st.getDeclarationKind() !== "const") return undefined;
+        const ds = st.getDeclarations();
+        const d = ds[0];
+        return ds.length === 1 && d !== undefined && d.getTypeNode() === undefined ? d : undefined;
+      };
+      const edits: TextEdit[] = [];
+      let head: string | undefined;
+      const first = single(sts[0]);
+      const firstInit = first?.getInitializer();
+      if (
+        first !== undefined &&
+        firstInit !== undefined &&
+        Node.isIdentifier(firstInit) &&
+        firstInit.getText() === name &&
+        reads.length === 1 &&
+        (Node.isArrayBindingPattern(first.getNameNode()) ||
+          Node.isObjectBindingPattern(first.getNameNode()))
+      ) {
+        head = first.getNameNode().getText();
+        edits.push(removal(text, sts[0] as Node));
+        // A `$` element read once as the value of a key is written by the key.
+        const pattern = first.getNameNode();
+        for (const el of pattern.getDescendantsOfKind(ts.SyntaxKind.BindingElement)) {
+          const en = el.getNameNode();
+          if (!Node.isIdentifier(en) || !en.getText().startsWith("$")) continue;
+          if (el.getPropertyNameNode() !== undefined) continue;
+          const uses = identifiersNamed(fn, en.getText()).filter((r) => r !== en);
+          const u = uses[0];
+          if (uses.length !== 1 || u === undefined) continue;
+          const pa = u.getParent();
+          if (!Node.isPropertyAssignment(pa) || pa.getInitializer() !== u) continue;
+          const key = pa.getNameNode();
+          if (!Node.isIdentifier(key) || visible(key.getText(), loop)) continue;
+          const k = key.getText();
+          head = head.replace(new RegExp(`${en.getText().replace(/\$/g, "\\$")}(?![\\w$])`), k);
+          edits.push({ pos: pa.getStart(), end: pa.getEnd(), text: k });
+        }
+      } else {
+        // `const a = V.a; const b = V.b;` first, every read of `V` among them.
+        const parts: string[] = [];
+        let n = 0;
+        for (; n < sts.length; n++) {
+          const d = single(sts[n]);
+          const di = d?.getInitializer();
+          if (d === undefined || di === undefined || !Node.isIdentifier(d.getNameNode())) break;
+          if (!Node.isPropertyAccessExpression(di)) break;
+          const obj = di.getExpression();
+          if (!Node.isIdentifier(obj) || obj.getText() !== name) break;
+          const key = di.getName();
+          parts.push(key === d.getName() ? key : `${key}: ${d.getName()}`);
+        }
+        if (n === 0 || n !== reads.length) continue;
+        head = `{ ${parts.join(", ")} }`;
+        for (let k = 0; k < n; k++) edits.push(removal(text, sts[k] as Node));
+      }
+      edits.push({ pos: v.getNameNode().getStart(), end: v.getNameNode().getEnd(), text: head });
+      byFn.set(fn, [{ key: String(loop.getStart()), edits }]);
     }
     if (byFn.size === 0) break;
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
