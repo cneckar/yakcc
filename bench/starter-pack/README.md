@@ -2349,6 +2349,31 @@ dropped, against main: `$` locals 3,507 to 3,108, locals 6,209 to 5,788, lines 1
 the instrument reads 56. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines) and
 `xxh64Pair` (634 to 679), both stopped at the budget.
 
+**Loops, copies and defaults are written as the source writes them (12-29, the second step of
+the third read).** The second step takes the next constructs by the files they clear:
+- a loop's chain of copies of a carried value is written as updates on its name (`h ^= …; h += …`);
+- a loop's carry is written its next value where that value is made, and written back anywhere in
+  the loop, through a named copy too;
+- a loop that tests its condition first thing is a `while` on it;
+- a for-of value the body only takes apart is taken apart in the loop's head;
+- a parameter's default the function selects first is written as the parameter's own;
+- copies of one object are written as the object;
+- a named value written back to a `$` let gives the let its name;
+- a function used in one arm of a choice is written in that arm;
+- a name the source gives the values of two loops or arms that do not see each other is written
+  for each;
+- a `let` nothing reads is left out;
+- a postfix update written back to its name first is written as one (crc32's `k--`).
+
+Each rewrite is kept only where the function lifts to the same graph. 72 locks move, all 200 still
+strict-ok. The bar, stated on #2348 beforehand, was the instrument at 51 or under. It is met with no
+margin: 63 to 51 on this shave, the 8 replays among them. From a fresh shave of react-native-uuid,
+as admitted.json records it, the figures are 56 to 44. Over the 200, `$` locals fall from 2,910 to
+2,342, locals from 5,594 to 5,041, lines from 16,430 to 15,750, and `0 as any` from 14 to 6. No
+row's lines rise by 5%. Five rise by a line or two: cidr-regex's three roots, @justrelate/slugify
+and @justwant/cookie's `defineCookie`. In each, a value takes the source's own name through a join
+(`body`, `low`), where the emitter had reassigned another name.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
