@@ -6070,6 +6070,108 @@ export interface StoredFunction {
   readonly reads?: Readonly<Record<string, string>>;
 }
 
+/**
+ * The text with each `$` value of a stored function that has a contract written into its one use,
+ * all of the function's at once, where the function then lifts back to its stored graph under its
+ * contract (liftBack). The passes before keep a move only where the raw lift gives the same graph,
+ * and the raw lift orders an operator on values it does not know the type of (`%` on what
+ * `Math.trunc` returns) against the calls around it, so a run of values that only the contract's
+ * types leave unordered stays as the emitter wrote it. liftBack reads the function as the shave
+ * stored it, with its contract applied (byMeaning), so the source's order holds there: format-duration's
+ * `parseMs` is its one object literal again (lane:core's read of 12-29 09:22). Each function is
+ * taken whole or not at all.
+ */
+export function valuesWrittenIn(text: string, stored: readonly StoredFunction[]): string {
+  let out = text;
+  for (const s of stored) {
+    if (s.meaning === undefined) continue;
+    const project = new Project({
+      useInMemoryFileSystem: true,
+      compilerOptions: { allowJs: true },
+    });
+    const file = project.createSourceFile("written.ts", out, { overwrite: true });
+    const fns = declaredFunctions(file, s.name);
+    const fn = fns[0];
+    if (fns.length !== 1 || fn === undefined) continue;
+    const body = writtenIn(project, fn.getText());
+    if (body === fn.getText()) continue;
+    const candidate = `${out.slice(0, fn.getStart())}${body}${out.slice(fn.getEnd())}`;
+    try {
+      liftBack(candidate, [s]);
+    } catch (e) {
+      if (e instanceof LiftBackError) continue;
+      throw e;
+    }
+    out = candidate;
+  }
+  return out;
+}
+
+/** A function's text with its single-use `$` consts written into their uses, until none is left. */
+function writtenIn(project: Project, fnText: string): string {
+  let text = fnText;
+  for (let round = 0; round < 64; round++) {
+    const file = project.createSourceFile("fn.ts", `(${text});`, { overwrite: true });
+    const top = file.getStatements()[0];
+    if (top === undefined) return fnText;
+    let done = false;
+    for (const st of top.getDescendantsOfKind(ts.SyntaxKind.VariableStatement)) {
+      if (st.getDeclarationKind() !== "const") continue;
+      const ds = st.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined) continue;
+      const nameNode = d.getNameNode();
+      const init = d.getInitializer();
+      if (!Node.isIdentifier(nameNode) || init === undefined) continue;
+      const name = nameNode.getText();
+      if (!name.startsWith("$")) continue;
+      const fnOf = enclosingFunction(st);
+      const refs = top
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter((r) => r !== nameNode && r.getText() === name && !memberName(r));
+      const use = refs[0];
+      if (refs.length !== 1 || use === undefined) continue;
+      if (enclosingFunction(use) !== fnOf || use.getStart() < st.getEnd()) continue;
+      const parent = use.getParent();
+      const bare =
+        Node.isIdentifier(init) ||
+        Node.isPropertyAccessExpression(init) ||
+        Node.isElementAccessExpression(init) ||
+        Node.isCallExpression(init) ||
+        Node.isParenthesizedExpression(init) ||
+        Node.isLiteralExpression(init) ||
+        Node.isNoSubstitutionTemplateLiteral(init) ||
+        Node.isTemplateExpression(init) ||
+        Node.isArrayLiteralExpression(init) ||
+        init.getKind() === ts.SyntaxKind.TrueKeyword ||
+        init.getKind() === ts.SyntaxKind.FalseKeyword ||
+        init.getKind() === ts.SyntaxKind.NullKeyword ||
+        (parent !== undefined &&
+          ((Node.isPropertyAssignment(parent) && parent.getInitializer() === use) ||
+            (Node.isCallExpression(parent) && parent.getArguments().includes(use)) ||
+            Node.isReturnStatement(parent) ||
+            Node.isArrayLiteralExpression(parent) ||
+            Node.isTemplateSpan(parent) ||
+            (Node.isVariableDeclaration(parent) && parent.getInitializer() === use) ||
+            Node.isParenthesizedExpression(parent)));
+      if (Node.isObjectLiteralExpression(init) && !bare) continue;
+      const value = bare ? init.getText() : `(${init.getText()})`;
+      const all = `(${text});`;
+      const edits = [
+        { pos: use.getStart(), end: use.getEnd(), text: value },
+        removal(all, st),
+      ].sort((a, b) => b.pos - a.pos);
+      let next = all;
+      for (const e of edits) next = `${next.slice(0, e.pos)}${e.text}${next.slice(e.end)}`;
+      text = next.slice(1, next.length - 2);
+      done = true;
+      break;
+    }
+    if (!done) return text;
+  }
+  return text;
+}
+
 /** An emit refused because a function of the text about to be written is not its stored graph. */
 export class LiftBackError extends Error {
   constructor(
