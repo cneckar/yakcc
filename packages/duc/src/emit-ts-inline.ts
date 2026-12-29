@@ -777,12 +777,65 @@ let budgetSpent = false;
 
 /** Whether `n` more characters may be lifted; false once the budget is spent (and stays spent). */
 function spent(n: number): boolean {
+  if (unbounded) return true;
   if (budgetSpent || n > liftsLeft) {
     budgetSpent = true;
     return false;
   }
   liftsLeft -= n;
   return true;
+}
+
+let unbounded = false;
+let toEnd = false;
+
+/** The passes left out past the budget under passesToEnd: those added since it was set (#2836). */
+const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Set([
+  sameJoins,
+  logicalJoins,
+  storesThrough,
+  elementUpdates,
+  postfixUpdates,
+  cellLets,
+  valueRuns,
+  usesMovedUp,
+  doWhiles,
+  joinCopies,
+  literalJoins,
+  nullishForms,
+]);
+
+/**
+ * `f` with the passes, past their budget, not stopped: the ones added since it was set are left
+ * out and the others run to their end. For a text whose functions lift back only from what the
+ * passes write, not from the emitter's own text (semver's `satisfies` and `maxSatisfying`): the
+ * text the passes before cneckar/yakcc#2836 made lifted back, and so does this one, in about their
+ * time.
+ */
+export function passesToEnd<T>(f: () => T): T {
+  const was = toEnd;
+  toEnd = true;
+  try {
+    return f();
+  } finally {
+    toEnd = was;
+  }
+}
+
+/**
+ * `f` with the passes not stopped at their budget: where a text the passes stopped at it does not
+ * lift back (a function the emitter's own text does not lift back either, that only the passes
+ * complete: semver's `satisfies`, whose closure lifts 12.3 million), the passes run to their end,
+ * not the function refused. The lifts the stopped run made are the cache's, so they run again fast.
+ */
+export function unbudgeted<T>(f: () => T): T {
+  const was = unbounded;
+  unbounded = true;
+  try {
+    return f();
+  } finally {
+    unbounded = was;
+  }
 }
 
 /** Whether the last inlineSingleUse stopped at its budget (LIFT_BUDGET), its text what it had kept. */
@@ -851,7 +904,13 @@ function inlineStages(
   // may be next to them: the rounds run again on what it writes. (Each pass through `g`, which on
   // inlineSingleUse's second run keeps a pass's rewrite of a watched function only where it still
   // lifts back.)
-  const p = (f: (project: Project, t: string) => string) => g((t: string) => f(project, t));
+  // Past the budget, where the passes must end for the text to lift back (toEnd): the passes added
+  // since the budget was set (BUDGETED) are left out, the others run to their end.
+  const p = (f: (project: Project, t: string) => string) =>
+    g((t: string) => {
+      if (!budgetSpent || !toEnd) return f(project, t);
+      return BUDGETED.has(f) ? t : unbudgeted(() => f(project, t));
+    });
   const r = (copies = false) => g((t: string) => rounds(t, copies));
   const once = p(earlyReturns)(
     p(loopJumps)(p(elseIfChains)(p(forLoops)(r()(p(carriedWrites)(r()(p(writesThrough)(code))))))),
@@ -3927,7 +3986,9 @@ function selfAssignments(project: Project, code: string): string {
  *   (elseIfChains); the join the source named takes its name back (updatesOnName).
  */
 /** The second of literalJoins' rewrites, after the passes that read a join's last copy. */
-const joinCopies = (project: Project, code: string): string => literalJoins(project, code, true);
+function joinCopies(project: Project, code: string): string {
+  return literalJoins(project, code, true);
+}
 
 function literalJoins(project: Project, code: string, copies = false): string {
   let text = code;

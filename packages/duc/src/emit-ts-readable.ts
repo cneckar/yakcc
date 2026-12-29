@@ -10,15 +10,18 @@ import type { GraphClosure } from "./emit-closure.js";
 import { emitClosure, storedFunctions } from "./emit-closure.js";
 import {
   BUDGET_SAID,
+  LiftBackError,
   type StoredFunction,
   constAtLoad,
   destructuredParameters,
   inlineSingleUse,
   keepStatements,
   liftBack,
+  passesToEnd,
   readableBudgetSpent,
   statementsLiftBack,
   tryReturns,
+  unbudgeted,
   undoDrift,
 } from "./emit-ts-inline.js";
 import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
@@ -178,7 +181,15 @@ function readableCode(
       ),
       stored,
     );
-  const inlined = readable(true);
+  // The passes run to their end, not stopped at their budget, where a function lifts back only
+  // from what they write: one the emitter's own text does not lift back (semver's `satisfies`), or
+  // one that a text they stopped at the budget does not.
+  const whole = !liftsBack(raw, stored);
+  const passed = (joins: boolean): string => {
+    const t = whole ? passesToEnd(() => readable(joins)) : readable(joins);
+    return readableBudgetSpent() && !liftsBack(t, stored) ? unbudgeted(() => readable(joins)) : t;
+  };
+  const inlined = passed(true);
   if (readableBudgetSpent() && report !== undefined) report.budget = BUDGET_SAID;
   let final = inlined;
   if (strict) {
@@ -205,11 +216,22 @@ function readableCode(
     };
     const withoutTypes = (t: string): string =>
       withTypes(t) === t ? t : (leadingDeclarations(t)?.code ?? t);
-    final = typed([() => inlined, () => genericsImplemented(inlined), () => readable(false)], 2);
+    final = typed([() => inlined, () => genericsImplemented(inlined), () => passed(false)], 2);
   }
   liftBack(final, stored);
   statementsLiftBack(final, raw, stored);
   return markersOmitted(final, raw);
+}
+
+/** Whether each stored function lifts back from the text (liftBack). */
+function liftsBack(text: string, stored: readonly StoredFunction[]): boolean {
+  try {
+    liftBack(text, stored);
+    return true;
+  } catch (e) {
+    if (e instanceof LiftBackError) return false;
+    throw e;
+  }
 }
 
 /**
