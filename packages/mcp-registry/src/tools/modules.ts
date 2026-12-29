@@ -67,6 +67,7 @@ import {
   callMany,
   loadFunction,
   stripTypes,
+  unreadExamples,
   valueKey,
   withArgument,
 } from "../behavior.js";
@@ -3303,7 +3304,7 @@ export type SpecializedRoot =
  * tagged values the runner already decodes.
  */
 export const EXAMPLES_JSON =
-  'Write the examples as JSON, not JavaScript: a line break inside a string as \\n; undefined as { "$type": "undefined" }, NaN as { "$type": "NaN" }, Infinity as { "$type": "Infinity" }, a BigInt as { "$bigint": "123" }.';
+  'Write the examples as JSON, not JavaScript: a line break inside a string as \\n; undefined as { "$type": "undefined" }, NaN as { "$type": "NaN" }, Infinity as { "$type": "Infinity" }, a BigInt as { "$bigint": "123" }, bytes (a Uint8Array or Buffer) as { "$bytes": [97, 98, 99] }. Any other "$type" is refused, not guessed at.';
 
 export function makeFindModulesTool(
   deps: ModuleToolDeps = defaultModuleDeps,
@@ -3526,6 +3527,14 @@ export function makeFindModulesTool(
           "invalid_input",
           "examples must be at most 20 of { args: [...], returns: value } or { args: [...], throws: true }",
         );
+      // A value the runner cannot decode is refused by name, before anything runs on it (the
+      // steward, #2347 12-29 18:45): run as a plain object, it fails the module that would do the job.
+      {
+        const unread =
+          unreadExamples(a.examples as ModuleExample[] | undefined) ??
+          unreadExamples(a.heldOut as ModuleExample[] | undefined, "heldOut");
+        if (unread !== null) return error("invalid_input", unread);
+      }
       if (
         a.k !== undefined &&
         (typeof a.k !== "number" || !Number.isInteger(a.k) || a.k < 1 || a.k > 10)
@@ -4089,6 +4098,17 @@ export function makeFindModulesTool(
   return tool;
 }
 
+/**
+ * The loader note, only for a bundle that has one (#1667, lane:c 12-29 item B). Sessions read a
+ * bundle's `require(...)` as imports and rewrote it (B16 phase9f, #2347), so a bundle that carries
+ * its own loader says so; a bundle without one gets no sentence about calls it does not make.
+ */
+export function loaderNote(bundle: string): string {
+  return /\brequire\s*\(/.test(bundle)
+    ? " (the `require` calls inside the bundle are its own loader over the files it carries, not imports)"
+    : "";
+}
+
 /** yakcc_get_module, over the given dependencies. */
 export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): ToolModule {
   return {
@@ -4240,7 +4260,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             defines: entry.name,
             ...said,
             ...licenceShown(entry),
-            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is (the \`require\` calls inside the bundle are its own loader over the files it carries, not imports): do not copy the bundle again or rewrite it.`,
+            note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is${loaderNote(bundle)}: do not copy the bundle again or rewrite it.`,
           });
         return text({
           id: a.id,
