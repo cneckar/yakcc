@@ -2763,40 +2763,26 @@ function carriedWriteBacks(project: Project, code: string): string {
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
     const byFn = new Map<Node, Checked[]>();
-    const loops = file
-      .getDescendants()
-      .filter(
-        (n) =>
-          Node.isWhileStatement(n) ||
-          Node.isForStatement(n) ||
-          Node.isForOfStatement(n) ||
-          Node.isForInStatement(n) ||
-          Node.isDoStatement(n),
-      );
-    for (const loop of loops) {
-      const body = (loop as unknown as { getStatement(): Node }).getStatement();
-      if (!Node.isBlock(body)) continue;
-      const fn = enclosingFunction(loop);
+    for (const body of file.getDescendantsOfKind(ts.SyntaxKind.Block)) {
+      const fn = enclosingFunction(body);
       if (Node.isSourceFile(fn)) continue;
       const sts = body.getStatements();
       const pairs: { c: string; n: string; back: Node }[] = [];
-      for (let k = sts.length - 1; k >= 0; k--) {
-        const st = sts[k] as Node;
-        if (!Node.isExpressionStatement(st)) break;
+      for (const st of sts) {
+        if (!Node.isExpressionStatement(st)) continue;
         const e = st.getExpression();
         if (
           !Node.isBinaryExpression(e) ||
           e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken
         )
-          break;
-        if (!Node.isIdentifier(e.getLeft())) break;
-        if (Node.isIdentifier(e.getRight()))
+          continue;
+        if (Node.isIdentifier(e.getLeft()) && Node.isIdentifier(e.getRight()))
           pairs.push({ c: e.getLeft().getText(), n: e.getRight().getText(), back: st });
       }
       const seen = new Map<string, number>();
       for (const p of pairs) for (const x of [p.c, p.n]) seen.set(x, (seen.get(x) ?? 0) + 1);
-      const inBody = (r: Node): boolean =>
-        body.getStart() <= r.getStart() && r.getEnd() <= body.getEnd();
+      const within = (r: Node, a: Node, b: Node): boolean =>
+        a.getStart() <= r.getStart() && r.getEnd() <= b.getEnd();
       const jumps = body
         .getDescendants()
         .filter(
@@ -2810,7 +2796,7 @@ function carriedWriteBacks(project: Project, code: string): string {
         if (c === n || seen.get(c) !== 1 || seen.get(n) !== 1) continue;
         if (!c.startsWith("$") && !n.startsWith("$")) continue;
         const nDecl = sts.find((s) => {
-          if (!Node.isVariableStatement(s)) return false;
+          if (!Node.isVariableStatement(s) || s.getStart() > back.getStart()) return false;
           const ds = s.getDeclarations();
           return ds.length === 1 && ds[0]?.getName() === n;
         });
@@ -2818,44 +2804,68 @@ function carriedWriteBacks(project: Project, code: string): string {
         const nd = nDecl.getDeclarations()[0];
         if (nd === undefined || nd.getTypeNode() !== undefined || nd.getInitializer() === undefined)
           continue;
-        if (!Node.isIdentifier(nd.getNameNode())) continue;
+        const nameNode = nd.getNameNode();
+        if (!Node.isIdentifier(nameNode)) continue;
         const cDecls = declarationsNamed(fn, c);
         const cd = cDecls[0];
         if (cDecls.length !== 1 || cd === undefined || !Node.isVariableDeclaration(cd)) continue;
         const cSt = cd.getParent()?.getParent();
         if (!Node.isVariableStatement(cSt) || cSt.getDeclarationKind() !== "let") continue;
-        if (cSt.getDeclarations().length !== 1 || inBody(cSt)) continue;
+        if (cSt.getDeclarations().length !== 1 || cSt.getStart() > nDecl.getStart()) continue;
         const around = cSt.getParent();
-        if (around === undefined || cSt.getStart() > loop.getStart()) continue;
-        if (!(around.getStart() <= loop.getStart() && loop.getEnd() <= around.getEnd())) continue;
+        if (around === undefined || !within(body, around, around)) continue;
+        // A carry: a loop between the write-back and `C`'s declaration.
+        let carried = false;
+        for (let a = body as Node | undefined; a !== undefined && a !== around; a = a.getParent())
+          if (
+            Node.isWhileStatement(a) ||
+            Node.isForStatement(a) ||
+            Node.isForOfStatement(a) ||
+            Node.isForInStatement(a) ||
+            Node.isDoStatement(a)
+          )
+            carried = true;
+        if (!carried) continue;
+        // `N` is read only in its block, after its declaration; past the write-back that is `C`,
+        // which nothing in the block touches after it.
         const nRefs = identifiersNamed(fn, n).filter((r) => !memberName(r));
-        if (nRefs.some((r) => !inBody(r) || enclosingFunction(r) !== fn)) continue;
+        if (nRefs.some((r) => !within(r, nDecl, body) || enclosingFunction(r) !== fn)) continue;
         if (declarationsNamed(fn, n).length !== 1) continue;
         const cRefs = identifiersNamed(fn, c).filter((r) => !memberName(r));
         if (cRefs.some((r) => enclosingFunction(r) !== fn)) continue;
-        const from = nDecl.getStart();
         const left = (back as unknown as { getExpression(): Node }).getExpression();
-        const lateC = cRefs.some(
-          (r) =>
-            inBody(r) &&
-            r.getStart() > from &&
-            !(left.getStart() <= r.getStart() && r.getEnd() <= left.getEnd()),
-        );
-        if (lateC) continue;
-        if (jumps.some((j) => j.getStart() > from && j.getStart() < back.getStart())) continue;
+        const leftOf = (r: Node): boolean =>
+          left.getStart() <= r.getStart() && r.getEnd() <= left.getEnd();
+        // Nothing reads or writes `C` between `N`'s declaration and the write-back.
+        if (cRefs.some((r) => within(r, nDecl, back) && !leftOf(r))) continue;
+        // Past the write-back `N` is `C`: so no read of `N` after a later write of `C`.
+        const writes = (r: Node): boolean => {
+          const q = r.getParent();
+          if (Node.isBinaryExpression(q) && q.getLeft() === r) {
+            const op = q.getOperatorToken().getKind();
+            return op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment;
+          }
+          return (
+            (Node.isPrefixUnaryExpression(q) || Node.isPostfixUnaryExpression(q)) &&
+            (q.getOperatorToken() === ts.SyntaxKind.PlusPlusToken ||
+              q.getOperatorToken() === ts.SyntaxKind.MinusMinusToken)
+          );
+        };
+        const rewrite = cRefs.find((r) => r.getStart() >= back.getEnd() && writes(r));
+        if (rewrite !== undefined && nRefs.some((r) => r.getStart() > rewrite.getStart())) continue;
+        if (jumps.some((j) => j.getStart() > nDecl.getStart() && j.getStart() < back.getStart()))
+          continue;
         const name = c.startsWith("$") ? n : c;
-        const nameNode = nd.getNameNode();
         const edits: TextEdit[] = [
           { pos: nDecl.getStart(), end: nameNode.getEnd(), text: name },
           removal(text, back),
         ];
         if (name !== c)
           for (const r of cRefs)
-            if (!(left.getStart() <= r.getStart() && r.getEnd() <= left.getEnd()))
-              edits.push({ pos: r.getStart(), end: r.getEnd(), text: name });
+            if (!leftOf(r)) edits.push({ pos: r.getStart(), end: r.getEnd(), text: name });
         if (name !== n)
           for (const r of nRefs)
-            if (r !== nameNode && !(back.getStart() <= r.getStart() && r.getEnd() <= back.getEnd()))
+            if (r !== nameNode && !within(r, back, back))
               edits.push({ pos: r.getStart(), end: r.getEnd(), text: name });
         byFn.set(fn, [...(byFn.get(fn) ?? []), { key: `${back.getStart()}`, edits }]);
       }

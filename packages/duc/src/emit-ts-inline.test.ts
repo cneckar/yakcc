@@ -969,6 +969,32 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     for (const a of [["abc"], [""], ["héllo wörld"]]) expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a carry its next value through a named copy (fnv1a-64's t1)", () => {
+    const code = [
+      "function f(str) {",
+      "  let i = 0;",
+      "  let $v42 = 0;",
+      "  let v1 = 33826;",
+      "  while (i < str.length) {",
+      "    const t0 = str.charCodeAt(i) * 435;",
+      "    const t1 = 435 * v1;",
+      "    let $v61$ = t1;",
+      "    $v61$ += t0 >>> 16;",
+      "    v1 = $v61$ & 65535;",
+      "    i = i + 1;",
+      "    $v42 = $v61$;",
+      "  }",
+      "  return [v1, $v42];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(42|61)/);
+    expect(out, out).toContain("t1 += t0 >>> 16;");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    for (const a of [["abc"], [""]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("keeps a carry's write-back where the carry is read after its next value is made", () => {
     const code = [
       "function f(xs) {",
