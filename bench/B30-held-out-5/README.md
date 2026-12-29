@@ -240,3 +240,46 @@ Measured on this registry, before → after:
 The missed-reuse table above is unchanged by it. That includes 0 none-task sessions flagged.
 
 `URL` and `URLSearchParams` are left out. Passing the host's objects would hand the code the outer realm's `Function`, which is a way out of the sandbox. Bringing them in needs an implementation that runs inside the sandbox's realm. They are named by 10 roots, almost all in `@magikmaker/email-validator`.
+
+## Declined candidates: is the stated reason true when run? (#2793 P5, 12-29)
+
+**The question.** A session turned a candidate down and wrote its own code. Was the reason it gave true? This answers the steward's 22:26 on cneckar/yakcc#1667, and P5's links rest on the answer.
+
+**The rows.** Every session in sets 4 and 5's yakcc arms that was shown candidates and kept none:
+- set 4: `built` and `shipped`, 363 sessions;
+- set 5: `main` and `change`, 443 sessions.
+
+They are in `results/p5-declined-reasons.jsonl`, made by `scripts/p5-declined-reasons.mjs` (no model calls).
+
+**What a session said.** Taken from the transcript's first text after its lookup:
+- it restated the lookup's verdict: 687 sessions;
+- it named a difference: 88;
+- something else: 31.
+
+Either way the reason rests on the examples it gave the lookup, so the check is the same for all of them.
+
+**The check.** Three runs per session:
+1. the session's own final `solve`, on its own examples and postconditions;
+2. every candidate the lookup listed, on the same;
+3. each candidate's output, compared with the session's own code's output on the same inputs, under every order of up to 3 arguments.
+
+| result | set 4 | set 5 |
+|---|---:|---:|
+| true: own code meets every example, every candidate misses one | 232 | 323 |
+| false: own code misses its own example; a candidate returns what own code returns on every input | 59 | 26 |
+| false: own code misses its own example; no candidate does | 61 | 36 |
+| unreadable example form (fixed by cneckar/yakcc#2844); a candidate = own code | – | 19 |
+| unreadable example form | – | 27 |
+| a candidate meets the examples when run now (fetched, then thrown away) | 11 | 10 |
+| no examples | – | 2 |
+
+**What the false rows mean.**
+- 178 of the 182 sessions in the false rows passed the hidden tests. Their code was right; the expected value they wrote for the lookup was wrong.
+- The sessions that named a difference were right in 52 of 88.
+
+**For P5.** A `written-instead-of` link is `verified` only when the new atom and the declined one were run on the example and differ there (`packages/mcp-registry/src/written-instead.ts`).
+
+**Limits:**
+- Set 4's candidates were run from set 5's pin, because set 4's registry cache is gone. Every listed id was in it.
+- The comparison with own code tries argument orders, not every adapter the lookup tries.
+- It uses the examples the sessions gave, not the hidden tests.
