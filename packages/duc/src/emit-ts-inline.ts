@@ -827,7 +827,9 @@ function inlineStages(
           p(resultReturns)(
             p(returnStates)(
               p(resultReturns)(
-                p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                p(storesThrough)(
+                  p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                ),
               ),
             ),
           ),
@@ -2059,6 +2061,65 @@ function usesMovedUp(project: Project, code: string): string {
     }
   if (byFn.size === 0) return code;
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A store through a copy nothing else reads, written to the name (#2348; react-native-uuid's
+ * `_byteToHex[i] = …` in the module's loop, which came out `let $v23$ = _byteToHex; $v23$[i] = …;`):
+ * `let t$ = X; t$[k] = v;` (or `t$.p = v`), where nothing else refers to `t$`, is `X[k] = v;`.
+ * Unlike writesThrough it may be in a loop: it is kept only where the lift keeps the graph
+ * (keptByLift), the function's, or the whole file's for a statement of the file.
+ */
+function storesThrough(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const taken: [number, number][] = [];
+    for (const list of statementLists(file))
+      for (let i = 0; i + 1 < list.length; i++) {
+        const s0 = list[i] as Node;
+        const s1 = list[i + 1] as Node;
+        if (!Node.isVariableStatement(s0) || s0.getDeclarationKind() !== "let") continue;
+        const ds = s0.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined) continue;
+        const t = d.getName();
+        if (!t.startsWith("$")) continue;
+        const base = d.getInitializer();
+        if (base === undefined) continue;
+        if (!Node.isIdentifier(base) && base.getKind() !== ts.SyntaxKind.ThisKeyword) continue;
+        if (!Node.isExpressionStatement(s1)) continue;
+        const w = s1.getExpression();
+        if (!Node.isBinaryExpression(w)) continue;
+        const op = w.getOperatorToken().getKind();
+        if (op < ts.SyntaxKind.FirstAssignment || op > ts.SyntaxKind.LastAssignment) continue;
+        const target = w.getLeft();
+        if (!Node.isPropertyAccessExpression(target) && !Node.isElementAccessExpression(target))
+          continue;
+        const obj = target.getExpression();
+        if (!Node.isIdentifier(obj) || obj.getText() !== t) continue;
+        const fn = enclosingFunction(s0);
+        if (identifiersNamed(fn, t).length !== 2) continue;
+        if (taken.some(([a, b]) => s0.getStart() < b && a < s1.getEnd())) continue;
+        taken.push([s0.getStart(), s1.getEnd()]);
+        byFn.set(fn, [
+          ...(byFn.get(fn) ?? []),
+          {
+            key: String(s0.getStart()),
+            edits: [
+              removal(text, s0),
+              { pos: obj.getStart(), end: obj.getEnd(), text: base.getText() },
+            ],
+          },
+        ]);
+      }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
 }
 
 /** The function (or the file) a node is in, and whether an arrow is the nearest one. */

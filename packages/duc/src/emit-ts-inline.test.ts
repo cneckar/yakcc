@@ -594,6 +594,30 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a store through a copy nothing else reads to the name, in a loop too (react-native-uuid's byteToHex)", () => {
+    const code = [
+      "const _byteToHex = [];",
+      "const _hexToByte = {};",
+      "{",
+      "  for (let i = 0; i < 256; i++) {",
+      "    const $v7 = (256 + i).toString(16).slice(1);",
+      "    let $v23$ = _byteToHex;",
+      "    $v23$[i] = $v7;",
+      "    const $v18 = _byteToHex[i];",
+      "    let $v20$ = _hexToByte;",
+      "    $v20$[$v18] = i;",
+      "  }",
+      "}",
+      "export function f(b) {",
+      "  return _byteToHex[b] + _hexToByte.ff;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(23|20)\$/);
+    expect(out, out).toMatch(/_byteToHex\[i\] = [^;]+;\n\s+_hexToByte\[_byteToHex\[i\]\] = i;/);
+  });
+
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
     const code = [
       "function f(data) {",
