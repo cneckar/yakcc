@@ -938,7 +938,9 @@ function inlineStages(
                     p(storesThrough)(
                       p(elementUpdates)(
                         p(postfixUpdates)(
-                          p(cellLets)(p(updatesOnName)(p(defaultsAtParameter)(text))),
+                          p(cellLets)(
+                            p(updatesOnName)(p(defaultsAtParameter)(p(aliasCopies)(text))),
+                          ),
                         ),
                       ),
                     ),
@@ -2207,6 +2209,157 @@ function usesMovedUp(project: Project, code: string): string {
 }
 
 /**
+ * Copies of one object written as the object (#2348, the steward's ranked list, loop copies:
+ * @tinyhttp/cookie's `parse`, whose `obj[key] = …` in a loop came out `let obj$ = $v14; if (…) {
+ * let $v48$ = $v14; $v48$[key] = …; obj$ = $v48$; } const obj = obj$; $v14 = obj;`). A set of
+ * names that start as a name `X` (a parameter, or declared with a value) and are only ever
+ * assigned one another, `X` included, always hold the same object as `X`: each is written `X`,
+ * their declarations and the assignments among them go, and `X` takes a source's name among them
+ * (`obj`) where it has none and the name is no other binding's. Kept where the lift keeps the
+ * function's graph (keptByLift).
+ */
+function aliasCopies(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    const fns = file
+      .getDescendants()
+      .filter(
+        (f) =>
+          Node.isFunctionDeclaration(f) ||
+          Node.isFunctionExpression(f) ||
+          Node.isArrowFunction(f) ||
+          Node.isMethodDeclaration(f),
+      );
+    const bare = (e: Node): Node => {
+      let x = e;
+      while (Node.isParenthesizedExpression(x) || Node.isAsExpression(x)) x = x.getExpression();
+      return x;
+    };
+    for (const fn of fns) {
+      // One function of a nest a round: their edits would overlap.
+      const nested = (x: Node, y: Node) => x.getStart() <= y.getStart() && y.getEnd() <= x.getEnd();
+      if ([...byFn.keys()].some((f) => nested(f, fn) || nested(fn, f))) continue;
+      // Declarations of the function's own, by name: one declarator with an identifier.
+      const decls = new Map<string, VariableDeclaration>();
+      const twice = new Set<string>();
+      for (const d of fn.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+        if (enclosingFunction(d) !== fn || !Node.isIdentifier(d.getNameNode())) continue;
+        const list = d.getParent();
+        if (!Node.isVariableDeclarationList(list) || list.getDeclarations().length !== 1) continue;
+        if (!Node.isVariableStatement(list.getParent())) continue;
+        if (decls.has(d.getName())) twice.add(d.getName());
+        decls.set(d.getName(), d);
+      }
+      for (const n of twice) decls.delete(n);
+      const params = new Set(
+        (Node.isFunctionLikeDeclaration(fn) || Node.isArrowFunction(fn) ? fn.getParameters() : [])
+          .filter((q) => Node.isIdentifier(q.getNameNode()))
+          .map((q) => q.getName()),
+      );
+      const writesOf = (n: string): Node[] =>
+        identifiersNamed(fn, n).filter((r) => {
+          const p = r.getParent();
+          return (
+            (Node.isBinaryExpression(p) &&
+              p.getLeft() === r &&
+              p.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+              p.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment) ||
+            Node.isPostfixUnaryExpression(p) ||
+            Node.isPrefixUnaryExpression(p)
+          );
+        });
+      // `a = b;` as a statement, both names: the value assigned, else undefined.
+      const copied = (w: Node): string | undefined => {
+        const p = w.getParent();
+        if (!Node.isBinaryExpression(p) || !Node.isExpressionStatement(p.getParent()))
+          return undefined;
+        if (p.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken) return undefined;
+        const r = bare(p.getRight());
+        return Node.isIdentifier(r) ? r.getText() : undefined;
+      };
+      for (const [root, rd] of [
+        ...decls.entries(),
+        ...[...params].map((q) => [q, undefined] as const),
+      ]) {
+        if (rd !== undefined && rd.getInitializer() === undefined) continue;
+        const set = new Set([root]);
+        for (let grew = true; grew; ) {
+          grew = false;
+          for (const [n, d] of decls) {
+            if (set.has(n) || params.has(n)) continue;
+            const init = d.getInitializer();
+            if (init === undefined) continue;
+            const v = bare(init);
+            if (!Node.isIdentifier(v) || !set.has(v.getText())) continue;
+            if (!writesOf(n).every((w) => set.has(copied(w) ?? "\u0000"))) continue;
+            set.add(n);
+            grew = true;
+          }
+        }
+        if (set.size < 2) continue;
+        if (!writesOf(root).every((w) => set.has(copied(w) ?? "\u0000"))) continue;
+        // A source's name among them for `root`, where it has none and the name binds nothing else.
+        const named = [...set].find(
+          (n) =>
+            n !== root &&
+            !n.includes("$") &&
+            file
+              .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+              .every((i) => i.getText() !== n || memberName(i) || enclosingFunction(i) === fn),
+        );
+        const to = root.includes("$") && named !== undefined ? named : root;
+        const edits: TextEdit[] = [];
+        const gone: Node[] = [];
+        for (const n of set) {
+          for (const w of writesOf(n)) {
+            const st = w.getParentOrThrow().getParentOrThrow();
+            gone.push(st);
+            edits.push(removal(text, st));
+          }
+          if (n !== root) {
+            const d = decls.get(n);
+            if (d !== undefined) {
+              const st = d.getParentOrThrow().getParentOrThrow();
+              gone.push(st);
+              edits.push(removal(text, st));
+            }
+          }
+        }
+        const inGone = (r: Node) =>
+          gone.some((g) => r.getStart() >= g.getStart() && r.getEnd() <= g.getEnd());
+        for (const n of set) {
+          if (n === to) continue;
+          for (const r of identifiersNamed(fn, n)) {
+            if (inGone(r) || memberName(r)) continue;
+            const p = r.getParent();
+            if (Node.isShorthandPropertyAssignment(p)) {
+              edits.push({ pos: r.getStart(), end: r.getEnd(), text: `${n}: ${to}` });
+              continue;
+            }
+            edits.push({ pos: r.getStart(), end: r.getEnd(), text: to });
+          }
+        }
+        // The root, no longer written, is a const.
+        if (rd !== undefined) {
+          const list = rd.getParentOrThrow();
+          if (Node.isVariableDeclarationList(list) && list.getDeclarationKind() === "let")
+            edits.push({ pos: list.getStart(), end: list.getStart() + 3, text: "const" });
+        }
+        byFn.set(fn, [{ key: `${fn.getStart()}:${root}`, edits }]);
+        break;
+      }
+    }
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
  * A store through a copy nothing else reads, written to the name (#2348; react-native-uuid's
  * `_byteToHex[i] = …` in the module's loop, which came out `let $v23$ = _byteToHex; $v23$[i] = …;`):
  * `let t$ = X; t$[k] = v;` (or `t$.p = v`), where nothing else refers to `t$`, is `X[k] = v;`.
@@ -2568,46 +2721,84 @@ function defaultsAtParameter(project: Project, code: string): string {
         continue;
       const body = fn.getBody();
       if (body === undefined || !Node.isBlock(body)) continue;
-      const first = body.getStatements()[0];
-      if (first === undefined || !Node.isVariableStatement(first)) continue;
-      if (first.getDeclarationKind() !== "const") continue;
-      const ds = first.getDeclarations();
-      const d = ds[0];
-      if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
-      const value = d.getNameNode();
-      let init = d.getInitializer();
-      while (init !== undefined && Node.isParenthesizedExpression(init))
-        init = init.getExpression();
-      if (!Node.isIdentifier(value) || init === undefined || !Node.isConditionalExpression(init))
-        continue;
-      let test = init.getCondition();
-      while (Node.isParenthesizedExpression(test)) test = test.getExpression();
-      if (!Node.isBinaryExpression(test)) continue;
-      if (test.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken) continue;
-      if (test.getLeft().getText() !== "undefined") continue;
-      const name = test.getRight().getText();
-      if (init.getWhenFalse().getText() !== name) continue;
-      const param = fn
-        .getParameters()
-        .find((q) => q.getName() === name && q.getInitializer()?.getText() === "undefined");
-      if (param === undefined) continue;
-      const fallback = init.getWhenTrue();
-      // The parameter read nowhere else, and nothing in the default reads a later parameter.
-      const reads = identifiersNamed(fn, name).filter((r) => r !== param.getNameNode());
-      if (reads.length !== 2) continue;
-      const later = fn.getParameters().slice(fn.getParameters().indexOf(param) + 1);
-      if (later.some((q) => identifiersNamed(fallback, q.getName()).length > 0)) continue;
-      const refs = identifiersNamed(fn, value.getText()).filter((r) => r !== value);
-      if (refs.some((r) => enclosingFunction(r) !== fn)) continue;
-      const pInit = param.getInitializerOrThrow();
-      const edits: TextEdit[] = [
-        { pos: pInit.getStart(), end: pInit.getEnd(), text: fallback.getText() },
-        removal(text, first),
-        ...refs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: name })),
-      ];
-      if (!keepsGraph(first, text, edits)) continue;
-      text = edited(text, 0, edits);
-      done = true;
+      for (const first of body.getStatements()) {
+        if (done) break;
+        if (!Node.isVariableStatement(first)) continue;
+        if (first.getDeclarationKind() !== "const") continue;
+        const ds = first.getDeclarations();
+        const d = ds[0];
+        if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+        const value = d.getNameNode();
+        let init = d.getInitializer();
+        while (init !== undefined && Node.isParenthesizedExpression(init))
+          init = init.getExpression();
+        if (!Node.isIdentifier(value) || init === undefined || !Node.isConditionalExpression(init))
+          continue;
+        let test = init.getCondition();
+        while (Node.isParenthesizedExpression(test)) test = test.getExpression();
+        if (!Node.isBinaryExpression(test)) continue;
+        if (test.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken) continue;
+        if (test.getLeft().getText() !== "undefined") continue;
+        const name = test.getRight().getText();
+        if (init.getWhenFalse().getText() !== name) continue;
+        const param = fn
+          .getParameters()
+          .find((q) => q.getName() === name && q.getInitializer()?.getText() === "undefined");
+        if (param === undefined) continue;
+        let fallback: Node = init.getWhenTrue();
+        // A default the emitter bound to a const of the body read only here (`const $v15 = {
+        // decode: decodeURIComponent };`) is written as its value, the const gone.
+        const extra: TextEdit[] = [];
+        if (Node.isIdentifier(fallback)) {
+          const held = fallback.getText();
+          const hd = body
+            .getStatements()
+            .filter((x): x is VariableStatement => Node.isVariableStatement(x))
+            .flatMap((x) =>
+              x.getDeclarations().length === 1 && x.getDeclarationKind() === "const"
+                ? x.getDeclarations()
+                : [],
+            )
+            .find((x) => x.getName() === held && x.getTypeNode() === undefined);
+          const hv = hd?.getInitializer();
+          if (hd !== undefined && hv !== undefined && identifiersNamed(fn, held).length === 2) {
+            extra.push(removal(text, hd.getParentOrThrow().getParentOrThrow()));
+            fallback = hv;
+          }
+        }
+        // The parameter read nowhere else, and nothing in the default reads a later parameter.
+        const reads = identifiersNamed(fn, name).filter((r) => r !== param.getNameNode());
+        if (reads.length !== 2) continue;
+        const later = fn.getParameters().slice(fn.getParameters().indexOf(param) + 1);
+        if (later.some((q) => identifiersNamed(fallback, q.getName()).length > 0)) continue;
+        const refs = identifiersNamed(fn, value.getText()).filter((r) => r !== value);
+        if (refs.some((r) => enclosingFunction(r) !== fn)) continue;
+        // The default reads no name the body declares: at the parameter that is another binding.
+        const declared = new Set(
+          body.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration).flatMap((x) => {
+            const nn = x.getNameNode();
+            return Node.isIdentifier(nn)
+              ? [nn.getText()]
+              : nn.getDescendantsOfKind(ts.SyntaxKind.Identifier).map((i) => i.getText());
+          }),
+        );
+        if (
+          [fallback, ...fallback.getDescendantsOfKind(ts.SyntaxKind.Identifier)].some(
+            (x) => Node.isIdentifier(x) && !memberName(x) && declared.has(x.getText()),
+          )
+        )
+          continue;
+        const pInit = param.getInitializerOrThrow();
+        const edits: TextEdit[] = [
+          { pos: pInit.getStart(), end: pInit.getEnd(), text: fallback.getText() },
+          removal(text, first),
+          ...extra,
+          ...refs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: name })),
+        ];
+        if (!keepsGraph(first, text, edits)) continue;
+        text = edited(text, 0, edits);
+        done = true;
+      }
     }
     if (!done) break;
   }

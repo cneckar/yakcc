@@ -820,6 +820,72 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes copies of one object as the object, under the source's name (@tinyhttp/cookie's parse)", () => {
+    const code = [
+      "function f(pairs) {",
+      "  let $v14 = ({});",
+      "  for (const pair of pairs) {",
+      "    const key = pair[0];",
+      "    let obj$ = $v14;",
+      "    if ($v14[key] == null) {",
+      "      let $v48$ = $v14;",
+      "      $v48$[key] = pair[1];",
+      "      obj$ = $v48$;",
+      "    }",
+      "    const obj = obj$;",
+      "    $v14 = obj;",
+      "  }",
+      "  return $v14;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/const obj = \(\{\}\);/);
+    expect(out, out).toMatch(/obj\[key\] = pair\[1\];/);
+    expect(out, out).not.toMatch(/\$v(14|48)|obj\$/);
+    const pairs = [
+      ["a", 1],
+      ["b", 2],
+      ["a", 3],
+    ];
+    expect(run(out, [pairs])).toEqual(run(code, [pairs]));
+  });
+
+  it("keeps copies one of which is assigned another value", () => {
+    const code = [
+      "function f(pairs) {",
+      "  let $v14 = ({});",
+      "  let obj$ = $v14;",
+      "  if (pairs.length > 1) {",
+      "    obj$ = [];",
+      "  }",
+      "  obj$[0] = 1;",
+      "  return [$v14, obj$];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/obj\$/);
+    for (const a of [[[1]], [[1, 2]]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a default the body binds to a const and selects later as the parameter's (parse's options)", () => {
+    const code = [
+      "function f(str, options = undefined) {",
+      '  const pairs = str.split(",");',
+      "  const $v15 = { decode: decodeURIComponent };",
+      "  const $v39 = (undefined === options) ? $v15 : options;",
+      "  return [$v39.decode(pairs[0]), $v39.decode(pairs[1])];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/options = \{ decode: decodeURIComponent \}/);
+    expect(out, out).not.toMatch(/\$v(15|39)/);
+    for (const a of [["a%20,b"], ["a,b", { decode: (x: string) => x.toUpperCase() }]])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
     const code = [
       "function f(s, h) {",
