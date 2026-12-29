@@ -752,6 +752,50 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       expect(run(out, a)).toEqual(run(code, a));
   });
 
+  it("writes a select the function first makes of a `= undefined` parameter as its default (fnv1a's h = hash.BASE)", () => {
+    const code = [
+      "function f(s, h = undefined) {",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  const l = s.length;",
+      "  let $v24 = $v35;",
+      "  for (let i = 0; i < l; i++) {",
+      "    const $v9 = s.charCodeAt(i);",
+      "    $v24 ^= $v9;",
+      "  }",
+      "  return $v24 >>> 0;",
+      "}",
+      "f.BASE = 7;",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/function f\(s, h = f\.BASE\)/);
+    // A compound assignment evaluates its value each time: the value is written in.
+    expect(out, out).toMatch(/\bh \^= s\.charCodeAt\(i\);/);
+    expect(out, out).not.toMatch(/\$v(35|24|9)\b/);
+    const runF = (t: string, a: unknown[]) => new Function(`${t}; return f;`)()(...a) as unknown;
+    for (const a of [["abc"], ["abc", 3], [""]]) expect(runF(out, a)).toEqual(runF(code, a));
+  });
+
+  it("keeps a select of a parameter that something else reads, and a select that is not first", () => {
+    const reread = [
+      "function f(s, h = undefined) {",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  return [$v35, h];",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(reread)).toMatch(/h = undefined/);
+    const later = [
+      "function f(s, h = undefined) {",
+      "  g(s);",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  return $v35;",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(later)).toMatch(/h = undefined/);
+  });
+
   it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
     const code = [
       "function f(s, h) {",

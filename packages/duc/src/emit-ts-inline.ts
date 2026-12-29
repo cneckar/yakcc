@@ -198,9 +198,12 @@ function evaluatedOnce(ref: Node, stmt: Node, shortCircuits = false): boolean {
           (op === ts.SyntaxKind.AmpersandAmpersandToken ||
             op === ts.SyntaxKind.BarBarToken ||
             op === ts.SyntaxKind.QuestionQuestionToken)) ||
-        (op >= ts.SyntaxKind.FirstCompoundAssignment &&
-          op <= ts.SyntaxKind.LastAssignment &&
-          op !== ts.SyntaxKind.EqualsToken)
+        // Of the compound assignments only `&&=`, `||=` and `??=` may skip their value; `h ^=
+        // E` evaluates `E` each time (fnv1a's `h ^= s.charCodeAt(i)`).
+        (!shortCircuits &&
+          (op === ts.SyntaxKind.AmpersandAmpersandEqualsToken ||
+            op === ts.SyntaxKind.BarBarEqualsToken ||
+            op === ts.SyntaxKind.QuestionQuestionEqualsToken))
       )
         return false;
     }
@@ -488,6 +491,14 @@ function replacement(ref: Node, e: Node): string | undefined {
     (Node.isBinaryExpression(parent) &&
       parent.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
       parent.getRight() === ref) ||
+    // An assignment's value binds loosest, `h += a + b`, but for a comma.
+    (Node.isBinaryExpression(parent) &&
+      parent.getOperatorToken().getKind() >= ts.SyntaxKind.FirstCompoundAssignment &&
+      parent.getOperatorToken().getKind() <= ts.SyntaxKind.LastCompoundAssignment &&
+      parent.getRight() === ref &&
+      !(
+        Node.isBinaryExpression(e) && e.getOperatorToken().getKind() === ts.SyntaxKind.CommaToken
+      )) ||
     // An element's key is written in its own brackets (#2348, item 8).
     (Node.isElementAccessExpression(parent) && parent.getArgumentExpression() === ref) ||
     // The left of an operator of its own level that groups to the left (`a + b + c`).
@@ -925,7 +936,11 @@ function inlineStages(
                 p(sameJoins)(
                   p(logicalJoins)(
                     p(storesThrough)(
-                      p(elementUpdates)(p(postfixUpdates)(p(cellLets)(p(updatesOnName)(text)))),
+                      p(elementUpdates)(
+                        p(postfixUpdates)(
+                          p(cellLets)(p(updatesOnName)(p(defaultsAtParameter)(text))),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -2526,6 +2541,75 @@ function valueRuns(project: Project, code: string): string {
     }
     if (edits.length === 0) break;
     text = edited(text, 0, edits);
+  }
+  return text;
+}
+
+/**
+ * A parameter's default written as the parameter's own (#2348, the steward's ranked list: fnv1a's
+ * `function hash(s, h = hash.BASE)`, which came out `h = undefined` and `const $v = (undefined ===
+ * h) ? hash.BASE : h;`). The emitter writes a default as the parameter's only where evaluating it
+ * there cannot change (a literal, `{}`); here a select the function's first statement makes, of a
+ * parameter written `= undefined` that nothing else reads, is written as that parameter's default,
+ * and its value as the parameter. Kept where the function lifts to the same graph (keepsGraph).
+ */
+function defaultsAtParameter(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    let done = false;
+    for (const fn of file.getDescendants()) {
+      if (done) break;
+      if (
+        !Node.isFunctionDeclaration(fn) &&
+        !Node.isFunctionExpression(fn) &&
+        !Node.isArrowFunction(fn)
+      )
+        continue;
+      const body = fn.getBody();
+      if (body === undefined || !Node.isBlock(body)) continue;
+      const first = body.getStatements()[0];
+      if (first === undefined || !Node.isVariableStatement(first)) continue;
+      if (first.getDeclarationKind() !== "const") continue;
+      const ds = first.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+      const value = d.getNameNode();
+      let init = d.getInitializer();
+      while (init !== undefined && Node.isParenthesizedExpression(init))
+        init = init.getExpression();
+      if (!Node.isIdentifier(value) || init === undefined || !Node.isConditionalExpression(init))
+        continue;
+      let test = init.getCondition();
+      while (Node.isParenthesizedExpression(test)) test = test.getExpression();
+      if (!Node.isBinaryExpression(test)) continue;
+      if (test.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsEqualsToken) continue;
+      if (test.getLeft().getText() !== "undefined") continue;
+      const name = test.getRight().getText();
+      if (init.getWhenFalse().getText() !== name) continue;
+      const param = fn
+        .getParameters()
+        .find((q) => q.getName() === name && q.getInitializer()?.getText() === "undefined");
+      if (param === undefined) continue;
+      const fallback = init.getWhenTrue();
+      // The parameter read nowhere else, and nothing in the default reads a later parameter.
+      const reads = identifiersNamed(fn, name).filter((r) => r !== param.getNameNode());
+      if (reads.length !== 2) continue;
+      const later = fn.getParameters().slice(fn.getParameters().indexOf(param) + 1);
+      if (later.some((q) => identifiersNamed(fallback, q.getName()).length > 0)) continue;
+      const refs = identifiersNamed(fn, value.getText()).filter((r) => r !== value);
+      if (refs.some((r) => enclosingFunction(r) !== fn)) continue;
+      const pInit = param.getInitializerOrThrow();
+      const edits: TextEdit[] = [
+        { pos: pInit.getStart(), end: pInit.getEnd(), text: fallback.getText() },
+        removal(text, first),
+        ...refs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: name })),
+      ];
+      if (!keepsGraph(first, text, edits)) continue;
+      text = edited(text, 0, edits);
+      done = true;
+    }
+    if (!done) break;
   }
   return text;
 }
