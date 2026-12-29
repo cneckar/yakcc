@@ -339,3 +339,40 @@ describe("an exhaustive switch is written as one (#2348, @nodii/retry's applyJit
     expect(out.slice(out.indexOf("function applyJitter"))).not.toContain("any");
   });
 });
+
+describe("a value a short circuit narrows is read where the test narrows it (#2348, B29's isDigit)", () => {
+  // `ch !== undefined && ch >= "0" && ch <= "9"`: the lift evaluates the two comparisons before
+  // the test, as values, so the emitter writes them first, where `ch` is not narrowed and
+  // `tsc --strict` refuses `ch >= "0"` (TS18048). Each is moved back to the side of the `&&`
+  // that reads it, which lifts to the same graph.
+  const text = `export function isDigit(ch: string | undefined): boolean {
+  const $v2 = ch >= "0";
+  const $v5 = ch <= "9";
+  return (undefined !== ch) && $v2 && $v5;
+}
+`;
+  const stored = [{ name: "isDigit", graph: liftAtom(text) }];
+
+  it("the comparisons are written in the test", () => {
+    expect(readableText(text, "d.ts", stored, false)).toContain(
+      'return (undefined !== ch) && (ch >= "0") && (ch <= "9");',
+    );
+  });
+
+  it("which tsc --strict types", () => {
+    const report: StrictReport = {};
+    readableText(text, "d.ts", stored, true, report);
+    expect(report).toEqual({});
+  });
+
+  it("a value that calls is not moved under the short circuit", () => {
+    const calls = `export function f(s: string | undefined, g: (x: string | undefined) => boolean): boolean {
+  const $v2 = g(s);
+  return (undefined !== s) && $v2;
+}
+`;
+    expect(readableText(calls, "f.ts", [{ name: "f", graph: liftAtom(calls) }], false)).toContain(
+      "const $v2 = g(s);",
+    );
+  });
+});

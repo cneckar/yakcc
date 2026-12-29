@@ -2257,6 +2257,17 @@ reach `switch (outcome.kind)` (`editDistance`, `likelyTypoMessage`, `findingReas
 `findingOfStatus`); @orcish/dag `topologicalSort`, `topologicalGenerations` and `redundantEdges`;
 diff `tokenize` and `formatPatch`; @textlint/regexp-string-matcher `createRegExp`.
 
+**A value only a short circuit's taken side reads is written there (12-29).** B29's `isDigit`
+read `typeof code === "number" && code >= 48`, but the lifted text hoisted the operand above the
+test (`const $v = code >= 48; return typeof code === "number" && $v;`), so the test's narrowing did
+not reach the read. `liftedMoves` now also moves a value that calls nothing into the side of a
+`&&`, `||`, `??` or `?:` that reads it, where the function lifts to the same graph. 45 locks move,
+the count measured on #1667 at 12-28 21:43, each a `$` temporary written back into the test or arm
+that reads it: email-validator 12, pure-xxhash 4, ini-simple-parser 4, diff 4, @chainsafe/is-ip 4,
+magic-bytes.js 3, path-to-regexp 2, glob-to-regex.js 2, and one each in rfc6902, pretty-ms,
+@tkh44/bytes, @tinyhttp/cookie, @theholocron/object-utils, @rotorsoft/act-patch,
+@pnpm/deps.graph-sequencer, @lukeed/ms, @justwant/cookie and @fast-csv/format.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
