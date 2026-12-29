@@ -321,9 +321,15 @@ A rule in `influence.ts` alone could close it without an identity change. But it
 
 | | Identities that change | Influence pairs that change | Contract effects that change | Other cost |
 |---|---|---|---|---|
-| The result reads the final heap: a new operation `%result(value, heap)` | 2,702 (26%) | 71 | not measured | every backend needs the operation: 214 of 415 tests in the 7 files above plus `canonical-order` fail before they learn it |
+| The result reads the final heap: a new operation `%result(value, heap)` | 2,702 (26%) | 71 | 2 gain `nondeterministic` (measured 12-29, below) | every backend needs the operation: 214 of 415 tests in the 7 files above plus `canonical-order` fail before they learn it |
 | A rule in `influence.ts`: the output of a computing node that nothing reads flows to every observation (the lifter keeps such a node only for its effect) | 0 | 12 | 21 gain `nondeterministic` | none in the backends |
 
 Influence pairs count, per source, the parameters that may reach a result in the outer graph. That is a different count from the 17 above, which also looks inside closures. The 12 are exactly the result-heap form's changes in graphs with a result. Its other 59 are functions that return nothing: they have no observation on main, and the new operation gives them one.
 
 The rule is the smaller change, but its 21 contract changes are not noise. Most are statement atoms that store `Date.now()` or `Math.random()` into state (`msecs ??= Date.now()`, `tickRecord.time = actualTime`). Under the rule, `nondeterministic` means that a result or an effect can differ between runs, where today it means only a result. That changes what a contract says, so it needs a decision, and it comes after the candidate either way.
+
+**Measured 12-29: the two forms catch different sources.** Over the same 10,556 sources, the result-heap form changes the contract effects of 2, and none of them is among the rule's 21:
+- **The result-heap form's 2** are functions that return nothing and write `Math.random()` or `new Date().getTime()` into module state (a random pool's `init` and `addTime`). On main they have no observation, so the rule has nothing to link the stored value to. The new operation gives them one.
+- **The rule's 21** are atoms that are not functions: 17 statements or expressions (`msecs ??= Date.now();`) and 4 blocks. The shave stores a module's statements as atoms of their own (#1958). The experiment's `%result` closes only a function's body, so none of the 21 gets one.
+
+So neither form, as tried, gives `nondeterministic` to every atom whose run can store a value that differs between runs. A result-heap form for the version must also close a statement atom's graph, and its count there is not measured.
