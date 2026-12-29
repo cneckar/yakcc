@@ -214,6 +214,79 @@ describe("exports as bindings: the member form and the binding form compute the 
   });
 });
 
+describe("exports as bindings: rolldown's module form (#2348, the pack's wrappers)", () => {
+  // rolldown and tsdown write a CommonJS module's exports as a `Symbol.toStringTag` header and a
+  // getter per name: `Object.defineProperty(exports, "k", { enumerable: true, get: function () {
+  // return k; } })`. A read of the key runs the getter, which reads the name as it then is.
+  const roll: Module = {
+    name: "module_00000000003a",
+    statements: [
+      [[], 'Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });'],
+      [["counter"], "let counter;"],
+      [[], "counter = 41;"],
+      [["bump"], "function bump(n) { return counter + n; }", true],
+      [
+        [],
+        'Object.defineProperty(exports, "bump", { enumerable: true, get: function () { return bump; } });',
+      ],
+      [
+        [],
+        'Object.defineProperty(exports, "counter", { enumerable: true, get: function () { return counter; } });',
+      ],
+    ],
+  };
+  const main: Module = {
+    name: "module_00000000003b",
+    requires: { "./roll": roll.name },
+    statements: [
+      [["roll_1"], 'const roll_1 = require("./roll");'],
+      [["f"], "function f(x) { return [roll_1.counter, roll_1.bump(x)]; }", true],
+    ],
+  };
+
+  it("the header goes and each key reads its name, given once as the module runs", async () => {
+    const modules = [roll, main];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "rolldown");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|toStringTag|module_0/);
+    const member = memberForm(modules, "f");
+    for (const x of [0, 1]) expect(run(x)).toEqual(member(x));
+  });
+
+  it("a name a function assigns again refuses: the getter would read it as it then is", () => {
+    const later: Module = {
+      ...roll,
+      statements: [
+        ...roll.statements.slice(0, 3),
+        [["reset"], "function reset() { counter = 0; }", true],
+        ...roll.statements.slice(3),
+      ],
+    };
+    let caught: unknown;
+    try {
+      exportsAsBindings(closureOf([later, main], "f"));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ExportsBindingsRefusal);
+    expect((caught as ExportsBindingsRefusal).reason).toMatch(/binds key counter/);
+  });
+
+  it("a key a getter exports and a statement writes too refuses", () => {
+    const both: Module = {
+      ...roll,
+      statements: [...roll.statements, [[], "exports.counter = 5;"]],
+    };
+    let caught: unknown;
+    try {
+      exportsAsBindings(closureOf([both, main], "f"));
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ExportsBindingsRefusal);
+    expect((caught as ExportsBindingsRefusal).reason).toMatch(/binds key counter/);
+  });
+});
+
 /** R on a requirer of `lib` whose root `f` calls `use`. */
 const refuses = (lib: readonly Statement[], use = "lib_1.k", mainExtra: Statement[] = []) => {
   const libModule: Module = { name: "module_0000000000a1", statements: lib };
