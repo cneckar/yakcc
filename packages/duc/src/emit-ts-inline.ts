@@ -764,7 +764,7 @@ export function inlineSingleUse(
  * decide is refused: the text is what the passes had kept. The checks of the text written
  * (liftBack, statementsLiftBack) are not counted. Measured (cneckar/yakcc#2836): validator's isTaxID
  * closure (165 KB, `csCzCheck`) lifts 7.9 million without it, its passes then 1.6 times main's; at
- * 4 million, 1.14 times. Of the 200 pinned roots four lift more and stop at it: pure-xxhash's
+ * 4 million, 1.16 times. Of the 200 pinned roots four lift more and stop at it: pure-xxhash's
  * `xxh64` and `xxh64Pair` (10.3 million, 155 s), diff's `applyPatches` (8.6) and glob-to-regex's
  * `toRegex` (5.3).
  */
@@ -2152,10 +2152,6 @@ function storesThrough(project: Project, code: string): string {
         const obj = target.getExpression();
         if (!Node.isIdentifier(obj) || obj.getText() !== t) continue;
         const fn = enclosingFunction(s0);
-        // Not a statement of the file's own: each is decided by lifting the whole text, and over
-        // the 200 pinned roots the lift refused all 28 (validator's isTaxID: 22, about 40 lifts of
-        // its 165 KB text, for a module that ends refused).
-        if (Node.isSourceFile(fn)) continue;
         if (identifiersNamed(fn, t).length !== 2) continue;
         const key = `${s0.getText()}\n${s1.getText()}`;
         if (refused.has(key)) continue;
