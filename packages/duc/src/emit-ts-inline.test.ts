@@ -796,6 +796,30 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(inlineSingleUse(later)).toMatch(/h = undefined/);
   });
 
+  it("writes an arm that declares `length` as early returns though `.length` is read outside it (xxh32Update)", () => {
+    const code = [
+      "function f(state, bytes) {",
+      "  const count = bytes.length;",
+      "  let $v68$ = state;",
+      "  if (count === 0) {",
+      "  } else {",
+      "    const length = state.length + count;",
+      "    $v68$ = { length: length };",
+      "  }",
+      "  return $v68$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/if \(count === 0\) \{\n\s+return state;\n\s+\}/);
+    expect(out, out).not.toMatch(/\$v68\$/);
+    for (const a of [
+      [{ length: 2 }, [1, 2]],
+      [{ length: 2 }, []],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
   it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
     const code = [
       "function f(s, h) {",

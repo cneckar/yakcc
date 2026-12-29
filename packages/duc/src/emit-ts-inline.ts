@@ -3371,6 +3371,15 @@ function voidEarlyReturn(branch: Node, fn: Node, text: string): boolean {
     );
 }
 
+/** Whether an identifier is a member's name or a property's key (`o.length`, `{ length: 1 }`), not a reference. */
+function memberName(i: Node): boolean {
+  const p = i.getParent();
+  return (
+    (Node.isPropertyAccessExpression(p) && p.getNameNode() === i) ||
+    (Node.isPropertyAssignment(p) && p.getNameNode() === i)
+  );
+}
+
 /**
  * A function's result chosen by an `if` with an empty arm, written as an early return (#2348,
  * steward 12-23 06:45). The emitter writes `if (c) return A; …; return B;` as a join:
@@ -3472,6 +3481,7 @@ function earlyReturns(project: Project, code: string): string {
         .filter(
           (i) =>
             own.has(i.getText()) &&
+            !memberName(i) &&
             (i.getStart() < other.getStart() || i.getEnd() > other.getEnd()),
         );
       if (outside.length > 0) return;
