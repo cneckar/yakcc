@@ -842,22 +842,28 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   return p(elseIfChains)(
     r(true)(
-      p(usesMovedUp)(
-        p(doWhiles)(
-          p(selfAssignments)(
-            p(joinCopies)(
-              p(exhaustiveSwitches)(
-                joins(
-                  r(true)(
-                    p(negatedBranches)(
-                      earlyJoins(
-                        p(elseIfChains)(
-                          p(literalJoins)(
-                            p(armStarts)(
-                              p(onceBindings)(
-                                p(keyNamedFunctions)(
-                                  p(moduleBindings)(
-                                    p(liftedMoves)(r(true)(p(destructurings)(r(true)(r()(once))))),
+      p(valueRuns)(
+        p(usesMovedUp)(
+          p(doWhiles)(
+            p(selfAssignments)(
+              p(joinCopies)(
+                p(exhaustiveSwitches)(
+                  joins(
+                    r(true)(
+                      p(negatedBranches)(
+                        earlyJoins(
+                          p(elseIfChains)(
+                            p(literalJoins)(
+                              p(armStarts)(
+                                p(onceBindings)(
+                                  p(keyNamedFunctions)(
+                                    p(moduleBindings)(
+                                      p(liftedMoves)(
+                                        r(true)(
+                                          p(destructurings)(r(true)(r()(p(nullishForms)(once)))),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2203,6 +2209,190 @@ function logicalJoins(project: Project, code: string): string {
     const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
     if (kept.length === 0) break;
     text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A nullish test the emitter wrote as a select, written as the operator (#2348, the steward's
+ * ranked list: email-validator's kickbox record, `domain: answer.domain ?? domainPart(…)`):
+ * `(x == null) ? a : x` is `x ?? a`, and `(x == null) ? undefined : x.p` (or `x[k]`, `x.m(…)`) is
+ * `x?.p`, `x` a name. Each is the same test and the same arms; with the name read once, the
+ * rounds write its value where it is read and the values ordered before it can follow. Kept where
+ * the lift keeps the function's graph (keptByLift).
+ */
+function nullishForms(project: Project, code: string): string {
+  let text = code;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    file.forEachDescendant((n) => {
+      if (!Node.isConditionalExpression(n)) return;
+      let test: Node = n.getCondition();
+      while (Node.isParenthesizedExpression(test)) test = test.getExpression();
+      if (!Node.isBinaryExpression(test)) return;
+      if (test.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsEqualsToken) return;
+      const [l, r] = [test.getLeft(), test.getRight()];
+      const x =
+        r.getKind() === ts.SyntaxKind.NullKeyword
+          ? l
+          : l.getKind() === ts.SyntaxKind.NullKeyword
+            ? r
+            : undefined;
+      if (x === undefined || !Node.isIdentifier(x)) return;
+      const name = x.getText();
+      const whenNull = n.getWhenTrue();
+      let other: Node = n.getWhenFalse();
+      while (Node.isParenthesizedExpression(other)) other = other.getExpression();
+      let replacement: string | undefined;
+      if (Node.isIdentifier(other) && other.getText() === name) {
+        const a = whenNull.getText();
+        const plain =
+          Node.isIdentifier(whenNull) ||
+          Node.isLiteralExpression(whenNull) ||
+          Node.isCallExpression(whenNull) ||
+          Node.isPropertyAccessExpression(whenNull) ||
+          Node.isElementAccessExpression(whenNull) ||
+          Node.isNewExpression(whenNull) ||
+          Node.isParenthesizedExpression(whenNull);
+        replacement = `(${name} ?? ${plain ? a : `(${a})`})`;
+      } else if (whenNull.getText() === "undefined" || whenNull.getText() === "void 0") {
+        // `x.p`, `x[k]`, `x.m(…)`: the chain's first link reads `x` itself.
+        let base: Node = other;
+        if (Node.isCallExpression(base)) base = base.getExpression();
+        if (!(Node.isPropertyAccessExpression(base) || Node.isElementAccessExpression(base)))
+          return;
+        const obj = base.getExpression();
+        if (!Node.isIdentifier(obj) || obj.getText() !== name) return;
+        if (Node.isPropertyAccessExpression(base) && base.hasQuestionDotToken()) return;
+        const rest = other.getText().slice(obj.getEnd() - other.getStart());
+        replacement = `${name}?${rest.startsWith(".") ? "" : "."}${rest}`;
+      }
+      if (replacement === undefined) return;
+      const fn = enclosingFunction(n);
+      if (fn === file || functionAtom(fn, "") === undefined) return;
+      // An inner select first: its edit inside an outer one's would overlap.
+      if (n.getAncestors().some((a) => Node.isConditionalExpression(a))) return;
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(n.getStart()),
+          edits: [{ pos: n.getStart(), end: n.getEnd(), text: replacement }],
+        },
+      ]);
+    });
+    if (byFn.size === 0) break;
+    const kept = keptByLift(text, file, byFn, new Set(), ITSELF, 0);
+    if (kept.length === 0) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * A run of values written into the statement that reads them, together (#2348, the steward's
+ * ranked list: single-use values, the construct in most files): the lift orders reads against
+ * each other, so `const $a = o.a; const $b = o.b; return { a: $a, b: $b };` keeps its order only
+ * when both are written in, and the rounds, which move one value at a time, keep both names. Here
+ * the run of `const`s just before a statement, each read once and only there, goes in at once
+ * (the longest run first, then shorter ones nearer the statement), kept where the lift keeps the
+ * function's graph. A value the source did not name (`$vN`) goes in, and one named by the key it
+ * is the value of (`{ domain: domain ?? … }`, email-validator's kickbox record), whose name the key
+ * still shows.
+ */
+function valueRuns(project: Project, code: string): string {
+  let text = code;
+  const failed = new Set<string>();
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const edits: TextEdit[] = [];
+    const overlaps = (pos: number, end: number): boolean =>
+      edits.some((e) => pos < Math.max(e.end, e.pos + 1) && e.pos < end);
+    for (const list of statementLists(file)) {
+      for (let k = 1; k < list.length; k++) {
+        const stmt = list[k] as Node;
+        const fn = enclosingFunction(stmt);
+        if (Node.isSourceFile(fn)) continue;
+        // The run: each a `const` read once, there, where it may be written.
+        const run: { decl: Node; ref: Node; written: string; assign?: string }[] = [];
+        for (let i = k - 1; i >= 0; i--) {
+          const decl = list[i] as Node;
+          if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") break;
+          const ds = decl.getDeclarations();
+          const d = ds[0];
+          if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) break;
+          const nameNode = d.getNameNode();
+          const init = d.getInitializer();
+          if (!Node.isIdentifier(nameNode) || init === undefined) break;
+          if (anonymousFunction(init) !== undefined) break;
+          const name = nameNode.getText();
+          // A key or a member's name is not a read of the value.
+          const refs = identifiersNamed(fn, name).filter((r) => {
+            const p = r.getParent();
+            return (
+              r !== nameNode &&
+              !(Node.isPropertyAssignment(p) && p.getNameNode() === r) &&
+              !(Node.isPropertyAccessExpression(p) && p.getNameNode() === r)
+            );
+          });
+          const ref = refs[0];
+          if (ref === undefined) break;
+          if (ref.getStart() < stmt.getStart() || ref.getEnd() > stmt.getEnd()) break;
+          // A value read again after: assigned where it is first read, as the source writes it
+          // (uuid's `(v = parseInt(…)) >>> 24`), so the values before it may go in with it.
+          if (refs.length > 1) {
+            if (!evaluatedOnce(ref, stmt) || d.getTypeNode() !== undefined) break;
+            const p = ref.getParent();
+            if (Node.isShorthandPropertyAssignment(p)) break;
+            run.unshift({ decl, ref, written: `(${name} = ${init.getText()})`, assign: name });
+            continue;
+          }
+          const keyed = ref.getAncestors().find((a) => Node.isPropertyAssignment(a) || a === stmt);
+          const byKey =
+            keyed !== undefined &&
+            Node.isPropertyAssignment(keyed) &&
+            keyed.getName() === name &&
+            keyed.getInitializer() !== undefined &&
+            keyed.getInitializerOrThrow().getStart() <= ref.getStart();
+          if (!EMITTER_NAME.test(name) && !byKey) break;
+          if (!evaluatedOnce(ref, stmt)) break;
+          const written = replacement(ref, init);
+          if (written === undefined) break;
+          run.unshift({ decl, ref, written });
+        }
+        if (run.length === 0 || !run.some((v) => EMITTER_NAME.test(v.ref.getText()))) continue;
+        const fnText = fn.getText();
+        for (let s = 0; s < run.length; s++) {
+          const part = run.slice(s);
+          if (!part.some((v) => EMITTER_NAME.test(v.ref.getText()))) break;
+          // An assignment only where a value before it goes in with it.
+          const lastAssign = part.map((v) => v.assign !== undefined).lastIndexOf(true);
+          if (
+            lastAssign >= 0 &&
+            !part
+              .slice(0, lastAssign)
+              .some((v) => v.assign === undefined && EMITTER_NAME.test(v.ref.getText()))
+          )
+            continue;
+          const key = `${fnText}\u0000${part[0]?.decl.getStart()}`;
+          if (failed.has(key)) continue;
+          const pair: TextEdit[] = part.flatMap((v) => [
+            { pos: v.ref.getStart(), end: v.ref.getEnd(), text: v.written },
+            v.assign === undefined
+              ? removal(text, v.decl)
+              : { pos: v.decl.getStart(), end: v.decl.getEnd(), text: `let ${v.assign};` },
+          ]);
+          if (pair.some((e) => overlaps(e.pos, e.end))) break;
+          if (keepsGraph(stmt, text, pair)) {
+            edits.push(...pair);
+            break;
+          }
+          failed.add(key);
+        }
+      }
+    }
+    if (edits.length === 0) break;
+    text = edited(text, 0, edits);
   }
   return text;
 }
