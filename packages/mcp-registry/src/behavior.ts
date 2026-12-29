@@ -84,6 +84,82 @@ var __dec = function dec(v) {
 };
 `;
 
+/** The `$type` values `__dec` reads in an argument. */
+const READ_TYPES = new Set(["undefined", "NaN", "Infinity", "-Infinity"]);
+/** And those an expected result may also name, since `__enc` writes them for an output. */
+const OUTPUT_TYPES = new Set([...READ_TYPES, "deep", "function", "symbol", "promise"]);
+
+/** The tagged forms the runner reads, as the refusal names them. */
+export const TAGGED_FORMS =
+  'bytes (a Uint8Array or Buffer) as { "$bytes": [97, 98, 99] }, a BigInt as { "$bigint": "123" }, a Date as { "$date": "2024-01-31T00:00:00.000Z" }, a Map as { "$map": [[key, value], ...] }, a Set as { "$set": [...] }, and undefined, NaN, Infinity or -Infinity as { "$type": "undefined" } and so on';
+
+const isByte = (x: unknown): boolean =>
+  typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 255;
+
+/**
+ * Where an example's value is a tagged form the runner does not read, what is wrong with it; null
+ * when every value is read as written (the steward, #2347 12-29 18:45: 47 of 60 `sha1-digest`
+ * sessions wrote bytes as `{ "$type": "Uint8Array", "0": 97, ... }`, which `__dec` passes on as a
+ * plain object, so the right module "failed" their examples). Refused by name, not guessed at: a
+ * `$type` the codec does not read, or one of its own tags in a shape it cannot decode. Other `$` keys
+ * (`{ "$gt": 5 }`) are plain JSON objects and are run as such.
+ */
+export function unreadValue(v: unknown, at: string, output = false): string | null {
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const why = unreadValue(v[i], `${at}[${i}]`, output);
+      if (why !== null) return why;
+    }
+    return null;
+  }
+  if (v === null || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const shown = JSON.stringify(o).slice(0, 80);
+  const refuse = (what: string): string =>
+    `${at} is ${shown}, ${what}: this is not a form the runner reads. Write ${TAGGED_FORMS}.`;
+  if ("$type" in o) {
+    const known = (output ? OUTPUT_TYPES : READ_TYPES).has(String(o.$type));
+    if (!known)
+      return refuse(
+        /array|buffer|byte/i.test(String(o.$type))
+          ? `a "$type" of ${JSON.stringify(o.$type)}; bytes are written as { "$bytes": [...] }`
+          : `a "$type" of ${JSON.stringify(o.$type)}`,
+      );
+    if (Object.keys(o).length > 1) return refuse(`"$type" beside other keys`);
+    return null;
+  }
+  if ("$bytes" in o && !(Array.isArray(o.$bytes) && o.$bytes.every(isByte)))
+    return refuse(`"$bytes" not a list of integers from 0 to 255`);
+  if ("$bigint" in o && !(typeof o.$bigint === "string" && /^-?\d+$/.test(o.$bigint)))
+    return refuse(`"$bigint" not a string of digits`);
+  if ("$date" in o && typeof o.$date !== "string") return refuse(`"$date" not a string`);
+  if (
+    "$map" in o &&
+    !(Array.isArray(o.$map) && o.$map.every((e) => Array.isArray(e) && e.length === 2))
+  )
+    return refuse(`"$map" not a list of [key, value] pairs`);
+  if ("$set" in o && !Array.isArray(o.$set)) return refuse(`"$set" not a list`);
+  for (const [k, x] of Object.entries(o)) {
+    const why = unreadValue(x, `${at}.${k}`, output);
+    if (why !== null) return why;
+  }
+  return null;
+}
+
+/** The first example whose arguments or expected result the runner cannot read, or null. */
+export function unreadExamples(
+  examples: readonly { args?: unknown; returns?: unknown }[] | undefined,
+  name = "examples",
+): string | null {
+  for (const [i, e] of (examples ?? []).entries()) {
+    const why =
+      unreadValue(e?.args, `${name}[${i}].args`) ??
+      ("returns" in (e ?? {}) ? unreadValue(e.returns, `${name}[${i}].returns`, true) : null);
+    if (why !== null) return why;
+  }
+  return null;
+}
+
 // Probe values and argument patterns (identical to bench/B12-need-to-code/harness/cards.mjs).
 type Tagged = unknown;
 const P: Record<string, readonly Tagged[]> = {

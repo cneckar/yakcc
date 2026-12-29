@@ -23,6 +23,7 @@
 
 import { projectArm } from "@yakcc/contracts";
 import { type ModuleEntry, hostLine } from "@yakcc/discovery-search";
+import { unreadExamples } from "../behavior.js";
 import type { HttpClient } from "../http-client.js";
 import {
   EXAMPLES_JSON,
@@ -371,6 +372,13 @@ export function makeLookupTool(
       const examples = Array.isArray(a.examples) ? (a.examples as ModuleExample[]) : [];
       const posts = Array.isArray(a.postconditions) ? (a.postconditions as string[]) : [];
       const k = typeof a.k === "number" ? a.k : undefined;
+      // Refused by name however few the examples (#2347, the steward 12-29 18:45), before anything
+      // runs: a value the runner cannot read would be run as a plain object against the module.
+      const unread = unreadExamples(examples);
+      if (unread !== null)
+        return [
+          { type: "text", text: JSON.stringify({ error: "invalid_input", message: unread }) },
+        ];
       const mode = lookupMode(env);
       // Fewer than MIN_EXAMPLES decides nothing whatever runs (decideByExamples), so it runs
       // nothing: it answers in the time of a search (#2346, steward 12-23 19:15: 1-example lookups
