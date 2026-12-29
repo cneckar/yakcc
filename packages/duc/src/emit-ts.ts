@@ -1456,7 +1456,8 @@ function emitFunction(
         for (const v of members.slice(1)) {
           const r = regionOf(v);
           if (r === undefined || carryAt.has(v) || taken.has(v)) continue;
-          if (inline.has(producer.get(v)?.id ?? "")) continue;
+          const made = producer.get(v)?.id;
+          if (made !== undefined && inline.has(made)) continue;
           const apart = members.every(
             (o) => o === v || (!isPrefix(regionOf(o), r) && !isPrefix(r, regionOf(o))),
           );

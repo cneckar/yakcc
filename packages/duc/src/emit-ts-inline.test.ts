@@ -930,6 +930,64 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(() => run(out, ["a", "x"])).toThrow("option sameSite is invalid");
   });
 
+  it("writes a carry its next value where it is made (fnv1a-64's lanes)", () => {
+    const code = [
+      "function f(str) {",
+      "  const len = str.length;",
+      "  let i = 0;",
+      "  let $v55 = 0;",
+      "  let $v40 = 8997;",
+      "  let $v42 = 0;",
+      "  let v1 = 33826;",
+      "  while (i < len) {",
+      "    const $v17 = -(-i);",
+      "    let v0$ = $v40;",
+      "    v0$ ^= str.charCodeAt($v17);",
+      "    const v0 = v0$;",
+      "    let $v13$ = $v17;",
+      "    $v13$++;",
+      "    let t1 = 435 * v1;",
+      "    const t0 = v0 * 435;",
+      "    t1 += t0 >>> 16;",
+      "    const $v56 = t0 & 65535;",
+      "    const $v51 = t1 & 65535;",
+      "    i = $v13$;",
+      "    $v55 = t0;",
+      "    $v40 = $v56;",
+      "    $v42 = t1;",
+      "    v1 = $v51;",
+      "  }",
+      "  return [v1, $v40];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(55|42|51|13)\b/);
+    expect(out, out).toContain("t0 = v0 * 435;");
+    expect(out, out).toContain("v1 = t1 & 65535;");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    for (const a of [["abc"], [""], ["héllo wörld"]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a carry's write-back where the carry is read after its next value is made", () => {
+    const code = [
+      "function f(xs) {",
+      "  let s = 0;",
+      "  let $v3 = 1;",
+      "  for (const x of xs) {",
+      "    const c = x + $v3;",
+      "    s = s + $v3;",
+      "    $v3 = c;",
+      "  }",
+      "  return [s, $v3];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/s = s \+ \$v3;|s \+= \$v3;/);
+    expect(run(out, [[1, 2, 3]])).toEqual(run(code, [[1, 2, 3]]));
+  });
+
   it("leaves out a let nothing reads (@orcish/dag's kahn)", () => {
     const code = [
       "function f(m) {",
