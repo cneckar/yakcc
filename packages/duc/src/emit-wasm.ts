@@ -113,6 +113,11 @@ const MATH_CONSTANTS: Readonly<Record<string, number>> = {
   SQRT1_2: Math.SQRT1_2,
 };
 
+/** A table's own entry for a name from the source: `toString` or `__proto__` finds nothing (#1667). */
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 // --- binary encoding ---
 
 const u32 = (n: number): number[] => {
@@ -292,7 +297,7 @@ export function emitWasm(input: DucGraph, signature: WasmSignature): WasmModule 
     if (p?.kind === "param-source") return paramTypes[paramIndex(p.label)] as WType;
     if (p?.kind === "literal-source")
       return p.label === "true" || p.label === "false" ? "i32" : "f64";
-    if (MATH_CONSTANTS[mathMember.get(v) ?? ""] !== undefined) return "f64";
+    if (own(MATH_CONSTANTS, mathMember.get(v) ?? "") !== undefined) return "f64";
     const t = known.get(v);
     if (t === undefined) throw new WasmEmitError(`value ${v} is used before it is computed`);
     return t;
@@ -318,7 +323,7 @@ export function emitWasm(input: DucGraph, signature: WasmSignature): WasmModule 
   /** Push a value: a literal as a constant, else its local. */
   const push = (v0: ValueId): WType => {
     const v = resolve(v0);
-    const constant = MATH_CONSTANTS[mathMember.get(v) ?? ""];
+    const constant = own(MATH_CONSTANTS, mathMember.get(v) ?? "");
     if (constant !== undefined) {
       code.push(I.f64const, ...f64(constant));
       return "f64";
@@ -391,16 +396,16 @@ export function emitWasm(input: DucGraph, signature: WasmSignature): WasmModule 
     if (mathMember.has(out)) {
       const name = mathMember.get(out) as string;
       // A constant is pushed where it is used; a function is named by the call that uses it.
-      if (MATH_CONSTANTS[name] === undefined && !isCalled(out))
+      if (own(MATH_CONSTANTS, name) === undefined && !isCalled(out))
         throw new WasmEmitError(`Math.${name} is not a constant or a called function`);
       return;
     }
     if (label === "CallExpression" && mathMember.has(resolve(ins[0] as ValueId))) {
       const name = mathMember.get(resolve(ins[0] as ValueId)) as string;
       const args = ins.slice(1);
-      if (NATIVE_MATH[name] !== undefined && args.length === 1) {
+      if (own(NATIVE_MATH, name) !== undefined && args.length === 1) {
         pushNumber(args[0] as ValueId);
-        code.push(NATIVE_MATH[name] as number);
+        code.push(own(NATIVE_MATH, name) as number);
       } else if ((name === "min" || name === "max") && args.length >= 1) {
         pushNumber(args[0] as ValueId);
         for (const a of args.slice(1)) {

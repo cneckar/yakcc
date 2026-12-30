@@ -83,7 +83,15 @@ export function jsObjectFrom(
     o = e;
   }
   keys.forEach((k, i) => {
-    o[k] = vals[i];
+    // A key `__proto__` is an own property, as the object had it, not its prototype (#1667).
+    if (k === "__proto__")
+      Object.defineProperty(o, k, {
+        value: vals[i],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
+    else o[k] = vals[i];
   });
   return o;
 }
@@ -377,6 +385,11 @@ const AMBIENT_NUMBERS: Readonly<Record<string, number>> = {
   NaN: Number.NaN,
   Infinity: Number.POSITIVE_INFINITY,
 };
+
+/** A table's own entry for a name from the source: `toString` or `__proto__` finds nothing (#1667). */
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
 
 /** The primitives: their parameter and result types. */
 export const PRIMITIVES: Readonly<Record<string, { params: WT[]; result: WT }>> = {
@@ -1233,7 +1246,7 @@ function lowerFunction(
     if (p.kind === "diamond-source") {
       const sym = p.diamond?.symbol ?? "";
       if (sym === "undefined") return "undef";
-      if (AMBIENT_NUMBERS[sym] !== undefined) return "f64";
+      if (own(AMBIENT_NUMBERS, sym) !== undefined) return "f64";
       if (sym === "Math") return { call: { k: "math", name: "" } };
       if (sym === "Object") return { call: { k: "object-ns", name: "" } };
       if (sym === "JSON") return { call: { k: "json-ns", name: "" } };
@@ -1245,8 +1258,8 @@ function lowerFunction(
       if (sym === "Boolean") return { call: { k: "boolean-of" } };
       if (ERROR_CLASSES.has(sym)) return { call: { k: "error-class", name: sym } };
       if (sym === "__yakccTry") return { call: { k: "try" } };
-      if (PRIMITIVES[sym] !== undefined) return { call: { k: "prim", name: sym } };
-      if (ATOMS[sym] !== undefined) return { call: { k: "atom", name: sym } };
+      if (own(PRIMITIVES, sym) !== undefined) return { call: { k: "prim", name: sym } };
+      if (own(ATOMS, sym) !== undefined) return { call: { k: "atom", name: sym } };
       if (sym === "RegExp") {
         // A regex literal, as the lifter writes it (#2367), is refused as the literal it was.
         for (const n of g.nodes) {
@@ -1319,7 +1332,9 @@ function lowerFunction(
       const t0 = operand(0);
       if (t0 === "?") return "?";
       if (typeof t0 === "object" && t0.call.k === "math")
-        return MATH_CONSTANTS[member] !== undefined ? "f64" : { call: { k: "math", name: member } };
+        return own(MATH_CONSTANTS, member) !== undefined
+          ? "f64"
+          : { call: { k: "math", name: member } };
       if (typeof t0 === "object" && t0.call.k === "class-ref") {
         if (t0.call.name !== "Array" || (member !== "isArray" && member !== "from"))
           throw new LoweringError(`${t0.call.name}.${member} is not in the subset yet`);
@@ -1774,8 +1789,11 @@ function lowerFunction(
       }
       return t;
     }
-    if (p?.kind === "diamond-source" && AMBIENT_NUMBERS[p.diamond?.symbol ?? ""] !== undefined) {
-      emit({ op: "const.f64", x: AMBIENT_NUMBERS[p.diamond?.symbol ?? ""] as number });
+    if (
+      p?.kind === "diamond-source" &&
+      own(AMBIENT_NUMBERS, p.diamond?.symbol ?? "") !== undefined
+    ) {
+      emit({ op: "const.f64", x: own(AMBIENT_NUMBERS, p.diamond?.symbol ?? "") as number });
       return "f64";
     }
     if (
@@ -1783,7 +1801,7 @@ function lowerFunction(
       /^\.\w+$/.test(p.label ?? "") &&
       typeof ty(p.inputs[0] as ValueId) === "object"
     ) {
-      emit({ op: "const.f64", x: MATH_CONSTANTS[(p.label ?? "").slice(1)] as number });
+      emit({ op: "const.f64", x: own(MATH_CONSTANTS, (p.label ?? "").slice(1)) as number });
       return "f64";
     }
     emit({ op: "get", i: localOf(v) });

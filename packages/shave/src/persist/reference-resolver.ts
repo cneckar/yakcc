@@ -113,7 +113,7 @@ function requireBinding(init: ts.Expression | undefined): ImportBinding | undefi
   if (
     ts.isCallExpression(init) &&
     ts.isIdentifier(init.expression) &&
-    init.expression.text in INTEROP &&
+    Object.hasOwn(INTEROP, init.expression.text) &&
     init.arguments.length === 1
   ) {
     const spec = requireSpecifier(init.arguments[0]);

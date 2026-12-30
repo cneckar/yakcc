@@ -68,20 +68,22 @@ export function fill(candidates: readonly FillCandidate[], options: FillOptions)
     .map(({ c }) => c);
 
   const chosen = new Set<FillCandidate>();
-  const byPackage: Record<string, number> = {};
+  // Keyed by package name in a Map: a package named `constructor` read the prototype's (#1667).
+  const byPackage = new Map<string, number>();
+  const spent = (pkg: string): number => byPackage.get(pkg) ?? 0;
   let tokens = 0;
 
   const take = (c: FillCandidate, t: number): void => {
     chosen.add(c);
     tokens += t;
-    byPackage[c.sourcePkg] = (byPackage[c.sourcePkg] ?? 0) + t;
+    byPackage.set(c.sourcePkg, spent(c.sourcePkg) + t);
   };
 
   // Pass 1: respect the per-package share.
   for (const c of ordered) {
     const t = count(c.text);
     if (tokens + t > options.tokenBudget) continue;
-    if ((byPackage[c.sourcePkg] ?? 0) + t > cap) continue;
+    if (spent(c.sourcePkg) + t > cap) continue;
     take(c, t);
   }
   // Pass 2: spend what is left, ignoring the share.
@@ -93,5 +95,5 @@ export function fill(candidates: readonly FillCandidate[], options: FillOptions)
   }
 
   const selected = ordered.filter((c) => chosen.has(c));
-  return { selected, tokens, byPackage };
+  return { selected, tokens, byPackage: Object.fromEntries(byPackage) };
 }

@@ -6099,7 +6099,8 @@ function lowerFunction(
         const kp = producer.get(resolve(ins[1] as ValueId));
         const kindText = kp?.kind === "literal-source" ? (kp.label ?? "") : "";
         const kind = kindText.startsWith('"') ? (JSON.parse(kindText) as string) : undefined;
-        if (kind === undefined || DATA_KINDS[kind] === undefined)
+        // (Its own kinds: `toString` is none, #1667.)
+        if (kind === undefined || !Object.hasOwn(DATA_KINDS, kind))
           throw new LlvmEmitError(
             "__ykData of a kind that is not a literal kind is not in the subset",
           );
