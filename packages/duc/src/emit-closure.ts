@@ -1125,6 +1125,10 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
           blocks.set(a.name, {
             text,
             inert: inertModule(a),
+            esm:
+              (a.module.requests ?? []).length > 0 ||
+              (a.module.imports ?? []).length > 0 ||
+              a.module.exports !== undefined,
             free: new Set(
               graphsOf(a)
                 .flatMap((g) => [...freeNamesOf(g), ...writtenFreeNames(g)])
@@ -1901,6 +1905,12 @@ interface HoistedModule {
   readonly free: ReadonlySet<string>;
   /** Running it does nothing but make its own values (`inert`): it may run as the file loads. */
   readonly inert?: boolean;
+  /**
+   * An ES module (its requests, imports or exports): it runs when it is imported, after the
+   * modules it requests, whatever reads it, so it may run as the file loads (#1667 12-29, is-ip's
+   * `const parser = new Parser()`).
+   */
+  readonly esm?: boolean;
 }
 
 /** Arithmetic of numbers: it neither throws nor runs anything (no `valueOf` of a number). */
@@ -2256,6 +2266,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
   // Flat (#2348): a module a function reads is read by name only once it has run as the file loads.
   // One that does nothing but make its own values (`inert`) runs as the file loads, first.
   const atLoad: string[] = [];
+  let esmAtLoad: string | undefined;
   const flatReads = (text: string): string => {
     for (const [, m] of text.matchAll(/__yk_read_([\w$]+)/g)) {
       const name = m as string;
@@ -2263,12 +2274,23 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
       const block = blocks.get(name);
       // Its statements read only its own names and `RegExp` (`inert`); its functions read what
       // they read when they are called, as they would have.
-      if (block?.inert !== true)
+      if (block?.inert === true) {
+        placed.push(name);
+        owner.set(name, "");
+        declared.set(name, declaredIn(block.text));
+        atLoad.push(block.text);
+        continue;
+      }
+      // An ES module runs as it is imported, after what it requests (its block runs them first):
+      // as the file loads, as it would have. Only one placed so: two that nothing orders would run
+      // in the order functions read them, not the order of their imports.
+      if (block?.esm !== true || esmAtLoad !== undefined)
         throw new ClosureEmitError("ts", `${name} runs where a function first reads it`);
+      esmAtLoad = name;
       placed.push(name);
       owner.set(name, "");
       declared.set(name, declaredIn(block.text));
-      atLoad.push(block.text);
+      atLoad.push(flatReads(expand(block.text, [name], "")));
     }
     return byName(text, READ);
   };
