@@ -2772,7 +2772,8 @@ export function moduleImplementations(
       return [...Object.keys(esm.exports), ...esm.exportStar].every((n) =>
         esm.exportStar.includes(n) ? settled(n, "*", depth + 1) : settled(id, n, depth + 1),
       );
-    const bound = esm.exports[name];
+    // Its own keys only: an import named `toString` read the prototype's method (#1667).
+    const bound = Object.hasOwn(esm.exports, name) ? esm.exports[name] : undefined;
     if (typeof bound === "string") return !assigned.has(bound);
     if (bound !== undefined) return settled(bound.module, bound.name, depth + 1);
     // A CommonJS module (no ESM exports): its module.exports, read as an object, is the import.

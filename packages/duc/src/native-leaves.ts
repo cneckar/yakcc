@@ -424,7 +424,8 @@ export function dataBytes(
   kind: string,
   values: readonly (number | bigint)[],
 ): Uint8Array | undefined {
-  const k = DATA_KINDS[kind];
+  // (Its own entries: a kind named `toString` is no kind, #1667.)
+  const k = Object.hasOwn(DATA_KINDS, kind) ? DATA_KINDS[kind] : undefined;
   if (k === undefined) return undefined;
   const out = new DataView(new ArrayBuffer(k.size * values.length));
   for (const [i, v] of values.entries()) {

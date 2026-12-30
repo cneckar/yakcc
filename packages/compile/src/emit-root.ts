@@ -1774,7 +1774,7 @@ export async function collectClosure(
     const key = `${id}#${n}`;
     if (facts === undefined || seen.has(key) || !isEsm(facts)) return key;
     seen.add(key);
-    const own = facts.exports?.[n];
+    const own = ownExport(facts.exports, n);
     if (typeof own === "string") return `${id}#${own}`;
     if (own !== undefined) return origin(own.module, own.name, seen);
     for (const star of facts.exportStar ?? [])
@@ -1819,7 +1819,7 @@ export async function collectClosure(
       }
       return { namespace };
     }
-    const own = facts.exports?.[n];
+    const own = ownExport(facts.exports, n);
     if (typeof own === "string") return { binding: { module: at.name, name: own } };
     if (own !== undefined) return readOf(own.module, own.name, self, seen);
     const from: string[] = [];
@@ -3107,14 +3107,20 @@ export async function collectClosure(
     : undefined;
   // An exported atom's own declarations record, where its contract has one.
   for (const a of atoms)
-    if (exports.includes(a.name) && a.specHash !== undefined && !(a.name in rootDeclarations)) {
+    if (
+      exports.includes(a.name) &&
+      a.specHash !== undefined &&
+      !Object.hasOwn(rootDeclarations, a.name)
+    ) {
       const rec = (await registry.getDucDeclarations?.(a.specHash)) ?? null;
       if (rec !== null) rootDeclarations[a.name] = rec;
     }
   // The signatures given override the roots' own contracts' and their records'.
   const signatures = { ...rootSignatures, ...options.signatures };
   const declarations = Object.fromEntries(
-    Object.entries(rootDeclarations).filter(([n]) => options.signatures?.[n] === undefined),
+    Object.entries(rootDeclarations).filter(
+      ([n]) => options.signatures === undefined || !Object.hasOwn(options.signatures, n),
+    ),
   );
   const collected: GraphClosure = {
     atoms,
@@ -3248,3 +3254,14 @@ async function closureStatics(
 const sameStatic = (a: StaticDef, b: StaticDef): boolean =>
   JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? `${v}n` : v)) ===
   JSON.stringify(b, (_k, v) => (typeof v === "bigint" ? `${v}n` : v));
+
+/**
+ * A module's own export of a name, from its record's `exports` (a plain object parsed from JSON):
+ * `exports["toString"]` found the prototype's method where the module has no such export (#1667).
+ */
+function ownExport<T>(
+  exports: Readonly<Record<string, T>> | undefined,
+  name: string,
+): T | undefined {
+  return exports !== undefined && Object.hasOwn(exports, name) ? exports[name] : undefined;
+}

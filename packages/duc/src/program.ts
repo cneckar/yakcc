@@ -329,6 +329,17 @@ export function programRecord(entryFile: string, root = process.cwd()): ProgramR
 /** The binding a module's `import.meta` becomes (a name no source of the program declares). */
 const IMPORT_META = "yakcc$importMeta";
 
+/** A linking record's entry, written as its own property: a name `__proto__` is an import or an
+ * export, not the record's prototype (#1667). */
+const put = <T>(record: Record<string, T>, name: string, value: T): void => {
+  Object.defineProperty(record, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+};
+
 /** One module's statements and linking, with the specifiers it names (to visit). */
 function moduleOf(
   sf: SourceFile,
@@ -368,13 +379,13 @@ function moduleOf(
       if (st.isTypeOnly()) continue;
       const from = dep(st.getModuleSpecifierValue());
       const def = st.getDefaultImport();
-      if (def !== undefined) imports[def.getText()] = { module: from, name: "default" };
+      if (def !== undefined) put(imports, def.getText(), { module: from, name: "default" });
       const ns = st.getNamespaceImport();
-      if (ns !== undefined) imports[ns.getText()] = { module: from, name: "*" };
+      if (ns !== undefined) put(imports, ns.getText(), { module: from, name: "*" });
       for (const el of st.getNamedImports()) {
         if (el.isTypeOnly()) continue;
         const local = (el.getAliasNode() ?? el.getNameNode()).getText();
-        imports[local] = { module: from, name: el.getNameNode().getText() };
+        put(imports, local, { module: from, name: el.getNameNode().getText() });
       }
       continue;
     }
@@ -388,14 +399,14 @@ function moduleOf(
         continue;
       }
       if (from !== undefined && ns !== undefined) {
-        exports[ns.getName()] = { module: from, name: "*" };
+        put(exports, ns.getName(), { module: from, name: "*" });
         continue;
       }
       for (const el of st.getNamedExports()) {
         if (el.isTypeOnly()) continue;
         const name = (el.getAliasNode() ?? el.getNameNode()).getText();
         const local = el.getNameNode().getText();
-        exports[name] = from !== undefined ? { module: from, name: local } : { local };
+        put(exports, name, from !== undefined ? { module: from, name: local } : { local });
       }
       continue;
     }
@@ -435,7 +446,7 @@ function moduleOf(
       if (name === undefined)
         throw new ProgramError(`${id}: an anonymous default export is not in the subset yet`);
       exports.default = { local: name };
-    } else for (const name of record.declares) exports[name] = { local: name };
+    } else for (const name of record.declares) put(exports, name, { local: name });
   }
   const esm: NativeEsm = { imports, exports, stars, deps };
   void file;

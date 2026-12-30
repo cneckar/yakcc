@@ -1077,7 +1077,12 @@ function unresolved(result: RaiseResult, library?: CLibrary): Map<string, string
         if (seen.has(l)) continue;
         seen.add(l);
         if (links.has(l)) todo.push(l);
-        else if (!leaves.has(l) && !result.statics.has(l) && library?.atoms[l] === undefined) {
+        // (The library's own atoms: an external named `toString` is none of them, #1667.)
+        else if (
+          !leaves.has(l) &&
+          !result.statics.has(l) &&
+          (library === undefined || !Object.hasOwn(library.atoms, l))
+        ) {
           out.set(f.name, l);
           break;
         }

@@ -333,6 +333,23 @@ const readModule = (r: ClosureRead): string =>
   "binding" in r ? r.binding.module : r.exports.module;
 
 /**
+ * A record's entry for a source's name, its own only: a name that is an `Object.prototype` member
+ * (`toString`, `constructor`) is not found on the prototype (#1667).
+ */
+const own = <T>(record: Readonly<Record<string, T>> | undefined, name: string): T | undefined =>
+  record !== undefined && Object.hasOwn(record, name) ? record[name] : undefined;
+
+/** A record's entry written as its own property: a name `__proto__` does not set its prototype (#1667). */
+const put = <T>(record: Record<string, T>, name: string, value: T): void => {
+  Object.defineProperty(record, name, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+};
+
+/**
  * What an ES module's import reads (#1882), resolved through the exporters' records: a module's own
  * binding; a CommonJS module's `module.exports`, or a member of it; or a namespace, each name it
  * exports and what that reads. An import reads only a binding that does not change once its module
@@ -921,7 +938,7 @@ export const tsClosureBackend: GraphBackend = {
       );
       const signatures: Record<string, EmitSignature> = { ...input.signatures };
       declared.forEach((n, i) => {
-        signatures[n] = files.signatures[i] as EmitSignature;
+        put(signatures, n, files.signatures[i] as EmitSignature);
       });
       const typed: GraphClosure = {
         ...bare,
@@ -1185,8 +1202,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
   for (const n of closure.exports) {
     if (ownBound.has(n)) continue;
     // An ES module root's export (#1882): what its record says it reads, once it has run.
-    const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
-    const read = esm?.module?.exports?.[n];
+    const esm = closure.atoms.find((a) => own(a.module?.exports, n) !== undefined);
+    const read = own(esm?.module?.exports, n);
     if (esm !== undefined && read !== undefined) {
       const local = `__yk_export_${n}`;
       bodies.push(
@@ -1199,7 +1216,7 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     );
     if (owner !== undefined)
       bodies.push(
-        `const ${n}${functionTypeOf(closure.signatures?.[n])} = ${run(owner.name)}.b.${n};\nexport { ${n} };`,
+        `const ${n}${functionTypeOf(own(closure.signatures, n))} = ${run(owner.name)}.b.${n};\nexport { ${n} };`,
       );
   }
   if (flat) flatNames(closure);
@@ -1606,7 +1623,7 @@ function boundSignatures(closure: GraphClosure, module: ClosureAtom): Map<string
   // exported by (its contract's, #1667).
   for (const p of module.parts ?? [])
     for (const n of p.declares) {
-      const s = closure.signatures?.[n];
+      const s = own(closure.signatures, n);
       if (s !== undefined && !out.has(n) && closure.exports.includes(n)) out.set(n, s);
     }
   return out;
@@ -1921,7 +1938,7 @@ export function inertModule(a: ClosureAtom): boolean {
 const requireText =
   (requires: Readonly<Record<string, string>>) =>
   (specifier: string, topLevel: boolean): RequireWritten => {
-    const m = requires[specifier];
+    const m = own(requires, specifier);
     // Not in its table: what its loader's `require` throws (a branch Node never takes, jwa's).
     if (m === undefined) return { missing: specifier };
     if (m.startsWith("node:")) return hostModuleName(m);
@@ -2012,7 +2029,7 @@ function flatNames(closure: GraphClosure): void {
   for (const a of closure.atoms) {
     if (a.module !== undefined) continue;
     // A name it reads from a module is written as that read, not free.
-    const reads = (n: string): boolean => a.reads?.[n] !== undefined;
+    const reads = (n: string): boolean => own(a.reads, n) !== undefined;
     if (a.binding === undefined && owner.has(a.name))
       throw new ClosureEmitError("ts", `${a.name} is an atom's name and ${owner.get(a.name)}'s`);
     if (a.binding !== undefined && a.binding.name !== a.name && owner.has(a.name))
@@ -2314,22 +2331,24 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
       : {};
   for (const a of closure.atoms)
     if (a.binding !== undefined)
-      bindings[a.name] = {
+      put(bindings, a.name, {
         module: a.binding.module,
         name: a.binding.name,
         ...cell(a.binding.module, a.binding.name),
-      };
+      });
   // A module's names a function defined outside it reads (#1832): the closure's module reads each
   // from that module where it is read, as it reads a definition the module binds, or the module's
   // exports. One name, one read.
   const moduleExports: Record<string, string> = {};
   for (const a of closure.atoms)
     for (const [n, r] of Object.entries(a.reads ?? {})) {
+      const bound = own(bindings, n);
+      const exported = own(moduleExports, n);
       const had: ClosureRead | undefined =
-        bindings[n] !== undefined
-          ? { binding: bindings[n] }
-          : moduleExports[n] !== undefined
-            ? { exports: { module: moduleExports[n] } }
+        bound !== undefined
+          ? { binding: bound }
+          : exported !== undefined
+            ? { exports: { module: exported } }
             : undefined;
       if (had !== undefined && JSON.stringify(had) !== JSON.stringify(r))
         throw new Error(
@@ -2347,12 +2366,12 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
           `${a.name} reads ${n} from ${readModule(r)}, which the closure's own module binds too`,
         );
       if ("binding" in r)
-        bindings[n] = {
+        put(bindings, n, {
           module: r.binding.module,
           name: r.binding.name,
           ...cell(r.binding.module, r.binding.name),
-        };
-      else moduleExports[n] = r.exports.module;
+        });
+      else put(moduleExports, n, r.exports.module);
     }
   // An export a module of its own declares (a module root's names): read from it.
   const flat = new Set(
@@ -2364,12 +2383,12 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
   // is, its root run first (resolved through the root's record when the closure's module runs).
   const reexports: Record<string, { module: string; name: string }> = {};
   for (const n of closure.exports)
-    if (!flat.has(n) && bindings[n] === undefined) {
-      const esm = closure.atoms.find((a) => a.module?.exports?.[n] !== undefined);
+    if (!flat.has(n) && own(bindings, n) === undefined) {
+      const esm = closure.atoms.find((a) => own(a.module?.exports, n) !== undefined);
       if (esm !== undefined) {
         // A module's anonymous export (#1832) is its `module.exports`: a CommonJS module's default.
-        const read = esm.module?.exports?.[n];
-        reexports[n] =
+        const read = own(esm.module?.exports, n);
+        const to =
           read !== undefined &&
           "exports" in read &&
           read.exports.module === esm.name &&
@@ -2377,13 +2396,14 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
           esm.module?.esm === undefined
             ? { module: esm.name, name: "default" }
             : { module: esm.name, name: n };
+        put(reexports, n, to);
         continue;
       }
       const owner = closure.atoms.find(
         (a) => a.module !== undefined && (moduleDeclares(a) ?? []).includes(n),
       );
       if (owner !== undefined)
-        bindings[n] = { module: owner.name, name: n, ...cell(owner.name, n) };
+        put(bindings, n, { module: owner.name, name: n, ...cell(owner.name, n) });
     }
   const statements = closure.atoms
     .filter((a) => a.module === undefined && a.binding === undefined)
@@ -2397,9 +2417,9 @@ export function closureModule(closure: GraphClosure, id = "closure"): NativeModu
     // Its exports object is its namespace: each export, its own binding's or the root's.
     const exports: Record<string, { local: string } | { module: string; name: string }> = {};
     for (const n of closure.exports) {
-      const r = reexports[n];
-      exports[n] = r ?? { local: n };
-      if (r === undefined && bindings[n] !== undefined)
+      const r = own(reexports, n);
+      put(exports, n, r ?? { local: n });
+      if (r === undefined && own(bindings, n) !== undefined)
         throw new Error(
           `the export ${n} is read from another module's binding, which an ES closure module does not re-export`,
         );
@@ -2633,7 +2653,8 @@ export function inlined(
   const names = new Set(byName.keys());
   const atom = byName.get(root) as ClosureAtom;
   const signature =
-    closure.signatures?.[root] ?? (moduleDeclares(atom) === undefined ? atom.signature : undefined);
+    own(closure.signatures, root) ??
+    (moduleDeclares(atom) === undefined ? atom.signature : undefined);
   if (signature === undefined)
     throw new ClosureEmitError(target, `${root}: the root's contract types are needed`);
   // The atoms the root reaches (by their names); the root itself among them when it recurses (its
