@@ -231,6 +231,56 @@ describe("pinned asset", () => {
     ).rejects.toThrow(/HTTP 404/);
     expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
   });
+
+  /** A host answering each request with the next status in turn, the last one again after. */
+  const answers = (statuses: number[]): { fetchImpl: typeof fetch; calls: () => number } => {
+    let n = 0;
+    const fetchImpl = (async () => {
+      const status = statuses[Math.min(n, statuses.length - 1)] as number;
+      n++;
+      return status === 200
+        ? new Response(bytes(), { status })
+        : new Response("rate limited", { status });
+    }) as unknown as typeof fetch;
+    return { fetchImpl, calls: () => n };
+  };
+
+  it("a 403 and then a 200 is downloaded on the second attempt", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const asset = assetFor();
+    const host = answers([403, 200]);
+    const out = await downloadSeedAsset(asset, cache, host.fetchImpl, 5_000, [1, 1]);
+    expect(host.calls()).toBe(2);
+    expect(sha256(readFileSync(out))).toBe(asset.sqliteSha256);
+  });
+
+  it("429 and 5xx are tried again too; the third attempt is the last", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const host = answers([429, 503, 200]);
+    await downloadSeedAsset(assetFor(), cache, host.fetchImpl, 5_000, [1, 1]);
+    expect(host.calls()).toBe(3);
+  });
+
+  it("three 403s fail loud, naming each attempt's status, and leave nothing", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const host = answers([403]);
+    await expect(
+      downloadSeedAsset(assetFor(), cache, host.fetchImpl, 5_000, [1, 1]),
+    ).rejects.toThrow(
+      "GET https://example.invalid/yakcc.registry.sqlite.br: 3 attempts, HTTP 403, HTTP 403, HTTP 403",
+    );
+    expect(host.calls()).toBe(3);
+    expect(existsSync(cache) ? readdirSync(cache) : []).toEqual([]);
+  });
+
+  it("a 404 is final at once", async () => {
+    const cache = mkdtempSync(join(dir, "cache-"));
+    const host = answers([404, 200]);
+    await expect(
+      downloadSeedAsset(assetFor(), cache, host.fetchImpl, 5_000, [1, 1]),
+    ).rejects.toThrow(/: HTTP 404$/);
+    expect(host.calls()).toBe(1);
+  });
 });
 
 /** A registry's blocks, their distinct specs, and its graphs with a signature row (and so a vector). */
