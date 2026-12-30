@@ -2521,8 +2521,8 @@ The bar, stated on #1309 at 00:45 beforehand, had five parts:
 4. no row's lines rise more than 5%;
 5. `csCzCheck` stays within 1.25 times main's.
 
-**Parts 1 and 2 are misses.** Measured again on the 205 after the refill (#2854), on the values
-written in (#2860), react-native-uuid from its fresh shave:
+**Parts 1 and 2 are misses.** Measured again on the 205 after the refill (#2854), on main with the
+values written in (#2860) and lane:c's B and A (#2862, #2863), react-native-uuid from its fresh shave:
 1. The no-word `-(-x)` consts read twice go from 45 to 15 (40 to 15 on the 195), and all `-(-x)`
    consts from 63 to 26. Of the 26:
    - 12 are pure-xxhash's third and later steps, which the lift refuses in any form (rewriting the
@@ -2536,10 +2536,10 @@ written in (#2860), react-native-uuid from its fresh shave:
    (`!(i--)`), fnv1a-64 ×4, pure-xxhash's `encodeToScratch`, `xxh32`, `xxh64` and `xxh64Pair`, and
    dag ×3.
 4. No row's lines rise.
-5. `csCzCheck` takes 48.8 and 48.0 s against 42.4 and 41.5 s on main before the stack, 1.15 times.
+5. `csCzCheck` takes 53.7 and 53.8 s against main's 54.1 and 55.2 s, 0.98 times.
 
-Over the 205, `$` locals fall from 2,643 to 2,601, locals from 5,359 to 5,317 and lines from 16,370
-to 16,282. The instrument stays at 46.
+Over the 205, `$` locals fall from 2,608 to 2,566, locals from 5,246 to 5,204 and lines from 15,958
+to 15,870. Only the 13 moved roots' rows change, and the instrument does not move.
 
 ## Recall by a description (#1309)
 
