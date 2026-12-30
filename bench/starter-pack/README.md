@@ -2524,6 +2524,44 @@ Over the 205, `$` locals fall from 2,696 to 2,643 and lines from 16,423 to 16,37
 but one where all at once was refused, and the lock check took 52 minutes. With one check a
 function it takes 20m05s, against 18m28s without the pass.
 
+**Postfix updates whose copies carry on (12-30, #1309).** The emitter writes a postfix update whose
+value is read, `scratch[offset++] = c`, as `const i = -(-offset); let t$ = i; t$++;` with `t$` read
+after it, and a run of them as a chain, each step's value read from the last copy. The pass writes
+`const i = offset++;`, and a chain as `scratch[offset++] = …` once a step. Where the lift keeps the
+chain's graph only for its first steps, those are written so. The update written back after the
+value's reads, `const v = -(-i); …; i = v; i++;`, is `const v = i++;` (fnv1a's
+`str.charCodeAt(i++)`, dag's `queue[head++]`). Each is kept only where the function lifts to the
+same graph. The pass has its own allowance, 400,000 characters lifted a root, apart from the
+readable budget. The most one root used was 250,603, so the margin is 1.6 times. It runs on
+`xxh64` and `xxh64Pair` too, which stop at the budget before it.
+
+The bar, stated on #1309 at 00:45 beforehand, had five parts:
+1. the 40 `$` consts of `-(-x)` read twice with no word go to 0;
+2. the 178 values read twice with no word fall by at least 40;
+3. all the pack's roots stay strict-ok (195 then, 205 now);
+4. no row's lines rise more than 5%;
+5. `csCzCheck` stays within 1.25 times main's.
+
+**Parts 1 and 2 are misses.** Measured again on the 205 after the refill (#2854), on main with the
+values written in (#2860) and lane:c's B and A (#2862, #2863), react-native-uuid from its fresh shave:
+1. The no-word `-(-x)` consts read twice go from 45 to 15 (40 to 15 on the 195), and all `-(-x)`
+   consts from 63 to 26. Of the 26:
+   - 12 are pure-xxhash's third and later steps, which the lift refuses in any form (rewriting the
+     first two steps keeps the graph; the third gives another one);
+   - 6 are path-to-regexp's `index++` on a cell, which the lift reads as a cell update and not as
+     the member update `X.value++`;
+   - 4 are is-ip's `this.index++`, read through `self` and written through `this`;
+   - 4 are in `applyPatches` and b2a's `btoau`.
+2. The values read twice with no word fall from 180 to 155, which is 25 (178 to 153 on the 195).
+3. All 205 are strict-ok. 13 locks move, the same as on the 195: crc32's `crc32` and `hex`
+   (`!(i--)`), fnv1a-64 ×4, pure-xxhash's `encodeToScratch`, `xxh32`, `xxh64` and `xxh64Pair`, and
+   dag ×3.
+4. No row's lines rise.
+5. `csCzCheck` takes 53.7 and 53.8 s against main's 54.1 and 55.2 s, 0.98 times.
+
+Over the 205, `$` locals fall from 2,608 to 2,566, locals from 5,246 to 5,204 and lines from 15,958
+to 15,870. Only the 13 moved roots' rows change.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
