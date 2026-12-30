@@ -803,8 +803,8 @@ function forHeadReboundInTry(sf: SourceFile, round: number): string | undefined 
   const opaque = (n: Node) =>
     isFunctionLikeNode(n) || Node.isClassDeclaration(n) || Node.isClassExpression(n);
   const loops = [
-    ...sf.getDescendantsOfKind(SyntaxKind.ForInStatement),
-    ...sf.getDescendantsOfKind(SyntaxKind.ForOfStatement),
+    ...descendantsOfKind(sf, SyntaxKind.ForInStatement),
+    ...descendantsOfKind(sf, SyntaxKind.ForOfStatement),
   ].sort((a, b) => a.getStart() - b.getStart());
   for (const loop of loops) {
     const init = loop.getInitializer();
@@ -909,13 +909,13 @@ function tryContinuesThroughSwitch(sf: SourceFile, round: number): string | unde
     }
     return undefined;
   };
-  for (const t of sf.getDescendantsOfKind(SyntaxKind.TryStatement)) {
+  for (const t of descendantsOfKind(sf, SyntaxKind.TryStatement)) {
     const parts = [t.getTryBlock(), t.getCatchClause()?.getBlock()].filter(
       (b): b is NonNullable<typeof b> => b !== undefined,
     );
     // The continues leaving it whose loop is past a switch around the try.
     const leaving = parts.map((part) =>
-      part.getDescendantsOfKind(SyntaxKind.ContinueStatement).filter((c) => {
+      descendantsOfKind(part, SyntaxKind.ContinueStatement).filter((c) => {
         if (c.getFirstAncestor((a) => opaque(a) && a.getStart() >= part.getStart()) !== undefined)
           return false;
         const loop = targetOf(c);
@@ -2529,9 +2529,9 @@ class Lifter {
       for (const name of cellNames(file)) this.cells.add(name);
       // A fragment that returns at its top level was sliced from a function body (#1297): it runs in
       // the function's exit mode, under the return state, and its result is its completion record.
-      const returns = (file as SourceFile)
-        .getDescendantsOfKind(SyntaxKind.ReturnStatement)
-        .some((r) => !r.getAncestors().some(isFunctionLikeNode));
+      const returns = descendantsOfKind(file, SyntaxKind.ReturnStatement).some(
+        (r) => !r.getAncestors().some(isFunctionLikeNode),
+      );
       if (returns) {
         this.exitMode = "function";
         this.completing = true;
@@ -3448,15 +3448,16 @@ class Lifter {
    */
   private noteExits(lowered: Node | undefined): Node | undefined {
     for (const r of [
-      ...(lowered?.getDescendantsOfKind(SyntaxKind.ReturnStatement) ?? []),
-      ...(lowered?.getDescendantsOfKind(SyntaxKind.BreakStatement) ?? []),
-      ...(lowered?.getDescendantsOfKind(SyntaxKind.ContinueStatement) ?? []),
+      ...(lowered === undefined ? [] : descendantsOfKind(lowered, SyntaxKind.ReturnStatement)),
+      ...(lowered === undefined ? [] : descendantsOfKind(lowered, SyntaxKind.BreakStatement)),
+      ...(lowered === undefined ? [] : descendantsOfKind(lowered, SyntaxKind.ContinueStatement)),
       // A throw too, as a loop's own throw is (loopJumpsOf), outside a try the lowering holds: a
       // switch's clause that throws is an exit of the loop around it, as the if it lowers to is when
       // written (#1292).
-      ...(lowered?.getDescendantsOfKind(SyntaxKind.ThrowStatement) ?? []).filter(
-        (t) => outermostTry(t, lowered as Node) === undefined,
-      ),
+      ...(lowered === undefined
+        ? []
+        : descendantsOfKind(lowered, SyntaxKind.ThrowStatement)
+      ).filter((t) => outermostTry(t, lowered as Node) === undefined),
     ])
       if (!isInsideNestedFunction(r, lowered as Node) && !insideLoop(r, lowered as Node))
         this.loweredExits.add(r.compilerNode);

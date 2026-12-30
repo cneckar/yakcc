@@ -802,6 +802,29 @@ describe("a root's declarations record (DEC-CONTRACT-DECLARATIONS-001)", () => {
   });
 });
 
+describe("a root named as an `Object.prototype` member (deep-object-diff, #1667)", () => {
+  it("is written, its record looked up by its own key, not the prototype's", () => {
+    // deep-object-diff's utils.js exports `hasOwnProperty`: `{}["hasOwnProperty"]` is a function,
+    // so the backend took it for a record and called itself until the stack ran out.
+    for (const name of ["hasOwnProperty", "toString", "constructor"]) {
+      const g = liftAtom(
+        `function ${name}(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }`,
+      );
+      for (const declarations of [undefined, {}]) {
+        const [file] = emitClosure(
+          {
+            atoms: [{ name, graph: g }],
+            exports: [name],
+            ...(declarations !== undefined ? { declarations } : {}),
+          },
+          "ts",
+        );
+        expect(String(file?.contents)).toMatch(new RegExp(`export (function|const) ${name}\\b`));
+      }
+    }
+  });
+});
+
 describe("a record naming a type the lifter reads (#1667)", () => {
   it("is written by its names: types feed no graph", () => {
     const g = liftAtom("function twice(x) { return x * 2; }");
