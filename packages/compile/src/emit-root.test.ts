@@ -1239,6 +1239,98 @@ describe("collectClosure (#1651)", () => {
     expect(text2).not.toMatch(/const k = /);
   });
 
+  it("ES modules: a module that runs as it loads, read only by the root, runs at load in the flat file, in Node's order (#1667)", async () => {
+    // As is-ip's parse.js: `const parser = new Parser()` at load, read by the exported functions.
+    const files: Record<string, { statements: [string, string, string[]][]; record: object }> = {
+      "p.js": {
+        statements: [
+          ["statement", 'globalThis.__ykLog.push("p");', []],
+          ["statement", "class P { m(x) { return x + 1; } }", ["P"]],
+        ],
+        record: { exports: { P: "P" } },
+      },
+      "ni.js": {
+        statements: [
+          ["statement", 'const p = (globalThis.__ykLog.push("ni"), new P());', ["p"]],
+          ["function", "function ni(x) { return p.m(x); }", ["ni"]],
+        ],
+        record: {
+          imports: [{ local: "P", module: "pkg/p.js", name: "P" }],
+          requests: ["pkg/p.js"],
+          exports: { ni: "ni" },
+        },
+      },
+    };
+    let niRoot = "";
+    let niSpec = "";
+    for (const [file, { statements, record }] of Object.entries(files)) {
+      const rows = [];
+      for (const [i, [kind, source, declares]] of statements.entries()) {
+        const spec = contract(`atload_${file.replace(".js", "")}_${i}`, [], "unknown");
+        const root = await store(registry, spec, source);
+        const identity = (await registry.getDucImplementation(specHash(spec), root))
+          ?.graphIdentity as string;
+        if (kind === "function") [niRoot, niSpec] = [root, specHash(spec)];
+        rows.push({
+          specHash: specHash(spec),
+          identity,
+          kind,
+          declares,
+          reads: [],
+          effect: kind === "function" ? "none" : "some",
+        });
+      }
+      await registry.storeDucModule({
+        moduleRoot: createHash("sha256").update(`at-load:${file}`).digest("hex"),
+        record: JSON.stringify({ id: `pkg/${file}`, statements: rows, requires: {}, ...record }),
+      });
+    }
+    await registry.replaceRootNames("pkg", [
+      {
+        pkg: "pkg",
+        id: "ni.js#ni",
+        name: "ni",
+        file: "ni.js",
+        exported: true,
+        graphRoot: niRoot,
+        closureSize: 0,
+        closureChars: 0,
+        version: 1,
+        record: "{}",
+        rendered: "ni",
+        source: "export function ni(x) { return p.m(x); }",
+      },
+    ]);
+    const closure = await collectClosure(registry, [{ specHash: niSpec, graphRoot: niRoot }]);
+    const text = String(emitClosure(closure, "ts")[0]?.contents);
+    // Flat: no module object, no loader, no run at a first read.
+    expect(text).not.toMatch(/__yk_load_|__yk_run_|__yk_modules|module_[0-9a-f]/);
+    // Node, on the same modules.
+    const dir = join(work, "esm-at-load-node");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, "p.mjs"),
+      'globalThis.__ykLog.push("p"); export class P { m(x) { return x + 1; } }',
+    );
+    writeFileSync(
+      join(dir, "ni.mjs"),
+      'import { P } from "./p.mjs"; const p = (globalThis.__ykLog.push("ni"), new P()); export function ni(x) { return p.m(x); }',
+    );
+    const log: string[] = [];
+    (globalThis as { __ykLog?: string[] }).__ykLog = log;
+    const node = (await import(pathToFileURL(join(dir, "ni.mjs")).href)) as {
+      ni: (x: number) => number;
+    };
+    const nodeLog = [...log];
+    log.length = 0;
+    const file = join(work, "esm-at-load.ts");
+    writeFileSync(file, text);
+    const out = (await import(pathToFileURL(file).href)) as typeof node;
+    expect(nodeLog).toEqual(["p", "ni"]);
+    expect(log).toEqual(nodeLog);
+    expect(out.ni(1)).toBe(node.ni(1));
+  });
+
   it("ES modules: a name the module writes as it runs is its value at the end; one a function writes is live (#2128)", async () => {
     // zod's errorUtil: `errorUtil || (errorUtil = {})` as the module runs; and a counter a function
     // bumps after it has run, read live through the namespace, and refused as an import of it.
