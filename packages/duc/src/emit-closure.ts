@@ -1033,6 +1033,10 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
   let usesLoader = false;
   const ownBound = new Set<string>();
   const readFromOutside = bindingReads(closure);
+  // Flat, every module's statements share the file's scope, so their carriers are kept apart
+  // across modules, not only within one: two that each bound a function reading itself declared
+  // `__yakccDeclared0` twice in the file (deep-object-diff's added, deleted and updated, #1667).
+  const fileCarriers = flat ? new Set<string>() : undefined;
   // Where a module of its own is run: its loader's call, or (hoisted) its block, written there.
   const run = (m: string): string => (hoist ? `${LOAD}${m}` : `${m}()`);
   // A module read where it is read, inside a function: it has run as the file loaded (hoisted).
@@ -1076,7 +1080,13 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
     const requires = hoist && a.module !== undefined ? requireText(a.module.requires) : undefined;
     const code = refusing("ts", a.name, () =>
       a.parts !== undefined
-        ? partsText(a.parts, requires, tag ? a.name : undefined, boundSignatures(closure, a))
+        ? partsText(
+            a.parts,
+            requires,
+            tag ? a.name : undefined,
+            boundSignatures(closure, a),
+            fileCarriers,
+          )
         : emitTypeScript(a.graph, withNames(a.signature, a.names), {
             name: a.name,
             tryStatements: true,
@@ -1315,12 +1325,14 @@ function partsText(
   tag?: string,
   /** The contracts' signatures of the closure's definitions this module binds, by name. */
   signatures?: ReadonlyMap<string, EmitSignature>,
+  /** The carriers the file's scope already has, where the module's statements share it (flat). */
+  shared?: Set<string>,
 ): string {
   const bound = new Set<string>();
   const imports: string[] = [];
   const body: string[] = [];
   // The emitter's carriers (`__yakccDeclared<k>`) the statements written so far declare.
-  const carriers = new Set<string>();
+  const carriers = shared ?? new Set<string>();
   for (const [i, p] of parts.entries()) {
     for (const n of p.declares) {
       if (bound.has(n)) throw new Error(`two statements of the module bind ${n}`);
@@ -2110,7 +2122,10 @@ function flatNames(closure: GraphClosure): void {
     const renamed = (a.module.imports ?? [])
       .filter((i) => !("binding" in i.read) || i.read.binding.name !== i.local)
       .map((i) => i.local);
-    for (const n of [...(moduleDeclares(a) ?? []), ...renamed]) {
+    // The names its written parts declare (a part withoutUnread left out declares none in the
+    // file), else the module's.
+    const declared = a.parts?.flatMap((p) => p.declares) ?? moduleDeclares(a) ?? [];
+    for (const n of [...declared, ...renamed]) {
       const had = owner.get(n);
       if (had !== undefined && had !== a.name)
         throw new ClosureEmitError("ts", `${n} is declared by ${had} and by ${a.name}`);

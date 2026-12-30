@@ -2411,6 +2411,27 @@ match. Wrappers go from 5 to 1, and lines over the 205 fall from 16,086 to 15,95
 roots loses 32 lines: `parseIPv4` 316 to 284, `parseIPv4Mapped` 320 to 288, `parseIPv6` 319 to 287,
 `parseIP` 326 to 294). No other row changes, and there are still no strict fallbacks.
 
+**A module binding that a part reads as the ambient global is renamed (12-30).** deep-object-diff's
+`utils.js` exports its own `hasOwnProperty`, and `added.js`, `deleted.js` and `updated.js` read the
+real `Object.prototype.hasOwnProperty.call`. Flat, all of them share one scope, so R used to bind the
+module's function where a part read the global, a wrong answer, not a refusal. R now renames such a
+binding to `<name>_<k>`, a name free in the closure. Whether a name is read as the ambient global is
+asked of the lifter itself. The declaration, the key and every read are renamed, and the round trip
+still decides. Flat, the three modules' carriers are also kept apart across modules, not only within
+one, so the file declares `__yakccDeclared0` once.
+
+On the 205, on top of the two changes above, 2 locks move (`rfc6902/diff.js#subtract` and
+`deep-object-diff/cjs/detailed.js#detailedDiff`) and the other 203 match. Wrappers go from 1 to 0,
+and lines over the 205 fall from 15,958 to 15,658: `detailedDiff` goes from 541 lines to 241.
+**A miss:** `detailedDiff`'s surface goes from declared to `not a function`, so declared surfaces
+fall from 203 to 202. The file exports `({ detailedDiff: <function> })["detailedDiff"]`.
+- **Cause:** `addedDiff`, `deletedDiff` and `updatedDiff` are bound inside module statements, so the
+  readable passes check them only against the emitter's untyped statements.
+- **Effect:** the readable `addedDiff`, its self-read moved into its `reduce` callback, lifts to
+  another graph there. `keepStatements` then keeps the emitter's statements, `detailedDiff`'s with
+  them.
+- **Fix:** lane:core's change giving such functions their stored graphs (#1667, 12:06).
+
 **Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
 read's instrument counts the files that still carry three or more of the emitter's own constructs.
 This change takes the constructs that clear the most files first:
