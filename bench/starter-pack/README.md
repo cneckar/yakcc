@@ -2539,7 +2539,7 @@ values written in (#2860) and lane:c's B and A (#2862, #2863), react-native-uuid
 5. `csCzCheck` takes 53.7 and 53.8 s against main's 54.1 and 55.2 s, 0.98 times.
 
 Over the 205, `$` locals fall from 2,608 to 2,566, locals from 5,246 to 5,204 and lines from 15,958
-to 15,870. Only the 13 moved roots' rows change, and the instrument does not move.
+to 15,870. Only the 13 moved roots' rows change.
 
 ## Recall by a description (#1309)
 
