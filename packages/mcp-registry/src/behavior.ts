@@ -492,20 +492,125 @@ let codecContext: vm.Context | undefined;
  * expected result, compared with what a candidate returns.
  */
 export function valueKey(value: unknown): string {
+  return outputKey(valueTagged(value));
+}
+
+/** A plain JSON value encoded as a call's output is: what valueKey keys. */
+export function valueTagged(value: unknown): Tagged {
+  if (value === undefined) return { $type: "undefined" } as Tagged;
   if (codecContext === undefined) {
     codecContext = vm.createContext({});
     vm.runInContext(CODEC, codecContext);
   }
   const ctx = codecContext as { __valueJson?: string };
-  ctx.__valueJson = JSON.stringify(value === undefined ? null : value);
-  const tagged = JSON.parse(
+  ctx.__valueJson = JSON.stringify(value);
+  return JSON.parse(
     vm.runInContext("JSON.stringify(__enc(JSON.parse(__valueJson)))", codecContext) as string,
   ) as Tagged;
-  return outputKey(value === undefined ? ({ $type: "undefined" } as Tagged) : tagged);
+}
+
+/** The codec's own tagged forms: one key, one of these. */
+const TAG_KEYS = new Set([
+  "$type",
+  "$bigint",
+  "$date",
+  "$bytes",
+  "$map",
+  "$set",
+  "$regexp",
+  "$error",
+]);
+
+/** A plain object as the codec writes one: not an array, not one of its tagged forms. */
+function plainObject(v: unknown): v is Record<string, unknown> {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return false;
+  const keys = Object.keys(v);
+  return !(keys.length === 1 && TAG_KEYS.has(keys[0] as string));
+}
+
+const isUndefinedTag = (v: unknown): boolean =>
+  v !== null &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.keys(v).length === 1 &&
+  (v as { $type?: unknown }).$type === "undefined";
+
+/**
+ * `actual` without the object keys that hold `undefined` and that `expected` leaves out, at any
+ * depth (#1667, the steward 12-30 19:26): an example written as JSON cannot keep a key whose value
+ * is `undefined` unless it is written as { "$type": "undefined" }, and on set 6's `patch-reverse`
+ * 28 of 29 sessions left such keys out (or wrote null), so the right module "failed" every example.
+ * Only those keys go: a key the example leaves out that holds a value stays, and still differs.
+ */
+export function withoutUnstatedUndefined(actual: Tagged, expected: Tagged): Tagged {
+  if (Array.isArray(actual) && Array.isArray(expected) && actual.length === expected.length)
+    return actual.map((x, i) => withoutUnstatedUndefined(x, expected[i]));
+  if (!plainObject(actual) || !plainObject(expected)) return actual;
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(actual)) {
+    if (!(k in expected)) {
+      if (!isUndefinedTag(actual[k])) out[k] = actual[k];
+      continue;
+    }
+    out[k] = withoutUnstatedUndefined(actual[k], expected[k]);
+  }
+  return out;
+}
+
+/**
+ * Whether a call's result is what an example states: the same key, or the same once the result's
+ * object keys that hold `undefined` and that the example leaves out are set aside
+ * (withoutUnstatedUndefined). `null` is not `undefined`: see undefinedWrittenAsNull.
+ */
+export function matchesReturns(
+  run:
+    | { readonly ok: true; readonly key: string; readonly value?: unknown }
+    | { readonly ok: false },
+  expected: unknown,
+): boolean {
+  if (!run.ok) return false;
+  const want = valueKey(expected);
+  if (run.key === want) return true;
+  if (run.value === undefined) return false;
+  return outputKey(withoutUnstatedUndefined(run.value, valueTagged(expected))) === want;
+}
+
+/**
+ * Where the only difference between a result and an example is that the example writes `null` for
+ * an object key the result holds as `undefined`: those keys' paths (`isCreate`, `hunks[0].x`), so
+ * the answer can say so and name them. Null when anything else differs too, or nothing does.
+ */
+export function undefinedWrittenAsNull(actual: Tagged, expected: Tagged): string[] | null {
+  const paths: string[] = [];
+  const fix = (a: unknown, e: unknown, at: string): unknown => {
+    if (Array.isArray(a) && Array.isArray(e) && a.length === e.length)
+      return e.map((x, i) => fix(a[i], x, `${at}[${i}]`));
+    if (!plainObject(a) || !plainObject(e)) return e;
+    const out: Record<string, unknown> = {};
+    for (const k of Object.keys(e)) {
+      const path = at === "" ? k : `${at}.${k}`;
+      if (e[k] === null && k in a && isUndefinedTag(a[k])) {
+        paths.push(path);
+        out[k] = a[k];
+      } else out[k] = k in a ? fix(a[k], e[k], path) : e[k];
+    }
+    return out;
+  };
+  const fixed = fix(actual, expected, "") as Tagged;
+  if (paths.length === 0) return null;
+  return outputKey(withoutUnstatedUndefined(actual, fixed)) === outputKey(fixed) ? paths : null;
 }
 
 /** A recorded call: the output's key and whether it is informative, or the error name. */
-export type Run = { ok: true; key: string; informative: boolean } | { ok: false; error: string };
+export type Run =
+  | {
+      ok: true;
+      key: string;
+      informative: boolean;
+      /** The tagged output itself, for comparisons a key alone cannot make (matchesReturns). */
+      value?: Tagged;
+    }
+  | { ok: false; error: string };
 
 /** A function loaded in a sandbox. */
 export interface Loaded {
@@ -653,7 +758,12 @@ export function call(f: Loaded, args: readonly Tagged[]): Run {
       ) as string,
     ) as { ok: true; value: Tagged } | { ok: false; error: string };
     return out.ok
-      ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
+      ? {
+          ok: true,
+          key: outputKey(out.value),
+          informative: !degenerate(out.value),
+          value: out.value,
+        }
       : out;
   } catch (err) {
     return {
@@ -692,7 +802,12 @@ export function callMany(f: Loaded, argsList: readonly (readonly Tagged[])[]): R
     return argsList.map((args) => call(f, args));
   return outs.map((out) =>
     out.ok
-      ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
+      ? {
+          ok: true,
+          key: outputKey(out.value),
+          informative: !degenerate(out.value),
+          value: out.value,
+        }
       : { ok: false, error: out.error },
   );
 }
@@ -727,14 +842,21 @@ export function callEach(fs: readonly Loaded[], argsList: readonly (readonly Tag
   return rows.map((row) =>
     row.map((out) =>
       out.ok
-        ? { ok: true, key: outputKey(out.value), informative: !degenerate(out.value) }
+        ? {
+            ok: true,
+            key: outputKey(out.value),
+            informative: !degenerate(out.value),
+            value: out.value,
+          }
         : { ok: false, error: out.error },
     ),
   );
 }
 
 /** A call checked against postconditions: the result, and whether each postcondition held. */
-export type CheckedRun = { ok: true; key: string; holds: boolean[] } | { ok: false; error: string };
+export type CheckedRun =
+  | { ok: true; key: string; holds: boolean[]; value?: Tagged }
+  | { ok: false; error: string };
 
 const compiled = new WeakMap<object, Map<string, unknown>>();
 
@@ -804,7 +926,9 @@ export function callChecked(
         { timeout: CALL_TIMEOUT_MS },
       ) as string,
     ) as { ok: true; value: Tagged; holds: boolean[] } | { ok: false; error: string };
-    return out.ok ? { ok: true, key: outputKey(out.value), holds: out.holds } : out;
+    return out.ok
+      ? { ok: true, key: outputKey(out.value), holds: out.holds, value: out.value }
+      : out;
   } catch (err) {
     return {
       ok: false,

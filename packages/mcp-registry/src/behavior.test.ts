@@ -7,8 +7,12 @@ import {
   callEach,
   callMany,
   loadFunction,
+  matchesReturns,
+  undefinedWrittenAsNull,
   unreadExamples,
   unreadValue,
+  valueKey,
+  valueTagged,
 } from "./behavior.js";
 
 describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
@@ -294,5 +298,71 @@ describe("the sandbox's deterministic web globals (the steward, #1667 12-29 20:2
     expect(inSandbox<string>("try { return btoa(a); } catch (e) { return e.name; }", ["€"])).toBe(
       "InvalidCharacterError",
     );
+  });
+});
+
+describe("a key the example leaves out matches one the result holds as undefined (#1667, the steward 12-30 19:26)", () => {
+  // set 6's patch-reverse: the module sets oldMode, newMode, isCreate and isDelete, often to
+  // undefined; sessions write the example as JSON, which drops those keys or writes null.
+  const reverse = loadFunction(
+    "function reverse(p) { return { oldFileName: p.newFileName, newFileName: p.oldFileName, oldMode: p.newMode, newMode: p.oldMode, isCreate: p.isDelete, isDelete: p.isCreate, hunks: p.hunks.map(function (h) { return { oldLines: h.newLines, oldStart: h.newStart }; }) }; }",
+    "reverse",
+  );
+  const arg = {
+    oldFileName: "a",
+    newFileName: "b",
+    hunks: [{ oldStart: 1, oldLines: 2, newStart: 3, newLines: 4 }],
+  };
+  const run = call(reverse, [arg]);
+  const stated = { oldFileName: "b", newFileName: "a", hunks: [{ oldStart: 3, oldLines: 4 }] };
+
+  it("passes when the example leaves the undefined keys out, at any depth", () => {
+    expect(run.ok && run.key === valueKey(stated)).toBe(false);
+    expect(matchesReturns(run, stated)).toBe(true);
+  });
+
+  it("still passes when the example writes them as { $type: undefined }", () => {
+    expect(matchesReturns(run, { ...stated, isCreate: { $type: "undefined" } })).toBe(true);
+  });
+
+  it("fails when a key the example leaves out holds a value (set 6 seed 8: isGit dropped)", () => {
+    const git = call(
+      loadFunction("function g(p) { return { name: p, isGit: true, mode: undefined }; }", "g"),
+      ["x"],
+    );
+    expect(matchesReturns(git, { name: "x" })).toBe(false);
+    expect(matchesReturns(git, { name: "x", isGit: true })).toBe(true);
+  });
+
+  it("fails on a different value, and an example key the result does not have", () => {
+    expect(matchesReturns(run, { ...stated, oldFileName: "c" })).toBe(false);
+    expect(matchesReturns(run, { ...stated, extra: 1 })).toBe(false);
+    expect(matchesReturns(run, { ...stated, isCreate: null })).toBe(false);
+  });
+
+  it("applies inside arrays of objects, and only to objects", () => {
+    const many = call(
+      loadFunction("function m() { return [{ a: 1, b: undefined }, { a: 2 }]; }", "m"),
+      [],
+    );
+    expect(matchesReturns(many, [{ a: 1 }, { a: 2 }])).toBe(true);
+    expect(matchesReturns(many, [{ a: 1 }])).toBe(false);
+    const arr = call(loadFunction("function u() { return [1, undefined]; }", "u"), []);
+    expect(matchesReturns(arr, [1])).toBe(false);
+    expect(matchesReturns(arr, [1, null])).toBe(false);
+  });
+
+  it("names the keys when null written for undefined is the only difference", () => {
+    if (!run.ok || run.value === undefined) throw new Error("no value");
+    expect(
+      undefinedWrittenAsNull(run.value, valueTagged({ ...stated, isCreate: null, isDelete: null })),
+    ).toEqual(["isCreate", "isDelete"]);
+    expect(
+      undefinedWrittenAsNull(
+        run.value,
+        valueTagged({ ...stated, isCreate: null, oldFileName: "z" }),
+      ),
+    ).toBeNull();
+    expect(undefinedWrittenAsNull(run.value, valueTagged(stated))).toBeNull();
   });
 });
