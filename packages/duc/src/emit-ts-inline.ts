@@ -7063,6 +7063,62 @@ function carriersOf(text: string): Map<string, readonly [string, string]> {
 }
 
 /**
+ * A function bound to a `const` that reads that binding in its body (deep-object-diff's
+ * `addedDiff`, which calls itself from the callback it passes to `reduce`), written to read it once
+ * as its body starts, `const <self> = f;`, each read in the body (in a function inside it too) a
+ * read of `<self>`. The emitter writes the function's capture of its own binding that way, while
+ * the readable text, as the source, reads it where it calls it; inside a closure the lift reads the
+ * binding the closure captures and not the value. The two are the same program: evaluating
+ * `const f = <function>` creates the function without running it and then binds `f`, which nothing
+ * changes after, so whenever the body runs `f` is bound to that function. Only for the statements
+ * check; where the body declares the name again (a parameter, a local), it is left as written.
+ */
+function selfReadsAtEntry(text: string): string {
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("self.ts", text, { overwrite: true });
+  const edits: TextEdit[] = [];
+  for (const d of file.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+    const list = d.getParent();
+    if (!Node.isVariableDeclarationList(list) || list.getDeclarationKind() !== "const") continue;
+    if (!Node.isIdentifier(d.getNameNode())) continue;
+    const fn = d.getInitializer();
+    if (fn === undefined || !(Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))) continue;
+    const body = fn.getBody();
+    if (body === undefined || !Node.isBlock(body)) continue;
+    const name = d.getName();
+    const ids = body
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((i) => i.getText() === name);
+    if (ids.length === 0) continue;
+    // Declared again inside (a parameter, a local, a property name or key): left as written.
+    const declares =
+      fn.getParameters().some((p) => p.getName() === name) ||
+      ids.some((i) => {
+        const p = i.getParent();
+        return (
+          (Node.isVariableDeclaration(p) && p.getNameNode() === i) ||
+          (Node.isParameterDeclaration(p) && p.getNameNode() === i) ||
+          (Node.isFunctionDeclaration(p) && p.getNameNode() === i) ||
+          Node.isBindingElement(p) ||
+          (Node.isPropertyAccessExpression(p) && p.getNameNode() === i) ||
+          (Node.isPropertyAssignment(p) && p.getNameNode() === i) ||
+          Node.isShorthandPropertyAssignment(p) ||
+          (Node.isBinaryExpression(p) &&
+            p.getLeft() === i &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken)
+        );
+      });
+    if (declares) continue;
+    const self = `__yk_self_${name}`;
+    const open = body.getFirstChildByKind(ts.SyntaxKind.OpenBraceToken);
+    if (open === undefined) continue;
+    edits.push({ pos: open.getEnd(), end: open.getEnd(), text: `\nconst ${self} = ${name};` });
+    for (const i of ids) edits.push({ pos: i.getStart(), end: i.getEnd(), text: self });
+  }
+  return edits.length === 0 ? text : edited(text, 0, edits);
+}
+
+/**
  * carriedFunction's undo: each top-level `const f = <function>;` whose name the emitter carried,
  * written as the emitter writes it, `let C;`, then `{ const f = <function>; C = f; }`, then
  * `let f = C;` (or `const`, as the emitter declared it).
@@ -7167,6 +7223,9 @@ export function statementsLiftBack(
   // A function carried out of its block, written `const f = <function>;` (carriedFunction), is read
   // as the emitter wrote it, in its block.
   text = functionsCarried(text, carriersOf(emitted));
+  // A function's reads of its own `const` binding, read once as its body starts, as the emitter
+  // writes the capture (selfReadsAtEntry).
+  text = selfReadsAtEntry(text);
   if (statementsIdentity(text, stored) === flat) return;
   // Else read as the shave read them, each statement alone (what it reads of another statement a
   // free name). Either reading is the lifter's exact one, so the same graph under either is the
@@ -7346,21 +7405,29 @@ export function keepStatements(
   return next;
 }
 
-/** The names a file's top-level statements bind to a function, in order. */
+/**
+ * The names a file's module statements bind to a function, in order: its top-level statements', and
+ * those of each block a module not written flat runs as (deep-object-diff's `addedDiff`, bound in
+ * the block of the module that `detailed.js` requires), not those inside a function.
+ */
 function boundFunctionNames(file: SourceFile): string[] {
   const out: string[] = [];
-  for (const st of file.getStatements()) {
-    if (Node.isFunctionDeclaration(st)) {
-      const n = st.getName();
-      if (n !== undefined) out.push(n);
-    }
-    if (Node.isVariableStatement(st))
-      for (const d of st.getDeclarations()) {
-        const init = d.getInitializer();
-        if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
-          out.push(d.getName());
+  const visit = (statements: readonly Node[]): void => {
+    for (const st of statements) {
+      if (Node.isBlock(st)) visit(st.getStatements());
+      if (Node.isFunctionDeclaration(st)) {
+        const n = st.getName();
+        if (n !== undefined) out.push(n);
       }
-  }
+      if (Node.isVariableStatement(st))
+        for (const d of st.getDeclarations()) {
+          const init = d.getInitializer();
+          if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
+            out.push(d.getName());
+        }
+    }
+  };
+  visit(file.getStatements());
   return out;
 }
 

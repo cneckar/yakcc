@@ -2562,6 +2562,32 @@ values written in (#2860) and lane:c's B and A (#2862, #2863), react-native-uuid
 Over the 205, `$` locals fall from 2,608 to 2,566, locals from 5,246 to 5,204 and lines from 15,958
 to 15,870. Only the 13 moved roots' rows change.
 
+**A module's utilities that call themselves from a callback, taken back readable (12-30).** After
+lane:c's C (#2864) wrote deep-object-diff's `detailedDiff` flat, its file still came back as the
+emitter wrote it, with its export as `({ detailedDiff: … })["detailedDiff"]`, which the measure
+reads as `not a function`. Its utilities `addedDiff`, `deletedDiff` and `updatedDiff` are each bound
+in the block their module runs as, and each calls itself from the callback it passes to `reduce`.
+The emitter writes a function's capture of its own binding as a read when its body starts; the
+readable text, as the source, reads it in the callback, and there the lift reads the binding the
+closure captures, not its value. So the statements check saw another graph and kept the emitter's
+whole text. For a `const` bound to a function the two are the same program, and the statements
+check now reads the readable text's self-reads as the emitter's capture (`selfReadsAtEntry`,
+docs/EMISSION.md). The emitter's output and the lift are unchanged; a function bound in a module's
+block is also taken back on its own where the rest of the statements still drift.
+
+The bar, the steward's of 12-30 13:26: `detailedDiff`'s surface declared again and its three
+utilities written readably, with no other root worse. Met. On the 205, on main with postfix values
+(#2865):
+- 1 lock moves, `detailedDiff`'s; the other 204 match;
+- `detailedDiff` goes from 241 lines to 117 and from 113 `$` locals to 12, and its surface is
+  `declared` again (declared surfaces 202 to 203 of 205); the utilities read
+  `return Object.keys(rhs).reduce((acc, key) => { … }, makeObjectWithoutPrototype());`, and the
+  carrier blocks' own scaffolding stays;
+- no other row changes, and there are still no strict fallbacks and no wrappers;
+- over the 205, `$` locals fall from 2,420 to 2,319, locals from 5,034 to 4,933 and lines from
+  15,570 to 15,446;
+- `csCzCheck` takes 57.0 and 58.5 s against main's 61.0 and 61.8 s, 0.94 times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

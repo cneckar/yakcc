@@ -344,6 +344,36 @@ describe("the module's statements lift back as the emitter wrote them (#2348)", 
     expect(() => statementsLiftBack(kept, emitted, [])).not.toThrow();
   });
 
+  it("takes back readable a function bound in a module's block, where the statements drifted", () => {
+    // A module not written flat runs as a block, and binds its functions there (deep-object-diff's
+    // `addedDiff`), not at the top level.
+    const block = (h: string, head: string): string =>
+      `${head}let k;\n{\n  ${h.replace(/\n/g, "\n  ")}\n  k = h;\n}\nconst b = a + 1;\nexport { b, k };\n`;
+    const emittedH = "const h = (v) => {\n  const w = v + 1;\n  return w;\n};";
+    const was = block(emittedH, "const a = o.x;\ng();\n");
+    const moved = block(readableH, "g();\nconst a = o.x;\n");
+    expect(() => statementsLiftBack(moved, was, [])).toThrow(LiftBackError);
+    const kept = keepStatements(moved, was, []);
+    expect(kept).toBe(block(readableH, "const a = o.x;\ng();\n"));
+    expect(() => statementsLiftBack(kept, was, [])).not.toThrow();
+  });
+
+  it("reads a function's call of its own const binding from a closure as the emitter's capture", () => {
+    // The emitter writes the function's capture of its own binding as a read when its body
+    // starts; the readable text, as the source, reads it in the callback that calls it
+    // (deep-object-diff's `addedDiff` inside its `reduce`). For a `const`, the same program.
+    const fn = (decl: string, self: boolean, after: string): string =>
+      `let h;\n{\n  ${decl} f = (x) => {\n${self ? "    const g = f;\n" : ""}    if (x) {\n      return 0;\n    }\n    return [1].map(() => ${self ? "g" : "f"}(x - 1));\n  };\n${after}  h = f;\n}\nexport { h };\n`;
+    expect(() =>
+      statementsLiftBack(fn("const", false, ""), fn("const", true, ""), []),
+    ).not.toThrow();
+    // A binding the module assigns again is read when called, which is not the same.
+    const again = "  f = (x) => 1;\n";
+    expect(() => statementsLiftBack(fn("let", false, again), fn("let", true, again), [])).toThrow(
+      LiftBackError,
+    );
+  });
+
   it("leaves a text whose statements lift back as it is", () => {
     const text = emitted.replace(/const h = [\s\S]*?\n\};/, readableH);
     expect(keepStatements(text, emitted, [])).toBe(text);
