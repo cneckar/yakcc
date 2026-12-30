@@ -127,6 +127,13 @@ export function __yakccObjectRest(
       !keys.includes(k) &&
       Object.prototype.propertyIsEnumerable.call(from, k)
     )
-      out[k] = from[k];
+      // An own `__proto__` key stays an own key, as JavaScript's rest makes it; an assignment
+      // would set the result's prototype (lane:c's plain-object audit, #1667 12-30).
+      Object.defineProperty(out, k, {
+        value: from[k],
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
   return out;
 }

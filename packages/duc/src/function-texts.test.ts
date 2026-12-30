@@ -42,4 +42,14 @@ describe("function texts (#2348)", () => {
     expect(rest({ a: 1, b: 2, c: 3 }, ["a"], "c")).toEqual({ b: 2 });
     expect(C_MEMORY_TEXT.startsWith("function createCMemory()")).toBe(true);
   });
+
+  it("keep an own __proto__ key an own key in an object's rest, as JavaScript does (lane:c's audit, #1667 12-30)", () => {
+    const rest = new Function(`return (${RUNTIME_TEXTS.__yakccObjectRest});`)();
+    const out = rest(JSON.parse('{"a": 1, "__proto__": {"x": 1}}'), ["a"]);
+    const { a: _, ...native } = JSON.parse('{"a": 1, "__proto__": {"x": 1}}');
+    expect(Object.hasOwn(out, "__proto__")).toBe(true);
+    expect(out.x).toBeUndefined();
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(Object.hasOwn(native, "__proto__")).toBe(true);
+  });
 });

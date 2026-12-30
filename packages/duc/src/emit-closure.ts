@@ -2379,11 +2379,15 @@ const hostModules = (r: ModuleRead): string[] =>
       ? Object.values(r.namespace).flatMap(hostModules)
       : [];
 
-/** A module's `require` over its table (#1958): one function for every module. */
-const REQUIRE_TEXT = [
+/**
+ * A module's `require` over its table (#1958): one function for every module. Only the table's own
+ * keys are modules: `require("toString")` is not found, not the prototype's function (lane:c's
+ * plain-object audit, #1667 12-30).
+ */
+export const REQUIRE_TEXT = [
   "function __yk_require(table: Record<string, () => { exports: any }>): (s: string) => any {",
   "  return (s: string) => {",
-  "    const r = table[s];",
+  "    const r = Object.hasOwn(table, s) ? table[s] : undefined;",
   "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
   "    return r().exports;",
   "  };",
