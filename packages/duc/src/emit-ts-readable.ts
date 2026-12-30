@@ -23,6 +23,7 @@ import {
   tryReturns,
   unbudgeted,
   undoDrift,
+  valuesWrittenIn,
 } from "./emit-ts-inline.js";
 import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
 import { namedValues } from "./value-names.js";
@@ -189,7 +190,8 @@ function readableCode(
     const t = whole ? passesToEnd(() => readable(joins)) : readable(joins);
     return readableBudgetSpent() && !liftsBack(t, stored) ? unbudgeted(() => readable(joins)) : t;
   };
-  const inlined = passed(true);
+  // Then each stored function's values its contract leaves unordered, written in together.
+  const inlined = valuesWrittenIn(passed(true), stored);
   if (readableBudgetSpent() && report !== undefined) report.budget = BUDGET_SAID;
   let final = inlined;
   if (strict) {

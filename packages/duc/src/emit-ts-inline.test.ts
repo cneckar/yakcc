@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
 import { undoNegatedBranches } from "./branch-negation.js";
+import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import {
   constAtLoad,
@@ -13,6 +14,7 @@ import {
   inlineSingleUse,
   liftBack,
   statementsLiftBack,
+  valuesWrittenIn,
 } from "./emit-ts-inline.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
@@ -2011,5 +2013,62 @@ describe("a name assigned its own value (#2348, uuid's updateV7State)", () => {
     expect(out).toContain("if (state.seq == null) {\n    state.seq = 0;\n  }");
     const back = (x: string) => graphIdentity(undoNegatedBranches(liftAtom(x)).graph);
     expect(back(out)).toBe(back(text));
+  });
+});
+
+describe("valuesWrittenIn (#2348, format-duration's parseMs)", () => {
+  const emitted = [
+    "function parseMs(ms) {",
+    "  const $v5 = Math.trunc(ms / 86400000);",
+    "  const $v11 = Math.trunc(ms / 3600000);",
+    "  const $v14 = Math.trunc(ms / 60000);",
+    "  const $v15 = Math.trunc(ms / 1000);",
+    "  const $v12 = Math.trunc(ms) % 1000;",
+    "  const $v20 = $v15 % 60;",
+    "  const $v22 = $v14 % 60;",
+    "  return ({ days: $v5, hours: $v11 % 24, minutes: $v22, seconds: $v20, ms: $v12 });",
+    "}",
+    "",
+  ].join("\n");
+  const meaning = { inputs: [{ k: "unknown" } as const] };
+  const stored = [{ name: "parseMs", graph: byMeaning(liftAtom(emitted), meaning), meaning }];
+
+  it("writes the values its contract leaves unordered into their uses together, where it lifts back", () => {
+    const out = valuesWrittenIn(emitted, stored);
+    expect(out, out).not.toMatch(/\$v/);
+    expect(out).toContain("hours: Math.trunc(ms / 3600000) % 24");
+    expect(out).toContain("seconds: Math.trunc(ms / 1000) % 60");
+    expect(() => liftBack(out, stored)).not.toThrow();
+    // The raw lift orders `%` on what it does not know against the calls: the passes' check refuses it.
+    expect(graphIdentity(liftAtom(out))).not.toBe(graphIdentity(liftAtom(emitted)));
+  });
+
+  it("where all at once is refused, writes in each value that lifts back alone", () => {
+    const looped = emitted
+      .replace(
+        "function parseMs(ms) {",
+        "function parseMs(ms, xs) {\n  const $v30 = xs.length;\n  let t = 0;\n  for (const x of xs) {\n    t = t + $v30;\n  }",
+      )
+      .replace("ms: $v12 });", "ms: $v12, t });");
+    const m = { inputs: [{ k: "unknown" } as const, { k: "unknown" } as const] };
+    const s = [{ name: "parseMs", graph: byMeaning(liftAtom(looped), m), meaning: m }];
+    const out = valuesWrittenIn(looped, s);
+    expect(() => liftBack(out, s)).not.toThrow();
+    // Into the loop it would be read once a turn: it stays.
+    expect(out).toContain("const $v30 = xs.length;");
+    expect(out).toContain("hours: Math.trunc(ms / 3600000) % 24");
+  });
+
+  it("writes nothing for a function with no contract, or where the result does not lift back", () => {
+    expect(valuesWrittenIn(emitted, [{ name: "parseMs", graph: liftAtom(emitted) }])).toBe(emitted);
+    const called = emitted.replace(
+      "const $v12 = Math.trunc(ms) % 1000;",
+      "const $v12 = Math.trunc(ms) % 1000;\n  g();",
+    );
+    const calledStored = [
+      { name: "parseMs", graph: byMeaning(liftAtom(called), meaning), meaning },
+    ];
+    const out = valuesWrittenIn(called, calledStored);
+    expect(() => liftBack(out, calledStored)).not.toThrow();
   });
 });
