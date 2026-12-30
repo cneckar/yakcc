@@ -141,6 +141,53 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # starter-pack-admission: every pinned root is admitted again, by the check that admitted it
+  # (the steward, #1667 12-30 02:26). emit-check.mjs is the admission differential: the root emits,
+  # `tsc --strict` accepts it, it checks against its package's declaration, and it answers as the
+  # package's own function does under several time zones and locales. It ran only when someone ran it
+  # by hand, so a change to the shave, the emitter or the check could drop a pinned root unseen (#2851
+  # fixed five). admission-check.mjs runs it on the pinned roots only (`--pinned`) and fails with each
+  # root no longer admitted, its stage and reason. In 4 shards, every 4th package of admitted.json.
+  # On trial for its first three nights (12-31 to 01-02, the steward 12-30 04:26): a red is read and
+  # reported the same morning and does not count against the night. From the fourth night it is a
+  # job like any other: then take "(on trial)" out of its name and the summary line below.
+  starter-pack-admission:
+    name: pinned roots admitted again (on trial), shard ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    # All 195 pinned roots took 57 minutes on one 4-core machine (12-30, with other work running);
+    # a quarter of them, with the build, fits in an hour.
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - name: Say the job is on trial
+        run: echo "On trial, night 1 to 3 of 3 (12-31 to 01-02, the steward's ruling of 04:26 UTC 12-30 on #1667) — a red here is read and reported the same morning and does not count against the night." >> "$GITHUB_STEP_SUMMARY"
+      - name: Admit every pinned root of this shard again
+        env:
+          NODE_OPTIONS: "--max-old-space-size=12288"
+        run: node bench/starter-pack/admission-check.mjs --shard ${{ matrix.shard }}/4 --work "$RUNNER_TEMP/admission"
+      - name: Keep the rows
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-admission-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/admission/rows/
+            ${{ runner.temp }}/admission/admitted.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   # ---------------------------------------------------------------------------
   # full-test — build, then every package's tests in turn (full suite, no numRuns reduction)
   # Tier-2 counterpart to pr-ci.yml's affected-package build-and-test job.
@@ -371,7 +418,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -398,7 +445,7 @@ jobs:
           YAKCC_AST_CACHE_GB: "3"
         # The file that does not finish has a job of its own (duc-alone, below), so the files
         # queued behind it here run.
-        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/8 --not src/raise-cpp-icu.test.ts,src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
+        run: node scripts/nightly-tests.mjs --files @yakcc/duc --shard ${{ matrix.shard }}/4 --not src/raise-cpp-icu.test.ts,src/atoms-v8.test.ts,src/atoms-v8-torque.test.ts
       - name: Keep each file's test log
         if: always()
         uses: actions/upload-artifact@v4
@@ -544,7 +591,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, none-replay, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
+    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, none-replay, starter-pack-admission, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
