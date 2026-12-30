@@ -2608,10 +2608,13 @@ function startReadable(
 }
 
 /** What a fetch says of a readable text it wrote (FetchWritten). */
-function noted(made: { text: string; unchecked?: string }): FetchWrittenNote {
-  return made.unchecked === undefined
-    ? { written: "readable" }
-    : { written: "types-unchecked", note: `types not checked: ${made.unchecked}` };
+function noted(made: { text: string; unchecked?: string; budget?: string }): FetchWrittenNote {
+  const budget = made.budget === undefined ? "" : `; ${made.budget}`;
+  if (made.unchecked === undefined)
+    return made.budget === undefined
+      ? { written: "readable" }
+      : { written: "readable", note: made.budget };
+  return { written: "types-unchecked", note: `types not checked: ${made.unchecked}${budget}` };
 }
 
 /**
@@ -2624,7 +2627,7 @@ function storeReadable(
   exported: (text: string) => string,
 ): void {
   const note = noted(made);
-  if (note.written !== "readable") writtenByKey.set(key, note);
+  if (note.written !== "readable" || note.note !== undefined) writtenByKey.set(key, note);
   if (emittedCache.size >= EMITTED_CACHE_MAX)
     emittedCache.delete(emittedCache.keys().next().value as string);
   emittedCache.set(key, exported(made.text));

@@ -21,6 +21,7 @@
 // is out of scope.
 
 import { createHash } from "node:crypto";
+import { getHeapStatistics } from "node:v8";
 import {
   type CallExpression,
   type Identifier,
@@ -126,25 +127,42 @@ export function liftAtom(source: string, options: LiftOptions = {}): DucGraph {
   // each atom several times, for its calls, its platform, the gate and its implementation (#1652).)
   const key = JSON.stringify([source, options.ambientGlobals ?? null, options.mutableOuter ?? []]);
   const known = lifted.get(key);
-  if (known !== undefined) return known;
+  if (known !== undefined) return known.graph;
   const graph = liftAtomUncached(source, options);
-  if (graph.nodes.length <= LIFTED_NODES) {
-    lifted.set(key, graph);
-    liftedNodes += graph.nodes.length;
+  const size = nodesIn(graph);
+  if (size <= LIFTED_NODES) {
+    lifted.set(key, { graph, size });
+    liftedNodes += size;
     for (const [k, g] of lifted) {
       if (liftedNodes <= LIFTED_NODES) break;
       lifted.delete(k);
-      liftedNodes -= g.nodes.length;
+      liftedNodes -= g.size;
     }
   }
   return graph;
 }
 
-/** The graphs lifted, oldest first, and their nodes: at most LIFTED_NODES of them held. */
-const lifted = new Map<string, DucGraph>();
+/** A graph's nodes, its closures' included: what holding it costs. */
+function nodesIn(g: DucGraph): number {
+  let n = g.nodes.length;
+  for (const x of g.nodes) if (x.closure !== undefined) n += nodesIn(x.closure);
+  return n;
+}
+
+/**
+ * The graphs lifted, oldest first, and their nodes, closures' included: at most LIFTED_NODES of
+ * them held. (A module's graph is a few hundred nodes at its top and its functions' are in their
+ * closures: counted at the top alone, validator's 4,207-line closure held about 2 MB a lift past
+ * the readable worker's 512 MB heap, #2348.)
+ */
+const lifted = new Map<string, { graph: DucGraph; size: number }>();
 let liftedNodes = 0;
-/** (About 1.5 GB of graphs; llhttp.c's 64 functions are 0.7 million nodes, 0.5 GB.) */
-const LIFTED_NODES = 2_000_000;
+/**
+ * (About 1.5 GB of graphs; llhttp.c's 64 functions are 0.7 million nodes, 0.5 GB.) Never more than
+ * a quarter of the heap this process has, at about 750 bytes a node: the readable worker's is 512
+ * MB (YAKCC_READABLE_HEAP_MB). A cache only: what is lifted is the same either way.
+ */
+const LIFTED_NODES = Math.min(2_000_000, Math.floor(getHeapStatistics().heap_size_limit / 4 / 750));
 
 function liftAtomUncached(source: string, options: LiftOptions): DucGraph {
   // A shaved fragment is not always a standalone statement: it may be an anonymous

@@ -8,7 +8,7 @@
 // no readable text of its own.
 
 import { type StoredFunction, liftBack, statementsLiftBack, tryReturns } from "./emit-ts-inline.js";
-import { readableText } from "./emit-ts-readable.js";
+import { type StrictReport, readableText } from "./emit-ts-readable.js";
 import { StrictTypeScriptError } from "./emit-ts-strict.js";
 
 /**
@@ -22,21 +22,45 @@ export function readableFetchText(
   path: string,
   stored: StoredFunction[],
   undeclared?: string,
+): {
+  readonly text: string;
+  readonly unchecked?: string;
+  readonly undeclared?: string;
+  readonly budget?: string;
+} {
+  const report: StrictReport = {};
+  const said = <T extends object>(made: T): T & { budget?: string } =>
+    report.budget === undefined ? made : { ...made, budget: report.budget };
+  return said(fetchText(text, path, stored, report, undeclared));
+}
+
+function fetchText(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+  report: StrictReport,
+  undeclared?: string,
 ): { readonly text: string; readonly unchecked?: string; readonly undeclared?: string } {
   try {
-    return { text: readableText(text, path, stored, true) };
+    return { text: readableText(text, path, stored, true, report) };
   } catch (e) {
     if (!(e instanceof StrictTypeScriptError)) throw e;
     // A surface from a declarations record the body does not type-check against: the text as its
     // contracts type it, as `yakcc emit --strict` writes it (DEC-CONTRACT-DECLARATIONS-001 point 6).
     if (undeclared !== undefined)
       try {
-        return { text: readableText(undeclared, path, stored, true), undeclared: e.message };
+        return {
+          text: readableText(undeclared, path, stored, true, report),
+          undeclared: e.message,
+        };
       } catch (e2) {
         if (!(e2 instanceof StrictTypeScriptError)) throw e2;
-        return { text: readableText(undeclared, path, stored, false), unchecked: e2.message };
+        return {
+          text: readableText(undeclared, path, stored, false, report),
+          unchecked: e2.message,
+        };
       }
-    return { text: readableText(text, path, stored, false), unchecked: e.message };
+    return { text: readableText(text, path, stored, false, report), unchecked: e.message };
   }
 }
 

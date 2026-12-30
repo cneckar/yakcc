@@ -164,6 +164,7 @@ export async function emit(
       const text = f.contents as string;
       const stored = storedFunctions(f.from ?? closure);
       const said = (report: StrictReport, t: string): string => {
+        if (report.budget !== undefined) logger.log(`readable budget: ${f.path}: ${report.budget}`);
         if (report.fallback !== undefined)
           logger.log(
             `strict fallback: ${f.path} is written without the readable rewrites tsc --strict refuses: ${report.fallback}`,
