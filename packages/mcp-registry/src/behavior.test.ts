@@ -194,3 +194,105 @@ describe("example values the runner cannot read (#2347, the steward 12-29 18:45)
     expect(unreadExamples([{ args: [{ $type: "Map" }] }], "heldOut")).toMatch(/^heldOut\[0\]/);
   });
 });
+
+describe("the sandbox's deterministic web globals (the steward, #1667 12-29 20:25)", () => {
+  const inSandbox = <T>(body: string, args: unknown[] = []): T => {
+    const f = loadFunction(`function f(a, b) { ${body} }`, "f");
+    return (f.fn as (...a: unknown[]) => T)(...args);
+  };
+  const rnd = (n: number, max: number, seed: number): number[] => {
+    let x = seed;
+    return Array.from({ length: n }, () => {
+      x = (x * 1103515245 + 12345) & 0x7fffffff;
+      return x % max;
+    });
+  };
+
+  it("offers TextEncoder, TextDecoder, atob and btoa, and nothing of the host", () => {
+    expect(
+      inSandbox<string>(
+        "return [typeof TextEncoder, typeof TextDecoder, typeof atob, typeof btoa, typeof process, typeof require, typeof URL, typeof setTimeout].join()",
+      ),
+    ).toBe("function,function,function,function,undefined,undefined,undefined,undefined");
+    // Written in the sandbox's realm: its Function reaches no host global.
+    expect(inSandbox<string>('return TextEncoder.constructor("return typeof process")()')).toBe(
+      "undefined",
+    );
+  });
+
+  it("encodes as Node's TextEncoder does, lone surrogates and encodeInto included", () => {
+    const strings = ["", "abc", "Grüße", "€𝄞", "\ud800", "a\udc00b", "\ud83d\ude00x"];
+    for (let k = 0; k < 300; k++)
+      strings.push(String.fromCharCode(...rnd(1 + (k % 15), k % 3 ? 0x800 : 0x10000, k + 1)));
+    const te = new TextEncoder();
+    for (const s of strings) {
+      expect(inSandbox<number[]>("return Array.from(new TextEncoder().encode(a))", [s])).toEqual(
+        Array.from(te.encode(s)),
+      );
+      for (const len of [0, 1, 3, 5]) {
+        const d = new Uint8Array(len);
+        const r = te.encodeInto(s, d);
+        expect(
+          inSandbox<unknown>(
+            "const d = new Uint8Array(b); const r = new TextEncoder().encodeInto(a, d); return [r.read, r.written, Array.from(d)]",
+            [s, len],
+          ),
+        ).toEqual([r.read, r.written, Array.from(d)]);
+      }
+    }
+  });
+
+  it("decodes UTF-8 as Node's TextDecoder does, ill-formed bytes, fatal and the BOM included", () => {
+    const cases = [
+      [0xef, 0xbb, 0xbf, 97],
+      [0xed, 0xa0, 0x80],
+      [0xf4, 0x90, 0x80, 0x80],
+      [0xc0, 0xaf],
+    ];
+    for (let k = 0; k < 600; k++) cases.push(rnd(1 + (k % 10), 256, k + 7));
+    for (const bytes of cases) {
+      const b = Uint8Array.from(bytes);
+      for (const ignoreBOM of [false, true])
+        expect(
+          inSandbox<string>(
+            "return new TextDecoder('utf-8', { ignoreBOM: b }).decode(new Uint8Array(a))",
+            [bytes, ignoreBOM],
+          ),
+        ).toBe(new TextDecoder("utf-8", { ignoreBOM }).decode(b));
+      let want: string;
+      try {
+        want = new TextDecoder("utf-8", { fatal: true }).decode(b);
+      } catch {
+        want = "throws";
+      }
+      expect(
+        inSandbox<string>(
+          "try { return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(a)); } catch { return 'throws'; }",
+          [bytes],
+        ),
+      ).toBe(want);
+    }
+  });
+
+  it("does base64 as Node's atob and btoa do, and refuses what they refuse", () => {
+    for (let k = 0; k < 300; k++) {
+      const s = String.fromCharCode(...rnd(k % 9, 256, k + 3));
+      expect(inSandbox<string>("return btoa(a)", [s])).toBe(btoa(s));
+      expect(inSandbox<string>("return atob(a)", [btoa(s)])).toBe(s);
+    }
+    for (const s of ["YQ", " Y Q = = ", "Y", "YQ===", "!!", "YWJj\n", "=YQ"]) {
+      let want: string;
+      try {
+        want = atob(s);
+      } catch {
+        want = "throws";
+      }
+      expect(inSandbox<string>("try { return atob(a); } catch { return 'throws'; }", [s])).toBe(
+        want,
+      );
+    }
+    expect(inSandbox<string>("try { return btoa(a); } catch (e) { return e.name; }", ["€"])).toBe(
+      "InvalidCharacterError",
+    );
+  });
+});
