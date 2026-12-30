@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
+import { checkAgainstDeclaration, importOf, surfaceSource } from "./surface.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(here, "fixtures", "surface", "overloaded");
@@ -50,4 +50,12 @@ test("a body written after its overload signatures is the one checked (react-nat
     "export function convert(x: string): string;\nexport function convert(x: Uint8Array): Uint8Array;\n",
   );
   assert.equal(r.error, undefined, r.error);
+});
+
+test("an import in a declaration's comment is not an import; an import statement is (fnv1a's Options)", () => {
+  const commented =
+    "type Options = {\n  /**\n  @example\n  ```\n  import fnv1a from '@sindresorhus/fnv1a';\n  ```\n  */\n  readonly size?: 32;\n};\nexport function f() { return 1; }\n";
+  assert.equal(importOf(commented), undefined);
+  assert.equal(importOf(`import x from "y";\n${commented}`), 'import x from "y";');
+  assert.equal(importOf('import fs = require("fs");\n'), 'import fs = require("fs");');
 });

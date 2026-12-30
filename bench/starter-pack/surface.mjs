@@ -566,3 +566,15 @@ function localLet(file, checker, pos) {
   }
   return undefined;
 }
+
+/**
+ * The text's first import statement, or undefined: a statement the parser reads as one, not a line
+ * of a comment that starts with `import` (a declaration's `@example`, fnv1a's `Options`).
+ */
+export function importOf(text) {
+  const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.Latest, true);
+  const st = sf.statements.find(
+    (s) => ts.isImportDeclaration(s) || ts.isImportEqualsDeclaration(s),
+  );
+  return st?.getText(sf);
+}
