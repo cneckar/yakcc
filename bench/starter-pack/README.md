@@ -2481,26 +2481,29 @@ readable budget. The most one root used was 250,603, so the margin is 1.6 times.
 The bar, stated on #1309 at 00:45 beforehand, had five parts:
 1. the 40 `$` consts of `-(-x)` read twice with no word go to 0;
 2. the 178 values read twice with no word fall by at least 40;
-3. all 195 stay strict-ok;
+3. all the pack's roots stay strict-ok (195 then, 205 now);
 4. no row's lines rise more than 5%;
 5. `csCzCheck` stays within 1.25 times main's.
 
-**Parts 1 and 2 are misses.**
-1. The 40 go to 15, and all `-(-x)` consts from 63 to 26. Of the 26:
+**Parts 1 and 2 are misses.** Measured again on the 205 after the refill (#2854), on the values
+written in (#2860), react-native-uuid from its fresh shave:
+1. The no-word `-(-x)` consts read twice go from 45 to 15 (40 to 15 on the 195), and all `-(-x)`
+   consts from 63 to 26. Of the 26:
    - 12 are pure-xxhash's third and later steps, which the lift refuses in any form (rewriting the
      first two steps keeps the graph; the third gives another one);
    - 6 are path-to-regexp's `index++` on a cell, which the lift reads as a cell update and not as
      the member update `X.value++`;
    - 4 are is-ip's `this.index++`, read through `self` and written through `this`;
    - 4 are in `applyPatches` and b2a's `btoau`.
-2. The 178 fall to 153, which is 25.
-3. All 195 are strict-ok. 13 locks move: crc32's `crc32` and `hex` (`!(i--)`), fnv1a-64 ×4,
-   pure-xxhash's `encodeToScratch`, `xxh32`, `xxh64` and `xxh64Pair`, and dag ×3.
+2. The values read twice with no word fall from 180 to 155, which is 25 (178 to 153 on the 195).
+3. All 205 are strict-ok. 13 locks move, the same as on the 195: crc32's `crc32` and `hex`
+   (`!(i--)`), fnv1a-64 ×4, pure-xxhash's `encodeToScratch`, `xxh32`, `xxh64` and `xxh64Pair`, and
+   dag ×3.
 4. No row's lines rise.
-5. `csCzCheck` takes 54.0 and 54.5 s against main's 47.9 s, 1.13 times.
+5. `csCzCheck` takes 48.8 and 48.0 s against 42.4 and 41.5 s on main before the stack, 1.15 times.
 
-Over the 195, `$` locals fall from 2,639 to 2,597, locals from 5,348 to 5,306 and lines from 16,159 to
-16,071. The instrument stays at 43.
+Over the 205, `$` locals fall from 2,643 to 2,601, locals from 5,359 to 5,317 and lines from 16,370
+to 16,282. The instrument stays at 46.
 
 ## Recall by a description (#1309)
 
