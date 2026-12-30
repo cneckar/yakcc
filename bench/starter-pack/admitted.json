@@ -1,5 +1,5 @@
 {
-  "admitted": 195,
+  "admitted": 205,
   "roots": [
     {
       "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
@@ -1972,7 +1972,7 @@
       "licence": "MIT",
       "integrity": "sha512-WsN3VPmX2u2DIyvYlEVXGCPeMOoaLTQFZtkJI2OI5WjQ37MFEXur/uZ4pyCC/vOmoq3uQbwdIPwONMEW02W3KA==",
       "lock": {
-        "sha256": "f17229b65f88937f8b233f8928119a1b18f3ed363a954924794b51026be327aa",
+        "sha256": "ca77311e49db080482d8efd981318b04a618c8232c99fbb5ef2230bd201bfbc4",
         "roots": [
           {
             "root": "@allex/crc32/lib/crc32.js#hex",
@@ -2004,7 +2004,7 @@
       "licence": "MIT",
       "integrity": "sha512-WsN3VPmX2u2DIyvYlEVXGCPeMOoaLTQFZtkJI2OI5WjQ37MFEXur/uZ4pyCC/vOmoq3uQbwdIPwONMEW02W3KA==",
       "lock": {
-        "sha256": "b465b58c0dc542d2609967db649a376eead02ed2093d4e7740c44c54f121c3af",
+        "sha256": "c67dbc4e6123ef6e714b337010768376f963812af71d1c9d9c4a9b32db5aed1a",
         "roots": [
           {
             "root": "@allex/crc32/lib/crc32.js#crc32",
@@ -2036,7 +2036,7 @@
       "licence": "MIT",
       "integrity": "sha512-mJbcILTPybAR1jdOwt/lVv8N2cffeJFFP+gVbSAwLEx1ujXH27RpPd8Rokec/KX9c76UYIB6Co+H4lQzxPnJfA==",
       "lock": {
-        "sha256": "db78b0d6155cc5919a2139503aca75f70995f1288cfb62d1029d05f7d8b571e2",
+        "sha256": "c26588b70bb9b93c7453eb711a05796d25574b008b4cf38789203ffef8eb770d",
         "roots": [
           {
             "root": "fnv1a-64/dist/index.mjs#fnv1a64",
@@ -2068,7 +2068,7 @@
       "licence": "MIT",
       "integrity": "sha512-mJbcILTPybAR1jdOwt/lVv8N2cffeJFFP+gVbSAwLEx1ujXH27RpPd8Rokec/KX9c76UYIB6Co+H4lQzxPnJfA==",
       "lock": {
-        "sha256": "02620e89c0e3e679288d51d25f1ee707ac2e0e1b49ac711e74ac114f199d5a25",
+        "sha256": "edeac99cedd08e3087026c913660b4b67967def389275fd6532f2161a7b7703c",
         "roots": [
           {
             "root": "fnv1a-64/dist/index.mjs#fnv1a64BigInt",
@@ -2100,7 +2100,7 @@
       "licence": "MIT",
       "integrity": "sha512-mJbcILTPybAR1jdOwt/lVv8N2cffeJFFP+gVbSAwLEx1ujXH27RpPd8Rokec/KX9c76UYIB6Co+H4lQzxPnJfA==",
       "lock": {
-        "sha256": "43cc55b611e4861eeb4f0a17e39deb403cd6c1f478aedf29ac303eb9e109f306",
+        "sha256": "9bdc4f92e1510a963650df4872a68715644d085ed86c05c59a336cd830145ac7",
         "roots": [
           {
             "root": "fnv1a-64/dist/index.mjs#fnv1a64Hex",
@@ -2132,7 +2132,7 @@
       "licence": "MIT",
       "integrity": "sha512-mJbcILTPybAR1jdOwt/lVv8N2cffeJFFP+gVbSAwLEx1ujXH27RpPd8Rokec/KX9c76UYIB6Co+H4lQzxPnJfA==",
       "lock": {
-        "sha256": "ecc98e4a67083c7b837e75a2000f3b561fd9a0d223a2fc35f4547acbc316876c",
+        "sha256": "463b0ddbadad82396ee1409b47d9040ea960a8fe6af3ec0845513a4bbad68e49",
         "roots": [
           {
             "root": "fnv1a-64/dist/index.mjs#fnv1a64Base36",
@@ -2587,38 +2587,6 @@
         "signature": "(token: string) => string"
       },
       "bodyAny": 0
-    },
-    {
-      "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
-      "package": "@rotorsoft/act-patch@1.2.15",
-      "licence": "MIT",
-      "integrity": "sha512-IHYzKceMJ4JFiLS/inmU6G1H7vok2Cf2kEOY+xzt17m2iVQu9yDn4kp+4JSIKJniXsEOW+rzVoLfDMFMMuluWg==",
-      "lock": {
-        "sha256": "017439d95d1f8a2db7caf8d28b9e27b51366d3a4e0b135be3b3766859ddd81a3",
-        "roots": [
-          {
-            "root": "@rotorsoft/act-patch/dist/index.cjs#patch",
-            "specHash": "31313ec431b029176aeb356ea570968bfd8ab50da24a6c32dc944c655efc26af",
-            "graphRoot": "e4c357374128a5d419ba0bac6ec7f0646551323bb191c93c0d4d77fa5da621f6",
-            "contract": "patch(original: unknown, patches: unknown): unknown; effects none; level L0",
-            "verification": "no recorded tests; L2 not run"
-          }
-        ]
-      },
-      "differential": {
-        "file": "dist/index.cjs",
-        "runs": 200,
-        "seed": 2348,
-        "exercised": 75,
-        "seededFromExamples": 0,
-        "reference": "published",
-        "sourceCheck": "agrees"
-      },
-      "surface": {
-        "source": "bundled",
-        "signature": "(original: Readonly<S>, patches: Readonly<Patch<S>> | null | undefined) => Readonly<S>"
-      },
-      "bodyAny": 21
     },
     {
       "root": "glob-to-regex.js/lib/index.js#expandBraces",
@@ -4562,7 +4530,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "36736ab32ecfad421f6da71797f7149fceb696331a1086bf8e9e557ca9c63a48",
+        "sha256": "f60626c7499240509ca54f2a136e577645c0dd66273e2df71f17ce5514b2b06d",
         "roots": [
           {
             "root": "pure-xxhash/src/input.ts#encodeToScratch",
@@ -4772,7 +4740,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "d7aaa320fce8958659517f817e84eca71bea177e9d2655f9e9871a4a9177b2f0",
+        "sha256": "db534d1cd11b0f9fb8166bb8bee2af2e0a30dc838c846666b99396b90a91d33e",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64",
@@ -4807,7 +4775,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "5f63c177bb9489aa18f36ee44ed449b119850e985ca73226638eaa6e72829203",
+        "sha256": "75160d627c8a20dc180c840ed6c5c7e42fb26e777a2efdd4ab8b6c47a476249e",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",
@@ -4944,7 +4912,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "e4011aa116e24246c58e52feffccaac210f9cb3edb73d0313265a0f0a2b1fc78",
+        "sha256": "7e261062462a28b4bd081f5a47d85de1d2222670fac12215d253f8643a741091",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh32.ts#xxh32",
@@ -5459,7 +5427,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "63aa0e7f57937f3e5ca49fda6faf4e2995c10f776f10a097b33cb2315d9132ad",
+        "sha256": "f1479c31da948071ed52ce4b2a4e639b794a6f08b8904288ead18be32b93ce9a",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#topologicalSort",
@@ -5491,7 +5459,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "bca753e702473d0621d63cd8ed5f52c7ab13be57176eaf7c558d03719741b609",
+        "sha256": "ca5f2f790303f1eb63663c447dac194ed9c57bfa419e3dade3bfa0e8e54e2350",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#topologicalGenerations",
@@ -5555,7 +5523,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "e4bc1156688d6e84b6067db9b0d579f3e8c47894742cc7ca7102161f4dd88507",
+        "sha256": "2d324bf6ba0923b6dbffbb9621633c9f2c743412da28f205eb30a9441812cdcd",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#redundantEdges",
@@ -6407,6 +6375,368 @@
         "signature": "(value: unknown) => boolean"
       },
       "bodyAny": 0
+    },
+    {
+      "root": "is-it-email/index.js#removeComment",
+      "package": "is-it-email@1.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-HqDCj/OaugJAFOsAEky8J473rnnqizafIYRXiSrSNYAcBrslKviDGwuLsI41qT0yICiZMkEeuiHdumLzeDMgRA==",
+      "lock": {
+        "sha256": "fa7124b0ce1ce701ef14be8c91eb60c6b25edd5dc8569d6c76a5515660ce52bd",
+        "roots": [
+          {
+            "root": "is-it-email/index.js#removeComment",
+            "specHash": "440b7b7ece159c04fd06d516a3bb93251b2309207ab5bcfff07386bea9f7ceb3",
+            "graphRoot": "d3e7a0c7a8ae3d2341f805d37ec3c0d497946a16e8001ee4dfba54f985056feb",
+            "contract": "removeComment(email: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(email: string) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@pnpm/semver-diff/lib/index.js#semverDiff",
+      "package": "@pnpm/semver-diff@2.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-BeJTTAegvEHqgldGtJuZMCC0IfC/mVyxR1parznqCTtPwQSYrjft4tDvKd+oBMJQjcl7sp70G8rPR89ecpeicg==",
+      "lock": {
+        "sha256": "498216a25aaad991f80d7e7d5324c2e2c16365ed878cc900b46895d77ed2bd74",
+        "roots": [
+          {
+            "root": "@pnpm/semver-diff/lib/index.js#semverDiff",
+            "specHash": "b6df9d835bc748e0f82f0abb62893bb3cb28325e5e04b8c35cac8cd4548054ac",
+            "graphRoot": "ecef6ccd68e0457574b81002cb05134e0c1d09d5fa2ab629259150664f415c4a",
+            "contract": "semverDiff(version1: string, version2: string): { change: \"breaking\" | \"feature\" | \"fix\" | \"unknown\" | null; diff: [string[], string[]]; }; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "lib/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 185,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version1: string, version2: string) => { change: SEMVER_CHANGE | null; diff: [string[], string[]]; }"
+      },
+      "bodyAny": 4
+    },
+    {
+      "root": "json-stringify-stable-replacer/index.js#replacer",
+      "package": "json-stringify-stable-replacer@0.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-qGap/PByiJTnX1CUQ1/7zBkWoyAgIdyqM741W9lFAeQyeKJgSxt9x0qYOsMxbmwuvmvR07mPoD61T11I4MWNJg==",
+      "lock": {
+        "sha256": "d79bad88a401e9e14f3b4cc3e49fc97fd012f2ce0cec588ba1a96b0d5bef9a37",
+        "roots": [
+          {
+            "root": "json-stringify-stable-replacer/index.js#replacer",
+            "specHash": "9ffbf84a53066404c4b29b548c7cf0894728c46ad597e590f86f38ee34a97da5",
+            "graphRoot": "40a69b9adf16aed4e841eebca373d74b53f85f338115ccf7037ef91d230a056b",
+            "contract": "replacer(_: unknown, value: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 190,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(key: string, value: Value) => Value"
+      },
+      "bodyAny": 4
+    },
+    {
+      "root": "b64web/lib/b64web.js#encode",
+      "package": "b64web@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-TJEsvh3ZjSvGMBEJelIjfsPyd5f/m8kdWMwd/zFm2DNfVONkTB6m4W4GWpls86m78onKHjT39DKoZRwr3Lv3wg==",
+      "lock": {
+        "sha256": "95824f8b01069ee763789c2ae6bde6b1259ae98b3dacfc5a7d7099db54bc3531",
+        "roots": [
+          {
+            "root": "b64web/lib/b64web.js#encode",
+            "specHash": "4a03b260e9e3fcfd90537f881a61c03abe915f70c48fc14a3d14b2b1c23e7abe",
+            "graphRoot": "9e56d1207db2df589c2b1611339a7f8b86917cceae5a323e7f3ecbd5d6679aaa",
+            "contract": "encode(data: string | ArrayBuffer, opt: { nopadding?: boolean; urlsafe?: boolean; } & { encoder?: \"utf-8\" | TextEncoder; }): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "lib/b64web.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 105,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(data: string | ArrayBuffer, opt: (Options & { encoder?: \"utf-8\" | TextEncoder | undefined; }) | undefined) => string"
+      },
+      "bodyAny": 2,
+      "uses": [
+        "TextEncoder",
+        "btoa"
+      ]
+    },
+    {
+      "root": "b64web/lib/b64web.js#stob",
+      "package": "b64web@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-TJEsvh3ZjSvGMBEJelIjfsPyd5f/m8kdWMwd/zFm2DNfVONkTB6m4W4GWpls86m78onKHjT39DKoZRwr3Lv3wg==",
+      "lock": {
+        "sha256": "d770704a2ec42b3c677b95c4dd71a295a01129f0203b0b557cd7da8ee29ee958",
+        "roots": [
+          {
+            "root": "b64web/lib/b64web.js#stob",
+            "specHash": "4adeb9a836e684eb381ba5aa6474088789735684ec19e85d20c8a1fea42eefbb",
+            "graphRoot": "e1e0db04a4bfc923cc10866f20b9f03490a22236a8d66e5f82e4b01992fb85bb",
+            "contract": "stob(s: string, encoder: \"utf-8\" | TextEncoder): ArrayBuffer; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "lib/b64web.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 162,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(s: string, encoder: \"utf-8\" | TextEncoder | undefined) => ArrayBuffer"
+      },
+      "bodyAny": 1,
+      "uses": [
+        "TextEncoder"
+      ]
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/match/program.ts#decodePercentChunk",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "1f206eaebb852fbe05cd216d9679b6b80bc84fc7b7d2ad11e66e03e5033b3141",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/match/program.ts#decodePercentChunk",
+            "specHash": "6fbd19198d7839ab965f9cbfb2cbd135e09731fe80ce0a7765c29ed845b2e19a",
+            "graphRoot": "875c4d14df1ad49a84acd31fbc14590236d622f120619340e3be726f9f588bc8",
+            "contract": "decodePercentChunk(chunk: string, strict: boolean): string | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/match/program.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(chunk: string, strict: boolean) => string | null"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "fd2fcb358d6e3f9e67712e9219996f8f59dc4f426977cecf59ce6c536d087330",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
+            "specHash": "5fba3f8b1b8d69edc436dcef392b39cc9265bbdddbb5787307fd988a01ba3b4a",
+            "graphRoot": "7482fc544a8de72916855e2f3ac46a1c865fd76a91dce72cac68b4bd5a0655c0",
+            "contract": "canonicalizeSimpleSegmentText(text: string, type: PartPattern['type'], ignoreCase: boolean): string | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/match/program.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(text: string, type: \"hostname\" | \"pathname\", ignoreCase: boolean) => string | null"
+      },
+      "bodyAny": 10
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeProtocol",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "5e23ec380a42b169afb5975006a9c3ccd44976f30879938ac45ed2e42c06f298",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeProtocol",
+            "specHash": "7c74d67c26ff1a8723ca3b9fd51284995ffedddf9816ed94a5a4636ceb15b871",
+            "graphRoot": "e83e3f83c3ebe880fa25a2fe240497f98767cac38f4c3d7ce2d10347c928cea4",
+            "contract": "serializeProtocol(pattern: RoutePatternParts): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/route-pattern/serialize.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 146,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(pattern: RoutePatternParts) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializePort",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "d3bcdbfe975ff3565aaf91688c92018b118040fe92d201dafebb7393dc704934",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializePort",
+            "specHash": "1d1c3045d222535a1513bdd068f97a15c63277d1a2b5d118b6593e5a84080167",
+            "graphRoot": "13d915d18acda7a4d27a9163fdfa3d140e2b3f7a2fb8edef5c4342cec30f4b28",
+            "contract": "serializePort(pattern: RoutePatternParts): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/route-pattern/serialize.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 97,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(pattern: RoutePatternParts) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeSearch",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "e51fd564befecb063a91f52cbcd7853b825da25e46f78b211014984eedc2a3c2",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeSearch",
+            "specHash": "304abbeee6082bece014672cdb62d81cf1a2c1fae65908edd912428f70f7a7c0",
+            "graphRoot": "26090c8ab188bb49378e395f8dd5b543ea3b4a8289b8e45f19b6eb9c187419cd",
+            "contract": "serializeSearch(pattern: RoutePatternParts): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/route-pattern/serialize.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 173,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(pattern: RoutePatternParts) => string"
+      },
+      "bodyAny": 0,
+      "uses": [
+        "URLSearchParams"
+      ]
+    },
+    {
+      "root": "@remix-run/route-pattern/src/lib/route-pattern/split.ts#split",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
+      "lock": {
+        "sha256": "7d14e6f46bc573b56a2609b763859f28b9f92cfc95dba23d06d1ac908b1fbae7",
+        "roots": [
+          {
+            "root": "@remix-run/route-pattern/src/lib/route-pattern/split.ts#split",
+            "specHash": "14ae5c6c3347a5105fe5b636a6ae31ada8c7ba4fc0aebb558cfefaabac8114b4",
+            "graphRoot": "e6d3bac3d04ac36e72c15872522b02e64737d392b894ac73a9a7af369b7e0bdb",
+            "contract": "split(source: string): SplitResult; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/route-pattern/split.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 169,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(source: string) => SplitResult"
+      },
+      "bodyAny": 15
     }
   ]
 }

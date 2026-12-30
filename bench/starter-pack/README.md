@@ -393,6 +393,16 @@ logic. Each root goes through six stages in order and stops at the first it fail
 
 `any` inside an admitted root's body is counted and recorded (`bodyAny`).
 
+**Every night, again** (the steward's ruling of 02:26 UTC 12-30 on #1667). A root passes these
+stages once, when it joins the pack. The nightly's `starter-pack-admission` job runs them again
+on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs --pinned
+admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
+`admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
+reason, or `not reached` when emit-check never named it. Before this job, only a run by hand saw a
+pinned root stop passing: the surface and imports stages refused five pinned roots (#2851). Its
+first three nights (12-31 to 01-02) are its trial: a red is read and reported the same morning
+and does not count against the night.
+
 ### The levers for declared functions (the steward's rulings of 06:55 and 07:35 UTC 12-22)
 
 The funnel of the pack's unit ("The pack's unit" below) put the work inside the stages. These change
@@ -998,6 +1008,48 @@ re-shaves every root from its published tarball, so the lock check, the pin (`st
   (surfaceDeclared 194 of 195, lines 17,292, `$` locals 3,507, strict fallbacks 0). Records of
   earlier runs (`emit-check.json`, `recall.json`, `machine-check/`, the held-out sets' rows) stay
   as they were measured; `seeded.json` is rewritten by the next pin.
+
+### The refill (12-30): the same draw's next packages, 205
+
+The steward's ruling (#1667, 12-29 20:25): back to the bar by the written draw, not a new search;
+@rotorsoft/act-patch's `patch` leaves in the same change (its surface is `not a function`: the graph
+holds its binding as a cell); a package is measured and admitted whole, as the fill of 12-25 did.
+
+**The order:** rank 9's packages after `@theholocron/object-utils`, then rank 10, in `list.json`'s
+topic order, through the same stages (`yield.mjs`, then `emit-check.mjs`: emit, strict, surface,
+exercise, differential, machine), on main at 20fe1c56:
+
+| Package | Admitted |
+|---|---:|
+| path-to-glob-pattern@2.0.1 (rank 9) | 0 |
+| pcre-to-regexp@1.1.0 (rank 9) | 0 |
+| is-it-email@1.0.1 | 1: `removeComment` |
+| pure-uuid@2.0.0 | 0 (stored whole) |
+| ip-subnet-calculator@2.0.1 | 0 |
+| @pnpm/semver-diff@2.0.0 | 1: `semverDiff` |
+| @trdaya/cron-parser@0.1.3 | 0 |
+| slugify-bg@0.1.0 | 0 |
+| csv-reader@1.0.12 | 0 (no pure function: each requires `stream`) |
+| json-stringify-stable-replacer@0.0.1 | 1: `replacer` |
+| tinyduration@3.4.1 | 0 |
+| @javascriptcommon/react-native-xxhash@0.1.11 | 0 |
+| b64web@1.1.0 | 2: `encode`, `stob` |
+| @billdaddy/retryfn@0.1.1 | 0 |
+| @vercel/firewall@2.0.2 | 0 |
+| @billdaddy/dagkit@0.1.0 | 0 |
+| quick-lru-ts@1.0.0 | 0 |
+| just-diff-apply@5.5.0 | 0 |
+| @trojs/deep-merge@1.1.7 | 0 (stored whole) |
+| @remix-run/route-pattern@1.1.0 | 6: `decodePercentChunk`, `canonicalizeSimpleSegmentText`, `serializeProtocol`, `serializePort`, `serializeSearch`, `split` |
+
+Without `patch`, b64web brings the count to 199; route-pattern, the next package that admits
+anything, brings it to **205**, inside track C's 200 to 500. Cutting route-pattern to one root to
+land on 200 would choose roots, which the rule does not.
+
+- **Locks:** the 11 roots checked by `build-seed.mjs --check-locks` on main at af859878: all match.
+- **`readable.json`:** their 11 rows in, `patch`'s out, summary recomputed (`summarize`):
+  surfaceDeclared 203 of 205 (b64web's `encode` and `stob` read `any or unknown`), wrappers 8,
+  lines 17,569, `$` locals 3,546, strict fallbacks 0.
 
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
@@ -2344,10 +2396,12 @@ The readable passes for one root then stop at a budget of 4,000,000 characters l
 their rewrites, and keep what they have (the steward's order, #1667 12-29 18:45). Without it this
 change made validator's `csCzCheck` 1.6 times main's; with it, 1.16 times. Four pinned roots reach
 the budget, and their locks move: pure-xxhash's `xxh64` (155 s to 49 s) and `xxh64Pair`, diff's
-`applyPatches` and glob-to-regex's `toRegex`. Over the 195 roots left after `@nodii/retry` was
-dropped, against main: `$` locals 3,507 to 3,108, locals 6,209 to 5,788, lines 17,292 to 16,691;
-the instrument reads 56. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines) and
-`xxh64Pair` (634 to 679), both stopped at the budget.
+`applyPatches` and glob-to-regex's `toRegex`. Over the 205 roots after the refill (#2854), against
+main: 83 locks move, `$` locals 3,527 to 3,113, locals 6,237 to 5,801, lines 17,524 to 16,898; the
+instrument reads 59 of 205. react-native-uuid's 12 rows are measured, on both sides, on a fresh shave
+of it, the shave its locks come from since `fresh-stores` (#2820). `readable.json` had recorded 8 of
+them from a shave made before it. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
+and `xxh64Pair` (634 to 679), both stopped at the budget.
 
 **Loops, copies and defaults are written as the source writes them (12-29, the second step of
 the third read).** The second step takes the next constructs by the files they clear:
@@ -2366,11 +2420,11 @@ the third read).** The second step takes the next constructs by the files they c
 - a postfix update written back to its name first is written as one (crc32's `k--`).
 
 Each rewrite is kept only where the function lifts to the same graph. The bar, stated on #2348
-beforehand, was the instrument at 51 or under. Measured on the 195 roots left after `@nodii/retry`
-was dropped, with react-native-uuid from a fresh shave as admitted.json records it: 72 locks move,
-all 195 still strict-ok, and the instrument goes from 56 files to 44, the 8 replays among them.
-Against the loops' and joins' change before it:
-- `$` locals fall from 3,108 to 2,685, locals from 5,788 to 5,394, lines from 16,691 to 16,205, and
+beforehand, was the instrument at 51 or under. Measured on the 205 roots after the refill (#2854),
+with react-native-uuid from a fresh shave as admitted.json records it: 74 locks move, all 205 still
+strict-ok, and the instrument goes from 59 files to 47, the 8 replays among them. Against the loops'
+and joins' change before it:
+- `$` locals fall from 3,113 to 2,696, locals from 5,801 to 5,412, lines from 16,898 to 16,423, and
   `0 as any` from 14 to 6.
 - No row's lines rise by 5%. Six rise:
   - cidr-regex's three roots, @justrelate/slugify and @justwant/cookie's `defineCookie` by a line or
@@ -2397,18 +2451,19 @@ made another number of times. The check is one liftBack a function. The bar, sta
 All five are met:
 1. `parseMs` reads `return { days: Math.trunc(ms / 86400000), … }`, and format-duration's emitter
    names go from 7 to 0.
-2. All 195 are strict-ok (measured after `@nodii/retry` left the pack).
-3. The instrument goes from 44 to 43, with react-native-uuid from a fresh shave.
+2. All 205 are strict-ok (measured after the refill, #2854).
+3. The instrument goes from 47 to 46, with react-native-uuid from a fresh shave.
 4. No row rises.
-5. The 17 roots that move:
+5. The 20 roots that move:
    - email-validator's `editDistance` and `validateEmailAddress`;
    - @pnpm/deps.graph-sequencer ×2, `formatModulesMap`;
    - diff's `formatPatch`, `formatDuration`, `parseMilliseconds`, path-to-regexp's `compile`;
    - `xxh32Update`, `xxh64Update`, and `xxh64` and `xxh64Pair`, which stop at the readable budget;
    - rfc6902's `subtract`;
-   - uuid's `unsafeStringify`, `v1ToV6` and `v6ToV1`.
+   - uuid's `unsafeStringify`, `v1ToV6` and `v6ToV1`;
+   - route-pattern's `decodePercentChunk`, `canonicalizeSimpleSegmentText` and `split`, from the refill.
 
-Over the 195, `$` locals fall from 2,685 to 2,639 and lines from 16,205 to 16,159. A first version tried every set of the values
+Over the 205, `$` locals fall from 2,696 to 2,643 and lines from 16,423 to 16,370. A first version tried every set of the values
 but one where all at once was refused, and the lock check took 52 minutes. With one check a
 function it takes 20m05s, against 18m28s without the pass.
 
