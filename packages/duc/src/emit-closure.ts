@@ -905,7 +905,11 @@ export const tsClosureBackend: GraphBackend = {
     // The record is checked against the contract when it is stored (assignable both ways at each
     // position), so what is written is the contract's type under its declared names. Types feed no
     // graph: each rewrite proves itself on its text with the annotations erased.
-    const declared = input.exports.filter((n) => records[n] !== undefined);
+    // Its own keys only: a root named as an `Object.prototype` member (deep-object-diff's
+    // `hasOwnProperty`) found the prototype's method here, and the backend called itself forever.
+    const declared = input.exports.filter(
+      (n) => Object.hasOwn(records, n) && records[n] !== undefined,
+    );
     if (declared.length > 0) {
       // The file as its contracts type it first: the names it takes, which a declaration may not.
       const [first] = tsClosureBackend.lower(bare, options);
