@@ -1780,7 +1780,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "ac6cedc14ffdcf131bbebe51fde8321f6e4f315c377f07f96afcc0f6bda351eb",
+        "sha256": "81e78f03fa05fa3915cad3b382e4307ff21ffe53117fd8925b3b8f13854b9239",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -1876,7 +1876,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "48291bd882a2006a05d3a45d8098543177c1c60b2962d59f043a5ade2c64a724",
+        "sha256": "cf8a86423576b12ba08d3fea5585dd0bea9760126055a2da628889a685a396e5",
         "roots": [
           {
             "root": "magic-bytes.js/dist/model/tree.js#createComplexNode",
@@ -2495,7 +2495,7 @@
       "licence": "MIT",
       "integrity": "sha512-OAEYKmqw0JQrleoXjptGAIsix15QskX5mrP+Fnhx2/Gnr3nR/U84n55TWT806qAVZr5lfP9qsT/YaKdO4ReCXQ==",
       "lock": {
-        "sha256": "da2435ca64574674ebfa03b8c05b775d47a7a54d9487223d2de642203845cba4",
+        "sha256": "1a344596d5b3c230f410bba0e47a45852f2e0b76db918e6ad21eb648aeca9f5f",
         "roots": [
           {
             "root": "rfc6902/diff.js#subtract",
@@ -3762,7 +3762,7 @@
       "licence": "MIT",
       "integrity": "sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==",
       "lock": {
-        "sha256": "dc4499eaf7259050d3c7a014b43b50a1d72fc71d9237750577cf0af2f5d50b9a",
+        "sha256": "a4dc55b31b2cc2221738454494542e4c98220c99d70c6da2195acb00b11fca87",
         "roots": [
           {
             "root": "@chainsafe/is-ip/lib/parse.js#parseIPv4",
@@ -3794,7 +3794,7 @@
       "licence": "MIT",
       "integrity": "sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==",
       "lock": {
-        "sha256": "f3d829acca5fbf0d1bc3be5ccf87dfa86b32dcc2ecd10b88f19e5bc583a31709",
+        "sha256": "f5d42c341982dade88724ff3f4a2433637c3445ab3774033c65c9b12a7b2915f",
         "roots": [
           {
             "root": "@chainsafe/is-ip/lib/parse.js#parseIPv4Mapped",
@@ -3826,7 +3826,7 @@
       "licence": "MIT",
       "integrity": "sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==",
       "lock": {
-        "sha256": "7bc32e98017add028ad1a1513e959c7f5398b4652224ba2dbbe03832f36fda57",
+        "sha256": "c3a931401ae4d78767e5372d849c4814c2678c83f99734664c28830bf960afed",
         "roots": [
           {
             "root": "@chainsafe/is-ip/lib/parse.js#parseIPv6",
@@ -3858,7 +3858,7 @@
       "licence": "MIT",
       "integrity": "sha512-KIjt+6IfysQ4GCv66xihEitBjvhU/bixbbbFxdJ1sqCp4uJ0wuZiYBPhksZoy4lfaF0k9cwNzY5upEW/VWdw3w==",
       "lock": {
-        "sha256": "e43c71374d34cd3c2a7390e359fd8135dbdb9d478675ec82d6c931328a33a26b",
+        "sha256": "abb64244c66627a1596906ffa4af5d5c64d6a914a3f229a862564340a283db09",
         "roots": [
           {
             "root": "@chainsafe/is-ip/lib/parse.js#parseIP",
@@ -4178,7 +4178,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "eae4b24b713795c87af899d674bdbef4b6293f497a5141c9882af66cfb61e7f3",
+        "sha256": "4260f1d524f41aed3545f6ba8577762fbab9321d111135c7e1ae8e8e821d2703",
         "roots": [
           {
             "root": "magic-bytes.js/dist/model/tree.js#merge",
@@ -5555,7 +5555,7 @@
       "licence": "MIT",
       "integrity": "sha512-Rn+RuwkmkDwCi2/oXOFS9Gsr5lJZu/yTGpK7wAaAIE75CC+LCGEZHpY6VQJa/RoJcrmaA/docWJZvYohlNkWPA==",
       "lock": {
-        "sha256": "eb644b90c582d603e2d1eeaad2dca0649a0198c44a060114e171aa9b349b04c4",
+        "sha256": "ac9bbf0b745ab9c4ec97d4c7c33bbeace975ad8a039ec6d4938e120b8eef228b",
         "roots": [
           {
             "root": "deep-object-diff/cjs/detailed.js#detailedDiff",

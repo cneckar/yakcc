@@ -398,7 +398,12 @@ stages once, when it joins the pack. The nightly's `starter-pack-admission` job 
 on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs --pinned
 admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
 `admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
-reason, or `not reached` when emit-check never named it. Before this job, only a run by hand saw a
+reason, or `not reached` when emit-check never named it. With `--pinned`, emit-check shaves each
+package with the `@types` tarball its roots were typed from (`surface.types`), as the recipe does
+(`pinned-tarball.mjs`, shared by both), and a root admitted from a graph other than its lock's fails
+at stage `lock` (`admission-losses.mjs`): the admission checks the graph the seed carries, which
+for is-uuid, uuid4, bytes and b2a it did not until the steward's ruling of 09:27 UTC 12-30 on
+#1667. Before this job, only a run by hand saw a
 pinned root stop passing: the surface and imports stages refused five pinned roots (#2851). Its
 first three nights (12-31 to 01-02) are its trial: a red is read and reported the same morning
 and does not count against the night.
@@ -2374,6 +2379,58 @@ drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag'
 `numberToPaddedHex`, the 17 stated on #2348, and 13 of the 15 above, whose modules had such parts
 once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
 the unread bindings the bindings above showed from 85 to 15.
+
+**A function that reads itself through its key is written flat (12-30).** magic-bytes.js's
+`tree.js` is TypeScript output in which `createComplexNode` calls `exports.createComplexNode` and
+`merge` calls `exports.merge`. R refused a key read in the statement that makes the name it binds,
+so `filetypename`, `createComplexNode` and `merge` were written as module replays. R now reads such
+a read, inside the function, as the function reading itself (`function-self`); one at the
+statement's top level, as it runs, still refuses (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 3).
+- Two self-reading functions in one module declared the emitter's carrier `__yakccDeclared0`
+  twice; carriers are now numbered apart.
+- The emitter gives a self-reading function its contract's signature inside the carrier, and the
+  readable pass `constAtLoad` writes the carrier as `const f = <function>`.
+
+On the 205, 3 locks move, the 3 stated on #1667, and the other 202 match. Wrappers go from 8 to 5,
+the declared surfaces stay at 203, and lines over the 205 fall from 16,370 to 16,086:
+`filetypename` 1,125 to 976, `createComplexNode` 165 to 66, `merge` 172 to 136. No other row
+changes, and there are still no strict fallbacks.
+
+**An ES module that runs as it loads is written flat (12-30).** `@chainsafe/is-ip`'s `parse.js`
+makes `const parser = new Parser()` as it loads, and its exported functions read `parser`. The flat
+writer placed a module a function reads at load only when running it did nothing but make its own
+values (`inert`), so the four `parse*` roots were written as module replays. An ES module (one with
+requests, imports or exports) runs when it is imported, after the modules it requests, whatever
+reads it, so the flat writer now runs it as the file loads, after what it requests. Only one such
+module is placed this way. Two that nothing orders would run in the order functions read them,
+not the order of their imports, so a second one still refuses. A test checks the order against
+Node on the same modules.
+
+On the 205, on top of the change above, 4 locks move (the four `parse*` roots) and the other 201
+match. Wrappers go from 5 to 1, and lines over the 205 fall from 16,086 to 15,958 (each of the four
+roots loses 32 lines: `parseIPv4` 316 to 284, `parseIPv4Mapped` 320 to 288, `parseIPv6` 319 to 287,
+`parseIP` 326 to 294). No other row changes, and there are still no strict fallbacks.
+
+**A module binding that a part reads as the ambient global is renamed (12-30).** deep-object-diff's
+`utils.js` exports its own `hasOwnProperty`, and `added.js`, `deleted.js` and `updated.js` read the
+real `Object.prototype.hasOwnProperty.call`. Flat, all of them share one scope, so R used to bind the
+module's function where a part read the global, a wrong answer, not a refusal. R now renames such a
+binding to `<name>_<k>`, a name free in the closure. Whether a name is read as the ambient global is
+asked of the lifter itself. The declaration, the key and every read are renamed, and the round trip
+still decides. Flat, the three modules' carriers are also kept apart across modules, not only within
+one, so the file declares `__yakccDeclared0` once.
+
+On the 205, on top of the two changes above, 2 locks move (`rfc6902/diff.js#subtract` and
+`deep-object-diff/cjs/detailed.js#detailedDiff`) and the other 203 match. Wrappers go from 1 to 0,
+and lines over the 205 fall from 15,958 to 15,658: `detailedDiff` goes from 541 lines to 241.
+**A miss:** `detailedDiff`'s surface goes from declared to `not a function`, so declared surfaces
+fall from 203 to 202. The file exports `({ detailedDiff: <function> })["detailedDiff"]`.
+- **Cause:** `addedDiff`, `deletedDiff` and `updatedDiff` are bound inside module statements, so the
+  readable passes check them only against the emitter's untyped statements.
+- **Effect:** the readable `addedDiff`, its self-read moved into its `reduce` callback, lifts to
+  another graph there. `keepStatements` then keeps the emitter's statements, `detailedDiff`'s with
+  them.
+- **Fix:** lane:core's change giving such functions their stored graphs (#1667, 12:06).
 
 **Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
 read's instrument counts the files that still carry three or more of the emitter's own constructs.

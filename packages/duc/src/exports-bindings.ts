@@ -302,7 +302,25 @@ function readsThis(g: DucGraph): boolean {
 }
 
 /** The helpers that return a module's object: `<helper>(require(..))`. */
-const IMPORTERS = new Set(["__importDefault", "__importStar"]);
+const IMPORTERS = new Set(["__importDefault", "__importStar", "_interopRequireDefault"]);
+
+/** The helpers that return their argument where it sets `__esModule`, so go with their calls. */
+const DEFAULT_IMPORTERS = new Set(["__importDefault", "_interopRequireDefault"]);
+
+/**
+ * Babel's interop helper, which R reads as TypeScript's `__importDefault` (#1667 12-29,
+ * deep-object-diff@1.1.9's cjs files, Babel 7): a function declaration, so bound before any
+ * statement runs, returning its argument where that sets `__esModule` and `{ default: obj }`
+ * otherwise. Known by the graph identity of this text, as TYPESCRIPT_HELPERS are; the shave's
+ * `interop-default` rule reads the same helper (DEC-SHAVE-TYPESCRIPT-HELPERS-001, point 2).
+ */
+const BABEL_HELPERS: readonly TypeScriptHelper[] = [
+  {
+    name: "_interopRequireDefault",
+    foundIn: "deep-object-diff@1.1.9 (Babel 7)",
+    text: "function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }",
+  },
+];
 
 let helperIds: Map<string, TypeScriptHelper> | undefined;
 
@@ -330,9 +348,20 @@ export function typeScriptHelperOf(
  * own text lifts to (a part the shave stored in another form, as the round trip reads one).
  */
 function helperOf(p: ModulePart, module: string): TypeScriptHelper | undefined {
-  if (p.kind !== "statement" || p.declares.length !== 1) return undefined;
+  if (p.declares.length !== 1) return undefined;
+  if (p.kind !== "statement") return babelHelperOf(p);
   helperIds ??= new Map(TYPESCRIPT_HELPERS.map((h) => [graphIdentity(liftAtom(h.text)), h]));
   const h = helperIds.get(graphIdentity(p.graph)) ?? helperIds.get(liftedIdentity(p, module).id);
+  return h?.name === p.declares[0] ? h : undefined;
+}
+
+let babelIds: Map<string, TypeScriptHelper> | undefined;
+
+/** The Babel helper (BABEL_HELPERS) a module's function is, by its graph's identity and its name. */
+function babelHelperOf(p: ModulePart): TypeScriptHelper | undefined {
+  if (p.kind !== "function" || p.declares.length !== 1) return undefined;
+  babelIds ??= new Map(BABEL_HELPERS.map((h) => [graphIdentity(liftAtom(h.text)), h]));
+  const h = babelIds.get(graphIdentity(p.graph));
   return h?.name === p.declares[0] ? h : undefined;
 }
 
@@ -441,6 +470,10 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         if (helper === undefined || helpers.has(helper.name))
           throw new ExportsBindingsRefusal(a.name, "reads its top level's `this`, its exports");
         helpers.set(helper.name, i);
+      } else {
+        // Babel's helper, a function declaration: bound before any statement of its module runs.
+        const babel = babelHelperOf(p);
+        if (babel !== undefined && !helpers.has(babel.name)) helpers.set(babel.name, i);
       }
       if (writtenFreeNames(p.graph).includes("exports"))
         throw new ExportsBindingsRefusal(a.name, "assigns `exports`");
@@ -632,6 +665,23 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         (binding.get(name) as Map<string, string>).set(k, k);
       }
 
+  // A binding whose name a part, lifted alone, reads as the ambient global (`hasOwnProperty`,
+  // `escape`): written flat, a read of it would mean the global, so the round trip refuses it. The
+  // module's own declaration of it, its key and every read are renamed to a name free in the
+  // closure (the steward, #1667 12-29 18:45, C (a)); a read of the real global elsewhere is not.
+  const renamed = new Map<string, Map<string, string>>();
+  for (const [name, keys] of binding)
+    for (const [k, n] of keys) {
+      if (!readsAsAmbient(n)) continue;
+      let i = 1;
+      while (taken.has(`${n}_${i}`) || RESERVED.has(`${n}_${i}`)) i++;
+      const fresh = `${n}_${i}`;
+      taken.add(fresh);
+      keys.set(k, fresh);
+      if (!renamed.has(name)) renamed.set(name, new Map());
+      (renamed.get(name) as Map<string, string>).set(n, fresh);
+    }
+
   // The rewrite.
   const atoms = closure.atoms.map((a) => {
     const f = facts.get(a.name);
@@ -654,14 +704,16 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
     }
     const helperAt = new Map([...f.helpers].map(([h, at]) => [at, h]));
     f.parts.forEach((p, i) => {
-      // A helper's statement: `__importDefault`'s goes, read by nothing now; another is written as
+      // A helper's statement: `__importDefault`'s (or Babel's) goes, read by nothing now; another is written as
       // its value alone, `this.<helper>` being `undefined` where nothing writes that key.
       const helper = helperAt.get(i);
-      if (helper === "__importDefault") return;
+      if (helper !== undefined && DEFAULT_IMPORTERS.has(helper)) return;
       // R on one graph of this part: the stored one, or the one its text lifts to.
-      const rewritePart = (g: DucGraph): DucGraph => {
+      const rename = renamed.get(a.name);
+      const rewritePart = (start: DucGraph): DucGraph => {
         if (helper !== undefined)
           return liftAtom(helperValueText(helperOf(p, a.name) as TypeScriptHelper));
+        const g = rename === undefined ? start : renamedGraph(start, rename);
         const objects = new Map<ValueId, Resolver>();
         // A key aliased to the module's own name is read as that name; its writes go.
         const own: Resolver = (k, write) => {
@@ -687,12 +739,20 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
         return;
       }
       if (isEmpty(graph)) return;
+      // Its declared names and the source's names for its values, renamed with the graph.
+      const declares = p.declares.map((n) => rename?.get(n) ?? n);
+      const names =
+        rename === undefined || p.names === undefined
+          ? p.names
+          : Object.fromEntries(
+              Object.entries(p.names).map(([v, n]) => [v, rename.get(n) ?? n] as const),
+            );
       // A helper's graph is lifted from its text, so its values are named from that graph's own
       // origins: the stored part's names are keyed by the stored graph's values.
       const out: ModulePart =
         helper !== undefined
           ? { ...p, declares: p.declares, graph, names: sourceNamesOf(graph), kept: true }
-          : { ...p, declares: unbound.has(i) ? [] : p.declares, graph };
+          : { ...p, declares: unbound.has(i) ? [] : declares, graph, ...(names ? { names } : {}) };
       try {
         roundTrip(p, out, rewritePart, a.name);
         parts.push(out);
@@ -720,6 +780,54 @@ export function exportsAsBindings(closure: GraphClosure): GraphClosure {
     return { ...a, parts, graph: declaresGraph(declared) };
   });
   return { ...closure, atoms };
+}
+
+/**
+ * Whether a free read of `name` in a function, lifted alone, is the ambient global: the function's
+ * closure does not capture it. Asked of the lifter itself, so R's rule is the lifter's.
+ */
+const ambient = new Map<string, boolean>();
+function readsAsAmbient(name: string): boolean {
+  let known = ambient.get(name);
+  if (known === undefined) {
+    const g = liftAtom(`let c; { const f = () => ${name}; c = f; }`);
+    known = !g.nodes.some((n) => n.kind === "diamond-source" && n.diamond?.symbol === name);
+    ambient.set(name, known);
+  }
+  return known;
+}
+
+/** The graph with a module's names renamed: its declarations and its free reads of them. */
+function renamedGraph(g: DucGraph, rename: ReadonlyMap<string, string>): DucGraph {
+  const declares = (label: string): string | undefined => {
+    const m = /^declares:(.*)$/.exec(label);
+    if (m === null) return undefined;
+    const names = JSON.parse(m[1] as string) as string[];
+    return names.some((n) => rename.has(n))
+      ? `declares:${JSON.stringify(names.map((n) => rename.get(n) ?? n))}`
+      : undefined;
+  };
+  let changed = false;
+  const nodes = g.nodes.map((n) => {
+    if (n.kind === "diamond-source" && n.diamond !== undefined && rename.has(n.diamond.symbol)) {
+      changed = true;
+      return { ...n, diamond: { ...n.diamond, symbol: rename.get(n.diamond.symbol) as string } };
+    }
+    const d = n.kind === "op" && n.label !== undefined ? declares(n.label) : undefined;
+    if (d !== undefined) {
+      changed = true;
+      return { ...n, label: d };
+    }
+    if (n.closure !== undefined) {
+      const closure = renamedGraph(n.closure, rename);
+      if (closure !== n.closure) {
+        changed = true;
+        return { ...n, closure };
+      }
+    }
+    return n;
+  });
+  return changed ? { ...g, nodes } : g;
 }
 
 /** Refuses a requires cycle among the closure's modules. */
@@ -816,11 +924,15 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
   const name = x;
   const declared = declaredValue(f, name);
   if (declared === undefined) return undefined;
-  // Read in the statement that makes `x` (a function reading itself through the key): there `x` is
-  // not yet bound, and the text would read it through a cell.
+  // Read in the statement that makes `x`, as the statement runs: there `x` is not yet bound. Read
+  // inside the function the statement makes, as `const x = (…) => … exports.x(…)`: the function
+  // reads itself, `function-self`, as the lifter reads `const x = (…) => … x(…)` (`rewrite`).
+  const making = f.parts[declared.part];
   if (
-    (f.own[declared.part] as Use[]).some((u) => u.kind === "read" && u.key === key) &&
-    f.parts[declared.part]?.kind === "statement"
+    making?.kind === "statement" &&
+    (f.own[declared.part] as Use[]).some(
+      (u) => u.kind === "read" && u.key === key && u.graph === making.graph,
+    )
   )
     return undefined;
   if (getters && writes) return undefined;
@@ -861,16 +973,58 @@ function aliasOf(f: ModuleFacts, key: string): string | undefined {
         (n.kind === "diamond-source" && n.diamond !== undefined && functions.has(n.diamond.symbol));
       if (!fn) continue;
       // Bound to its name, written to a key, or captured by a function made here: nothing runs it.
+      // Nor given to the cell the statement makes for it, `{ value }` (the lift's form for a
+      // binding a function it makes reads: deep-object-diff's `addedDiff`, which calls itself in
+      // its `reduce`, #1667 12-29).
+      const made = producers(g);
       for (const m of g.nodes)
         m.inputs.forEach((v, k) => {
           if (v !== n.outputs[0]) return;
           const exported =
             WRITE.test(m.label ?? "") && k === 1 && exportsValues.has(m.inputs[0] as ValueId);
-          if (m !== decl && !exported && m.closure === undefined && !definesOnly(m)) x = undefined;
+          const celled =
+            m.label === ".value=" &&
+            k === 1 &&
+            made.get(m.inputs[0] as ValueId)?.label === 'object:["value"]';
+          if (m !== decl && !exported && !celled && m.closure === undefined && !definesOnly(m))
+            x = undefined;
         });
     }
   }
-  return x;
+  return x === undefined ? undefined : aliasedName(f, x);
+}
+
+/**
+ * The name a key's alias reads, where the alias is only that: Babel's `var _default = addedDiff;`
+ * then `exports.default = _default;` (#1667 12-29, deep-object-diff, whose every module declares a
+ * `_default` of its own). Bound to `addedDiff`, the key is the function's own name, and the alias,
+ * read by nothing then, goes. Only where the alias's statement is `var x = y;` alone, after the
+ * statement that declares `y`, and the module assigns neither name anywhere; otherwise the alias.
+ */
+function aliasedName(f: ModuleFacts, x: string): string {
+  const alias = declaredValue(f, x);
+  const p = alias !== undefined ? f.parts[alias.part] : undefined;
+  const source = alias?.node;
+  if (p?.kind !== "statement" || p.declares.length !== 1 || source === undefined) return x;
+  // The statement is its declaration and the name it reads, nothing else.
+  if (p.graph.nodes.length !== 2) return x;
+  if (source.kind !== "diamond-source" || source.diamond?.reason !== "free-identifier") return x;
+  const y = source.diamond.symbol;
+  const read = declaredValue(f, y);
+  if (read === undefined || read.part >= (alias as { part: number }).part) return x;
+  for (const q of f.parts) {
+    const written = writtenFreeNames(q.graph);
+    if (written.includes(x) || written.includes(y)) return x;
+    if (
+      q.graph.nodes.some(
+        (n) =>
+          n.closure !== undefined &&
+          (writtenFreeNames(n.closure).includes(x) || writtenFreeNames(n.closure).includes(y)),
+      )
+    )
+      return x;
+  }
+  return y;
 }
 
 /**
@@ -1009,6 +1163,7 @@ function rewrite(
   from: ReadonlyMap<ValueId, Resolver>,
   module: string,
   closure = false,
+  self?: string,
 ): { graph: DucGraph; captured: string[] } {
   const objects = new Map(from);
   // Inside a loop an object is its invariant.
@@ -1042,6 +1197,20 @@ function rewrite(
     const have = base.get(name);
     if (have !== undefined) return have;
     const v = fresh();
+    // The function this graph is, read through its own key: the function itself, as the lifter
+    // reads a const arrow that names itself (`const g = (n) => g(n - 1)`).
+    if (closure && name === self) {
+      added.push({
+        id: nodeId(`n${nextNode++}`),
+        kind: "op",
+        inputs: [],
+        outputs: [v],
+        label: "function-self",
+        origin: { kind: "FunctionSelf", text: name },
+      });
+      base.set(name, v);
+      return v;
+    }
     if (closure) {
       captured.push(name);
       added.push({
@@ -1203,7 +1372,17 @@ function rewrite(
       if (param !== undefined) inner.set(param.outputs[0] as ValueId, r);
     });
     if (inner.size === 0) continue;
-    const r = rewrite(n.closure, inner, module, true);
+    // A closure this statement declares under its own name (`const g = (…) => …`): reading that
+    // name is reading itself.
+    const declaredAs =
+      !closure &&
+      n.name !== undefined &&
+      g.nodes.some(
+        (m) => m.inputs[0] === n.outputs[0] && m.label === `declares:${JSON.stringify([n.name])}`,
+      )
+        ? n.name
+        : undefined;
+    const r = rewrite(n.closure, inner, module, true, declaredAs);
     let inputs = [...n.inputs];
     let graph = r.graph;
     // The new captures after the old ones, the closure's own parameters after them.

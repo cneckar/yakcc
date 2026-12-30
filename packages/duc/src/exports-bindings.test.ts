@@ -140,6 +140,41 @@ describe("exports as bindings: the member form and the binding form compute the 
     for (const x of [0, 1, 7]) expect(run(x)).toEqual(member(x));
   });
 
+  it("a function reads itself through its key, inside the function (TypeScript's recursion)", async () => {
+    // magic-bytes' tree.js (#1667 12-29): `createComplexNode` calls `exports.createComplexNode`,
+    // `merge` calls `exports.merge` and `exports.createNode`, after TypeScript's `void 0` header.
+    const tree: Module = {
+      name: "module_00000000001c",
+      statements: [
+        [[], HEADER],
+        [[], "exports.deep = exports.make = exports.count = void 0;"],
+        [["make"], "const make = (n) => ({ n, kids: [] });"],
+        [[], "exports.make = make;"],
+        [["count"], "const count = (n) => (n > 0 ? exports.count(n - 1) + 1 : 0);"],
+        [[], "exports.count = count;"],
+        [
+          ["deep"],
+          "const deep = (n) => { const node = exports.make(n); if (n > 0) node.kids.push(exports.deep(n - 1)); return node; };",
+        ],
+        [[], "exports.deep = deep;"],
+      ],
+    };
+    const main: Module = {
+      name: "module_00000000001d",
+      requires: { "./tree": tree.name },
+      statements: [
+        [["tree_1"], 'const tree_1 = require("./tree");'],
+        [["f"], "function f(x) { return [tree_1.count(x), tree_1.deep(x)]; }", true],
+      ],
+    };
+    const modules = [tree, main];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "self-through-key");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|module_0/);
+    const member = memberForm(modules, "f");
+    for (const x of [0, 1, 4]) expect(run(x)).toEqual(member(x));
+    expect(run(2)).toEqual([2, { n: 2, kids: [{ n: 1, kids: [{ n: 0, kids: [] }] }] }]);
+  });
+
   it("`module.exports = v` in a module nothing requires: the write goes, `v` is still made", async () => {
     // esbuild's CommonJS output: `module.exports = __toCommonJS(index_exports)`.
     const bundle: Module = {
@@ -435,15 +470,15 @@ describe("exports as bindings: each condition refuses, with its reason", () => {
       ),
       /__esModule/,
     ));
-  it("a function reads itself through its key in the statement that makes it", () =>
+  it("a function reads itself through its key as the statement that makes it runs", () =>
     refusal(
       refuses(
         [
           [[], "exports.g = void 0;"],
-          [["g"], "const g = (n) => (n > 0 ? exports.g(n - 1) + 1 : 0);"],
+          [["g"], 'const g = typeof exports.g === "function" ? exports.g : (n) => n + 1;'],
           [[], "exports.g = g;"],
         ],
-        "lib_1.g(x)",
+        "(0, lib_1.g)(x)",
       ),
       /binds key g/,
     ));
@@ -551,6 +586,148 @@ describe("exports as bindings: TypeScript's module helpers (the steward's ruling
     expect(text).not.toMatch(/\bexports\b|\brequire\(|__importDefault|\bthis\b|__yk_load_/);
     const member = memberForm(modules, "f");
     for (const x of [0, "a", null]) expect(run(x)).toEqual(member(x));
+  });
+
+  it("Babel's `_interopRequireDefault(require(..))` of a module with the header (deep-object-diff)", async () => {
+    // deep-object-diff's cjs/detailed.js (#1667 12-29): Babel's header, `exports.default = void 0`,
+    // and its interop helper, a function declaration read above it.
+    const utils: Module = {
+      name: "module_0000000000d4",
+      statements: [
+        [[], '"use strict";'],
+        [[], 'Object.defineProperty(exports, "__esModule", {\n  value: true\n});'],
+        [[], "exports.isNumber = void 0;"],
+        [["isNumber"], "const isNumber = (o) => typeof o === 'number';"],
+        [[], "exports.isNumber = isNumber;"],
+      ],
+    };
+    const added: Module = {
+      name: "module_0000000000d5",
+      requires: { "./utils.js": utils.name },
+      statements: [
+        [[], '"use strict";'],
+        [[], 'Object.defineProperty(exports, "__esModule", {\n  value: true\n});'],
+        [[], "exports.default = void 0;"],
+        [["_utils"], 'var _utils = require("./utils.js");'],
+        // It calls itself inside a function it makes, as deep-object-diff's does in its `reduce`.
+        [
+          ["addedDiff"],
+          "const addedDiff = (l, r) => { if (!(0, _utils.isNumber)(r)) return 0; return [r].reduce((a, x) => { if ((0, _utils.isNumber)(x) && x > l) { const d = addedDiff(l, x - 1); return d + 1; } return a; }, 0); };",
+        ],
+        [["_default"], "var _default = addedDiff;"],
+        [[], "exports.default = _default;"],
+      ],
+    };
+    const detailed: Module = {
+      name: "module_0000000000d6",
+      requires: { "./added.js": added.name },
+      statements: [
+        [[], '"use strict";'],
+        [[], 'Object.defineProperty(exports, "__esModule", {\n  value: true\n});'],
+        [[], "exports.default = void 0;"],
+        [["_added"], 'var _added = _interopRequireDefault(require("./added.js"));'],
+        [
+          ["_interopRequireDefault"],
+          "function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }",
+          true,
+        ],
+        [["f"], "function f(x) { return { added: (0, _added.default)(x, x + 2) }; }", true],
+        [["_default"], "var _default = f;"],
+        [[], "exports.default = _default;"],
+      ],
+    };
+    const modules = [utils, added, detailed];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "babel-interop");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|_interopRequireDefault|__esModule|module_0/);
+    const member = memberForm(modules, "f");
+    for (const x of [0, 3, -1]) expect(run(x)).toEqual(member(x));
+    expect(run(1)).toEqual({ added: 2 });
+    // Another body under Babel's name is not its helper: R still refuses the call.
+    const other = {
+      ...detailed,
+      statements: detailed.statements.map(
+        (st): Statement =>
+          st[0][0] === "_interopRequireDefault"
+            ? [st[0], "function _interopRequireDefault(obj) { return { default: obj }; }", true]
+            : st,
+      ),
+    };
+    expect(() => exportsAsBindings(closureOf([utils, added, other], "f"))).toThrow(
+      ExportsBindingsRefusal,
+    );
+  });
+
+  it("two modules each binding a function that reads itself: their carriers apart in the flat file (deep-object-diff, #1667)", async () => {
+    // added.js and deleted.js each make a carrier (`let __yakccDeclared0; { … }`) for a function
+    // that calls itself inside one it makes; flat, both are in the file's one scope.
+    const counter = (name: string, mod: string, step: number): Module => ({
+      name: mod,
+      statements: [
+        [[], HEADER],
+        [
+          [name],
+          `const ${name} = (n) => [n].reduce((a, x) => (x > 0 ? ${name}(x - 1) + ${step} : a), 0);`,
+        ],
+        [[], `exports.${name} = ${name};`],
+      ],
+    });
+    const up = counter("up", "module_0000000000d9", 1);
+    const down = counter("down", "module_0000000000da", -1);
+    const main: Module = {
+      name: "module_0000000000db",
+      requires: { "./up.js": up.name, "./down.js": down.name },
+      statements: [
+        [[], HEADER],
+        [["u"], 'var u = require("./up.js");'],
+        [["d"], 'var d = require("./down.js");'],
+        [["f"], "function f(x) { return [(0, u.up)(x), (0, d.down)(x)]; }", true],
+        [[], "exports.f = f;"],
+      ],
+    };
+    const modules = [up, down, main];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "carriers-apart");
+    const lets = text.match(/^let (__yakccDeclared\d+);$/gm) ?? [];
+    expect(new Set(lets).size).toBe(lets.length);
+    const member = memberForm(modules, "f");
+    for (const x of [0, 3]) expect(run(x)).toEqual(member(x));
+    expect(run(3)).toEqual([3, -3]);
+  });
+
+  it("a module's binding named as a standard global is renamed; the real global stays the global (deep-object-diff, #1667)", async () => {
+    // deep-object-diff's utils.js exports its own `hasOwnProperty`. Bound flat under that name, a
+    // function read alone would read the ambient global, so R renames the module's binding.
+    const utils: Module = {
+      name: "module_0000000000d7",
+      statements: [
+        [[], HEADER],
+        [["hasOwnProperty"], "const hasOwnProperty = (o, k) => 'mine:' + k;"],
+        [[], "exports.hasOwnProperty = hasOwnProperty;"],
+        [["isObject"], "const isObject = (o) => o != null && typeof o === 'object';"],
+        [[], "exports.isObject = isObject;"],
+      ],
+    };
+    const main: Module = {
+      name: "module_0000000000d8",
+      requires: { "./utils.js": utils.name },
+      statements: [
+        [[], HEADER],
+        [["_utils"], 'var _utils = require("./utils.js");'],
+        [
+          ["f"],
+          "function f(x) { return [(0, _utils.hasOwnProperty)(x, 'k'), hasOwnProperty.call({ k: 1 }, 'k'), (0, _utils.isObject)(x)]; }",
+          true,
+        ],
+        [[], "exports.f = f;"],
+      ],
+    };
+    const modules = [utils, main];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "ambient-rename");
+    expect(text).toMatch(/\bhasOwnProperty_1\b/);
+    expect(text).toMatch(/\bhasOwnProperty\.call\(/);
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|module_0/);
+    const member = memberForm(modules, "f");
+    for (const x of [{}, 3, null]) expect(run(x)).toEqual(member(x));
+    expect(run({})).toEqual(["mine:k", true, true]);
   });
 
   it("a class its module exports as default, extended by its requirer", async () => {
