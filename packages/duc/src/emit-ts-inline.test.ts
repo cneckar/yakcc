@@ -516,6 +516,7 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(out, out).not.toContain("$v5$");
     // Format 8: the update, written back, is the loop's step (as the source's `for (…; i--)`).
     expect(out, out).toContain("for (; $v16 >= 0; $v16--) {");
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     for (const a of [["ab  "], ["  "], ["x"], [""]]) expect(run(out, a)).toEqual(run(code, a));
   });
 
@@ -544,6 +545,7 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     const out = inlineSingleUse(code);
     expect(out, out).not.toMatch(/\$v(34|8|14)\$/);
     expect(out, out).toMatch(/parts\[[^\]]+\] \+= s;/);
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     const a = [["a", " ", " ", "b", " "]];
     expect(run(out, a)).toEqual(run(code, a));
   });
@@ -894,6 +896,7 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(out, out).toMatch(/const obj = \(\{\}\);/);
     expect(out, out).toMatch(/obj\[key\] = pair\[1\];/);
     expect(out, out).not.toMatch(/\$v(14|48)|obj\$/);
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     const pairs = [
       ["a", 1],
       ["b", 2],
