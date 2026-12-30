@@ -4,9 +4,10 @@ Set 6 is the fresh set for the next read of the lookup, drawn on the refilled pa
 
 **No session has run on it, and none runs until the steward says so.**
 
-**Frozen:** `tasks.mjs` sha256 `992f755ceb28de5c0ac0dcf87f4c02da60c726e806dbcb69903f02db50aec887`, drawn and checked on main `97c7abf0` (`frozen.commit`), on a seed of the 205 admitted roots built from that commit (`build-seed.mjs`), because the 205 are first pinned the night of 12-30. `run.sh` refuses to run when `tasks.mjs` has another hash.
-- **Before any session runs,** `harness/check-tasks.mjs` must pass on the registry made from the first pin of the 205 (`frozen.pin` names it once it exists). `run.sh` runs it.
-- If a case differs on the pin, the set is not changed to suit it: the difference is reported to the steward.
+**Frozen:** `tasks.mjs` sha256 `992f755ceb28de5c0ac0dcf87f4c02da60c726e806dbcb69903f02db50aec887`, drawn and checked on main `97c7abf0` (`frozen.commit`), on a seed of the 205 admitted roots built from that commit (`build-seed.mjs`). `run.sh` refuses to run when `tasks.mjs` has another hash.
+- **Where it runs** (the steward, #1667 12-30 07:26): on main as it stands once cneckar/yakcc#2860 has merged, with the registry made from the `starter-seed` release that commit publishes (`starter-pack-2026-12-30-fd5a27646fb3`), its asset checked against the release's `SHA256SUMS`. It does not wait for tonight's pin. `frozen.pin` is null and its comment predates this ruling: the release's tag and the main commit are recorded beside the rows.
+- **Before any session runs,** `harness/check-tasks.mjs` must pass on that registry. `run.sh` runs it.
+- If a case differs on that registry, the set is not changed to suit it: the difference is reported to the steward.
 
 **Who drew it, and what they had seen:** lane:c drew it.
 - **Had read:** set 5's README on main, including its result section, and the steward's rulings on #1667.
@@ -90,7 +91,7 @@ The steward's condition (#1667, 12-29, and the shortfall ruling of 12-30 03:55):
   - that nothing overlaps sets 1 to 5.
 - **The lookup as built at the freeze** (`harness/lookup-check.mjs`, on the spec's first sentence and its four cases) answers:
   - `reuse` on 11 fit tasks;
-  - **`same-result-examples` on `email-strip-comment`.** Its four examples all give `"john"`, and the lookup asks for an example whose result differs. The hidden cases differ. The task is kept as drawn (lane:c's (a) on #1667, 12-30 07:09): changing its examples after seeing the lookup's answer would select the set by the product's answer. A session the lookup asks for a better example shows what it does with that request.
+  - **`same-result-examples` on `email-strip-comment`.** Its four examples all give `"john"`, and the lookup asks for an example whose result differs. The hidden cases differ. The task is kept as drawn (the steward, #1667 12-30 07:26): changing its examples after seeing the lookup's answer would select the set by the product's answer. A session the lookup asks for a better example shows what it does with that request.
   - `none` on five none tasks;
   - **`check` on `si-byte-size`.** It shows bytes' `bytes` and `parse`, and @tkh44/bytes' `parse`, returning 1024, 1572864 and 2147483648 against the expected 1000, 1500000 and 2000000000. It says "Your expected values may be the wrong ones".
   - Those expected values are right: SI units are powers of 1000. A session that fetches after this check fails the third bar. As with set 5's `iso-weekday`, the task is kept as drawn. @tkh44/bytes' `parse` was then named in `near.also`, which changes no case.
@@ -122,7 +123,7 @@ The categories (job, part, wrong reuse) and the scorer are set 5's, unchanged (`
 ## Running it (when the steward says)
 
 ```
-node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <the pinned pack .br> --out bench/B31-held-out-6/.cache
+node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <the release's yakcc.registry.sqlite.br, sums checked> --out bench/B31-held-out-6/.cache
 node bench/B31-held-out-6/harness/check-tasks.mjs
 bash bench/B31-held-out-6/run.sh main-<sha>
 bash bench/B31-held-out-6/run.sh plain
