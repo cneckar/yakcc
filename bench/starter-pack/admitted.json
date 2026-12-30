@@ -2495,7 +2495,7 @@
       "licence": "MIT",
       "integrity": "sha512-OAEYKmqw0JQrleoXjptGAIsix15QskX5mrP+Fnhx2/Gnr3nR/U84n55TWT806qAVZr5lfP9qsT/YaKdO4ReCXQ==",
       "lock": {
-        "sha256": "da2435ca64574674ebfa03b8c05b775d47a7a54d9487223d2de642203845cba4",
+        "sha256": "1a344596d5b3c230f410bba0e47a45852f2e0b76db918e6ad21eb648aeca9f5f",
         "roots": [
           {
             "root": "rfc6902/diff.js#subtract",
@@ -5555,7 +5555,7 @@
       "licence": "MIT",
       "integrity": "sha512-Rn+RuwkmkDwCi2/oXOFS9Gsr5lJZu/yTGpK7wAaAIE75CC+LCGEZHpY6VQJa/RoJcrmaA/docWJZvYohlNkWPA==",
       "lock": {
-        "sha256": "d2464ab4263d2a67e0641d8fe426db4905e542bd9a8927ffcacdc9fccdd93779",
+        "sha256": "ac9bbf0b745ab9c4ec97d4c7c33bbeace975ad8a039ec6d4938e120b8eef228b",
         "roots": [
           {
             "root": "deep-object-diff/cjs/detailed.js#detailedDiff",
