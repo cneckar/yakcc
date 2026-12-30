@@ -438,7 +438,8 @@ SQLite.
   TypeScript's binder), and a `const x = y;` copy nothing reads. Either reading is the lifter's
   exact one, so the same graph under either is the same behaviour. Where neither agrees, the
   statements are written as the emitter wrote them, with each stored function, and then each other
-  function a statement binds, taken from the readable text where the check still passes
+  function a statement binds, at the top level or in the block a module not written flat runs as
+  (deep-object-diff's utilities), taken from the readable text where the check still passes
   (`keepStatements`). A module binding the emitter declares and gives its value in the next statement
   (`let X;` then `X = value;`, or a block that ends so, through its one temporary), and that nothing
   else in the file assigns, is written `const X = value;` (`constAtLoad`, the steward's read of

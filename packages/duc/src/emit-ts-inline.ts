@@ -6917,21 +6917,29 @@ export function keepStatements(
   return next;
 }
 
-/** The names a file's top-level statements bind to a function, in order. */
+/**
+ * The names a file's module statements bind to a function, in order: its top-level statements', and
+ * those of each block a module not written flat runs as (deep-object-diff's `addedDiff`, bound in
+ * the block of the module that `detailed.js` requires), not those inside a function.
+ */
 function boundFunctionNames(file: SourceFile): string[] {
   const out: string[] = [];
-  for (const st of file.getStatements()) {
-    if (Node.isFunctionDeclaration(st)) {
-      const n = st.getName();
-      if (n !== undefined) out.push(n);
-    }
-    if (Node.isVariableStatement(st))
-      for (const d of st.getDeclarations()) {
-        const init = d.getInitializer();
-        if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
-          out.push(d.getName());
+  const visit = (statements: readonly Node[]): void => {
+    for (const st of statements) {
+      if (Node.isBlock(st)) visit(st.getStatements());
+      if (Node.isFunctionDeclaration(st)) {
+        const n = st.getName();
+        if (n !== undefined) out.push(n);
       }
-  }
+      if (Node.isVariableStatement(st))
+        for (const d of st.getDeclarations()) {
+          const init = d.getInitializer();
+          if (init !== undefined && (Node.isArrowFunction(init) || Node.isFunctionExpression(init)))
+            out.push(d.getName());
+        }
+    }
+  };
+  visit(file.getStatements());
   return out;
 }
 

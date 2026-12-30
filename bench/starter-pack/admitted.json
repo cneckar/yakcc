@@ -5555,7 +5555,7 @@
       "licence": "MIT",
       "integrity": "sha512-Rn+RuwkmkDwCi2/oXOFS9Gsr5lJZu/yTGpK7wAaAIE75CC+LCGEZHpY6VQJa/RoJcrmaA/docWJZvYohlNkWPA==",
       "lock": {
-        "sha256": "d2464ab4263d2a67e0641d8fe426db4905e542bd9a8927ffcacdc9fccdd93779",
+        "sha256": "eb644b90c582d603e2d1eeaad2dca0649a0198c44a060114e171aa9b349b04c4",
         "roots": [
           {
             "root": "deep-object-diff/cjs/detailed.js#detailedDiff",

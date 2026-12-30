@@ -344,6 +344,20 @@ describe("the module's statements lift back as the emitter wrote them (#2348)", 
     expect(() => statementsLiftBack(kept, emitted, [])).not.toThrow();
   });
 
+  it("takes back readable a function bound in a module's block, where the statements drifted", () => {
+    // A module not written flat runs as a block, and binds its functions there (deep-object-diff's
+    // `addedDiff`), not at the top level.
+    const block = (h: string, head: string): string =>
+      `${head}let k;\n{\n  ${h.replace(/\n/g, "\n  ")}\n  k = h;\n}\nconst b = a + 1;\nexport { b, k };\n`;
+    const emittedH = "const h = (v) => {\n  const w = v + 1;\n  return w;\n};";
+    const was = block(emittedH, "const a = o.x;\ng();\n");
+    const moved = block(readableH, "g();\nconst a = o.x;\n");
+    expect(() => statementsLiftBack(moved, was, [])).toThrow(LiftBackError);
+    const kept = keepStatements(moved, was, []);
+    expect(kept).toBe(block(readableH, "const a = o.x;\ng();\n"));
+    expect(() => statementsLiftBack(kept, was, [])).not.toThrow();
+  });
+
   it("leaves a text whose statements lift back as it is", () => {
     const text = emitted.replace(/const h = [\s\S]*?\n\};/, readableH);
     expect(keepStatements(text, emitted, [])).toBe(text);

@@ -32,8 +32,8 @@
   "dollarParams": 4,
   "params": 1406,
   "filesOverDollarLocalShare": 76,
-  "dollarLocals": 2643,
-  "locals": 5359,
+  "dollarLocals": 2624,
+  "locals": 5340,
   "emptyBlocks": 22,
   "zeroAsAny": 6,
   "parenLiterals": 0,
@@ -51,7 +51,7 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 16370,
+  "lines": 16351,
   "sourceLines": 33080,
   "sizeMedian": 1.16,
   "strictFallbacks": 0,
@@ -76,9 +76,9 @@
    },
    {
     "root": "deep-object-diff/cjs/detailed.js#detailedDiff",
-    "lines": 541,
+    "lines": 522,
     "sourceLines": 64,
-    "ratio": 8.45
+    "ratio": 8.16
    },
    {
     "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeProtocol",
@@ -4553,8 +4553,8 @@
    "surface": "declared",
    "params": 23,
    "dollarParams": 0,
-   "locals": 303,
-   "dollarLocals": 259,
+   "locals": 284,
+   "dollarLocals": 240,
    "emptyBlocks": 11,
    "zeroAsAny": 3,
    "parenLiterals": 0,
@@ -4571,7 +4571,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 541,
+   "lines": 522,
    "sourceLines": 64
   },
   {
