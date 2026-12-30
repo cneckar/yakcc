@@ -157,15 +157,30 @@ export function cachedSeedAsset(
 export const SEED_STALL_MS = 30_000;
 
 /**
+ * The waits between attempts at the download (#1667, the steward 12-30 15:26): GitHub's release
+ * host answers a shared address or a proxy now and then with 403, 429 or a 5xx, and one such answer
+ * left `init` with an empty registry. Three attempts, 1 s and then 4 s apart; another status (404)
+ * is final at once.
+ */
+export const SEED_RETRY_DELAYS_MS: readonly number[] = [1_000, 4_000];
+
+/** A status a later attempt may not get: rate limiting or refusal (403, 429) and server errors. */
+export function seedStatusRetried(status: number): boolean {
+  return status === 403 || status === 429 || (status >= 500 && status <= 599);
+}
+
+/**
  * Download an asset, decompress it and verify both sha256s, into the cache directory. Returns the
- * registry's path. Throws, leaving nothing behind, when the download fails, goes `stallMs` without
- * a byte, or a hash differs.
+ * registry's path. A 403, 429 or 5xx is tried again after each of `retryDelaysMs`. Throws, leaving
+ * nothing behind, when the download fails (naming each attempt's status), goes `stallMs` without a
+ * byte, or a hash differs.
  */
 export async function downloadSeedAsset(
   asset: SeedAsset = SEED_ASSET,
   cacheDir = seedCacheDir(),
   fetchImpl: typeof fetch = fetch,
   stallMs: number = SEED_STALL_MS,
+  retryDelaysMs: readonly number[] = SEED_RETRY_DELAYS_MS,
 ): Promise<string> {
   if (asset.sqliteSha256 === "" || asset.compressedSha256 === "") {
     throw new Error("no seed asset is pinned in this build of yakcc");
@@ -190,10 +205,25 @@ export async function downloadSeedAsset(
     );
   };
   try {
-    arm();
-    const res = await fetchImpl(asset.url, { signal: stall.signal });
-    if (!res.ok || res.body === null) {
-      throw new Error(`GET ${asset.url}: HTTP ${res.status}`);
+    const statuses: number[] = [];
+    let res: Response;
+    for (;;) {
+      arm();
+      res = await fetchImpl(asset.url, { signal: stall.signal });
+      if (res.ok && res.body !== null) break;
+      statuses.push(res.status);
+      const wait = retryDelaysMs[statuses.length - 1];
+      if (!seedStatusRetried(res.status) || wait === undefined) {
+        const said =
+          statuses.length === 1
+            ? `HTTP ${res.status}`
+            : `${statuses.length} attempts, HTTP ${statuses.join(", HTTP ")}`;
+        throw new Error(`GET ${asset.url}: ${said}`);
+      }
+      // The refused answer's body is not read; the stall bound does not run while waiting.
+      await res.body?.cancel().catch(() => {});
+      clearTimeout(timer);
+      await new Promise((resolve) => setTimeout(resolve, wait));
     }
     arm();
     const alive = new Transform({
