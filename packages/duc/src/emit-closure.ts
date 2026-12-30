@@ -1315,6 +1315,8 @@ function partsText(
   const bound = new Set<string>();
   const imports: string[] = [];
   const body: string[] = [];
+  // The emitter's carriers (`__yakccDeclared<k>`) the statements written so far declare.
+  const carriers = new Set<string>();
   for (const [i, p] of parts.entries()) {
     for (const n of p.declares) {
       if (bound.has(n)) throw new Error(`two statements of the module bind ${n}`);
@@ -1350,7 +1352,7 @@ function partsText(
       if (/^import\s/.test(line)) {
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
-    const text = moduleText(lines.join("\n")).text;
+    const text = carriersApart(moduleText(lines.join("\n")).text, carriers);
     body.push(p.kind === "function" ? text.replace(/^export\s+/gm, "") : text);
     if (tag !== undefined && p.kind === "function")
       body.push(
@@ -1358,6 +1360,34 @@ function partsText(
       );
   }
   return [...imports, ...body].join("\n");
+}
+
+/**
+ * A statement's text with its carriers (`__yakccDeclared<k>`, which the emitter numbers within one
+ * statement: `let __yakccDeclared0; { … } let g = __yakccDeclared0;`) apart from those an earlier
+ * statement of the same scope declared: each one already taken is renamed to the next number no
+ * statement has used, and the text is otherwise as written. Two statements that each bind a function
+ * reading itself (`const a = (n) => a(n - 1)`, then `const b = …`) declared `__yakccDeclared0` twice,
+ * which does not parse (#1667 12-29). Where nothing is taken, the text is unchanged.
+ */
+function carriersApart(text: string, carriers: Set<string>): string {
+  const own = [...new Set(text.match(/\b__yakccDeclared\d+\b/g) ?? [])];
+  const taken = own.filter((c) => carriers.has(c));
+  let out = text;
+  if (taken.length > 0) {
+    const used = new Set([...carriers, ...own]);
+    let next = 0;
+    const rename = new Map<string, string>();
+    for (const c of taken) {
+      while (used.has(`__yakccDeclared${next}`)) next++;
+      const fresh = `__yakccDeclared${next}`;
+      used.add(fresh);
+      rename.set(c, fresh);
+    }
+    out = text.replace(/\b__yakccDeclared\d+\b/g, (c) => rename.get(c) ?? c);
+  }
+  for (const c of out.match(/\b__yakccDeclared\d+\b/g) ?? []) carriers.add(c);
+  return out;
 }
 
 /**
@@ -1404,6 +1434,55 @@ function typedInPlace(code: string, sf: ts.SourceFile, signature: EmitSignature)
   return `${code.slice(0, found.getStart(sf))}${typed}${code.slice(found.getEnd())}`;
 }
 
+/**
+ * A function that reads itself by its own name (`const f = (n) => … f(…)`, the lifter's
+ * `function-self`), as the emitter writes its statement: carried out of the block in which it is
+ * made, `let C; { const f = <function>; … C = …; }`, then `let f = C;` (#1667 12-29, magic-bytes'
+ * `createComplexNode` and `merge`, once R reads their `exports.f` as `f`). Its function is given
+ * the contract's signature where it stands, as typedInPlace gives one in its object: types feed no
+ * graph, so the text lifts as the emitted one does. The readable passes take it out of its block
+ * (constAtLoad). Undefined where the statement is not of that shape.
+ */
+function typedCarried(
+  code: string,
+  sf: ts.SourceFile,
+  signature: EmitSignature,
+): string | undefined {
+  const [decl, block, after, ...rest] = sf.statements;
+  if (
+    decl === undefined ||
+    !ts.isVariableStatement(decl) ||
+    block === undefined ||
+    !ts.isBlock(block) ||
+    after === undefined ||
+    !ts.isVariableStatement(after) ||
+    !rest.every((st) => ts.isExportDeclaration(st))
+  )
+    return undefined;
+  const one = (st: ts.Statement | undefined): ts.VariableDeclaration | undefined => {
+    if (st === undefined || !ts.isVariableStatement(st)) return undefined;
+    const [d, ...more] = st.declarationList.declarations;
+    return d !== undefined && more.length === 0 && ts.isIdentifier(d.name) ? d : undefined;
+  };
+  const carrier = one(decl);
+  const bound = one(after);
+  if (carrier === undefined || carrier.initializer !== undefined || bound === undefined)
+    return undefined;
+  const c = (carrier.name as ts.Identifier).text;
+  if (!/^__yakccDeclared\d+$/.test(c)) return undefined;
+  if (bound.initializer === undefined || !ts.isIdentifier(bound.initializer)) return undefined;
+  if (bound.initializer.text !== c) return undefined;
+  const name = (bound.name as ts.Identifier).text;
+  const fn = one(block.statements[0]);
+  const value = fn?.initializer;
+  if (fn === undefined || (fn.name as ts.Identifier).text !== name || value === undefined)
+    return undefined;
+  if (!(ts.isArrowFunction(value) || ts.isFunctionExpression(value))) return undefined;
+  if (ts.isFunctionExpression(value) && value.name !== undefined) return undefined;
+  const typed = signed(value, sf, signature);
+  return `${code.slice(0, value.getStart(sf))}${typed}${code.slice(value.getEnd())}`;
+}
+
 /** Where boundFunctionStatement's binding is written, until it is written typed or plain. */
 const OWN = "\u0000own\u0000";
 
@@ -1423,6 +1502,8 @@ function boundFunctionStatement(
   // erase the types with each primitive mark kept (primitivesMarked; react-native-uuid's
   // `unsafeStringify`, whose `offset: number` the transpiler would otherwise make untyped).
   const fallback = signature === undefined ? code : typedInPlace(code, sf, signature);
+  const carried = signature === undefined ? undefined : typedCarried(code, sf, signature);
+  if (carried !== undefined) return carried;
   if (
     decl === undefined ||
     !ts.isVariableStatement(decl) ||

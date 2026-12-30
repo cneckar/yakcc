@@ -2375,6 +2375,22 @@ drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag'
 once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
 the unread bindings the bindings above showed from 85 to 15.
 
+**A function that reads itself through its key is written flat (12-30).** magic-bytes.js's
+`tree.js` is TypeScript output in which `createComplexNode` calls `exports.createComplexNode` and
+`merge` calls `exports.merge`. R refused a key read in the statement that makes the name it binds,
+so `filetypename`, `createComplexNode` and `merge` were written as module replays. R now reads such
+a read, inside the function, as the function reading itself (`function-self`); one at the
+statement's top level, as it runs, still refuses (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 3).
+- Two self-reading functions in one module declared the emitter's carrier `__yakccDeclared0`
+  twice; carriers are now numbered apart.
+- The emitter gives a self-reading function its contract's signature inside the carrier, and the
+  readable pass `constAtLoad` writes the carrier as `const f = <function>`.
+
+On the 205, 3 locks move, the 3 stated on #1667, and the other 202 match. Wrappers go from 8 to 5,
+the declared surfaces stay at 203, and lines over the 205 fall from 16,370 to 16,086:
+`filetypename` 1,125 to 976, `createComplexNode` 165 to 66, `merge` 172 to 136. No other row
+changes, and there are still no strict fallbacks.
+
 **Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
 read's instrument counts the files that still carry three or more of the emitter's own constructs.
 This change takes the constructs that clear the most files first:
