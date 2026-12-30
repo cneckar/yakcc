@@ -757,6 +757,7 @@ export function inlineSingleUse(
 ): string {
   liftsLeft = LIFT_BUDGET;
   budgetSpent = false;
+  postfixLeft.left = POSTFIX_LIFTS;
   const once = inlineStages(code, options.joins, undefined);
   const stored = options.stored;
   if (stored === undefined) return once;
@@ -793,6 +794,11 @@ let budgetSpent = false;
 /** Whether `n` more characters may be lifted; false once the budget is spent (and stays spent). */
 function spent(n: number): boolean {
   if (unbounded) return true;
+  if (own !== undefined) {
+    if (n > own.left) return false;
+    own.left -= n;
+    return true;
+  }
   if (budgetSpent || n > liftsLeft) {
     budgetSpent = true;
     return false;
@@ -803,6 +809,16 @@ function spent(n: number): boolean {
 
 let unbounded = false;
 let toEnd = false;
+
+/**
+ * postfixCarries' own allowance, apart from LIFT_BUDGET: it lifts only functions with a postfix
+ * chain, and runs after passes that spend the budget on a large closure (pure-xxhash's `xxh64`
+ * holds `encodeToScratch`'s chains). Past it, its rewrites still to decide are refused. Measured
+ * on the 195 pinned roots (#1309): the most one root's pass lifts is stated on the PR.
+ */
+const POSTFIX_LIFTS = 400_000;
+const postfixLeft = { left: POSTFIX_LIFTS };
+let own: { left: number } | undefined;
 
 /** The passes left out past the budget under passesToEnd: those added since it was set (#2836). */
 const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Set([
@@ -818,6 +834,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   joinCopies,
   literalJoins,
   nullishForms,
+  postfixCarries,
   unusedLets,
   carriedWriteBacks,
   namedWriteBacks,
@@ -951,13 +968,15 @@ function inlineStages(
                       p(storesThrough)(
                         p(elementUpdates)(
                           p(postfixUpdates)(
-                            p(cellLets)(
-                              p(updatesOnName)(
-                                p(carriedWriteBacks)(
-                                  p(namedWriteBacks)(
-                                    p(defaultsAtParameter)(
-                                      p(loopHeadPatterns)(
-                                        p(joinsOnName)(p(guardConditions)(p(aliasCopies)(text))),
+                            p(postfixCarries)(
+                              p(cellLets)(
+                                p(updatesOnName)(
+                                  p(carriedWriteBacks)(
+                                    p(namedWriteBacks)(
+                                      p(defaultsAtParameter)(
+                                        p(loopHeadPatterns)(
+                                          p(joinsOnName)(p(guardConditions)(p(aliasCopies)(text))),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -2054,6 +2073,291 @@ function cellLets(project: Project, code: string): string {
   }
   if (byFn.size === 0) return code;
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A postfix update whose copy carries on, written on its name (#1309, lane:native's 12-30 00:45,
+ * pure-xxhash's `scratch[offset++] = c`): `const i = -(-A); let t$ = i; t$++;`, where `-(-A)` is the
+ * update's value, `A` a `let` of the function (or a parameter) and `t$` a `$` let nothing assigns
+ * again, is `const i = A++;` with each later read of `t$` reading `A`. A chain of them (each next
+ * step's value `-(-t$)` read from the last copy) is one rewrite, taken whole: the lift keeps the
+ * graph of the chain written on `A`, not of one written half on `A` and half on copies. Kept where
+ * the lift keeps the function's graph (keptByLift): a later read of `A` that wanted its old value
+ * refuses it.
+ */
+function postfixCarries(project: Project, code: string): string {
+  const was = own;
+  own = postfixLeft;
+  try {
+    return postfixCarriesIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+function postfixCarriesIn(project: Project, code: string): string {
+  // Where the lift refuses a chain whole, its first steps are tried, one fewer each round: the rest
+  // starts a chain of its own once they are taken.
+  const allowed = new Map<string, number>();
+  let text = code;
+  for (let round = 0; round < 16; round++) {
+    const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+    const byFn = new Map<Node, Checked[]>();
+    for (const list of statementLists(file)) {
+      const links = list.map((_, k) => postfixLink(list, k));
+      const inChain = new Set<number>();
+      for (let k = 0; k < list.length; k++) {
+        const head = links[k];
+        if (head === undefined || inChain.has(k)) continue;
+        const fn = enclosingFunction(head.s0);
+        if (fn === file || functionAtom(fn, "") === undefined) continue;
+        // `A` a let of the function (or a parameter), not of another one, and not a step's copy.
+        const target = head.a.getSymbol()?.getDeclarations()[0];
+        if (target === undefined || enclosingFunction(target) !== fn) continue;
+        if (Node.isVariableDeclaration(target)) {
+          const decls = target.getParent();
+          if (!Node.isVariableDeclarationList(decls) || decls.getDeclarationKind() !== "let")
+            continue;
+          if (Node.isIdentifier(target.getInitializer())) continue;
+        } else if (!Node.isParameterDeclaration(target)) continue;
+        const name = head.a.getText();
+        const key = `${name}:${head.i.getName()}`;
+        const steps: { edits: TextEdit[]; reads: Node[] }[] = [];
+        let link: PostfixLink | undefined = head;
+        let at = k;
+        while (link !== undefined && steps.length < (allowed.get(key) ?? 64)) {
+          const { s0, s1, s2, m, i, t, up, op }: PostfixLink = link;
+          // What is between the value and its copy names neither `A` nor the copy read; where it
+          // names the value (crc32's `while (i--)`, its test `!v`), the update is written where
+          // the value was, not where the copy was.
+          const between = list.slice(at + 1, at + m);
+          const names = (ns: ReadonlySet<string>) =>
+            between.some((st) =>
+              st.getDescendantsOfKind(ts.SyntaxKind.Identifier).some((id) => ns.has(id.getText())),
+            );
+          if (names(new Set([name, link.a.getText()]))) break;
+          const atValue = m === 1 || names(new Set([i.getName()]));
+          // `t$` read only, after its update, never written.
+          const reads: Node[] = fn
+            .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+            .filter(
+              (id) =>
+                id.getText() === t.getName() && id !== t.getNameNode() && id.getParent() !== up,
+            );
+          if (reads.some((id) => id.getStart() < s2.getEnd() || writes(id))) break;
+          const sign = op === ts.SyntaxKind.PlusPlusToken ? "++" : "--";
+          steps.push({
+            edits: [
+              // The value read where the copy was made, as the update is: what is between does
+              // not name `A`, so it reads the same.
+              ...(atValue
+                ? [
+                    {
+                      pos: s0.getStart(),
+                      end: s0.getEnd(),
+                      text: `const ${i.getName()} = ${name}${sign};`,
+                    },
+                    removal(text, s1),
+                  ]
+                : [
+                    removal(text, s0),
+                    {
+                      pos: s1.getStart(),
+                      end: s1.getEnd(),
+                      text: `const ${i.getName()} = ${name}${sign};`,
+                    },
+                  ]),
+              removal(text, s2),
+            ],
+            reads,
+          });
+          // The next step: the copy's one read the value of a link after it.
+          const next: number =
+            reads.length === 1
+              ? links.findIndex(
+                  (l, n) => n > at && l !== undefined && l.a === reads[0] && !inChain.has(n),
+                )
+              : -1;
+          if (next < 0) break;
+          inChain.add(next);
+          at = next;
+          link = links[next];
+        }
+        const last = steps[steps.length - 1];
+        if (last === undefined) continue;
+        allowed.set(key, steps.length);
+        const edits = [
+          ...steps.flatMap((st) => st.edits),
+          ...last.reads.map((id) => ({ pos: id.getStart(), end: id.getEnd(), text: name })),
+        ];
+        byFn.set(fn, [...(byFn.get(fn) ?? []), { key, edits }]);
+      }
+    }
+    writtenBackAfter(file, text, byFn, allowed);
+    if (byFn.size === 0) break;
+    const refused = new Set<string>();
+    const kept = keptByLift(text, file, byFn, refused, ITSELF, 0);
+    for (const key of refused) {
+      const n = allowed.get(key) ?? 1;
+      allowed.set(key, n - 1);
+    }
+    if (kept.length === 0 && [...refused].every((key) => (allowed.get(key) ?? 0) <= 0)) break;
+    text = edited(text, 0, kept);
+  }
+  return text;
+}
+
+/**
+ * postfixCarries' other form: the update written back after the value's reads, `const v = -(-A);
+ * …; A = v; A++;` with nothing between naming `A` (fnv1a's `str.charCodeAt(i++)`, dag's
+ * `queue[head++]`), is `const v = A++;` with the write-back left out.
+ */
+function writtenBackAfter(
+  file: SourceFile,
+  text: string,
+  byFn: Map<Node, Checked[]>,
+  refused: ReadonlyMap<string, number>,
+): void {
+  for (const list of statementLists(file))
+    for (let k = 0; k < list.length; k++) {
+      const s0 = list[k] as Node;
+      if (!Node.isVariableStatement(s0) || s0.getDeclarationKind() !== "const") continue;
+      const ds = s0.getDeclarations();
+      if (ds.length !== 1) continue;
+      const v = ds[0] as VariableDeclaration;
+      if (!Node.isIdentifier(v.getNameNode())) continue;
+      const a = negatedTwice(v.getInitializer());
+      if (a === undefined || !Node.isIdentifier(a)) continue;
+      const name = a.getText();
+      const fn = enclosingFunction(s0);
+      if (fn === file || functionAtom(fn, "") === undefined) continue;
+      const target = a.getSymbol()?.getDeclarations()[0];
+      if (target === undefined || enclosingFunction(target) !== fn) continue;
+      if (Node.isVariableDeclaration(target)) {
+        const decls = target.getParent();
+        if (!Node.isVariableDeclarationList(decls) || decls.getDeclarationKind() !== "let")
+          continue;
+      } else if (!Node.isParameterDeclaration(target)) continue;
+      // The first statement after it that names `A`: `A = v;`, then `A++;`.
+      const n = list.findIndex(
+        (st, j) =>
+          j > k &&
+          st.getDescendantsOfKind(ts.SyntaxKind.Identifier).some((id) => id.getText() === name),
+      );
+      const back = list[n];
+      const up = list[n + 1];
+      if (back === undefined || up === undefined) continue;
+      if (
+        !Node.isExpressionStatement(back) ||
+        back.getExpression().getText() !== `${name} = ${v.getName()}`
+      )
+        continue;
+      if (!Node.isExpressionStatement(up)) continue;
+      const u = up.getExpression();
+      if (!Node.isPostfixUnaryExpression(u) && !Node.isPrefixUnaryExpression(u)) continue;
+      const op = u.getOperatorToken();
+      if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) continue;
+      if (u.getOperand().getText() !== name) continue;
+      const sign = op === ts.SyntaxKind.PlusPlusToken ? "++" : "--";
+      const key = `${name}:${v.getName()}:back`;
+      if (refused.get(key) === 0) continue;
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key,
+          edits: [
+            {
+              pos: s0.getStart(),
+              end: s0.getEnd(),
+              text: `const ${v.getName()} = ${name}${sign};`,
+            },
+            removal(text, back),
+            removal(text, up),
+          ],
+        },
+      ]);
+    }
+}
+
+/** `A` of `-(-A)`, parentheses read through. */
+function negatedTwice(e: Node | undefined): Node | undefined {
+  if (e === undefined || !Node.isPrefixUnaryExpression(e)) return undefined;
+  if (e.getOperatorToken() !== ts.SyntaxKind.MinusToken) return undefined;
+  let inner: Node = e.getOperand();
+  while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+  if (!Node.isPrefixUnaryExpression(inner) || inner.getOperatorToken() !== ts.SyntaxKind.MinusToken)
+    return undefined;
+  return inner.getOperand();
+}
+
+/** An identifier written: assigned, or updated by `++`/`--`. */
+function writes(id: Node): boolean {
+  const parent = id.getParent();
+  if (
+    Node.isBinaryExpression(parent) &&
+    parent.getLeft() === id &&
+    parent.getOperatorToken().getKind() >= ts.SyntaxKind.FirstAssignment &&
+    parent.getOperatorToken().getKind() <= ts.SyntaxKind.LastAssignment
+  )
+    return true;
+  if (Node.isPostfixUnaryExpression(parent)) return true;
+  return (
+    Node.isPrefixUnaryExpression(parent) &&
+    (parent.getOperatorToken() === ts.SyntaxKind.PlusPlusToken ||
+      parent.getOperatorToken() === ts.SyntaxKind.MinusMinusToken)
+  );
+}
+
+/** One step of postfixCarries: `const i = -(-A);`, its copy `let t$ = i;` up to five statements on, then `t$++;`. */
+interface PostfixLink {
+  readonly s0: Node;
+  readonly s1: Node;
+  readonly s2: Node;
+  readonly m: number;
+  readonly i: VariableDeclaration;
+  readonly t: VariableDeclaration;
+  readonly a: Node;
+  readonly up: Node;
+  readonly op: ts.SyntaxKind;
+}
+
+function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined {
+  const s0 = list[k];
+  if (s0 === undefined || !Node.isVariableStatement(s0) || s0.getDeclarationKind() !== "const")
+    return undefined;
+  const d0 = s0.getDeclarations();
+  if (d0.length !== 1) return undefined;
+  const i = d0[0] as VariableDeclaration;
+  if (!Node.isIdentifier(i.getNameNode())) return undefined;
+  const neg = i.getInitializer();
+  if (neg === undefined || !Node.isPrefixUnaryExpression(neg)) return undefined;
+  if (neg.getOperatorToken() !== ts.SyntaxKind.MinusToken) return undefined;
+  let inner: Node = neg.getOperand();
+  while (Node.isParenthesizedExpression(inner)) inner = inner.getExpression();
+  if (!Node.isPrefixUnaryExpression(inner) || inner.getOperatorToken() !== ts.SyntaxKind.MinusToken)
+    return undefined;
+  const a = inner.getOperand();
+  if (!Node.isIdentifier(a)) return undefined;
+  const m = [1, 2, 3, 4, 5].find((d) => {
+    const c = list[k + d];
+    if (c === undefined || !Node.isVariableStatement(c) || c.getDeclarationKind() !== "let")
+      return false;
+    const ds = c.getDeclarations();
+    return ds.length === 1 && ds[0]?.getInitializer()?.getText() === i.getName();
+  });
+  if (m === undefined) return undefined;
+  const s1 = list[k + m];
+  const s2 = list[k + m + 1];
+  if (s1 === undefined || s2 === undefined || !Node.isVariableStatement(s1)) return undefined;
+  const t = s1.getDeclarations()[0] as VariableDeclaration;
+  if (!Node.isIdentifier(t.getNameNode()) || !t.getName().startsWith("$")) return undefined;
+  if (!Node.isExpressionStatement(s2)) return undefined;
+  const up = s2.getExpression();
+  if (!Node.isPostfixUnaryExpression(up) && !Node.isPrefixUnaryExpression(up)) return undefined;
+  const op = up.getOperatorToken();
+  if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken) return undefined;
+  if (up.getOperand().getText() !== t.getName()) return undefined;
+  return { s0, s1, s2, m, i, t, a, up, op };
 }
 
 /**
