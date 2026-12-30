@@ -127,7 +127,8 @@ function fromTypeNode(node: ts.TypeNode): DucType {
   }
   if (ts.isUnionTypeNode(node)) return union(node.types.map(fromTypeNode));
   if (ts.isTypeLiteralNode(node)) {
-    const fields: Record<string, DucType> = {};
+    // Written as own properties: a member named `__proto__` is a field, not the prototype (#1667).
+    const fields: Record<string, DucType> = Object.create(null);
     for (const m of node.members) {
       if (
         ts.isPropertySignature(m) &&
@@ -773,7 +774,9 @@ export function assignable(a: DucType, b: DucType): boolean {
     return true;
   if (a.k === "object" && b.k === "object")
     return Object.entries(b.fields).every(([k, t]) =>
-      a.fields[k] !== undefined ? assignable(a.fields[k], t) : assignable(UNDEFINED, t),
+      Object.hasOwn(a.fields, k) && a.fields[k] !== undefined
+        ? assignable(a.fields[k], t)
+        : assignable(UNDEFINED, t),
     );
   if (a.k === "fn" && b.k === "fn") return true;
   if (b.k === "named" || a.k === "named")
@@ -1440,7 +1443,8 @@ function opType(
     // A key and its value; a spread (null) takes the fields of an object; a computed key (1) is a
     // key value and then its value, whose name is not known.
     const keys = JSON.parse(label.slice("object:".length)) as unknown[];
-    const fields: Record<string, DucType> = {};
+    // Written as own properties: a key `__proto__` is a field, not the prototype (#1667).
+    const fields: Record<string, DucType> = Object.create(null);
     let i = 0;
     for (const key of keys) {
       if (typeof key === "string") fields[key] = at(i++);
@@ -1518,7 +1522,9 @@ function memberType(base: DucType, name: string): DucType {
   // byMeaning would choose `!done`'s operation anew.)
   if (base.k === "named" && base.name === ITERATOR_STEP && name === "value")
     return { k: "named", name: ELEMENT, args: [base.args[0] ?? UNKNOWN] };
-  if (base.k === "object") return base.fields[name] ?? UNDEFINED;
+  // Its own fields only: a member named as an `Object.prototype` member (`toString`) is not one (#1667).
+  if (base.k === "object")
+    return (Object.hasOwn(base.fields, name) ? base.fields[name] : undefined) ?? UNDEFINED;
   if (base.k === "union") return union(base.of.map((t) => memberType(t, name)));
   // A method: a function whose result the call works out from its receiver and name.
   return { k: "named", name: `method:${name}`, args: [base] };

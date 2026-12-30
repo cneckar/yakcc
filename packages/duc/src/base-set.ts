@@ -39,7 +39,11 @@ export function platformModule(
   specifier: string,
 ): Omit<PrimitiveLabels, "members"> | undefined {
   const name = specifier.startsWith("node:") ? specifier.slice(5) : specifier;
-  return base.modules?.[name];
+  // Its own entries only: a specifier that is an `Object.prototype` member (`toString`) is not a
+  // module the platform provides (#1667).
+  return base.modules !== undefined && Object.hasOwn(base.modules, name)
+    ? base.modules[name]
+    : undefined;
 }
 
 const pure = (names: readonly string[]): Record<string, PrimitiveLabels> =>
