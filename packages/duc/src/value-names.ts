@@ -274,14 +274,41 @@ function namedOnce(code: string): string {
   }
   const edits: { pos: number; end: number; text: string }[] = [];
   const visit = (n: ts.Node): void => {
-    if (
+    // `let $vN;` assigned once where it is first read (`($vN = E) >>> 24`, the inliner's
+    // valueRuns): named as `const $vN = E` is.
+    const assignedOnce = (d: ts.VariableDeclaration): ts.Expression | undefined => {
+      if (d.initializer !== undefined || !ts.isIdentifier(d.name)) return undefined;
+      if (!ts.isVariableDeclarationList(d.parent) || (d.parent.flags & ts.NodeFlags.Let) === 0)
+        return undefined;
+      const name = d.name.text;
+      const sets = (byText.get(name) ?? []).filter(
+        (id) =>
+          id !== d.name &&
+          ts.isBinaryExpression(id.parent) &&
+          id.parent.left === id &&
+          id.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+          id.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment,
+      );
+      const set = sets[0];
+      if (sets.length !== 1 || set === undefined) return undefined;
+      const b = set.parent as ts.BinaryExpression;
+      if (
+        b.operatorToken.kind !== ts.SyntaxKind.EqualsToken ||
+        !ts.isParenthesizedExpression(b.parent)
+      )
+        return undefined;
+      return b.right;
+    };
+    const value =
       ts.isVariableDeclaration(n) &&
       ts.isIdentifier(n.name) &&
       VALUE.test(n.name.text) &&
-      n.initializer !== undefined &&
-      ts.isVariableDeclarationList(n.parent) &&
-      (n.parent.flags & ts.NodeFlags.Const) !== 0
-    ) {
+      ts.isVariableDeclarationList(n.parent)
+        ? (n.parent.flags & ts.NodeFlags.Const) !== 0
+          ? n.initializer
+          : assignedOnce(n)
+        : undefined;
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && value !== undefined) {
       const decl = n.name;
       let scope: ts.Node = n.parent;
       while (scope.parent !== undefined && !isFunctionLike(scope)) scope = scope.parent;
@@ -298,7 +325,7 @@ function namedOnce(code: string): string {
           if ((isFunctionLike(p) || isBlockLike(p)) && declaresItself(p, decl.text)) return false;
         return true;
       });
-      const base = refs.length >= 2 ? valueName(n.initializer) : undefined;
+      const base = refs.length >= 2 ? valueName(value) : undefined;
       // A shorthand key (`{ $v3 }`) would change the key with the name.
       if (base !== undefined && !refs.some((r) => ts.isShorthandPropertyAssignment(r.parent))) {
         const word = RESERVED.has(base) || !/^[A-Za-z_$][\w$]*$/.test(base) ? `${base}Value` : base;

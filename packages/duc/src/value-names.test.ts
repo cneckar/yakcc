@@ -32,6 +32,12 @@ describe("namedValues (#2348, item 2)", () => {
     expect(named("const $v1 = o.h >>> 15; return [$v1, $v1];")).toContain("const hShifted =");
   });
 
+  it("names a value assigned where it is first read as it names a const (uuid's parse)", () => {
+    const out = named("  let $v52;\n  return [($v52 = parseInt(o, 16)) >>> 8, $v52 & 255];");
+    expect(out).toContain("let parsed;");
+    expect(out).toContain("(parsed = parseInt(o, 16)) >>> 8, parsed & 255");
+  });
+
   it("leaves a value read once, a join, and a value nothing names", () => {
     expect(named("const $v1 = o.kind; return $v1;")).toContain("const $v1 = o.kind;");
     expect(named("let $v1$ = o.kind; return [$v1$, $v1$];")).toContain("let $v1$ = o.kind;");

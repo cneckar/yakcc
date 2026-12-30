@@ -2375,6 +2375,34 @@ drops (DEC-EMIT-EXPORTS-AS-BINDINGS-001 decision 8). 30 locks move: @orcish/dag'
 once they were bindings (stated 17: a miss). Lines over the 200 fall from 24,194 to 17,383, and
 the unread bindings the bindings above showed from 85 to 15.
 
+**Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
+read's instrument counts the files that still carry three or more of the emitter's own constructs.
+This change takes the constructs that clear the most files first:
+- a chain of joins on literals is written as `else if`;
+- a loop-carried copy, a cell, a postfix update and a `do … while` are each written as one;
+- arithmetic on literals is written in;
+- a store through a copy nothing else reads is written to the name;
+- a short circuit or nullish select the emitter wrote as a join is written as its operator;
+- a value read again is assigned where it is first read.
+
+Each rewrite is kept only where the function lifts to the same graph. 81 locks move. The bar, stated on
+#2348 beforehand, was: all 200 strict-ok, and the instrument at 72 or under. Both are met: the
+instrument goes from 80 files to 63, the 8 replays among them. Over the 200, the
+readable count falls: `$` locals from 3,509 to 2,910, locals from 6,218 to 5,594, and lines from
+17,383 to 16,430. No row's lines rise. One double negation is added, glob-to-regex's
+`!!options?.extglob`, which the source writes that way.
+
+The readable passes for one root then stop at a budget of 4,000,000 characters lifted to decide
+their rewrites, and keep what they have (the steward's order, #1667 12-29 18:45). Without it this
+change made validator's `csCzCheck` 1.6 times main's; with it, 1.16 times. Four pinned roots reach
+the budget, and their locks move: pure-xxhash's `xxh64` (155 s to 49 s) and `xxh64Pair`, diff's
+`applyPatches` and glob-to-regex's `toRegex`. Over the 205 roots after the refill (#2854), against
+main: 83 locks move, `$` locals 3,527 to 3,113, locals 6,237 to 5,801, lines 17,524 to 16,898; the
+instrument reads 59 of 205. react-native-uuid's 12 rows are measured, on both sides, on a fresh shave
+of it, the shave its locks come from since `fresh-stores` (#2820). `readable.json` had recorded 8 of
+them from a shave made before it. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
+and `xxh64Pair` (634 to 679), both stopped at the budget.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

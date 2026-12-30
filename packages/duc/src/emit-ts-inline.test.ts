@@ -393,6 +393,36 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(read).toContain("$v1$ = 2;");
   });
 
+  it("writes a chain of joins of literals as the else if chain the source had (bytes' format)", () => {
+    const source = [
+      "export function f(mag, wanted) {",
+      "  const map = { kb: 1 << 10, mb: 1 << 20, gb: 1 << 30 };",
+      "  var unit = wanted || '';",
+      "  if (!unit || !map[unit.toLowerCase()]) {",
+      "    if (mag >= map.gb) { unit = 'GB'; }",
+      "    else if (mag >= map.mb) { unit = 'MB'; }",
+      "    else if (mag >= map.kb) { unit = 'KB'; }",
+      "    else { unit = 'B'; }",
+      "  }",
+      "  return unit + ':' + mag;",
+      "}",
+    ].join("\n");
+    // Names come from the shave; here the joins keep theirs, and the ladder of literal defaults
+    // under negated branches is gone.
+    const code = inlined(source);
+    expect(code, code).not.toMatch(/let \$v\d+\$ = "/);
+    expect(code, code).not.toContain("!(");
+    expect(code, code).toMatch(/\} else if \(\$v\d+ >= \$v\d+\.mb\) \{\n\s+\$v\d+\$ = "MB";/);
+    for (const a of [
+      [5, ""],
+      [2048, ""],
+      [3 << 20, "x"],
+      [1 << 31, ""],
+      [9, "kb"],
+    ])
+      expect(run(code, a)).toEqual(runSource(source, a));
+  });
+
   it("writes a join that starts as a parameter as updates to the parameter", () => {
     const code = [
       "function f(what) {",
@@ -408,6 +438,318 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(out).not.toMatch(/\$v\d+/);
     expect(out).toContain("what = 4294967295 + what + 1;");
     for (const w of [-1, 0, 255]) expect(run(out, [w])).toEqual(run(code, [w]));
+  });
+
+  it("writes a join that starts as a const, read only before, as updates to it, now a let", () => {
+    const code = [
+      "function f(o, m) {",
+      '  const unit = o || "";',
+      "  let $v3$ = unit;",
+      "  if (!unit) {",
+      "    if (m > 1) {",
+      '      $v3$ = "K";',
+      "    } else {",
+      '      $v3$ = "B";',
+      "    }",
+      "  }",
+      '  return $v3$ + ":";',
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d+/);
+    expect(out, out).toContain('let unit = o || "";');
+    expect(out, out).toContain('unit = "K";');
+    for (const a of [
+      ["x", 0],
+      ["", 2],
+      ["", 0],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a counter copied through a temporary as its update (diff's trailingWs)", () => {
+    const code = [
+      "function f(string) {",
+      "  let $v16 = string.length - 1;",
+      "  while (($v16 >= 0)) {",
+      "    if (!string[$v16].match(/\\s/)) break;",
+      "    let $v5$ = $v16;",
+      "    $v5$--;",
+      "    $v16 = $v5$;",
+      "  }",
+      "  return string.substring($v16 + 1);",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toContain("$v5$");
+    expect(out, out).toContain("$v16--;");
+    for (const a of [["ab  "], ["  "], ["x"], [""]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes an array copied each turn, stored to in one arm, as the array, and its element's update as one (diff's segment)", () => {
+    const code = [
+      "function f(items) {",
+      "  let parts = [];",
+      "  for (const s of items) {",
+      "    let $v34$ = parts;",
+      "    if (parts.length && /\\s/.test(parts[(parts.length - 1)]) && /\\s/.test(s)) {",
+      "      const $v38 = parts.length - 1;",
+      "      let $v8$ = parts[$v38];",
+      "      $v8$ += s;",
+      "      let $v14$ = parts;",
+      "      $v14$[$v38] = $v8$;",
+      "      $v34$ = $v14$;",
+      "    } else {",
+      "      parts.push(s);",
+      "    }",
+      "    parts = $v34$;",
+      "  }",
+      "  return parts;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(34|8|14)\$/);
+    expect(out, out).toMatch(/parts\[[^\]]+\] \+= s;/);
+    const a = [["a", " ", " ", "b", " "]];
+    expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a cell as its variable and a postfix update as one (@orcish/dag's tarjanSCC)", () => {
+    const code = [
+      "function f(xs) {",
+      "  const $v10 = { value: 0 };",
+      "  const out = [];",
+      "  const enter = (v) => {",
+      "    const i = -(-$v10.value);",
+      "    let $n55_v9$ = i;",
+      "    $n55_v9$++;",
+      "    $v10.value = $n55_v9$;",
+      "    out.push([v, i]);",
+      "  };",
+      "  for (const x of xs) {",
+      "    enter(x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toContain("let $v10 = 0;");
+    expect(out, out).toContain("const i = $v10++;");
+    expect(out, out).not.toContain(".value");
+    expect(run(out, [["a", "b"]])).toEqual(run(code, [["a", "b"]]));
+  });
+
+  it("writes a do-while the lift carried with a flag as one (@orcish/dag's recordSCC)", () => {
+    const source =
+      "function f(stack, root) { const scc = []; let w; do { w = stack.pop(); scc.push(w); } while (w !== root); return scc; }";
+    const code = inlined(source);
+    expect(code, code).toMatch(/do \{[\s\S]*\} while \(/);
+    expect(code, code).not.toContain("= true;");
+    const a = [[1, 2, 3, 4], 3];
+    expect(run(code, structuredClone(a))).toEqual(runSource(source, structuredClone(a)));
+  });
+
+  it("writes a module's table of arithmetic on literals and calls in place (bytes' map)", () => {
+    const code = [
+      "let map;",
+      "{",
+      "  const $v1 = Math.pow(1024, 5);",
+      "  const $v6 = 1 << 10;",
+      "  const $v7 = Math.pow(1024, 4);",
+      "  const $v13 = 1 << 20;",
+      "  map = { b: 1, kb: $v6, mb: $v13, tb: $v7, pb: $v1 };",
+      "}",
+      "export function f(n) {",
+      "  return n / map.kb;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d+/);
+    expect(out, out).toContain(
+      "kb: 1 << 10, mb: 1 << 20, tb: Math.pow(1024, 4), pb: Math.pow(1024, 5) }",
+    );
+  });
+
+  it("moves a value's one use up to it where the use reads nothing else (bytes' thousandsSeparator)", () => {
+    const code = [
+      "function f(options) {",
+      "  const $v68 = options && options.thousandsSeparator;",
+      '  const unitSeparator = (options && options.unitSeparator) || "";',
+      '  const thousandsSeparator = $v68 || "";',
+      "  return [thousandsSeparator, unitSeparator];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d+/);
+    expect(out, out).toContain(
+      'const thousandsSeparator = (options && options.thousandsSeparator) || "";\n  const unitSeparator',
+    );
+    const a = [{ thousandsSeparator: ",", unitSeparator: " " }];
+    expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a store through a copy nothing else reads to the name, in a loop too (react-native-uuid's byteToHex)", () => {
+    const code = [
+      "const _byteToHex = [];",
+      "const _hexToByte = {};",
+      "{",
+      "  for (let i = 0; i < 256; i++) {",
+      "    const $v7 = (256 + i).toString(16).slice(1);",
+      "    let $v23$ = _byteToHex;",
+      "    $v23$[i] = $v7;",
+      "    const $v18 = _byteToHex[i];",
+      "    let $v20$ = _hexToByte;",
+      "    $v20$[$v18] = i;",
+      "  }",
+      "}",
+      "export function f(b) {",
+      "  return _byteToHex[b] + _hexToByte.ff;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(23|20)\$/);
+    expect(out, out).toMatch(/_byteToHex\[i\] = [^;]+;\n\s+_hexToByte\[_byteToHex\[i\]\] = i;/);
+  });
+
+  it("writes a short circuit the emitter wrote as a join as one (ini-simple-parser's inferNumber)", () => {
+    const code = [
+      "function f(value) {",
+      "  const firstChar = value.charCodeAt(0);",
+      "  const $n0_v29 = (firstChar !== 43) && (firstChar !== 45) && (46 !== firstChar);",
+      "  let $n0_v5$ = $n0_v29;",
+      "  if ($n0_v29) {",
+      "    $n0_v5$ = (firstChar < 48) || (firstChar > 57);",
+      "  }",
+      "  if ($n0_v5$) {",
+      "    return value;",
+      "  }",
+      "  return Number(value);",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$n0_v29|let \$n0_v5\$/);
+    expect(out, out).toContain("&& ((firstChar < 48) || (firstChar > 57))");
+    for (const a of [["+1"], ["x"], ["7"], [".5"]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a nullish select as the operator, and the values before it follow (email-validator's kickbox record)", () => {
+    const code = [
+      "function domainPart(a) {",
+      "  return a ? a.slice(1) : null;",
+      "}",
+      "export function f(answer) {",
+      "  const $v7 = answer.result;",
+      "  const $v15 = answer.reason;",
+      "  const $v6 = answer.role;",
+      "  const domain = answer.domain;",
+      "  return ({ result: $v7 ?? null, reason: $v15 ?? null, role: true === $v6, domain: (domain == null) ? domainPart(answer.email) : domain });",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("domain ?? domainPart(answer.email)");
+    for (const a of [
+      { result: 1, domain: "xy", email: "ab" },
+      { reason: 2, role: true, email: "cd" },
+    ])
+      expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("writes a read guarded by a nullish select as an optional chain", () => {
+    const code = [
+      "export function f(o) {",
+      "  const d = o.d;",
+      "  return [(d == null) ? undefined : d.length, (d == null) ? undefined : d.slice(1)];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    // `.length` the lift reads apart from a member read: that select stays.
+    expect(out, out).toContain("d?.slice(1)");
+    for (const a of [{ d: "xy" }, {}]) expect(run(out, [a])).toEqual(run(code, [a]));
+  });
+
+  it("writes a value read again where it is first read, so the values before it go in with it (uuid's parse)", () => {
+    const code = [
+      "export function f(uuid) {",
+      "  const v = parseInt(uuid.slice(0, 8), 16);",
+      "  const $v25 = v >>> 24;",
+      "  const $v65 = (v >>> 16) & 255;",
+      "  const parsed = parseInt(uuid.slice(9, 13), 16);",
+      "  const $v58 = parsed >>> 8;",
+      "  return [$v25, $v65, $v58, parsed & 255];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("(parsed = parseInt(uuid.slice(9, 13), 16)) >>> 8, parsed & 255");
+    for (const a of [["12345678-9abc"], ["ffffffff-0000"]])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a copy's update on the name in the file's own statements too (uuid's byteToHex loop)", () => {
+    const code = [
+      "const byteToHex = [];",
+      "{",
+      "  let i = 0;",
+      "  while (i < 256) {",
+      "    const $v2 = (256 + i).toString(16).slice(1);",
+      "    byteToHex.push($v2);",
+      "    let $v19$ = i;",
+      "    ++$v19$;",
+      "    i = $v19$;",
+      "  }",
+      "}",
+      "export function f(b) {",
+      "  return byteToHex[b];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v19\$/);
+    expect(out, out).toMatch(/\+\+i;|i\+\+;/);
+    for (const a of [[0], [255]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes cidr-regex's cache read as the source's `let re`: a value tested where a join starts, a join named by its copy, one that takes one name's value", () => {
+    const code = [
+      "const cache = new Array(4);",
+      "export function f(index, exact) {",
+      "  const $v46 = cache[index];",
+      "  let $v26$ = $v46;",
+      "  if (!$v46) {",
+      '    const re = new RegExp(exact ? "^a$" : "a", "g");',
+      "    cache[index] = re;",
+      "    $v26$ = re;",
+      "  }",
+      "  let $v21$ = $v26$;",
+      "  if (!exact) {",
+      "    $v26$.lastIndex = 0;",
+      "    $v21$ = $v26$;",
+      "  }",
+      "  return $v21$.source;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v\d/);
+    expect(out, out).toContain("let re = cache[index];");
+    expect(out, out).toContain("if (!re) {");
+    for (const a of [
+      [0, true],
+      [1, false],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
   });
 
   it("writes a copy written back, and one written through, on the name; a shadowed name is another", () => {
@@ -497,9 +839,9 @@ describe("a result chosen by an if with an empty arm, written as an early return
     const again = inlined(
       "function f(a) { let r = 0; if (a < 0) { } else { r = a * 2; } return r + r; }",
     );
-    // No early return; the empty arm is written on `!c` (N).
+    // No early return; the literal default goes in the empty arm (literalJoins), with no negation.
     expect(again.match(/return /g)).toHaveLength(1);
-    expect(again).toMatch(/if \(!/);
+    expect(again).toMatch(/if \(\$v0 < 0\) \{\n\s+\$v3\$ = 0;\n\s+\} else \{/);
     const call = "function f(a, g) { let r = g(); if (a < 0) { } else { r = a; } return r; }";
     expect(inlined(call)).not.toContain("return g()");
   });
