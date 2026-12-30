@@ -15,7 +15,8 @@
 // the emit's lock entry.
 //
 // Usage: node bench/starter-pack/emit-check.mjs [--work <dir>] [--out emit-check.json]
-//        [--admitted admitted.json] [--only a,b]
+//        [--admitted admitted.json] [--only a,b] [--pinned <admitted.json>]
+//        `--pinned` checks only the roots that list holds, as admission-check.mjs does nightly.
 //        (after `pnpm --filter @yakcc/cli... build` and yield.mjs, whose tarballs it reuses)
 
 import { spawnSync } from "node:child_process";
@@ -64,6 +65,9 @@ const { values } = parseArgs({
     // and admitted roots are kept: a run that was stopped carries on where it stopped.
     resume: { type: "boolean" },
     yield: { type: "string" },
+    // Check only the roots an admitted list holds (the pinned pack, admission-check.mjs): the
+    // others of each package are neither emitted nor counted.
+    pinned: { type: "string" },
   },
 });
 const work = resolve(values.work ?? join(HERE, "tmp"));
@@ -88,6 +92,10 @@ const taken = new Map();
 for (const t of JSON.parse(readFileSync(join(HERE, "list.json"), "utf8")).topics)
   for (const l of t.looked) if (l.taken) taken.set(`${l.name}@${l.version}`, l);
 const admitted = [];
+const pinned =
+  values.pinned === undefined
+    ? undefined
+    : new Set(JSON.parse(readFileSync(resolve(values.pinned), "utf8")).roots.map((r) => r.root));
 
 /** The differential property, in its own process: a call that never returns fails by time. */
 function differential(file, name, closure, params, env) {
@@ -268,6 +276,7 @@ for (const y of yields.packages) {
             renamed.add(rootId);
           }
         }
+        if (pinned !== undefined && !pinned.has(rootId)) continue;
         row.roots++;
         const out = join(work, "emit", rootId.replace(/[^\w.-]+/g, "_"));
         const emit = (dir) => yakcc(["emit", rootId, "--target", "ts", "-o", dir]);
