@@ -502,11 +502,29 @@ export function valueTagged(value: unknown): Tagged {
     codecContext = vm.createContext({});
     vm.runInContext(CODEC, codecContext);
   }
+  const json = JSON.stringify(value);
+  // An example's value is compared with every candidate's result: encode it once, not once a
+  // candidate (each encoding is a run in the codec's context, and a lookup has a time budget).
+  const seen = taggedByJson.get(json);
+  if (seen !== undefined) return JSON.parse(seen) as Tagged;
   const ctx = codecContext as { __valueJson?: string };
-  ctx.__valueJson = JSON.stringify(value);
-  return JSON.parse(
-    vm.runInContext("JSON.stringify(__enc(JSON.parse(__valueJson)))", codecContext) as string,
-  ) as Tagged;
+  ctx.__valueJson = json;
+  const out = vm.runInContext(
+    "JSON.stringify(__enc(JSON.parse(__valueJson)))",
+    codecContext,
+  ) as string;
+  if (taggedByJson.size >= 1000) taggedByJson.clear();
+  taggedByJson.set(json, out);
+  return JSON.parse(out) as Tagged;
+}
+const taggedByJson = new Map<string, string>();
+
+/** Whether an encoded value holds `undefined` anywhere: only then can a left-out key matter. */
+function holdsUndefined(v: unknown): boolean {
+  if (Array.isArray(v)) return v.some(holdsUndefined);
+  if (v === null || typeof v !== "object") return false;
+  if (isUndefinedTag(v)) return true;
+  return Object.values(v).some(holdsUndefined);
 }
 
 /** The codec's own tagged forms: one key, one of these. */
@@ -571,7 +589,7 @@ export function matchesReturns(
   if (!run.ok) return false;
   const want = valueKey(expected);
   if (run.key === want) return true;
-  if (run.value === undefined) return false;
+  if (run.value === undefined || !holdsUndefined(run.value)) return false;
   return outputKey(withoutUnstatedUndefined(run.value, valueTagged(expected))) === want;
 }
 

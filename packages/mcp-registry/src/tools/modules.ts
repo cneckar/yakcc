@@ -500,7 +500,8 @@ export function runLoadedExamples(
   let failedReturns = 0;
   const noteNull = (run: Run | CheckedRun, expected: unknown): void => {
     failedReturns++;
-    if (!run.ok || run.value === undefined) return;
+    if (!run.ok || run.value === undefined || !(JSON.stringify(expected) ?? "").includes("null"))
+      return;
     const paths = undefinedWrittenAsNull(run.value, valueTagged(expected));
     if (paths === null) return;
     failedOnNullOnly++;
