@@ -399,7 +399,9 @@ on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs
 admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
 `admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
 reason, or `not reached` when emit-check never named it. Before this job, only a run by hand saw a
-pinned root stop passing: the surface and imports stages refused five pinned roots (#2851).
+pinned root stop passing: the surface and imports stages refused five pinned roots (#2851). Its
+first three nights (12-31 to 01-02) are its trial: a red is read and reported the same morning
+and does not count against the night.
 
 ### The levers for declared functions (the steward's rulings of 06:55 and 07:35 UTC 12-22)
 
