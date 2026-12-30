@@ -2396,6 +2396,21 @@ the declared surfaces stay at 203, and lines over the 205 fall from 16,370 to 16
 `filetypename` 1,125 to 976, `createComplexNode` 165 to 66, `merge` 172 to 136. No other row
 changes, and there are still no strict fallbacks.
 
+**An ES module that runs as it loads is written flat (12-30).** `@chainsafe/is-ip`'s `parse.js`
+makes `const parser = new Parser()` as it loads, and its exported functions read `parser`. The flat
+writer placed a module a function reads at load only when running it did nothing but make its own
+values (`inert`), so the four `parse*` roots were written as module replays. An ES module (one with
+requests, imports or exports) runs when it is imported, after the modules it requests, whatever
+reads it, so the flat writer now runs it as the file loads, after what it requests. Only one such
+module is placed this way. Two that nothing orders would run in the order functions read them,
+not the order of their imports, so a second one still refuses. A test checks the order against
+Node on the same modules.
+
+On the 205, on top of the change above, 4 locks move (the four `parse*` roots) and the other 201
+match. Wrappers go from 5 to 1, and lines over the 205 fall from 16,086 to 15,958 (each of the four
+roots loses 32 lines: `parseIPv4` 316 to 284, `parseIPv4Mapped` 320 to 288, `parseIPv6` 319 to 287,
+`parseIP` 326 to 294). No other row changes, and there are still no strict fallbacks.
+
 **Joins and copies the emitter wrote are written as the source writes them (12-29).** The third
 read's instrument counts the files that still carry three or more of the emitter's own constructs.
 This change takes the constructs that clear the most files first:
