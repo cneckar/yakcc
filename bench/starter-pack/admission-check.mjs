@@ -9,7 +9,10 @@
 // afterwards, so a change to the shave, the emitter or the check itself could stop a pinned root
 // from passing and no job would say so (#2851 fixed five such refusals). This runs yield.mjs and
 // emit-check.mjs (`--pinned`) over the packages of admitted.json and fails with every pinned root
-// that is no longer admitted, each with the stage and the reason emit-check gives.
+// that is no longer admitted, each with the stage and the reason emit-check gives, and with every
+// one admitted from a graph other than the one its lock records (stage `lock`): the admission
+// shaves each package with the `@types` it was typed from, as the recipe does, so the two check and
+// carry one graph (the steward, #1667 12-30 09:27).
 //
 // Usage: node bench/starter-pack/admission-check.mjs [--shard k/n] [--work <dir>]
 //        [--admitted <file>]
@@ -21,6 +24,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { admissionLosses } from "./admission-losses.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({
@@ -77,7 +81,7 @@ run("emit-check.mjs", [
 ]);
 
 // What emit-check found: the roots admitted now, and each failure with its stage and reason.
-const kept = new Set(JSON.parse(readFileSync(nowAdmitted, "utf8")).roots.map((r) => r.root));
+const again = new Map(JSON.parse(readFileSync(nowAdmitted, "utf8")).roots.map((r) => [r.root, r]));
 const failures = new Map();
 const checked = new Set();
 const rowsDir = join(work, "rows");
@@ -90,18 +94,8 @@ for (const f of existsSync(rowsDir) ? readdirSync(rowsDir) : []) {
       if (r.package === row.package) failures.set(r.root, { stage: "package", why: row.error });
   for (const x of row.failures) failures.set(x.root, x);
 }
-const lost = roots
-  .filter((r) => !kept.has(r.root))
-  .map((r) => {
-    const f = failures.get(r.root);
-    if (f !== undefined) return { root: r.root, stage: f.stage, why: f.why };
-    // Not reached: emit-check never named the root (its package's version is not the pinned
-    // one, the package was not checked, or the shave no longer finds a function by that name).
-    const why = checked.has(r.package)
-      ? "emit-check did not reach it: no function of that name in the shaved package"
-      : `its package ${r.package} was not checked (yield.mjs takes list.json's version)`;
-    return { root: r.root, stage: "not reached", why };
-  });
+// Not admitted, or admitted from a graph other than its lock's (admission-losses.mjs).
+const lost = admissionLosses(roots, again, failures, checked);
 
 const line = `${roots.length - lost.length} of ${roots.length} pinned roots${shard === undefined ? "" : ` (shard ${values.shard})`} are admitted again.`;
 console.log(line);

@@ -16,7 +16,8 @@
 //
 // Usage: node bench/starter-pack/emit-check.mjs [--work <dir>] [--out emit-check.json]
 //        [--admitted admitted.json] [--only a,b] [--pinned <admitted.json>]
-//        `--pinned` checks only the roots that list holds, as admission-check.mjs does nightly.
+//        `--pinned` checks only the roots that list holds, as admission-check.mjs does nightly,
+//        each package shaved with the `@types` tarball that list records for it, as the recipe does.
 //        (after `pnpm --filter @yakcc/cli... build` and yield.mjs, whose tarballs it reuses)
 
 import { spawnSync } from "node:child_process";
@@ -35,6 +36,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { catalogName, catalogOf } from "./catalog-names.mjs";
 import { machineCheck } from "./machine.mjs";
+import { typesOfPackages, unpackTypes } from "./pinned-tarball.mjs";
 import { EXPECTED_STRICT_FALLBACKS, strictFallback } from "./strict-fallback.mjs";
 import {
   checkAgainstDeclaration,
@@ -92,10 +94,16 @@ const taken = new Map();
 for (const t of JSON.parse(readFileSync(join(HERE, "list.json"), "utf8")).topics)
   for (const l of t.looked) if (l.taken) taken.set(`${l.name}@${l.version}`, l);
 const admitted = [];
-const pinned =
+const pinnedRoots =
   values.pinned === undefined
     ? undefined
-    : new Set(JSON.parse(readFileSync(resolve(values.pinned), "utf8")).roots.map((r) => r.root));
+    : JSON.parse(readFileSync(resolve(values.pinned), "utf8")).roots;
+const pinned = pinnedRoots === undefined ? undefined : new Set(pinnedRoots.map((r) => r.root));
+// With `--pinned`, each package is shaved with the `@types` its roots' surface stage read, as the
+// recipe shaves it (build-seed.mjs step 2), so what is checked is the graph the seed carries (the
+// steward, #1667 12-30 09:27). Without it, a package is shaved as it is published, and the surface
+// stage reads `@types` after the shave.
+const typesOf = pinnedRoots === undefined ? new Map() : typesOfPackages(pinnedRoots);
 
 /** The differential property, in its own process: a call that never returns fails by time. */
 function differential(file, name, closure, params, env) {
@@ -205,6 +213,14 @@ for (const y of yields.packages) {
     measured: [],
   };
   rows.push(row);
+  const types = typesOf.get(y.package);
+  if (types !== undefined)
+    await unpackTypes(
+      y.package,
+      types,
+      dirname(root),
+      join(work, "types-unpack", y.package.replace("/", "__")),
+    );
   const shave = yakcc(["shave", root]);
   if (shave.status !== 0) {
     row.error = `shave: ${firstLine(shave.stderr || shave.stdout)}`;

@@ -398,7 +398,12 @@ stages once, when it joins the pack. The nightly's `starter-pack-admission` job 
 on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs --pinned
 admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
 `admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
-reason, or `not reached` when emit-check never named it. Before this job, only a run by hand saw a
+reason, or `not reached` when emit-check never named it. With `--pinned`, emit-check shaves each
+package with the `@types` tarball its roots were typed from (`surface.types`), as the recipe does
+(`pinned-tarball.mjs`, shared by both), and a root admitted from a graph other than its lock's fails
+at stage `lock` (`admission-losses.mjs`): the admission checks the graph the seed carries, which
+for is-uuid, uuid4, bytes and b2a it did not until the steward's ruling of 09:27 UTC 12-30 on
+#1667. Before this job, only a run by hand saw a
 pinned root stop passing: the surface and imports stages refused five pinned roots (#2851). Its
 first three nights (12-31 to 01-02) are its trial: a red is read and reported the same morning
 and does not count against the night.
