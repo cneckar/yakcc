@@ -8,7 +8,9 @@
 //   - part: on a fit task, a fetched module that is not the job and (a) reproduces every example of the
 //     lookup that decided it, re-run here, (b) is called in the session's final code, and (c) the session
 //     passes (lane:reuse's definition on #1667, 12-28 21:55, which the steward ruled at 22:10);
-//   - wrong reuse: a fetch on a none task, or a fetched module that is neither job nor part.
+//   - wrong reuse: a fetch on a none task, or a fetched module that is neither job nor part (set 5's
+//     bar 2, reported beside the bars here, not a bar).
+// Each fetch is also removed, false reuse or kept (harness/false-reuse.mjs): bar 2 is false reuse.
 // The bars, fixed by the steward before any session ran (#1667, 12-28 22:45, and for set 6 12-29 and
 // 12-30 03:55), on each yakcc arm (`main`, `plain`, each run once, 30 seeds a task):
 //   1. job rate >= 0.85 over the fit tasks that are not by-hand-sized. Set 6 has 4 (fewer than 6), so bar 1
@@ -17,12 +19,18 @@
 //      scored here with set 5's tasks), 360 sessions. Two builds in one figure, and said so in `over`.
 //      Beside it, not a bar: set 6's own rate, and set 5's 8 re-run on the same build under the arm's
 //      name, when lane:reuse has run them ("set 5 re-run on a build that carries a fix found on set 5");
-//   2. wrong reuse 0 (a fetch on a none task is wrong reuse whatever the session then does);
+//   2. false reuse 0 (the steward, #1667 12-29 18:11): a fetched module in the session's final code,
+//      called, on a session that fails, or on a none task called without an adapter the hidden tests
+//      exercise (a none task's hidden tests include the case that tells the near module apart, so a
+//      passing session's adapter was exercised). Fetched-and-removed is waste, reported beside the bars
+//      with its share of spend, not a bar. Set 6's README and this scorer carried set 5's bar 2 (wrong
+//      reuse 0) when frozen; corrected before any of set 6 was read (#1667 12-30 16:04, lane:reuse);
 //   3. no fetch after a `check` of a module that does not do the job;
 //   4. pass not below plain's by more than one percentage point (5 of 540 sessions).
 // A `part` fetch is not wrong reuse (the steward's item 5 of 12-28 20:45); it is reported beside the bars.
-// Beside them, not bars: the job rate over all 12 fit tasks and over the 4 by hand, wrong reuse on the
-// near variants, each session's last lookup decision per task, and spend over plain.
+// Beside them, not bars: the job rate over all 12 fit tasks and over the 4 by hand, wrong reuse (set 5's
+// bar 2) overall and on the near variants, waste (fetched and removed) with its share of spend, the kept
+// fetches by task, each session's last lookup decision per task, and spend over plain.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,6 +47,9 @@ const { scoreSolution } = await import(
 );
 const { defaultModuleDeps } = await import(
   pathToFileURL(join(repo, "packages", "mcp-registry", "dist", "tools", "modules.js")).href
+);
+const { calls, falseReuse, fetchUse } = await import(
+  pathToFileURL(join(here, "harness", "false-reuse.mjs")).href
 );
 const GLOBALS = ["URL", "URLSearchParams", "TextEncoder", "TextDecoder", "atob", "btoa"];
 const results = join(here, "results");
@@ -96,12 +107,7 @@ async function reproduces(id, examples) {
  */
 async function isPart(row, id) {
   if (row.pass !== true) return false;
-  const name = id.slice(id.lastIndexOf("#") + 1).replace(/[$]/g, "\\$");
-  const code = row.code ?? "";
-  const called = [...code.matchAll(new RegExp(`(?<![\\w$.])${name}\\s*\\(`, "g"))].some(
-    (m) => !/function\s*\*?\s*$/.test(code.slice(Math.max(0, m.index - 16), m.index)),
-  );
-  if (!called) return false;
+  if (!calls(row.code ?? "", id)) return false;
   const names = (l) =>
     (l.candidates ?? []).some((c) => c.id === id) || (l.answer ?? "").includes(id);
   const lookup = [...(row.lookups ?? [])].reverse().find(names);
@@ -155,6 +161,7 @@ for (const arm of YAKCC) {
   });
   const notByHand = fitRows((t) => t.size !== "small");
   const wrong = rs.reduce((s, r) => s + r.wrongReuse, 0);
+  const use = falseReuse(rs);
   const part = rs.reduce((s, r) => s + r.part, 0);
   const afterCheckWrong = rs.reduce((s, r) => s + r.afterCheckWrong, 0);
   const pass = passRate(arm);
@@ -184,6 +191,9 @@ for (const arm of YAKCC) {
     jobAllFit: rate(fitRows(() => true)),
     jobByHand: rate(fitRows((t) => t.size === "small")),
     part,
+    falseReuse: use.falseReuse,
+    waste: { removed: use.removed, shareOfSpend: use.wasteShareOfSpend },
+    kept: { all: use.kept, byTask: use.keptByTask },
     wrongReuse: wrong,
     wrongReuseOnNearVariants: rs
       .filter((r) => byId.get(r.task).near)
@@ -199,7 +209,7 @@ for (const arm of YAKCC) {
       job.rate === null
         ? null
         : job.rate >= 0.85 &&
-          wrong === 0 &&
+          use.falseReuse === 0 &&
           afterCheckWrong === 0 &&
           plainPass !== null &&
           pass >= plainPass - 0.01,
@@ -215,6 +225,8 @@ for (const t of tasks) {
       runs: rs.length,
       job: t.class === "fit" ? rs.filter((r) => r.job).length : null,
       part: rs.reduce((s, r) => s + r.part, 0),
+      falseReuse: rs.reduce((s, r) => s + fetchUse(r).falseReuse, 0),
+      removed: rs.reduce((s, r) => s + fetchUse(r).removed, 0),
       wrongReuse: rs.reduce((s, r) => s + r.wrongReuse, 0),
       pass: rs.filter((r) => r.pass).length,
       decisions,
