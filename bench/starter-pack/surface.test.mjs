@@ -12,7 +12,7 @@ import { checkAgainstDeclaration, surfaceSource } from "./surface.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = join(here, "fixtures", "surface", "overloaded");
 
-const check = (body) => {
+const check = (body, overloads = "") => {
   const work = mkdtempSync(join(tmpdir(), "surface-"));
   const surface = surfaceSource({
     pkgRoot,
@@ -25,7 +25,7 @@ const check = (body) => {
   });
   assert.equal(surface.signature?.overloads?.length, 2, JSON.stringify(surface));
   return checkAgainstDeclaration(
-    `export function convert(x: string | Uint8Array): string | Uint8Array {\n${body}\n}\n`,
+    `${overloads}export function convert(x: string | Uint8Array): string | Uint8Array {\n${body}\n}\n`,
     "convert",
     surface.signature,
     join(work, "check.ts"),
@@ -42,4 +42,12 @@ test("a body returning the overloads' union checks, as TypeScript checks the imp
 test("a body returning what no overload returns is refused", () => {
   const r = check("  return 1;");
   assert.match(r.error ?? "", /the union of its 2 overloads/);
+});
+
+test("a body written after its overload signatures is the one checked (react-native-uuid's v6ToV1)", () => {
+  const r = check(
+    '  if (typeof x === "string") return x.toUpperCase();\n  return Uint8Array.from(x).reverse();',
+    "export function convert(x: string): string;\nexport function convert(x: Uint8Array): Uint8Array;\n",
+  );
+  assert.equal(r.error, undefined, r.error);
 });
