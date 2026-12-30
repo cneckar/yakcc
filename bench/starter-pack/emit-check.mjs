@@ -35,7 +35,12 @@ import { parseArgs } from "node:util";
 import { catalogName, catalogOf } from "./catalog-names.mjs";
 import { machineCheck } from "./machine.mjs";
 import { EXPECTED_STRICT_FALLBACKS, strictFallback } from "./strict-fallback.mjs";
-import { checkAgainstDeclaration, differentialParams, surfaceSource } from "./surface.mjs";
+import {
+  checkAgainstDeclaration,
+  differentialParams,
+  importOf,
+  surfaceSource,
+} from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The standard globals an admitted function may read, with its reach on its card. */
@@ -283,12 +288,9 @@ for (const y of yields.packages) {
           row.failures.push({ root: rootId, stage: "deterministic", why: "a second emit differs" });
           continue;
         }
-        if (/^\s*import\b/m.test(text)) {
-          row.failures.push({
-            root: rootId,
-            stage: "imports",
-            why: firstLine(text.match(/^\s*import\b.*$/m)?.[0]),
-          });
+        const imported = importOf(text);
+        if (imported !== undefined) {
+          row.failures.push({ root: rootId, stage: "imports", why: firstLine(imported) });
           continue;
         }
         row.emitted++;

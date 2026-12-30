@@ -999,6 +999,48 @@ re-shaves every root from its published tarball, so the lock check, the pin (`st
   earlier runs (`emit-check.json`, `recall.json`, `machine-check/`, the held-out sets' rows) stay
   as they were measured; `seeded.json` is rewritten by the next pin.
 
+### The refill (12-30): the same draw's next packages, 205
+
+The steward's ruling (#1667, 12-29 20:25): back to the bar by the written draw, not a new search;
+@rotorsoft/act-patch's `patch` leaves in the same change (its surface is `not a function`: the graph
+holds its binding as a cell); a package is measured and admitted whole, as the fill of 12-25 did.
+
+**The order:** rank 9's packages after `@theholocron/object-utils`, then rank 10, in `list.json`'s
+topic order, through the same stages (`yield.mjs`, then `emit-check.mjs`: emit, strict, surface,
+exercise, differential, machine), on main at 20fe1c56:
+
+| Package | Admitted |
+|---|---:|
+| path-to-glob-pattern@2.0.1 (rank 9) | 0 |
+| pcre-to-regexp@1.1.0 (rank 9) | 0 |
+| is-it-email@1.0.1 | 1: `removeComment` |
+| pure-uuid@2.0.0 | 0 (stored whole) |
+| ip-subnet-calculator@2.0.1 | 0 |
+| @pnpm/semver-diff@2.0.0 | 1: `semverDiff` |
+| @trdaya/cron-parser@0.1.3 | 0 |
+| slugify-bg@0.1.0 | 0 |
+| csv-reader@1.0.12 | 0 (no pure function: each requires `stream`) |
+| json-stringify-stable-replacer@0.0.1 | 1: `replacer` |
+| tinyduration@3.4.1 | 0 |
+| @javascriptcommon/react-native-xxhash@0.1.11 | 0 |
+| b64web@1.1.0 | 2: `encode`, `stob` |
+| @billdaddy/retryfn@0.1.1 | 0 |
+| @vercel/firewall@2.0.2 | 0 |
+| @billdaddy/dagkit@0.1.0 | 0 |
+| quick-lru-ts@1.0.0 | 0 |
+| just-diff-apply@5.5.0 | 0 |
+| @trojs/deep-merge@1.1.7 | 0 (stored whole) |
+| @remix-run/route-pattern@1.1.0 | 6: `decodePercentChunk`, `canonicalizeSimpleSegmentText`, `serializeProtocol`, `serializePort`, `serializeSearch`, `split` |
+
+Without `patch`, b64web brings the count to 199; route-pattern, the next package that admits
+anything, brings it to **205**, inside track C's 200 to 500. Cutting route-pattern to one root to
+land on 200 would choose roots, which the rule does not.
+
+- **Locks:** the 11 roots checked by `build-seed.mjs --check-locks` on main at af859878: all match.
+- **`readable.json`:** their 11 rows in, `patch`'s out, summary recomputed (`summarize`):
+  surfaceDeclared 203 of 205 (b64web's `encode` and `stob` read `any or unknown`), wrappers 8,
+  lines 17,569, `$` locals 3,546, strict fallbacks 0.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a

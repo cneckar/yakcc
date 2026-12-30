@@ -42,7 +42,7 @@ use; it is harmless. It ends like this:
 yakcc is set up in /path/to/your/repo: 521 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
-MCP server verified: `npx -y --prefer-offline @yakcc/cli@<version> registry check` opened the registry (200 roots at /path/to/your/repo/.yakcc/registry.sqlite).
+MCP server verified: `npx -y --prefer-offline @yakcc/cli@<version> registry check` opened the registry (195 roots at /path/to/your/repo/.yakcc/registry.sqlite).
 Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
 Outside this project yakcc keeps only ~/.yakcc (telemetry, the embedding model) and ~/.cache/yakcc (the starter pack's download), shared by every project on this machine; `npx @yakcc/cli@<version> uninstall --purge` in the last of them removes both.
 Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.
