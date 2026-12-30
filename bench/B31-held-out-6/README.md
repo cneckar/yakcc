@@ -98,14 +98,14 @@ The steward's condition (#1667, 12-29, and the shortfall ruling of 12-30 03:55):
 
 ## Measures and bars (written before any session runs)
 
-The categories (job, part, wrong reuse) and the scorer are set 5's, unchanged (`bench/B30-held-out-5/README.md`).
+The categories (job, part, wrong reuse) and the scorer are set 5's (`bench/B30-held-out-5/README.md`), except bar 2. Bar 2 is **false reuse**, as the steward fixed it for set 6 (#1667, 12-29 18:11), counted by `harness/false-reuse.mjs`. Each fetch is removed (its function not called in the final code), false reuse (called, and the session fails) or kept (called, and the session passes). On a none task the hidden tests include the case that tells the near module apart, so a kept fetch there had its adapter exercised. **Correction:** when frozen, this README and `score.mjs` carried set 5's bar 2, wrong reuse 0. That was corrected before any of set 6 was read (#1667, 12-30 16:04, lane:reuse). On set 5's recorded rows the count gives `change` false 0, removed 18, waste 4.6% of spend, and `main-2749d2b6` false 0, removed 23, waste 5.3%.
 
 **The bars,** on the yakcc arm, `main-<sha>`:
 
 | bar | value |
 |---|---|
 | 1. job rate over the fit tasks not by-hand-sized, **pooled**: set 6's 4 on `main-<sha>` (120 sessions) and set 5's 8 **as already recorded** on `main-2749d2b6` (`bench/B30-held-out-5/results/held-out-5.main-2749d2b6.jsonl`, 240 sessions), 360 sessions | ≥ 0.85 |
-| 2. wrong reuse (`part` is not wrong reuse; a fetch on a none task is wrong reuse whatever the session then does) | 0 |
+| 2. false reuse: a fetched module in the session's final code, called, on a session that fails, or on a none task called without an adapter the hidden tests exercise (fetched-and-removed is waste, beside the bars) | 0 |
 | 3. fetches after a `check` of a module that does not do the job | 0 |
 | 4. pass against plain | not below plain's by more than one percentage point (5 of 540 sessions) |
 
@@ -116,7 +116,9 @@ The categories (job, part, wrong reuse) and the scorer are set 5's, unchanged (`
 **Beside the bars, not bars:**
 - set 6's own job rate over its 4 fit tasks not by-hand-sized (`jobSet6`);
 - the job rate over all 12 fit tasks, and over the 8 by hand;
-- wrong reuse on the near variants;
+- waste: fetches removed from the final code, with the share of spend of the sessions that made one;
+- the kept fetches by task, for a look by hand;
+- wrong reuse (set 5's bar 2) overall and on the near variants;
 - each session's last lookup decision per task;
 - spend over plain.
 
