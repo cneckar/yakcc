@@ -514,27 +514,28 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     ].join("\n");
     const out = inlineSingleUse(code);
     expect(out, out).not.toContain("$v5$");
-    expect(out, out).toContain("$v16--;");
+    // Format 8: the update, written back, is the loop's step (as the source's `for (…; i--)`).
+    expect(out, out).toContain("for (; $v16 >= 0; $v16--) {");
     for (const a of [["ab  "], ["  "], ["x"], [""]]) expect(run(out, a)).toEqual(run(code, a));
   });
 
   it("writes an array copied each turn, stored to in one arm, as the array, and its element's update as one (diff's segment)", () => {
     const code = [
       "function f(items) {",
-      "  let parts = [];",
+      // As the emitter writes it under format 8: a store rebinds no name, so the loop carries no
+      // copy of the array (#2348).
+      "  const parts = [];",
       "  for (const s of items) {",
-      "    let $v34$ = parts;",
       "    if (parts.length && /\\s/.test(parts[(parts.length - 1)]) && /\\s/.test(s)) {",
       "      const $v38 = parts.length - 1;",
       "      let $v8$ = parts[$v38];",
       "      $v8$ += s;",
       "      let $v14$ = parts;",
       "      $v14$[$v38] = $v8$;",
-      "      $v34$ = $v14$;",
+      "      const $v14 = $v14$;",
       "    } else {",
       "      parts.push(s);",
       "    }",
-      "    parts = $v34$;",
       "  }",
       "  return parts;",
       "}",
@@ -874,19 +875,18 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
   it("writes copies of one object as the object, under the source's name (@tinyhttp/cookie's parse)", () => {
     const code = [
       "function f(pairs) {",
-      "  let $v14 = ({});",
+      // As the emitter writes it under format 8: a store rebinds no name, so the loop carries no
+      // copy of the object, and the object is the source's `obj` (#2348).
+      "  const obj = ({});",
       "  for (const pair of pairs) {",
       "    const key = pair[0];",
-      "    let obj$ = $v14;",
-      "    if ($v14[key] == null) {",
-      "      let $v48$ = $v14;",
+      "    if (obj[key] == null) {",
+      "      let $v48$ = obj;",
       "      $v48$[key] = pair[1];",
-      "      obj$ = $v48$;",
+      "      const $v48 = $v48$;",
       "    }",
-      "    const obj = obj$;",
-      "    $v14 = obj;",
       "  }",
-      "  return $v14;",
+      "  return obj;",
       "}",
       "",
     ].join("\n");
