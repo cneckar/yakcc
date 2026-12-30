@@ -351,6 +351,21 @@ export async function seedYakccCorpus(
     );
   }
 
+  // A corpus that holds nothing a seed copies is not a corpus (#2853): an empty or foreign registry
+  // at the corpus path would otherwise "seed" 0 atoms and report success. Refuse it by name.
+  if (
+    manifest.length === 0 &&
+    (await sourceRegistry.enumerateDucSpecs()).length === 0 &&
+    (await sourceRegistry.listDucModules()).length === 0 &&
+    (await sourceRegistry.listRootNames()).length === 0 &&
+    ((await sourceRegistry.listSources?.()) ?? []).length === 0
+  ) {
+    await sourceRegistry.close();
+    throw new Error(
+      `yakcc seed --yakcc: the bootstrap corpus at ${sqlitePath} holds nothing to seed (no blocks, graphs, modules, catalog entries or source rows), so it is not a corpus \`yakcc bootstrap\` wrote: an empty or foreign registry at that path. Remove it, or pass the corpus with --seed-file <file>.`,
+    );
+  }
+
   logger.log(`yakcc seed --yakcc: manifest has ${manifest.length} entries — importing...`);
 
   // The corpus's vectors, when its model is the target's (DEC-SEED-REUSE-VECTORS-001).
