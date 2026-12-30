@@ -2403,6 +2403,70 @@ of it, the shave its locks come from since `fresh-stores` (#2820). `readable.jso
 them from a shave made before it. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
 and `xxh64Pair` (634 to 679), both stopped at the budget.
 
+**Loops, copies and defaults are written as the source writes them (12-29, the second step of
+the third read).** The second step takes the next constructs by the files they clear:
+- a loop's chain of copies of a carried value is written as updates on its name (`h ^= …; h += …`);
+- a loop's carry is written its next value where that value is made, and written back anywhere in
+  the loop, through a named copy too;
+- a loop that tests its condition first thing is a `while` on it;
+- a for-of value the body only takes apart is taken apart in the loop's head;
+- a parameter's default the function selects first is written as the parameter's own;
+- copies of one object are written as the object;
+- a named value written back to a `$` let gives the let its name;
+- a function used in one arm of a choice is written in that arm;
+- a name the source gives the values of two loops or arms that do not see each other is written
+  for each;
+- a `let` nothing reads is left out;
+- a postfix update written back to its name first is written as one (crc32's `k--`).
+
+Each rewrite is kept only where the function lifts to the same graph. The bar, stated on #2348
+beforehand, was the instrument at 51 or under. Measured on the 205 roots after the refill (#2854),
+with react-native-uuid from a fresh shave as admitted.json records it: 74 locks move, all 205 still
+strict-ok, and the instrument goes from 59 files to 47, the 8 replays among them. Against the loops'
+and joins' change before it:
+- `$` locals fall from 3,113 to 2,696, locals from 5,801 to 5,412, lines from 16,898 to 16,423, and
+  `0 as any` from 14 to 6.
+- No row's lines rise by 5%. Six rise:
+  - cidr-regex's three roots, @justrelate/slugify and @justwant/cookie's `defineCookie` by a line or
+    two. In each, a value takes the source's own name through a join (`body`, `low`), where the
+    emitter had reassigned another name.
+  - diff's `applyPatches` (1,559 to 1,609 lines), which stops at the readable budget at a
+    different point.
+- Its passes stop at the readable budget too; validator's `csCzCheck` is 1.14 times main's.
+
+**Values a contract leaves unordered are written in together (12-29, parseMs).** A stored
+function's single-use values that the raw lift orders against each other, as it orders arithmetic
+on a value of unknown type against a call (format-duration's `parseMs`, five `Math.trunc` values
+above the object that reads them), are written in all at once where the function lifts back under
+its stored contract. That is the check liftBack makes, not the raw graph identity. A value is
+not moved into a loop, a function, an arm, the right of a short circuit or a try, where it would be
+made another number of times. The check is one liftBack a function. The bar, stated on #2348 at
+09:47, was:
+1. format-duration moves and leaves the instrument;
+2. all 200 strict-ok;
+3. the instrument falls by at least 1;
+4. no row's lines rise;
+5. the other moved roots are listed.
+
+All five are met:
+1. `parseMs` reads `return { days: Math.trunc(ms / 86400000), … }`, and format-duration's emitter
+   names go from 7 to 0.
+2. All 205 are strict-ok (measured after the refill, #2854).
+3. The instrument goes from 47 to 46, with react-native-uuid from a fresh shave.
+4. No row rises.
+5. The 20 roots that move:
+   - email-validator's `editDistance` and `validateEmailAddress`;
+   - @pnpm/deps.graph-sequencer ×2, `formatModulesMap`;
+   - diff's `formatPatch`, `formatDuration`, `parseMilliseconds`, path-to-regexp's `compile`;
+   - `xxh32Update`, `xxh64Update`, and `xxh64` and `xxh64Pair`, which stop at the readable budget;
+   - rfc6902's `subtract`;
+   - uuid's `unsafeStringify`, `v1ToV6` and `v6ToV1`;
+   - route-pattern's `decodePercentChunk`, `canonicalizeSimpleSegmentText` and `split`, from the refill.
+
+Over the 205, `$` locals fall from 2,696 to 2,643 and lines from 16,423 to 16,370. A first version tried every set of the values
+but one where all at once was refused, and the lock check took 52 minutes. With one check a
+function it takes 20m05s, against 18m28s without the pass.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

@@ -472,6 +472,28 @@ describe("the values one function gives one name, written as one variable (#2348
     expect(graphIdentity(liftAtom(named))).toBe(graphIdentity(g));
   });
 
+  it("gives each loop its own value of a name no other loop's sees (@orcish/dag's kahn)", () => {
+    const source = [
+      "function f(m, out) {",
+      "  const a = []; for (const [id, deg] of m) if (deg === 0) a.push(id);",
+      "  for (const k of a) for (const w of out) { const deg = (m.get(w) ?? 0) - 1; m.set(w, deg); if (deg === 0) a.push(w); }",
+      "  const r = []; for (const [id, deg] of m) if (deg > 0) r.push(id);",
+      "  return [a, r];",
+      "}",
+    ].join("\n");
+    const { final } = emitted(source);
+    expect(final.match(/\bdeg\b/g)?.length ?? 0).toBeGreaterThanOrEqual(7);
+    expect(final).toMatch(/for \(const \[id, deg\] of m\)[\s\S]*for \(const \[id, deg\] of m\)/);
+    expect(final).not.toMatch(/\$v\d+\$/);
+    const m = () =>
+      new Map([
+        ["x", 0],
+        ["y", 1],
+        ["z", 2],
+      ]);
+    expect(run(final, [m(), ["y"]])).toEqual(runSource(source, [m(), ["y"]]));
+  });
+
   it("keeps the parameter's name where the reassigned value is read beside the parameter", () => {
     const source =
       "function f(value, options) { const o = options; options = { a: 1, ...options }; return [o, options.a]; }";
