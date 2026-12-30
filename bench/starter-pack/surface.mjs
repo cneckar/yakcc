@@ -411,13 +411,14 @@ function checkOne(strictText, name, signature, checkFile, union) {
     return { error: "a rest parameter, which the check does not place" };
   const sf = ts.createSourceFile("closure.ts", strictText, ts.ScriptTarget.Latest, true);
   // The function the root's name binds: declared by it, or the function or arrow a variable or a
-  // property of that name is initialized with (`{ "validate": (…) => … }["validate"]`).
+  // property of that name is initialized with (`{ "validate": (…) => … }["validate"]`). Of a
+  // declaration written with its overloads, the one with a body: the signatures before it have none.
   const isFn = (n) => n !== undefined && (ts.isFunctionExpression(n) || ts.isArrowFunction(n));
   const keyOf = (n) => (ts.isIdentifier(n) || ts.isStringLiteral(n) ? n.text : undefined);
   let fn;
   const visit = (n) => {
     if (fn !== undefined) return;
-    if (ts.isFunctionDeclaration(n) && n.name?.text === name) fn = n;
+    if (ts.isFunctionDeclaration(n) && n.name?.text === name && n.body !== undefined) fn = n;
     else if (ts.isVariableDeclaration(n) && keyOf(n.name) === name && isFn(n.initializer))
       fn = n.initializer;
     else if (ts.isPropertyAssignment(n) && keyOf(n.name) === name && isFn(n.initializer))
@@ -564,4 +565,16 @@ function localLet(file, checker, pos) {
     }
   }
   return undefined;
+}
+
+/**
+ * The text's first import statement, or undefined: a statement the parser reads as one, not a line
+ * of a comment that starts with `import` (a declaration's `@example`, fnv1a's `Options`).
+ */
+export function importOf(text) {
+  const sf = ts.createSourceFile("closure.ts", text, ts.ScriptTarget.Latest, true);
+  const st = sf.statements.find(
+    (s) => ts.isImportDeclaration(s) || ts.isImportEqualsDeclaration(s),
+  );
+  return st?.getText(sf);
 }
