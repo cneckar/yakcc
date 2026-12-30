@@ -140,6 +140,41 @@ describe("exports as bindings: the member form and the binding form compute the 
     for (const x of [0, 1, 7]) expect(run(x)).toEqual(member(x));
   });
 
+  it("a function reads itself through its key, inside the function (TypeScript's recursion)", async () => {
+    // magic-bytes' tree.js (#1667 12-29): `createComplexNode` calls `exports.createComplexNode`,
+    // `merge` calls `exports.merge` and `exports.createNode`, after TypeScript's `void 0` header.
+    const tree: Module = {
+      name: "module_00000000001c",
+      statements: [
+        [[], HEADER],
+        [[], "exports.deep = exports.make = exports.count = void 0;"],
+        [["make"], "const make = (n) => ({ n, kids: [] });"],
+        [[], "exports.make = make;"],
+        [["count"], "const count = (n) => (n > 0 ? exports.count(n - 1) + 1 : 0);"],
+        [[], "exports.count = count;"],
+        [
+          ["deep"],
+          "const deep = (n) => { const node = exports.make(n); if (n > 0) node.kids.push(exports.deep(n - 1)); return node; };",
+        ],
+        [[], "exports.deep = deep;"],
+      ],
+    };
+    const main: Module = {
+      name: "module_00000000001d",
+      requires: { "./tree": tree.name },
+      statements: [
+        [["tree_1"], 'const tree_1 = require("./tree");'],
+        [["f"], "function f(x) { return [tree_1.count(x), tree_1.deep(x)]; }", true],
+      ],
+    };
+    const modules = [tree, main];
+    const { text, run } = await bindingForm(closureOf(modules, "f"), "f", "self-through-key");
+    expect(text).not.toMatch(/\bexports\b|\brequire\(|module_0/);
+    const member = memberForm(modules, "f");
+    for (const x of [0, 1, 4]) expect(run(x)).toEqual(member(x));
+    expect(run(2)).toEqual([2, { n: 2, kids: [{ n: 1, kids: [{ n: 0, kids: [] }] }] }]);
+  });
+
   it("`module.exports = v` in a module nothing requires: the write goes, `v` is still made", async () => {
     // esbuild's CommonJS output: `module.exports = __toCommonJS(index_exports)`.
     const bundle: Module = {
@@ -435,15 +470,15 @@ describe("exports as bindings: each condition refuses, with its reason", () => {
       ),
       /__esModule/,
     ));
-  it("a function reads itself through its key in the statement that makes it", () =>
+  it("a function reads itself through its key as the statement that makes it runs", () =>
     refusal(
       refuses(
         [
           [[], "exports.g = void 0;"],
-          [["g"], "const g = (n) => (n > 0 ? exports.g(n - 1) + 1 : 0);"],
+          [["g"], 'const g = typeof exports.g === "function" ? exports.g : (n) => n + 1;'],
           [[], "exports.g = g;"],
         ],
-        "lib_1.g(x)",
+        "(0, lib_1.g)(x)",
       ),
       /binds key g/,
     ));
