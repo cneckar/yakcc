@@ -135,3 +135,32 @@ node bench/B31-held-out-6/score.mjs
 `run.sh` refuses to run without the registry, on a `tasks.mjs` that is not the frozen one, before `check-tasks.mjs` passes, or a second time for an arm that has already run. It records each arm's commit.
 
 `published-check.mjs` takes a directory holding `npm pack` of each fit root, unpacked as `<package@version with / and @ as _>/package/`.
+
+## Result (12-30)
+
+Both arms ran once, 540 sessions each: `main-b9c9c56f`, then `plain`. Each arm's commit and seed record are beside its rows. The read is on [#1667](https://github.com/cneckar/yakcc/issues/1667#issuecomment-8230852388). Scored by `score.mjs` as on main (bar 2 as false reuse).
+
+**Server-gone, counted first** (`results/server-gone.jsonl`):
+- `main-b9c9c56f`: 0 of 540;
+- `plain`: no server.
+
+| bar | `main-b9c9c56f` |
+|---|---|
+| 1. job rate, pooled (≥ 0.85): set 6's 4 on `main-b9c9c56f` and set 5's 8 as recorded on `main-2749d2b6`; two builds in one figure | 0.844 (304/360), **missed** |
+| 2. false reuse 0 | 12, **missed** |
+| 3. fetches after a `check` of a module that does not do the job | 0, met |
+| 4. pass ≥ plain − 1 pp (plain 509/540) | 513/540, met |
+
+**The two misses are on different tasks.**
+- **Bar 1, `patch-reverse`.** It is one of set 6's 4 fit tasks not by-hand-sized, and the job was done in 1 of its 30 sessions. 23 sessions decided none, 6 unverified, 1 made no lookup. All 30 pass, written by hand. The other three are 30/30. Set 6's own rate is 0.758 (91/120).
+- **Bar 2, `ini-unquote`** (by-hand-sized, so outside bar 1). All 12 false-reuse fetches are of one module, `ini-simple-parser@1.0.1/dist/utils.js#inferString`, in sessions that fail. 26 of 30 sessions took it. Pass is 4/30 on `main-b9c9c56f` and 0/30 on `plain`.
+
+**Beside the bars:**
+- job over all 12 fit tasks: 0.861 (310/360);
+- job over the 8 by hand: 0.913 (219/240);
+- waste: 11 fetches removed from the final code, in sessions holding 2.1% of the arm's spend;
+- kept fetches on the 6 none tasks: 0;
+- wrong reuse (set 5's bar 2): 3, all on the near variant `email-comments-anywhere`, all removed, and all 3 sessions pass;
+- spend: 1.39× plain ($4.33 against $3.12 over 540 sessions each).
+
+The set 5 re-run on `main-b9c9c56f` (a reading, not a bar) is reported on #1667 when it lands.
