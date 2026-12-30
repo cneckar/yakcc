@@ -2441,18 +2441,19 @@ made another number of times. The check is one liftBack a function. The bar, sta
 All five are met:
 1. `parseMs` reads `return { days: Math.trunc(ms / 86400000), … }`, and format-duration's emitter
    names go from 7 to 0.
-2. All 195 are strict-ok (measured after `@nodii/retry` left the pack).
-3. The instrument goes from 44 to 43, with react-native-uuid from a fresh shave.
+2. All 205 are strict-ok (measured after the refill, #2854).
+3. The instrument goes from 47 to 46, with react-native-uuid from a fresh shave.
 4. No row rises.
-5. The 17 roots that move:
+5. The 20 roots that move:
    - email-validator's `editDistance` and `validateEmailAddress`;
    - @pnpm/deps.graph-sequencer ×2, `formatModulesMap`;
    - diff's `formatPatch`, `formatDuration`, `parseMilliseconds`, path-to-regexp's `compile`;
    - `xxh32Update`, `xxh64Update`, and `xxh64` and `xxh64Pair`, which stop at the readable budget;
    - rfc6902's `subtract`;
-   - uuid's `unsafeStringify`, `v1ToV6` and `v6ToV1`.
+   - uuid's `unsafeStringify`, `v1ToV6` and `v6ToV1`;
+   - route-pattern's `decodePercentChunk`, `canonicalizeSimpleSegmentText` and `split`, from the refill.
 
-Over the 195, `$` locals fall from 2,685 to 2,639 and lines from 16,205 to 16,159. A first version tried every set of the values
+Over the 205, `$` locals fall from 2,696 to 2,643 and lines from 16,423 to 16,370. A first version tried every set of the values
 but one where all at once was refused, and the lock check took 52 minutes. With one check a
 function it takes 20m05s, against 18m28s without the pass.
 

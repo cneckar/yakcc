@@ -6549,7 +6549,7 @@
       "licence": "MIT",
       "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
       "lock": {
-        "sha256": "88a07c576e6a77fb4ecf5ba381c6d3dc1ab5fbcd9fe52939be3629c96b6e6e0d",
+        "sha256": "1f206eaebb852fbe05cd216d9679b6b80bc84fc7b7d2ad11e66e03e5033b3141",
         "roots": [
           {
             "root": "@remix-run/route-pattern/src/lib/match/program.ts#decodePercentChunk",
@@ -6581,7 +6581,7 @@
       "licence": "MIT",
       "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
       "lock": {
-        "sha256": "f5758bbab9ef9d42dec49a0495cede79794210f1ab9f63545dbe66381e56def3",
+        "sha256": "fd2fcb358d6e3f9e67712e9219996f8f59dc4f426977cecf59ce6c536d087330",
         "roots": [
           {
             "root": "@remix-run/route-pattern/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
@@ -6712,7 +6712,7 @@
       "licence": "MIT",
       "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
       "lock": {
-        "sha256": "d04be2bf15ffc28689a20f4b11d59a0ebcf9d1a46c8a9b4ec4141ed452db8cf2",
+        "sha256": "7d14e6f46bc573b56a2609b763859f28b9f92cfc95dba23d06d1ac908b1fbae7",
         "roots": [
           {
             "root": "@remix-run/route-pattern/src/lib/route-pattern/split.ts#split",
