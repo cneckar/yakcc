@@ -277,6 +277,25 @@ function namedOnce(code: string): string {
     // `let $vN;` assigned once where it is first read (`($vN = E) >>> 24`, the inliner's
     // valueRuns): named as `const $vN = E` is.
     const assignedOnce = (d: ts.VariableDeclaration): ts.Expression | undefined => {
+      // A `let` given a value and then only updated (`x ^= x >>> 13`, xxh32's `hash`): named by
+      // the value it starts with.
+      if (d.initializer !== undefined && ts.isIdentifier(d.name)) {
+        const updates = (byText.get(d.name.text) ?? []).filter(
+          (id) =>
+            id !== d.name &&
+            ((ts.isBinaryExpression(id.parent) &&
+              id.parent.left === id &&
+              id.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+              id.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment) ||
+              ts.isPrefixUnaryExpression(id.parent) ||
+              ts.isPostfixUnaryExpression(id.parent)),
+        );
+        const compound = (id: ts.Identifier) =>
+          ts.isBinaryExpression(id.parent) &&
+          id.parent.operatorToken.kind >= ts.SyntaxKind.FirstCompoundAssignment &&
+          id.parent.operatorToken.kind <= ts.SyntaxKind.LastCompoundAssignment;
+        return updates.length > 0 && updates.every(compound) ? d.initializer : undefined;
+      }
       if (d.initializer !== undefined || !ts.isIdentifier(d.name)) return undefined;
       if (!ts.isVariableDeclarationList(d.parent) || (d.parent.flags & ts.NodeFlags.Let) === 0)
         return undefined;

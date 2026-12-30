@@ -543,6 +543,27 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(run(out, [["a", "b"]])).toEqual(run(code, [["a", "b"]]));
   });
 
+  it("writes a postfix update written back to its name first as one (crc32's `k--`)", () => {
+    const code = [
+      "function f(c) {",
+      "  let $n2_v44$ = 8;",
+      "  for (;;) {",
+      "    const $n2_v43 = -(-$n2_v44$);",
+      "    $n2_v44$ = $n2_v43;",
+      "    $n2_v44$--;",
+      "    if (!$n2_v43) break;",
+      "    c = (c & 1) ? (3988292384 ^ (c >>> 1)) : (c >>> 1);",
+      "  }",
+      "  return [c, $n2_v44$];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toContain("if (!($n2_v44$--)) break;");
+    expect(out, out).not.toContain("-(-");
+    expect(run(out, [5])).toEqual(run(code, [5]));
+  });
+
   it("writes a do-while the lift carried with a flag as one (@orcish/dag's recordSCC)", () => {
     const source =
       "function f(stack, root) { const scc = []; let w; do { w = stack.pop(); scc.push(w); } while (w !== root); return scc; }";
@@ -748,6 +769,467 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     for (const a of [
       [0, true],
       [1, false],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a select the function first makes of a `= undefined` parameter as its default (fnv1a's h = hash.BASE)", () => {
+    const code = [
+      "function f(s, h = undefined) {",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  const l = s.length;",
+      "  let $v24 = $v35;",
+      "  for (let i = 0; i < l; i++) {",
+      "    const $v9 = s.charCodeAt(i);",
+      "    $v24 ^= $v9;",
+      "  }",
+      "  return $v24 >>> 0;",
+      "}",
+      "f.BASE = 7;",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/function f\(s, h = f\.BASE\)/);
+    // A compound assignment evaluates its value each time: the value is written in.
+    expect(out, out).toMatch(/\bh \^= s\.charCodeAt\(i\);/);
+    expect(out, out).not.toMatch(/\$v(35|24|9)\b/);
+    const runF = (t: string, a: unknown[]) => new Function(`${t}; return f;`)()(...a) as unknown;
+    for (const a of [["abc"], ["abc", 3], [""]]) expect(runF(out, a)).toEqual(runF(code, a));
+  });
+
+  it("keeps a select of a parameter that something else reads, and a select that is not first", () => {
+    const reread = [
+      "function f(s, h = undefined) {",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  return [$v35, h];",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(reread)).toMatch(/h = undefined/);
+    const later = [
+      "function f(s, h = undefined) {",
+      "  g(s);",
+      "  const $v35 = (undefined === h) ? f.BASE : h;",
+      "  return $v35;",
+      "}",
+      "",
+    ].join("\n");
+    expect(inlineSingleUse(later)).toMatch(/h = undefined/);
+  });
+
+  it("writes an arm that declares `length` as early returns though `.length` is read outside it (xxh32Update)", () => {
+    const code = [
+      "function f(state, bytes) {",
+      "  const count = bytes.length;",
+      "  let $v68$ = state;",
+      "  if (count === 0) {",
+      "  } else {",
+      "    const length = state.length + count;",
+      "    $v68$ = { length: length };",
+      "  }",
+      "  return $v68$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/if \(count === 0\) \{\n\s+return state;\n\s+\}/);
+    expect(out, out).not.toMatch(/\$v68\$/);
+    for (const a of [
+      [{ length: 2 }, [1, 2]],
+      [{ length: 2 }, []],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes copies of one object as the object, under the source's name (@tinyhttp/cookie's parse)", () => {
+    const code = [
+      "function f(pairs) {",
+      "  let $v14 = ({});",
+      "  for (const pair of pairs) {",
+      "    const key = pair[0];",
+      "    let obj$ = $v14;",
+      "    if ($v14[key] == null) {",
+      "      let $v48$ = $v14;",
+      "      $v48$[key] = pair[1];",
+      "      obj$ = $v48$;",
+      "    }",
+      "    const obj = obj$;",
+      "    $v14 = obj;",
+      "  }",
+      "  return $v14;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/const obj = \(\{\}\);/);
+    expect(out, out).toMatch(/obj\[key\] = pair\[1\];/);
+    expect(out, out).not.toMatch(/\$v(14|48)|obj\$/);
+    const pairs = [
+      ["a", 1],
+      ["b", 2],
+      ["a", 3],
+    ];
+    expect(run(out, [pairs])).toEqual(run(code, [pairs]));
+  });
+
+  it("keeps copies one of which is assigned another value", () => {
+    const code = [
+      "function f(pairs) {",
+      "  let $v14 = ({});",
+      "  let obj$ = $v14;",
+      "  if (pairs.length > 1) {",
+      "    obj$ = [];",
+      "  }",
+      "  obj$[0] = 1;",
+      "  return [$v14, obj$];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/obj\$/);
+    for (const a of [[[1]], [[1, 2]]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a default the body binds to a const and selects later as the parameter's (parse's options)", () => {
+    const code = [
+      "function f(str, options = undefined) {",
+      '  const pairs = str.split(",");',
+      "  const $v15 = { decode: decodeURIComponent };",
+      "  const $v39 = (undefined === options) ? $v15 : options;",
+      "  return [$v39.decode(pairs[0]), $v39.decode(pairs[1])];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/options = \{ decode: decodeURIComponent \}/);
+    expect(out, out).not.toMatch(/\$v(15|39)/);
+    for (const a of [["a%20,b"], ["a,b", { decode: (x: string) => x.toUpperCase() }]])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a join only written back to a name as that name (@tinyhttp/cookie's sameSite)", () => {
+    const code = [
+      "function f(s, sameSite) {",
+      "  let str = s;",
+      "  if (sameSite) {",
+      "    let $v81$;",
+      '    if ((true === sameSite) || ("strict" === sameSite)) {',
+      "      let $v36$ = str;",
+      '      $v36$ += "; SameSite=Strict";',
+      "      $v81$ = $v36$;",
+      '    } else if ("lax" === sameSite) {',
+      "      let $v5$ = str;",
+      '      $v5$ += "; SameSite=Lax";',
+      "      $v81$ = $v5$;",
+      "    } else {",
+      "      let $v8$ = undefined;",
+      '      if ("none" === sameSite) {',
+      "        let $v26$ = str;",
+      '        $v26$ += "; SameSite=None";',
+      "        $v8$ = $v26$;",
+      "      } else {",
+      '        throw new TypeError("option sameSite is invalid");',
+      "      }",
+      "      $v81$ = $v8$;",
+      "    }",
+      "    str = $v81$;",
+      "  }",
+      "  return str;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(81|36|5|8|26)\$/);
+    expect(out, out).toContain('str += "; SameSite=Lax";');
+    for (const a of [
+      ["a=b", "lax"],
+      ["a=b", true],
+      ["a=b", "none"],
+      ["a=b", undefined],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+    expect(() => run(out, ["a", "x"])).toThrow("option sameSite is invalid");
+  });
+
+  it("writes a carry its next value where it is made (fnv1a-64's lanes)", () => {
+    const code = [
+      "function f(str) {",
+      "  const len = str.length;",
+      "  let i = 0;",
+      "  let $v55 = 0;",
+      "  let $v40 = 8997;",
+      "  let $v42 = 0;",
+      "  let v1 = 33826;",
+      "  while (i < len) {",
+      "    const $v17 = -(-i);",
+      "    let v0$ = $v40;",
+      "    v0$ ^= str.charCodeAt($v17);",
+      "    const v0 = v0$;",
+      "    let $v13$ = $v17;",
+      "    $v13$++;",
+      "    let t1 = 435 * v1;",
+      "    const t0 = v0 * 435;",
+      "    t1 += t0 >>> 16;",
+      "    const $v56 = t0 & 65535;",
+      "    const $v51 = t1 & 65535;",
+      "    i = $v13$;",
+      "    $v55 = t0;",
+      "    $v40 = $v56;",
+      "    $v42 = t1;",
+      "    v1 = $v51;",
+      "  }",
+      "  return [v1, $v40];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(55|42|51|13)\b/);
+    expect(out, out).toContain("t0 = v0 * 435;");
+    expect(out, out).toContain("v1 = t1 & 65535;");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    for (const a of [["abc"], [""], ["héllo wörld"]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a carry its next value through a named copy (fnv1a-64's t1)", () => {
+    const code = [
+      "function f(str) {",
+      "  let i = 0;",
+      "  let $v42 = 0;",
+      "  let v1 = 33826;",
+      "  while (i < str.length) {",
+      "    const t0 = str.charCodeAt(i) * 435;",
+      "    const t1 = 435 * v1;",
+      "    let $v61$ = t1;",
+      "    $v61$ += t0 >>> 16;",
+      "    v1 = $v61$ & 65535;",
+      "    i = i + 1;",
+      "    $v42 = $v61$;",
+      "  }",
+      "  return [v1, $v42];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(42|61)/);
+    expect(out, out).toContain("t1 += t0 >>> 16;");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    for (const a of [["abc"], [""]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a carry's write-back where the carry is read after its next value is made", () => {
+    const code = [
+      "function f(xs) {",
+      "  let s = 0;",
+      "  let $v3 = 1;",
+      "  for (const x of xs) {",
+      "    const c = x + $v3;",
+      "    s = s + $v3;",
+      "    $v3 = c;",
+      "  }",
+      "  return [s, $v3];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/s = s \+ \$v3;|s \+= \$v3;/);
+    expect(run(out, [[1, 2, 3]])).toEqual(run(code, [[1, 2, 3]]));
+  });
+
+  it("leaves out a let nothing reads (@orcish/dag's kahn)", () => {
+    const code = [
+      "function f(m) {",
+      "  let $v69;",
+      "  const r = [];",
+      "  for (const [id, deg] of m) {",
+      "    if (deg > 0) {",
+      "      r.push(id);",
+      "    }",
+      "  }",
+      "  return r;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toContain("$v69");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+    const m = new Map([
+      ["a", 0],
+      ["b", 2],
+    ]);
+    expect(run(out, [m])).toEqual(run(code, [m]));
+  });
+
+  it("writes a loop that tests its condition first thing as a while on it (@statewalker's commonPrefix)", () => {
+    const code = [
+      "function f(strings, prefix) {",
+      "  for (let i = 1; i < strings.length; i++) {",
+      "    while (true) {",
+      "      const $v19$ = prefix && !(strings[i]?.startsWith(prefix));",
+      "      if (!$v19$) break;",
+      "      const trimmed = prefix.slice(0, -1);",
+      "      prefix = trimmed.slice(0, 1 + trimmed.lastIndexOf('/'));",
+      "    }",
+      "  }",
+      "  return prefix;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v19\$|while \(true\)/);
+    expect(out, out).toContain("while (prefix && !(strings[i]?.startsWith(prefix))) {");
+    for (const a of [
+      [["a/b/c", "a/b/d"], "a/b/"],
+      [["x/y", "z"], "x/"],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("takes a for-of value apart in the loop's head (@statewalker's formatModulesMap)", () => {
+    const code = [
+      "function f(m) {",
+      "  const out = [];",
+      "  for (const $v127 of Object.entries(m)) {",
+      "    const [$v61$, uri] = $v127;",
+      "    out.push({ name: $v61$, uri: uri });",
+      "  }",
+      "  const group = {};",
+      "  for (const $v76 of out) {",
+      "    const name = $v76.name;",
+      "    const uri2 = $v76.uri;",
+      "    group[name] = uri2.slice(1);",
+      "  }",
+      "  return group;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(127|61|76)/);
+    expect(out, out).toContain("for (const [name, uri] of Object.entries(m)) {");
+    expect(out, out).toContain("out.push({ name, uri: uri });");
+    expect(out, out).toContain("for (const { name, uri: uri2 } of out) {");
+    for (const a of [[{ a: "xy", b: "zw" }], [{}]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a for-of value read after it is taken apart", () => {
+    const code = [
+      "function f(m) {",
+      "  const out = [];",
+      "  for (const $v76 of m) {",
+      "    const name = $v76.name;",
+      "    out.push(name, $v76);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toContain("for (const $v76 of m) {");
+  });
+
+  it("writes a function used in one arm of a choice in that arm (tslib's __createBinding)", () => {
+    const code = [
+      "let __setModuleDefault;",
+      "{",
+      "  const $v0 = (0, function (o, v) {",
+      '    o["default"] = v;',
+      "  });",
+      "  const $v3 = (0, function (o, v) {",
+      '    Object.defineProperty(o, "default", { enumerable: true, value: v });',
+      "  });",
+      "  __setModuleDefault = Object.create ? $v3 : $v0;",
+      "}",
+      "export { __setModuleDefault };",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v[03]/);
+    expect(out, out).toMatch(/__setModuleDefault = Object\.create \? function \(o, v\) \{/);
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+  });
+
+  it("writes a named value written back to a `$` let as the let's own name (@sindresorhus/fnv1a's hash = BigInt.asUintN(…))", () => {
+    const code = [
+      "function f(a, size, prime) {",
+      "  let $v17 = 7n;",
+      "  for (let index = 0; index < a.length; index++) {",
+      "    let $v18$ = $v17;",
+      "    $v18$ ^= BigInt(a[index]);",
+      "    const hash = BigInt.asUintN(size, $v18$ * prime);",
+      "    $v17 = hash;",
+      "  }",
+      "  return $v17;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v1[78]/);
+    expect(out, out).toMatch(/\bhash \^= BigInt\(a\[index\]\);/);
+    expect(out, out).toMatch(/\bhash = BigInt\.asUintN\(size, hash \* prime\);/);
+    for (const a of [
+      [[1, 2, 3], 32, 16777619n],
+      [[], 64, 3n],
+    ])
+      expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("writes a const copied to be updated at once as the update of a let (xxh32's h ^= h >>> 13)", () => {
+    const code = [
+      "function f(h) {",
+      "  const $v8 = Math.imul(h, 3);",
+      "  let $v71$ = $v8;",
+      "  $v71$ ^= $v8 >>> 13;",
+      "  return $v71$ >>> 0;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v71\$/);
+    expect(out, out).toMatch(/let \$v8 = Math\.imul\(h, 3\);\n\s+\$v8 \^= \$v8 >>> 13;/);
+    for (const a of [[7], [-123456789]]) expect(run(out, a)).toEqual(run(code, a));
+  });
+
+  it("keeps a named value written back where its name is read again", () => {
+    const code = [
+      "function f(a) {",
+      "  let $v17 = 1;",
+      "  for (let i = 0; i < a.length; i++) {",
+      "    const hash = $v17 * a[i];",
+      "    $v17 = hash;",
+      "    a[i] = hash;",
+      "  }",
+      "  return $v17;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).toMatch(/\$v17/);
+    expect(run(out, [[2, 3]])).toEqual(run(code, [[2, 3]]));
+  });
+
+  it("writes a loop's updates through a chain of copies on the carried name (fnv1a's h ^= …; h += …)", () => {
+    const code = [
+      "function f(s, h) {",
+      "  let $v24 = h;",
+      "  for (let i = 0; i < s.length; i++) {",
+      "    const $v9 = s.charCodeAt(i);",
+      "    let $v31$ = $v24;",
+      "    $v31$ ^= $v9;",
+      "    const $v16 = ($v31$ << 24) + ($v31$ << 8);",
+      "    let $v27$ = $v31$;",
+      "    $v27$ += $v16;",
+      "    $v24 = $v27$;",
+      "  }",
+      "  return $v24 >>> 0;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/\$v(31|27)\$/);
+    expect(out, out).toMatch(/\bh \^= /);
+    expect(out, out).toMatch(/\bh \+= /);
+    for (const a of [
+      ["abc", 7],
+      ["", 1],
     ])
       expect(run(out, a)).toEqual(run(code, a));
   });

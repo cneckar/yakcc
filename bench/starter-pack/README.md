@@ -2403,6 +2403,37 @@ of it, the shave its locks come from since `fresh-stores` (#2820). `readable.jso
 them from a shave made before it. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
 and `xxh64Pair` (634 to 679), both stopped at the budget.
 
+**Loops, copies and defaults are written as the source writes them (12-29, the second step of
+the third read).** The second step takes the next constructs by the files they clear:
+- a loop's chain of copies of a carried value is written as updates on its name (`h ^= …; h += …`);
+- a loop's carry is written its next value where that value is made, and written back anywhere in
+  the loop, through a named copy too;
+- a loop that tests its condition first thing is a `while` on it;
+- a for-of value the body only takes apart is taken apart in the loop's head;
+- a parameter's default the function selects first is written as the parameter's own;
+- copies of one object are written as the object;
+- a named value written back to a `$` let gives the let its name;
+- a function used in one arm of a choice is written in that arm;
+- a name the source gives the values of two loops or arms that do not see each other is written
+  for each;
+- a `let` nothing reads is left out;
+- a postfix update written back to its name first is written as one (crc32's `k--`).
+
+Each rewrite is kept only where the function lifts to the same graph. The bar, stated on #2348
+beforehand, was the instrument at 51 or under. Measured on the 205 roots after the refill (#2854),
+with react-native-uuid from a fresh shave as admitted.json records it: 74 locks move, all 205 still
+strict-ok, and the instrument goes from 59 files to 47, the 8 replays among them. Against the loops'
+and joins' change before it:
+- `$` locals fall from 3,113 to 2,696, locals from 5,801 to 5,412, lines from 16,898 to 16,423, and
+  `0 as any` from 14 to 6.
+- No row's lines rise by 5%. Six rise:
+  - cidr-regex's three roots, @justrelate/slugify and @justwant/cookie's `defineCookie` by a line or
+    two. In each, a value takes the source's own name through a join (`body`, `low`), where the
+    emitter had reassigned another name.
+  - diff's `applyPatches` (1,559 to 1,609 lines), which stops at the readable budget at a
+    different point.
+- Its passes stop at the readable budget too; validator's `csCzCheck` is 1.14 times main's.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
