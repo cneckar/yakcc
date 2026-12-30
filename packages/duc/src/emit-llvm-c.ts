@@ -1035,7 +1035,8 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
       ["Math", "Number", "Infinity", "NaN", "Error"].includes(sym)
     )
       platform.set(v, sym);
-    else if (n.diamond?.reason === "free-identifier" && MACHINE[sym] !== undefined)
+    // (Its own entries: a C function named `constructor` is no machine external, #1667.)
+    else if (n.diamond?.reason === "free-identifier" && Object.hasOwn(MACHINE, sym))
       machine.set(v, sym);
     else if (n.diamond?.reason === "free-identifier" && atom.calls?.externals?.[sym] !== undefined)
       externOf.set(v, { name: sym, sig: atom.calls.externals[sym] as CSignature });
@@ -2674,14 +2675,21 @@ function lowerAtom(name: string, atom: RaisedCAtom, shared: Shared): Lowered {
     const variadic = sig.spelled.includes("...");
     let callee = c.name;
     let list: string | undefined;
-    const counted = c.name === undefined ? undefined : C_VA_COUNTED[c.name];
+    // (Their own entries: a C function named `constructor` has neither, #1667.)
+    const counted =
+      c.name === undefined || !Object.hasOwn(C_VA_COUNTED, c.name)
+        ? undefined
+        : C_VA_COUNTED[c.name];
     if (variadic && counted !== undefined) {
       if (args.length !== sig.params.length + 1)
         throw new CLoweringError(`a call of ${sig.spelled} with ${args.length} arguments`);
       if (constantNumber(args[counted] as ValueId) !== 0)
         throw new CLoweringError(`a call of ${c.name} with variable arguments it counts`);
     } else if (variadic) {
-      const form = c.name === undefined ? undefined : C_VA_LIST_FORMS[c.name];
+      const form =
+        c.name === undefined || !Object.hasOwn(C_VA_LIST_FORMS, c.name)
+          ? undefined
+          : C_VA_LIST_FORMS[c.name];
       if (form === undefined)
         throw new CLoweringError(
           `a variadic call of ${c.name ?? "a pointer"} (${sig.spelled}), which has no va_list form`,

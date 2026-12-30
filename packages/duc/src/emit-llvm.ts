@@ -75,6 +75,11 @@ const MATH_CONSTANTS: Readonly<Record<string, number>> = {
   SQRT2: Math.SQRT2,
   SQRT1_2: Math.SQRT1_2,
 };
+
+/** A table's own entry for a name from the source: `toString` or `__proto__` finds nothing (#1667). */
+function own<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
 const APPROXIMATED = new Set([
   "exp",
   "expm1",
@@ -228,7 +233,7 @@ export function emitLlvm(input: DucGraph, signature: NativeSignature, symbol = "
     if (p?.kind === "param-source") return paramTypes[paramIndex(p.label)] as LType;
     if (p?.kind === "literal-source")
       return p.label === "true" || p.label === "false" ? "i1" : "double";
-    if (MATH_CONSTANTS[mathMember.get(v) ?? ""] !== undefined) return "double";
+    if (own(MATH_CONSTANTS, mathMember.get(v) ?? "") !== undefined) return "double";
     const t = known.get(v);
     if (t === undefined) throw new LlvmEmitError(`value ${v} is used before it is computed`);
     return t;
@@ -237,7 +242,7 @@ export function emitLlvm(input: DucGraph, signature: NativeSignature, symbol = "
   /** A value as an operand: a constant, or a load of its slot. */
   const operand = (v0: ValueId): { t: LType; r: string } => {
     const v = resolve(v0);
-    const constant = MATH_CONSTANTS[mathMember.get(v) ?? ""];
+    const constant = own(MATH_CONSTANTS, mathMember.get(v) ?? "");
     if (constant !== undefined) return { t: "double", r: doubleConstant(constant) };
     const p = producer.get(v);
     if (p?.kind === "literal-source") {
@@ -332,15 +337,15 @@ export function emitLlvm(input: DucGraph, signature: NativeSignature, symbol = "
     if (n.kind !== "op") throw new LlvmEmitError(`a ${n.kind} node is not in the subset`);
     if (mathMember.has(out)) {
       const name = mathMember.get(out) as string;
-      if (MATH_CONSTANTS[name] === undefined && !called.has(out))
+      if (own(MATH_CONSTANTS, name) === undefined && !called.has(out))
         throw new LlvmEmitError(`Math.${name} is not a constant or a called function`);
       return;
     }
     if (lbl === "CallExpression" && mathMember.has(resolve(ins[0] as ValueId))) {
       const name = mathMember.get(resolve(ins[0] as ValueId)) as string;
       const args = ins.slice(1);
-      if (NATIVE_MATH[name] !== undefined && args.length === 1) {
-        set(out, "double", call(NATIVE_MATH[name] as string, [number(args[0] as ValueId)]));
+      if (own(NATIVE_MATH, name) !== undefined && args.length === 1) {
+        set(out, "double", call(own(NATIVE_MATH, name) as string, [number(args[0] as ValueId)]));
       } else if ((name === "min" || name === "max") && args.length >= 1) {
         let acc = number(args[0] as ValueId);
         for (const a of args.slice(1)) acc = minMax(name, acc, number(a));

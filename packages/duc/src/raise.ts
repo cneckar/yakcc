@@ -379,10 +379,13 @@ function result(
   const externals = [...new Set(functions.flatMap((f) => f.links))]
     .filter((x) => !unit.has(x))
     .sort();
-  const externalSignatures: Record<string, CSignature> = {};
+  // (By a Map: an external named `toString` or `__proto__` is a C function's name, not the record's
+  // prototype, #1667.)
+  const signatureOf = new Map<string, CSignature>();
   for (const f of functions)
     for (const [n, sig] of Object.entries(f.calls?.externals ?? {}))
-      if (!unit.has(n) && externalSignatures[n] === undefined) externalSignatures[n] = sig;
+      if (!unit.has(n) && !signatureOf.has(n)) signatureOf.set(n, sig);
+  const externalSignatures: Record<string, CSignature> = Object.fromEntries(signatureOf);
   const ownSet = new Set(own);
   return {
     language,
