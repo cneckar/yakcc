@@ -2410,11 +2410,11 @@ the third read).** The second step takes the next constructs by the files they c
 - a postfix update written back to its name first is written as one (crc32's `k--`).
 
 Each rewrite is kept only where the function lifts to the same graph. The bar, stated on #2348
-beforehand, was the instrument at 51 or under. Measured on the 195 roots left after `@nodii/retry`
-was dropped, with react-native-uuid from a fresh shave as admitted.json records it: 72 locks move,
-all 195 still strict-ok, and the instrument goes from 56 files to 44, the 8 replays among them.
-Against the loops' and joins' change before it:
-- `$` locals fall from 3,108 to 2,685, locals from 5,788 to 5,394, lines from 16,691 to 16,205, and
+beforehand, was the instrument at 51 or under. Measured on the 205 roots after the refill (#2854),
+with react-native-uuid from a fresh shave as admitted.json records it: 74 locks move, all 205 still
+strict-ok, and the instrument goes from 59 files to 47, the 8 replays among them. Against the loops'
+and joins' change before it:
+- `$` locals fall from 3,113 to 2,696, locals from 5,801 to 5,412, lines from 16,898 to 16,423, and
   `0 as any` from 14 to 6.
 - No row's lines rise by 5%. Six rise:
   - cidr-regex's three roots, @justrelate/slugify and @justwant/cookie's `defineCookie` by a line or
