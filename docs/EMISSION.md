@@ -427,7 +427,14 @@ SQLite.
   (`statementsLiftBack`): the written text, each stored function written with no parameters and an empty body (each is
   checked on its own) and its types erased by TypeScript's transpiler (`--strict`'s annotations are types only), lifted as one atom, gives the graph the emitter's text so read gives. A function the emitter writes inside a module's loader function (a module not written flat) is found where it is declared there, the one declaration of its name. The
   emitter writes those statements from the stored ones; this check shows the readable rewrites
-  change none of them. Read as one atom, a module binding another statement writes is a cell, which
+  change none of them. A function bound to a `const` that reads that binding in its body is read,
+  for this check only, as reading it once when its body starts, which is how the emitter writes the
+  function's capture of its own binding (`selfReadsAtEntry`): the readable text, like the source,
+  reads it where it calls it, and inside a closure the lift reads the binding the closure captures
+  rather than its value. Both are the same program, since evaluating `const f = <function>` creates
+  the function without running it and then binds `f`, which nothing changes after. That takes
+  deep-object-diff's `addedDiff`, `deletedDiff` and `updatedDiff`, which call themselves from the
+  callback they pass to `reduce`, back readable. Read as one atom, a module binding another statement writes is a cell, which
   is stricter than the shave, which lifts each module statement alone. So where that reading
   differs, the statements are read as the shave read them: each one alone (a module's block read as
   its own statements), what it reads of another statement a free name. The statements both texts
