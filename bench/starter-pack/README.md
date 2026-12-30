@@ -2387,8 +2387,10 @@ their rewrites, and keep what they have (the steward's order, #1667 12-29 18:45)
 change made validator's `csCzCheck` 1.6 times main's; with it, 1.16 times. Four pinned roots reach
 the budget, and their locks move: pure-xxhash's `xxh64` (155 s to 49 s) and `xxh64Pair`, diff's
 `applyPatches` and glob-to-regex's `toRegex`. Over the 205 roots after the refill (#2854), against
-main: 83 locks move, `$` locals 3,546 to 3,132, locals 6,268 to 5,832, lines 17,569 to 16,943; the
-instrument reads 59 of 205. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
+main: 83 locks move, `$` locals 3,527 to 3,113, locals 6,237 to 5,801, lines 17,524 to 16,898; the
+instrument reads 59 of 205. react-native-uuid's 12 rows are measured, on both sides, on a fresh shave
+of it, the shave its locks come from since `fresh-stores` (#2820). `readable.json` had recorded 8 of
+them from a shave made before it. A miss against the bar of no row rising 5%: `xxh64` (631 to 679 lines)
 and `xxh64Pair` (634 to 679), both stopped at the budget.
 
 ## Recall by a description (#1309)
