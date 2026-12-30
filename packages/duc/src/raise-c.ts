@@ -877,6 +877,12 @@ export function indexUnit(clang: string, args: readonly string[], file: string):
   return made({ fd }, undefined, stamp);
 }
 
+/** A table's own entry for a name from the source: a type or function named `toString` or
+ * `__proto__` finds nothing, as any name the table lacks (#1667). */
+function ownEntry<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
 /** Itanium's mangling of C++'s fundamental types, as clang spells them (a type_info's name). */
 const FUNDAMENTAL_MANGLING: Readonly<Record<string, string>> = {
   void: "v",
@@ -2478,7 +2484,7 @@ function parseType(spelled: string, depth = 0): CType {
       throw e;
     }
   }
-  const builtin = BUILTIN[raw];
+  const builtin = ownEntry(BUILTIN, raw);
   // (ILP32: a long is 4 bytes, as a pointer is; a long long is still 8.)
   if (unitPointer32 && builtin !== undefined && /^(?:signed |unsigned )?long(?: int)?$/.test(raw))
     return { k: builtin.k === "u64" ? "u32" : "i32" };
@@ -2559,7 +2565,7 @@ function parseType(spelled: string, depth = 0): CType {
   if (/^[A-Za-z_][\w:]*::\w+$/.test(raw))
     for (const tag of ["class", "struct", "union"])
       if (unitLayout(`${tag} ${raw}`) !== undefined) return { k: "rec", name: `${tag} ${raw}` };
-  const named = unitTypedef(raw) ?? LP64_TYPEDEFS[raw];
+  const named = unitTypedef(raw) ?? ownEntry(LP64_TYPEDEFS, raw);
   if (named !== undefined) return parseType(named, depth + 1);
   // A C++ class by its name alone (`yk::Point`): a record clang laid out.
   for (const tag of ["struct", "class", "union"])
@@ -3186,7 +3192,8 @@ const ident = (name: string): string => {
   const op = /^operator\s*(.*)$/.exec(name);
   if (op !== null) {
     const spelled =
-      OPERATOR_NAMES[(op[1] as string).trim()] ?? OPERATOR_NAMES[` ${(op[1] as string).trim()}`];
+      ownEntry(OPERATOR_NAMES, (op[1] as string).trim()) ??
+      ownEntry(OPERATOR_NAMES, ` ${(op[1] as string).trim()}`);
     if (spelled !== undefined) return `operator_${spelled}`;
   }
   const bare = name.split("::").pop() ?? name;
@@ -6592,13 +6599,15 @@ function raiseBody(
         }
         // The checked arithmetic builtins: the exact result (as a bigint), stored at the third
         // argument in its type, and whether that changed it.
-        const checked = (
+        // (Its own entries: a C function named `valueOf` is no builtin, #1667.)
+        const checked = ownEntry<string>(
           {
             __builtin_add_overflow: "+",
             __builtin_sub_overflow: "-",
             __builtin_mul_overflow: "*",
-          } as Record<string, string | undefined>
-        )[name.replace(/^__builtin_[su](add|sub|mul)l{0,2}_overflow$/, "__builtin_$1_overflow")];
+          },
+          name.replace(/^__builtin_[su](add|sub|mul)l{0,2}_overflow$/, "__builtin_$1_overflow"),
+        );
         if (name === "__builtin_trap")
           throw new RaiseCError("__builtin_trap() in an expression (only its statement is raised)");
         if (checked !== undefined && kids.length === 4) {
@@ -10912,7 +10921,7 @@ function shaveUnit(
         const inner = mangle(x.slice(0, -1), false);
         return inner === undefined ? undefined : `${prefix}P${inner}`;
       }
-      const fundamental = FUNDAMENTAL_MANGLING[x.replace(/\s+/g, " ")];
+      const fundamental = ownEntry(FUNDAMENTAL_MANGLING, x.replace(/\s+/g, " "));
       if (fundamental !== undefined) return `${prefix}${fundamental}`;
       let of: CType;
       try {
