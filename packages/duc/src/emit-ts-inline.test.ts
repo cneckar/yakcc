@@ -2072,3 +2072,47 @@ describe("valuesWrittenIn (#2348, format-duration's parseMs)", () => {
     expect(() => liftBack(out, calledStored)).not.toThrow();
   });
 });
+
+describe("a postfix update whose copy carries on, written on its name (#1309)", () => {
+  const source =
+    "export function f(s, v) { let o = 0; for (const c of v) { s[o++] = c; s[o++] = c >> 8; s[o++] = c >> 16; } return o; }";
+
+  it("a chain of them is written `s[o++] = …` with no copy, and computes the same", () => {
+    const code = inlined(source);
+    expect(code).not.toContain("-(-");
+    expect(code.match(/\[\$v\d+\$?\+\+\] = /g)).toHaveLength(3);
+    const a: number[] = [];
+    const b: number[] = [];
+    expect(run(code, [a, [0x10203, 0x40506]])).toBe(runSource(source, [b, [0x10203, 0x40506]]));
+    expect(a).toEqual(b);
+  });
+
+  it("the update written back after the value's reads is written `xs[i++]` (fnv1a, dag)", () => {
+    const src =
+      "export function f(q) { let head = 0; let s = 0; while (head < q.length) { const cur = q[head++]; s = s + cur; } return s; }";
+    const code = inlined(src);
+    expect(code).not.toContain("-(-");
+    expect(code).toMatch(/\[head\+\+\]|\[\$v\d+\$?\+\+\]/);
+    expect(run(code, [[1, 2, 3]])).toBe(6);
+  });
+
+  it("a later read of the name that wants its old value keeps the copy", () => {
+    const text = [
+      "export function f(s) {",
+      "  let o = 0;",
+      "  const i = -(-o);",
+      "  let t$ = i;",
+      "  t$++;",
+      "  s[i] = o;",
+      "  return t$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(text);
+    expect(out).not.toMatch(/= o\+\+/);
+    const a: number[] = [];
+    const b: number[] = [];
+    expect(run(out, [a])).toBe(run(text, [b]));
+    expect(a).toEqual(b);
+  });
+});
