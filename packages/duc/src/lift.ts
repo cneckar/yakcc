@@ -39,7 +39,7 @@ import {
 } from "ts-morph";
 import { KNOWN_PRIMITIVES } from "./base-set.js";
 import { canonicalizeGraph } from "./canonical.js";
-import { constAssigned } from "./const-assign.js";
+import { constAssigned, deadZoneReference } from "./const-assign.js";
 import { isHeapLabel, mayCallUserCode, primitiveLiteral, primitiveResult } from "./heap-labels.js";
 import { normalizeLiteral } from "./literal.js";
 import { mathOperation } from "./operations.js";
@@ -178,6 +178,13 @@ function liftAtomUncached(source: string, options: LiftOptions): DucGraph {
   if (constant !== undefined)
     throw new DucLiftError(`assignment to the constant ${constant}, which throws where it runs`, [
       `${constant} is declared const (or imported) and assigned`,
+    ]);
+  // A `let`, `const` or class read before its declaration has run throws there: refused, not read
+  // as the outer binding of the same name (#2895).
+  const early = deadZoneReference(parsed.file);
+  if (early !== undefined)
+    throw new DucLiftError(`${early} is read before its declaration, which throws where it runs`, [
+      `${early} is a let, const or class referred to in its temporal dead zone`,
     ]);
   const file = normalizeJumps(parsed.file);
   // Names a target provides are platform primitives (D5); which target is checked by the closure check.
