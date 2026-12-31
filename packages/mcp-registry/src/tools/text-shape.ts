@@ -6,9 +6,10 @@
 // The rule is the instrument's (bench/starter-pack/readable.mjs, `measure`), on the same text it
 // measures, the one a fetch writes: a variable declared under a name that begins with `$` is an
 // emitter's name, and more than three of them in the file, or a module replayed whole (a
-// `module_<12 hex>` variable), is machine-shaped.
+// `module_<12 hex>` variable), is machine-shaped. TypeScript comes from ts-morph, as in duc: the
+// published CLI carries ts-morph, and `typescript` only as a development dependency.
 
-import ts from "typescript";
+import { ts } from "ts-morph";
 
 /** More generated names than this in a file is machine-shaped (the steward, 14:26). */
 export const GENERATED_NAMES_ALLOWED = 3;
