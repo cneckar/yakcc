@@ -86,6 +86,7 @@ import {
   bindingCall,
   bindingsFromSource,
 } from "./bindings.js";
+import { machineShapedLine, textShape } from "./text-shape.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
 import { endedPastCap, forkCapped, unrefChild } from "./worker-cap.js";
@@ -4050,13 +4051,17 @@ export function makeFindModulesTool(
           // #1667 12-27 08:00: `~27 lines` for a fetch that wrote 4,207).
           const writes = new Map<string, number>();
           const upTo = new Map<string, number>();
+          const shapes = new Map<string, string>();
           for (const h of shownHits) {
             const bundle =
               deps.bundleIfReady !== undefined
                 ? deps.bundleIfReady(h.entry)
                 : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
-            if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
-            else {
+            if (typeof bundle === "string") {
+              writes.set(h.entry.id, bundle.split("\n").length);
+              const line = machineShapedLine(textShape(bundle));
+              if (line !== undefined) shapes.set(h.entry.id, line);
+            } else {
               const raw = deps.emittedIfReady?.(h.entry);
               if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
             }
@@ -4069,6 +4074,7 @@ export function makeFindModulesTool(
               closureTokens: h.entry.closureTokens,
               ...((n) => (n !== undefined ? { writesLines: n } : {}))(writes.get(h.entry.id)),
               ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
+              ...((t) => (t !== undefined ? { textShape: t } : {}))(shapes.get(h.entry.id)),
               ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
@@ -4159,10 +4165,14 @@ export function makeFindModulesTool(
         // Before that, at most the emitter's raw text the warm-up made (the steward, 08:00).
         const written = new Map<string, number>();
         const upTo = new Map<string, number>();
+        const shapes = new Map<string, string>();
         for (const h of byTrust) {
           const bundle = deps.bundleIfReady?.(h.entry);
-          if (typeof bundle === "string") written.set(h.entry.id, bundle.split("\n").length);
-          else {
+          if (typeof bundle === "string") {
+            written.set(h.entry.id, bundle.split("\n").length);
+            const line = machineShapedLine(textShape(bundle));
+            if (line !== undefined) shapes.set(h.entry.id, line);
+          } else {
             const raw = deps.emittedIfReady?.(h.entry);
             if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
           }
@@ -4175,6 +4185,7 @@ export function makeFindModulesTool(
             closureTokens: h.entry.closureTokens,
             ...((n) => (n !== undefined ? { writesLines: n } : {}))(written.get(h.entry.id)),
             ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
+            ...((t) => (t !== undefined ? { textShape: t } : {}))(shapes.get(h.entry.id)),
             ...licenceShown(h.entry),
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),
@@ -4332,7 +4343,11 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // Once per file (#1822): a client that timed out and called again must not get a
         // second copy, which would declare the same const twice.
         const present = await readFile(target, "utf8").catch(() => "");
-        if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+        // A machine-shaped text says so in the file's header, in one line (criterion 6b, the
+        // steward, #1667 14:26 UTC 12-31); a readable one carries nothing.
+        const shaped = machineShapedLine(textShape(bundle));
+        if (!present.includes(bundle))
+          await appendFile(target, `${shaped !== undefined ? `// ${shaped}\n` : ""}${bundle}\n`);
         // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
         // file first, so adding a few lines after the tool wrote the bundle cost a read of the
         // whole bundle and an edit turn. Written once, as the bundle is.
