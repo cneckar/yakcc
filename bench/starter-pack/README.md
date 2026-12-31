@@ -1056,6 +1056,46 @@ land on 200 would choose roots, which the rule does not.
   surfaceDeclared 203 of 205 (b64web's `encode` and `stob` read `any or unknown`), wrappers 8,
   lines 17,569, `$` locals 3,546, strict fallbacks 0.
 
+### The refill for set 7 (12-31): rank 11, 216
+
+The steward's ruling (#1667, 12-30 18:56): sets 4 to 6 used every pinned root that is not
+by-hand-sized, so the refill goes on by the same written draw, whole packages in order, until the
+pack holds at least 8 unused roots that are not by-hand-sized (AGENTS.md's routing rule: more than
+about 15 lines), each through admission. Set 7 is drawn from those.
+
+**The order:** rank 11, in `list.json`'s topic order, after rank 10's last package
+(`@remix-run/route-pattern`), through the same stages (`yield.mjs`, then `emit-check.mjs`), on main
+at 72f1ea13. `diff-match-patch-es` was admitted again on fb0169f9, whose emitter moved
+`patchFromText`'s text; the locks here are fb0169f9's.
+
+| Package | Admitted | Readable lines |
+|---|---:|---|
+| korean-email-validator@1.0.6 | 0 | |
+| uuid-parse@1.1.0 | 0 | |
+| neoip@3.1.0 | 0 | |
+| semver-ts@1.0.3 | 5 | `parse` 146, `clean` 143, `coerce` 199, `prerelease` 143, `valid` 142 |
+| @visulima/cron-parser@2.0.1 | not yet measured: past a 30-minute cap; measured again on its own | |
+| slugify-lib@1.1.0 | 1 | `slugify` 3 |
+| @firecrawl/anydoc@0.2.5 | 0 | |
+| duration-fns@3.0.2 | 2 | `cleanDurationObject` 49, `isNegativelySigned` 3 |
+| minixxh@0.4.0 | 0 | |
+| from-base64@0.1.0 | 0 | |
+| @codessy/fetch-shield@0.1.1 | 0 | |
+| graphql-rate-limit-directive@2.0.6 | 0 | |
+| @billdaddy/graphkit@0.1.0 | 0 | |
+| diff-match-patch-es@2.0.1 | 3 | `diffLinesToChars` 46, `matchAlphabet` 12, `patchFromText` 155 |
+| deep-fusion@2.0.0 | 0 | |
+| path-to-regexp-typed@8.0.0 | 0 (no function) | |
+
+- **11 roots admitted, 8 of them not by-hand-sized:** the five semver-ts roots, `cleanDurationObject`,
+  `diffLinesToChars` and `patchFromText`. The five semver-ts roots share most of their closure (the
+  version parser); the rule counts roots, and they are counted as roots.
+- **@visulima/cron-parser** comes before most of these in the order and has no result yet. Whatever it
+  admits joins rank 11 in a change of its own.
+- **Locks:** the 11 checked by `build-seed.mjs --check-locks` on fb0169f9: all match.
+- **`readable.json`:** their 11 rows in, summary recomputed (`summarize`): surfaceDeclared 214 of
+  216, wrappers 0, lines 16,406, `$` locals 2,119, strict fallbacks 0.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
