@@ -84,3 +84,20 @@ test("the size subset: fit tasks whose root is at least 40 emitted code lines, a
   assert.equal(out.size40Subset.tasks, 1);
   assert.equal(out.bars.size40["1c"], "too few to read");
 });
+
+test("option C: the frontier arm on the subsets only, seeds 15-24; 1b is dropped", () => {
+  const ts = ["a", "b", "c", "d"];
+  const y = ts.flatMap((t) => rows("yakcc", t, () => true, 0.02));
+  const h = ts.flatMap((t) => rows("plain", t, (s) => t === "d" || s >= 15, 0.01));
+  const f = ["a", "b", "c"].flatMap((t) =>
+    rows("plain", t, () => true, 1.2).filter((r) => r.seed >= 15 && r.seed < 25),
+  );
+  const out = score(y, h, f);
+  assert.deepEqual(out.tasks, ["a", "b", "c", "d"]);
+  assert.deepEqual(out.hard, ["a", "b", "c"]);
+  assert.match(out.bars["1b"], /^dropped/);
+  assert.equal(out.bars.failsAlone["1a"], "met");
+  assert.equal(out.bars.failsAlone["1c"], "met");
+  assert.ok(Math.abs(out.hardSubset.costRatio - 60) < 1e-9);
+  assert.equal(out.wholeSet.yMinusF, null);
+});

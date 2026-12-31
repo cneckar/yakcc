@@ -117,7 +117,11 @@ export function valueName(expr: ts.Expression): string | undefined {
     if (callee === undefined || callee === "self") return undefined;
     const rest = /^(?:get|read)([A-Z].*)$/.exec(callee)?.[1];
     if (rest !== undefined) return lowerFirst(rest);
-    return PARTICIPLES[callee] ?? `${callee}Result`;
+    // Its own entries only: a callee named as an `Object.prototype` member (`toString`) is not a
+    // participle (#1667).
+    return (
+      (Object.hasOwn(PARTICIPLES, callee) ? PARTICIPLES[callee] : undefined) ?? `${callee}Result`
+    );
   }
   if (ts.isNewExpression(e) && ts.isIdentifier(e.expression) && !EMITTER.test(e.expression.text))
     return lowerFirst(e.expression.text);

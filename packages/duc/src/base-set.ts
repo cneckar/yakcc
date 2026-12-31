@@ -10,7 +10,7 @@
  * references, or holes until the dependency is shaved.
  */
 import { requireSpecifiers } from "./closure.js";
-import { mayInfluence } from "./influence.js";
+import { effectOutputs, mayInfluence } from "./influence.js";
 import type { DucGraph, ValueId } from "./types.js";
 
 export interface PrimitiveLabels {
@@ -39,7 +39,11 @@ export function platformModule(
   specifier: string,
 ): Omit<PrimitiveLabels, "members"> | undefined {
   const name = specifier.startsWith("node:") ? specifier.slice(5) : specifier;
-  return base.modules?.[name];
+  // Its own entries only: a specifier that is an `Object.prototype` member (`toString`) is not a
+  // module the platform provides (#1667).
+  return base.modules !== undefined && Object.hasOwn(base.modules, name)
+    ? base.modules[name]
+    : undefined;
 }
 
 const pure = (names: readonly string[]): Record<string, PrimitiveLabels> =>
@@ -413,6 +417,14 @@ export function nondeterministicObservations(
   return found;
 }
 
+/** Whether a nondeterministic primitive's value may flow to an operation kept only for its effect. */
+function nondeterministicEffect(g: DucGraph, base: BaseSet): boolean {
+  const effects = effectOutputs(g);
+  if (effects.length === 0) return false;
+  const probe: DucGraph = { ...g, obs: effects };
+  return nondeterministicObservations(probe, base).length > 0;
+}
+
 /** The base sets, smallest first: ECMAScript's, which the others contain, then Node's, then the web's. */
 export const BASE_SETS: readonly BaseSet[] = [ECMASCRIPT, NODE, WEB];
 
@@ -450,5 +462,8 @@ export function effectsOf(g: DucGraph, base: BaseSet): string[] {
     if (labels?.nondeterministic) effects.add("nondeterministic");
   }
   if (nondeterministicObservations(g, base).length > 0) effects.add("nondeterministic");
+  // Or an effect may differ between runs: a nondeterministic value flows to an operation kept only
+  // for its effect, as a store of `Date.now()` into state is (format version 8, #2348).
+  else if (nondeterministicEffect(g, base)) effects.add("nondeterministic");
   return [...effects].sort();
 }

@@ -2732,10 +2732,11 @@ The bar, stated beforehand on #2348:
 
 Measured:
 - `$` parameters: 4 to 0, **met**;
-- locals 4,578 to 4,576, lines 15,359 to 15,354; 2 rows change, none worse; `$` locals unchanged;
-  all 205 strict-ok, no fallback; 2 locks move, none refused;
-- `csCzCheck` takes 51.97, 51.35 and 46.31 s against main's 49.86, 50.42 and 45.22 s, 1.03 times.
-  Both refuse it at the same point.
+- measured again on version 8 (#2877) against main's own build over the same shave: locals 4,320
+  to 4,318, lines 14,992 to 14,987; 2 rows change, none worse; `$` locals unchanged; all 205
+  strict-ok, no fallback; 2 locks move, none refused (on version 7: locals 4,578 to 4,576);
+- `csCzCheck` takes 54.21, 56.49 and 47.56 s against main's 56.32, 56.23 and 49.28 s, 0.98 times.
+  Both emit it on version 8.
 
 ## Recall by a description (#1309)
 

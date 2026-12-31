@@ -6,12 +6,12 @@
 
 /** The sha256 of the functions' sources (functionSourcesSha in scripts/function-texts.mjs). */
 export const FUNCTION_TEXTS_SOURCE =
-  "fa6cf1006d70d19457f5efc6e55e62770e624951a22143ea2f718a331334035d";
+  "724b85a19d613e9dea1a394bd8fe617e5f929765fde259dba9cc470194a393e5";
 
 /** The DUC runtime's primitives (runtime.ts), by name. */
 export const RUNTIME_TEXTS: Readonly<Record<string, string>> = {
   __yakccObjectRest:
-    'function __yakccObjectRest(o, taken, ...computed) {\n    if (o === null || o === undefined)\n        throw new TypeError(`Cannot destructure \'${o}\'`);\n    const from = Object(o);\n    const keys = computed.map((k) => (typeof k === "symbol" ? k : String(k)));\n    const out = {};\n    for (const k of Reflect.ownKeys(from))\n        if (!(typeof k === "string" && taken.includes(k)) &&\n            !keys.includes(k) &&\n            Object.prototype.propertyIsEnumerable.call(from, k))\n            out[k] = from[k];\n    return out;\n}',
+    "function __yakccObjectRest(o, taken, ...computed) {\n    if (o === null || o === undefined)\n        throw new TypeError(`Cannot destructure '${o}'`);\n    const from = Object(o);\n    const keys = computed.map((k) => (typeof k === \"symbol\" ? k : String(k)));\n    const out = {};\n    for (const k of Reflect.ownKeys(from))\n        if (!(typeof k === \"string\" && taken.includes(k)) &&\n            !keys.includes(k) &&\n            Object.prototype.propertyIsEnumerable.call(from, k))\n            // An own `__proto__` key stays an own key, as JavaScript's rest makes it; an assignment\n            // would set the result's prototype (lane:c's plain-object audit, #1667 12-30).\n            Object.defineProperty(out, k, {\n                value: from[k],\n                writable: true,\n                enumerable: true,\n                configurable: true,\n            });\n    return out;\n}",
   __yakccTry:
     "function __yakccTry(body, handler, finalizer) {\n    try {\n        try {\n            return body();\n        }\n        catch (thrown) {\n            if (handler === undefined)\n                throw thrown;\n            return handler(thrown);\n        }\n    }\n    finally {\n        if (finalizer !== undefined) {\n            const done = finalizer();\n            // biome-ignore lint/correctness/noUnsafeFinally: a return in a finally block is the result.\n            if (Array.isArray(done) && done[0] === 1)\n                return done;\n        }\n    }\n}",
   __yakccTryAsync:

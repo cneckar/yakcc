@@ -49,7 +49,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createBrotliDecompress } from "node:zlib";
+import { brotliDecompressSync, createBrotliDecompress } from "node:zlib";
 import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -1333,13 +1333,13 @@ function yakccAsync(args, options = {}) {
  * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25); four at a
  * time, 18.6 minutes, and the readable step 10.2 (12-26).
  */
-async function emitEach(count, args) {
+async function emitEach(count, args, cwd = project) {
   const results = new Array(count);
   let next = 0;
   const worker = async () => {
     while (next < count) {
       const i = next++;
-      results[i] = await yakccAsync(args(i), { timeout: 600_000 });
+      results[i] = await yakccAsync(args(i), { timeout: 600_000, cwd });
     }
   };
   await Promise.all(
@@ -4802,6 +4802,90 @@ const STEPS = [
           failed.length === 0
             ? `${roots.length} of ${roots.length} emit clean`
             : `fails at root ${roots.length === 0 ? 0 : roots.findIndex((r) => failed[0].startsWith(r)) + 1} of ${roots.length}: ${failed[0]}`,
+      };
+    },
+  },
+  {
+    id: "upgrade-over-existing-project",
+    part: 2,
+    issue: 2348,
+    needs: ["install"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/ship-gate/previous-seed.json",
+    ],
+    what: "A project an earlier graph format's seed made (`bench/ship-gate/previous-seed.json`: the last pin of the format before this build's) is used by this build as it stands, with nothing re-seeded: every root it holds emits with `yakcc emit --target ts --strict`, no import (DEC-DUC-FORMAT-001: a graph stored at an older format is held to what the emitter's text of it lifts to under the current rules)",
+    async run() {
+      let previous;
+      try {
+        previous = JSON.parse(readFileSync(join(HERE, "previous-seed.json"), "utf8"));
+      } catch {
+        return { ok: false, detail: "bench/ship-gate/previous-seed.json is missing or not JSON" };
+      }
+      // The earlier seed, as an install of that version downloaded it, checked by its pin's hashes.
+      const dir = join(scratch, "upgrade");
+      mkdirSync(dir, { recursive: true });
+      const seedFile = join(scratch, "previous-seed.sqlite");
+      let compressed;
+      try {
+        const got = await fetch(previous.url);
+        if (!got.ok) return { ok: false, detail: `${previous.url}: HTTP ${got.status}` };
+        compressed = Buffer.from(await got.arrayBuffer());
+      } catch (e) {
+        return { ok: false, detail: `${previous.url}: ${e.message}` };
+      }
+      const sha = (b) => createHash("sha256").update(b).digest("hex");
+      if (sha(compressed) !== previous.compressedSha256)
+        return {
+          ok: false,
+          detail: `the earlier seed is ${sha(compressed).slice(0, 12)}, not its pin's`,
+        };
+      const raw = brotliDecompressSync(compressed);
+      if (sha(raw) !== previous.sqliteSha256)
+        return { ok: false, detail: "the earlier seed decompresses to other bytes than its pin's" };
+      writeFileSync(seedFile, raw);
+      writeFileSync(join(dir, "package.json"), "{}\n");
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const made = yakcc(["init", "--local", "--skip-hooks", "--seed-file", seedFile], {
+        cwd: dir,
+        timeout: 900_000,
+        input: "",
+      });
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const listed = yakcc(["roots", "--all", "--json"], { cwd: dir, timeout: 300_000 });
+      let roots;
+      try {
+        roots = JSON.parse(listed.stdout).map((r) => {
+          const name = r.pkg.slice(0, r.pkg.lastIndexOf("@"));
+          return `${name}/${r.id}`;
+        });
+      } catch {
+        return { ok: false, detail: `yakcc roots --all --json: ${tail(listed.out, 2)}` };
+      }
+      if (roots.length === 0) return { ok: false, detail: "the earlier seed holds no roots" };
+      const emits = await emitEach(
+        roots.length,
+        (i) => ["emit", roots[i], "--target", "ts", "--strict", "-o", join(dir, "out", String(i))],
+        dir,
+      );
+      const failed = [];
+      for (const [i, root] of roots.entries()) {
+        const e = emits[i];
+        if (e.code !== 0) failed.push(`${root}: ${tail(e.out, 1)}`);
+        else if (/^import\s/m.test(readFileSync(join(dir, "out", String(i), "closure.ts"), "utf8")))
+          failed.push(`${root}: imports`);
+      }
+      return {
+        ok: failed.length === 0,
+        detail:
+          failed.length === 0
+            ? `${roots.length} of ${roots.length} roots of the format-${previous.graphFormat} seed emit clean`
+            : `${failed.length} of ${roots.length} refused; first ${failed[0]}`,
       };
     },
   },
