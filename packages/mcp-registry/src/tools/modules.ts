@@ -4335,7 +4335,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         const present = await readFile(target, "utf8").catch(() => "");
         // A machine-shaped text says so in the file's header, in one line (criterion 6b, the
         // steward, #1667 14:26 UTC 12-31); a readable one carries nothing.
-        const shaped = machineShapedLine(textShape(bundle));
+        const shaped = machineShapedLine(textShape(bundle, entry.name));
         if (!present.includes(bundle))
           await appendFile(target, `${shaped !== undefined ? `// ${shaped}\n` : ""}${bundle}\n`);
         // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the

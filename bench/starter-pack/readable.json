@@ -21,7 +21,7 @@
   "requiresInPure": 0,
   "sizeMedian": 1.5,
   "strictFallbacks": 0,
-  "readableShare": 0.75
+  "readableShare": 0.6
  },
  "summary": {
   "roots": 252,
@@ -33,8 +33,8 @@
   },
   "dollarParams": 2,
   "params": 1712,
-  "filesOverDollarLocalShare": 73,
-  "dollarLocals": 1574,
+  "filesOverDollarLocalShare": 86,
+  "dollarLocals": 1820,
   "locals": 4889,
   "emptyBlocks": 17,
   "zeroAsAny": 6,
@@ -48,6 +48,8 @@
   "parenOperands": 0,
   "quotedKeys": 0,
   "doubleNegations": 9,
+  "noopStatements": 56,
+  "voidThenSet": 8,
   "wrappers": 1,
   "issueNumbers": 0,
   "requires": 0,
@@ -58,9 +60,9 @@
   "sizeMedian": 1.18,
   "strictFallbacks": 0,
   "readable": {
-   "count": 202,
+   "count": 163,
    "of": 252,
-   "share": 0.8016
+   "share": 0.6468
   },
   "worst": [
    {
@@ -161,6 +163,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -183,6 +187,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -217,6 +223,8 @@
    "pure": false,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -245,6 +253,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -273,6 +283,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -282,7 +294,7 @@
    "params": 1,
    "dollarParams": 0,
    "locals": 10,
-   "dollarLocals": 1,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -295,6 +307,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -302,7 +316,7 @@
    "lines": 33,
    "sourceLines": 16,
    "readable": true,
-   "generatedNames": 1
+   "generatedNames": 2
   },
   {
    "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
@@ -310,7 +324,7 @@
    "params": 13,
    "dollarParams": 0,
    "locals": 20,
-   "dollarLocals": 1,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -329,8 +343,10 @@
    "pure": true,
    "lines": 56,
    "sourceLines": 74,
-   "readable": true,
-   "generatedNames": 1
+   "noopStatements": 2,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 2
   },
   {
    "root": "react-native-uuid/dist/cjs/stringify.js#unsafeStringify",
@@ -338,7 +354,7 @@
    "params": 2,
    "dollarParams": 0,
    "locals": 5,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -357,8 +373,10 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "react-native-uuid/dist/cjs/v1ToV6.js#v1ToV6Bytes",
@@ -385,6 +403,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -394,7 +414,7 @@
    "params": 13,
    "dollarParams": 0,
    "locals": 20,
-   "dollarLocals": 1,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -413,8 +433,10 @@
    "pure": true,
    "lines": 55,
    "sourceLines": 74,
-   "readable": true,
-   "generatedNames": 1
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 2
   },
   {
    "root": "react-native-uuid/dist/cjs/sha1.js#sha1",
@@ -441,6 +463,8 @@
    "pure": true,
    "lines": 90,
    "sourceLines": 79,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 19
   },
@@ -469,6 +493,8 @@
    "pure": true,
    "lines": 95,
    "sourceLines": 80,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 20
   },
@@ -478,7 +504,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 6,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -497,8 +523,10 @@
    "pure": true,
    "lines": 17,
    "sourceLines": 25,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "ip-address/dist/v6/helpers.js#escapeHtml",
@@ -525,6 +553,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -553,6 +583,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -581,6 +613,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 17,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -609,6 +643,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 15,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -637,6 +673,8 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 20,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -665,6 +703,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -693,6 +733,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -721,6 +763,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -749,7 +793,9 @@
    "pure": true,
    "lines": 73,
    "sourceLines": 53,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -777,7 +823,9 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -805,7 +853,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -833,6 +883,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -861,6 +913,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 12,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -889,6 +943,8 @@
    "pure": false,
    "lines": 17,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -917,6 +973,8 @@
    "pure": false,
    "lines": 12,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -945,6 +1003,8 @@
    "pure": false,
    "lines": 24,
    "sourceLines": 20,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -973,6 +1033,8 @@
    "pure": false,
    "lines": 5,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1001,6 +1063,8 @@
    "pure": false,
    "lines": 5,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1029,6 +1093,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1057,6 +1123,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1085,6 +1153,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1113,6 +1183,8 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1141,6 +1213,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1169,6 +1243,8 @@
    "pure": true,
    "lines": 44,
    "sourceLines": 49,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1197,7 +1273,9 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 7,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -1225,7 +1303,9 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 20,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -1253,6 +1333,8 @@
    "pure": true,
    "lines": 21,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1281,6 +1363,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1290,7 +1374,7 @@
    "params": 5,
    "dollarParams": 0,
    "locals": 9,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1309,8 +1393,10 @@
    "pure": true,
    "lines": 27,
    "sourceLines": 27,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "@tinyhttp/cookie/dist/index.js#serialize",
@@ -1337,6 +1423,8 @@
    "pure": true,
    "lines": 70,
    "sourceLines": 54,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1365,6 +1453,8 @@
    "pure": true,
    "lines": 34,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1393,6 +1483,8 @@
    "pure": true,
    "lines": 75,
    "sourceLines": 45,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1421,6 +1513,8 @@
    "pure": true,
    "lines": 37,
    "sourceLines": null,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1449,6 +1543,8 @@
    "pure": true,
    "lines": 37,
    "sourceLines": null,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1471,6 +1567,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -1505,6 +1603,8 @@
    "pure": true,
    "lines": 257,
    "sourceLines": 147,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 12
   },
@@ -1533,6 +1633,8 @@
    "pure": true,
    "lines": 36,
    "sourceLines": 19,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1561,6 +1663,8 @@
    "pure": true,
    "lines": 47,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1589,6 +1693,8 @@
    "pure": true,
    "lines": 80,
    "sourceLines": 81,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1617,6 +1723,8 @@
    "pure": true,
    "lines": 46,
    "sourceLines": 49,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1645,6 +1753,8 @@
    "pure": true,
    "lines": 23,
    "sourceLines": 31,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1654,7 +1764,7 @@
    "params": 36,
    "dollarParams": 0,
    "locals": 112,
-   "dollarLocals": 37,
+   "dollarLocals": 38,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1667,6 +1777,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 4,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -1674,7 +1786,7 @@
    "lines": 962,
    "sourceLines": 226,
    "readable": false,
-   "generatedNames": 37
+   "generatedNames": 38
   },
   {
    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
@@ -1701,6 +1813,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1729,6 +1843,8 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1751,6 +1867,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -1785,6 +1903,8 @@
    "pure": true,
    "lines": 32,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1813,6 +1933,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 19,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1841,6 +1963,8 @@
    "pure": true,
    "lines": 51,
    "sourceLines": 30,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -1869,6 +1993,8 @@
    "pure": true,
    "lines": 59,
    "sourceLines": 37,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -1897,6 +2023,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 31,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1925,6 +2053,8 @@
    "pure": true,
    "lines": 36,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1953,6 +2083,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1981,6 +2113,8 @@
    "pure": true,
    "lines": 39,
    "sourceLines": 38,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2009,6 +2143,8 @@
    "pure": false,
    "lines": 51,
    "sourceLines": 55,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2018,7 +2154,7 @@
    "params": 2,
    "dollarParams": 0,
    "locals": 5,
-   "dollarLocals": 1,
+   "dollarLocals": 3,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2037,8 +2173,10 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 1
+   "generatedNames": 3
   },
   {
    "root": "base64-url/dist/index.cjs#unescape",
@@ -2065,6 +2203,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2093,6 +2233,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2115,6 +2257,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2130,7 +2274,7 @@
    "params": 12,
    "dollarParams": 0,
    "locals": 16,
-   "dollarLocals": 3,
+   "dollarLocals": 4,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2143,14 +2287,16 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
    "lines": 79,
    "sourceLines": 81,
-   "readable": true,
-   "generatedNames": 3
+   "readable": false,
+   "generatedNames": 4
   },
   {
    "root": "@orcish/dag/dist/index.mjs#reverse",
@@ -2177,6 +2323,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2205,6 +2353,8 @@
    "pure": true,
    "lines": 28,
    "sourceLines": 28,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2214,7 +2364,7 @@
    "params": 41,
    "dollarParams": 0,
    "locals": 65,
-   "dollarLocals": 16,
+   "dollarLocals": 17,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2227,6 +2377,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2234,7 +2386,7 @@
    "lines": 303,
    "sourceLines": 256,
    "readable": false,
-   "generatedNames": 16
+   "generatedNames": 17
   },
   {
    "root": "rfc6902/diff.js#isDestructive",
@@ -2261,6 +2413,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2289,7 +2443,9 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2317,6 +2473,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2345,6 +2503,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2354,7 +2514,7 @@
    "params": 10,
    "dollarParams": 0,
    "locals": 74,
-   "dollarLocals": 24,
+   "dollarLocals": 25,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2367,6 +2527,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2374,7 +2536,7 @@
    "lines": 186,
    "sourceLines": 97,
    "readable": false,
-   "generatedNames": 24
+   "generatedNames": 25
   },
   {
    "root": "@humanwhocodes/gitignore-to-minimatch/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
@@ -2401,6 +2563,8 @@
    "pure": true,
    "lines": 49,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -2410,7 +2574,7 @@
    "params": 7,
    "dollarParams": 0,
    "locals": 25,
-   "dollarLocals": 13,
+   "dollarLocals": 14,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2423,6 +2587,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2430,7 +2596,7 @@
    "lines": 139,
    "sourceLines": 96,
    "readable": false,
-   "generatedNames": 13
+   "generatedNames": 14
   },
   {
    "root": "path-to-regexp/dist/index.js#compile",
@@ -2438,7 +2604,7 @@
    "params": 26,
    "dollarParams": 0,
    "locals": 48,
-   "dollarLocals": 16,
+   "dollarLocals": 17,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2451,6 +2617,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2458,7 +2626,7 @@
    "lines": 233,
    "sourceLines": 172,
    "readable": false,
-   "generatedNames": 16
+   "generatedNames": 17
   },
   {
    "root": "node-match-path/lib/cjs.js#match",
@@ -2485,7 +2653,9 @@
    "pure": true,
    "lines": 24,
    "sourceLines": 20,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -2513,6 +2683,8 @@
    "pure": true,
    "lines": 8,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2541,6 +2713,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2569,6 +2743,8 @@
    "pure": true,
    "lines": 63,
    "sourceLines": 1344,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2597,6 +2773,8 @@
    "pure": false,
    "lines": 40,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2625,6 +2803,8 @@
    "pure": false,
    "lines": 40,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2653,6 +2833,8 @@
    "pure": false,
    "lines": 7,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2662,7 +2844,7 @@
    "params": 9,
    "dollarParams": 0,
    "locals": 16,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2681,8 +2863,10 @@
    "pure": false,
    "lines": 38,
    "sourceLines": 2442,
-   "readable": true,
-   "generatedNames": 0
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 1
   },
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#likelyTypoMessage",
@@ -2709,7 +2893,9 @@
    "pure": false,
    "lines": 14,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2737,7 +2923,9 @@
    "pure": false,
    "lines": 58,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2765,7 +2953,9 @@
    "pure": false,
    "lines": 54,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2774,7 +2964,7 @@
    "params": 38,
    "dollarParams": 0,
    "locals": 97,
-   "dollarLocals": 8,
+   "dollarLocals": 9,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2787,6 +2977,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2794,7 +2986,7 @@
    "lines": 388,
    "sourceLines": 2442,
    "readable": false,
-   "generatedNames": 8
+   "generatedNames": 9
   },
   {
    "root": "@magikmaker/email-validator/dist/index.cjs#gatePolicy",
@@ -2821,7 +3013,9 @@
    "pure": false,
    "lines": 25,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2849,7 +3043,9 @@
    "pure": false,
    "lines": 27,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2877,7 +3073,9 @@
    "pure": false,
    "lines": 16,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2905,7 +3103,9 @@
    "pure": false,
    "lines": 57,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2933,6 +3133,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2961,6 +3163,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2983,6 +3187,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -2998,7 +3204,7 @@
    "params": 2,
    "dollarParams": 0,
    "locals": 3,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3017,8 +3223,10 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "uuid/dist-node/v6ToV1.js#v6ToV1",
@@ -3026,7 +3234,7 @@
    "params": 8,
    "dollarParams": 0,
    "locals": 8,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3039,6 +3247,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3046,7 +3256,7 @@
    "lines": 34,
    "sourceLines": 41,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "uuid/dist-node/parse.js#parse",
@@ -3067,6 +3277,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3082,7 +3294,7 @@
    "params": 8,
    "dollarParams": 0,
    "locals": 8,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3095,6 +3307,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3102,7 +3316,7 @@
    "lines": 35,
    "sourceLines": 41,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 1
   },
   {
    "root": "uuid/dist-node/v1.js#updateV1State",
@@ -3123,6 +3337,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3157,7 +3373,9 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 9,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3185,6 +3403,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3213,7 +3433,9 @@
    "pure": true,
    "lines": 31,
    "sourceLines": 44,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3241,6 +3463,8 @@
    "pure": true,
    "lines": 10,
    "sourceLines": 15,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3269,6 +3493,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3297,7 +3523,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3325,7 +3553,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3353,7 +3583,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3362,7 +3594,7 @@
    "params": 13,
    "dollarParams": 0,
    "locals": 82,
-   "dollarLocals": 28,
+   "dollarLocals": 29,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3375,6 +3607,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3382,7 +3616,7 @@
    "lines": 284,
    "sourceLines": 172,
    "readable": false,
-   "generatedNames": 28
+   "generatedNames": 29
   },
   {
    "root": "@chainsafe/is-ip/lib/parse.js#parseIPv4Mapped",
@@ -3390,7 +3624,7 @@
    "params": 13,
    "dollarParams": 0,
    "locals": 83,
-   "dollarLocals": 28,
+   "dollarLocals": 29,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3403,6 +3637,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3410,7 +3646,7 @@
    "lines": 288,
    "sourceLines": 176,
    "readable": false,
-   "generatedNames": 28
+   "generatedNames": 29
   },
   {
    "root": "@chainsafe/is-ip/lib/parse.js#parseIPv6",
@@ -3418,7 +3654,7 @@
    "params": 13,
    "dollarParams": 0,
    "locals": 82,
-   "dollarLocals": 28,
+   "dollarLocals": 29,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3431,6 +3667,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3438,7 +3676,7 @@
    "lines": 287,
    "sourceLines": 175,
    "readable": false,
-   "generatedNames": 28
+   "generatedNames": 29
   },
   {
    "root": "@chainsafe/is-ip/lib/parse.js#parseIP",
@@ -3446,7 +3684,7 @@
    "params": 14,
    "dollarParams": 0,
    "locals": 83,
-   "dollarLocals": 28,
+   "dollarLocals": 29,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3459,6 +3697,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3466,7 +3706,7 @@
    "lines": 294,
    "sourceLines": 182,
    "readable": false,
-   "generatedNames": 28
+   "generatedNames": 29
   },
   {
    "root": "@asifrazartu/cron-expression-parser/src/cron-date.ts#expand",
@@ -3493,6 +3733,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3521,6 +3763,8 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3549,6 +3793,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3577,7 +3823,9 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -3605,6 +3853,8 @@
    "pure": true,
    "lines": 10,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3633,7 +3883,9 @@
    "pure": true,
    "lines": 17,
    "sourceLines": 14,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3661,6 +3913,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3689,6 +3943,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 47,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3717,6 +3973,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -3739,6 +3997,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3773,6 +4033,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3782,7 +4044,7 @@
    "params": 10,
    "dollarParams": 0,
    "locals": 32,
-   "dollarLocals": 7,
+   "dollarLocals": 12,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3795,6 +4057,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3802,7 +4066,7 @@
    "lines": 96,
    "sourceLines": 90,
    "readable": false,
-   "generatedNames": 7
+   "generatedNames": 12
   },
   {
    "root": "@js-fns/xxhash/xxh32.cjs#xxh32",
@@ -3810,7 +4074,7 @@
    "params": 7,
    "dollarParams": 0,
    "locals": 36,
-   "dollarLocals": 16,
+   "dollarLocals": 20,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3823,6 +4087,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -3830,7 +4096,7 @@
    "lines": 77,
    "sourceLines": 66,
    "readable": false,
-   "generatedNames": 16
+   "generatedNames": 20
   },
   {
    "root": "pure-xxhash/src/uint64.ts#carryOut",
@@ -3857,6 +4123,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3885,6 +4153,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3913,6 +4183,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3941,6 +4213,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3969,6 +4243,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3997,6 +4273,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4025,6 +4303,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4034,7 +4314,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 23,
-   "dollarLocals": 12,
+   "dollarLocals": 13,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4047,6 +4327,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4054,7 +4336,7 @@
    "lines": 76,
    "sourceLines": 35,
    "readable": false,
-   "generatedNames": 12
+   "generatedNames": 13
   },
   {
    "root": "pure-xxhash/src/input.ts#encodeOwned",
@@ -4081,6 +4363,8 @@
    "pure": false,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4109,6 +4393,8 @@
    "pure": false,
    "lines": 13,
    "sourceLines": 12,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4118,7 +4404,7 @@
    "params": 12,
    "dollarParams": 0,
    "locals": 100,
-   "dollarLocals": 23,
+   "dollarLocals": 55,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4131,6 +4417,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4138,7 +4426,7 @@
    "lines": 250,
    "sourceLines": 171,
    "readable": false,
-   "generatedNames": 23
+   "generatedNames": 55
   },
   {
    "root": "pure-xxhash/src/xxh64-stream.ts#xxh64Digest",
@@ -4146,7 +4434,7 @@
    "params": 24,
    "dollarParams": 0,
    "locals": 93,
-   "dollarLocals": 27,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4159,6 +4447,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4166,7 +4456,7 @@
    "lines": 187,
    "sourceLines": 139,
    "readable": false,
-   "generatedNames": 27
+   "generatedNames": 42
   },
   {
    "root": "pure-xxhash/src/xxh64-stream.ts#xxh64DigestPair",
@@ -4174,7 +4464,7 @@
    "params": 24,
    "dollarParams": 0,
    "locals": 92,
-   "dollarLocals": 27,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4187,6 +4477,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4194,7 +4486,7 @@
    "lines": 190,
    "sourceLines": 138,
    "readable": false,
-   "generatedNames": 27
+   "generatedNames": 42
   },
   {
    "root": "pure-xxhash/src/xxh64.ts#xxh64",
@@ -4202,7 +4494,7 @@
    "params": 52,
    "dollarParams": 0,
    "locals": 258,
-   "dollarLocals": 109,
+   "dollarLocals": 157,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4215,6 +4507,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4222,7 +4516,7 @@
    "lines": 617,
    "sourceLines": 361,
    "readable": false,
-   "generatedNames": 109
+   "generatedNames": 157
   },
   {
    "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",
@@ -4230,7 +4524,7 @@
    "params": 52,
    "dollarParams": 0,
    "locals": 257,
-   "dollarLocals": 109,
+   "dollarLocals": 157,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4243,6 +4537,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4250,7 +4546,7 @@
    "lines": 620,
    "sourceLines": 360,
    "readable": false,
-   "generatedNames": 109
+   "generatedNames": 157
   },
   {
    "root": "pure-xxhash/src/xxh32-stream.ts#xxh32Update",
@@ -4271,6 +4567,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4286,7 +4584,7 @@
    "params": 10,
    "dollarParams": 0,
    "locals": 10,
-   "dollarLocals": 0,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4305,8 +4603,10 @@
    "pure": false,
    "lines": 42,
    "sourceLines": 33,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 2
   },
   {
    "root": "pure-xxhash/src/xxh32.ts#checkSeed32",
@@ -4333,6 +4633,8 @@
    "pure": false,
    "lines": 6,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4342,7 +4644,7 @@
    "params": 30,
    "dollarParams": 0,
    "locals": 59,
-   "dollarLocals": 16,
+   "dollarLocals": 20,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4355,6 +4657,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4362,7 +4666,7 @@
    "lines": 224,
    "sourceLines": 154,
    "readable": false,
-   "generatedNames": 16
+   "generatedNames": 20
   },
   {
    "root": "exponential-backoff/src/jitter/no/no.jitter.ts#noJitter",
@@ -4389,6 +4693,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4417,6 +4723,8 @@
    "pure": true,
    "lines": 21,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4426,7 +4734,7 @@
    "params": 48,
    "dollarParams": 0,
    "locals": 69,
-   "dollarLocals": 5,
+   "dollarLocals": 6,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4439,6 +4747,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4446,7 +4756,7 @@
    "lines": 292,
    "sourceLines": 231,
    "readable": false,
-   "generatedNames": 5
+   "generatedNames": 6
   },
   {
    "root": "@statewalker/backbone.core/src/format-modules-map.ts#formatModulesMap",
@@ -4473,6 +4783,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4482,7 +4794,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 5,
-   "dollarLocals": 1,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4501,8 +4813,10 @@
    "pure": true,
    "lines": 22,
    "sourceLines": 38,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
-   "generatedNames": 1
+   "generatedNames": 2
   },
   {
    "root": "@orcish/dag/dist/index.mjs#removeEdge",
@@ -4529,6 +4843,8 @@
    "pure": true,
    "lines": 38,
    "sourceLines": 55,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4557,6 +4873,8 @@
    "pure": true,
    "lines": 31,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4585,6 +4903,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4613,6 +4933,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4641,6 +4963,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4669,6 +4993,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4697,6 +5023,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4725,6 +5053,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4753,6 +5083,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4781,6 +5113,8 @@
    "pure": true,
    "lines": 19,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4790,7 +5124,7 @@
    "params": 18,
    "dollarParams": 0,
    "locals": 51,
-   "dollarLocals": 6,
+   "dollarLocals": 8,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4803,6 +5137,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4810,7 +5146,7 @@
    "lines": 184,
    "sourceLines": 151,
    "readable": false,
-   "generatedNames": 6
+   "generatedNames": 8
   },
   {
    "root": "@orcish/dag/dist/index.mjs#topologicalGenerations",
@@ -4818,7 +5154,7 @@
    "params": 18,
    "dollarParams": 0,
    "locals": 51,
-   "dollarLocals": 6,
+   "dollarLocals": 8,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4831,6 +5167,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4838,7 +5176,7 @@
    "lines": 184,
    "sourceLines": 151,
    "readable": false,
-   "generatedNames": 6
+   "generatedNames": 8
   },
   {
    "root": "@orcish/dag/dist/index.mjs#isDAG",
@@ -4865,6 +5203,8 @@
    "pure": true,
    "lines": 55,
    "sourceLines": 61,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -4874,7 +5214,7 @@
    "params": 23,
    "dollarParams": 0,
    "locals": 64,
-   "dollarLocals": 7,
+   "dollarLocals": 9,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4887,6 +5227,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4894,7 +5236,7 @@
    "lines": 228,
    "sourceLines": 177,
    "readable": false,
-   "generatedNames": 7
+   "generatedNames": 9
   },
   {
    "root": "deep-object-diff/cjs/detailed.js#detailedDiff",
@@ -4921,6 +5263,8 @@
    "pure": false,
    "lines": 113,
    "sourceLines": 64,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 8
   },
@@ -4930,7 +5274,7 @@
    "params": 45,
    "dollarParams": 0,
    "locals": 90,
-   "dollarLocals": 18,
+   "dollarLocals": 19,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4943,6 +5287,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 0,
+   "voidThenSet": 1,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -4950,7 +5296,7 @@
    "lines": 439,
    "sourceLines": 389,
    "readable": false,
-   "generatedNames": 18
+   "generatedNames": 19
   },
   {
    "root": "diff/libcjs/patch/reverse.js#reversePatch",
@@ -4977,6 +5323,8 @@
    "pure": true,
    "lines": 66,
    "sourceLines": 44,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -4986,7 +5334,7 @@
    "params": 70,
    "dollarParams": 0,
    "locals": 432,
-   "dollarLocals": 322,
+   "dollarLocals": 339,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -4999,6 +5347,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -5006,7 +5356,7 @@
    "lines": 1396,
    "sourceLines": 593,
    "readable": false,
-   "generatedNames": 322
+   "generatedNames": 339
   },
   {
    "root": "diff/libcjs/patch/line-endings.js#unixToWin",
@@ -5033,6 +5383,8 @@
    "pure": true,
    "lines": 47,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5061,6 +5413,8 @@
    "pure": true,
    "lines": 38,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5089,6 +5443,8 @@
    "pure": true,
    "lines": 45,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5117,6 +5473,8 @@
    "pure": true,
    "lines": 45,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5126,7 +5484,7 @@
    "params": 43,
    "dollarParams": 0,
    "locals": 423,
-   "dollarLocals": 284,
+   "dollarLocals": 285,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5139,6 +5497,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 5,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -5146,7 +5506,7 @@
    "lines": 1089,
    "sourceLines": 400,
    "readable": false,
-   "generatedNames": 284
+   "generatedNames": 285
   },
   {
    "root": "node-match-path/lib/cjs.js#pathToRegExp",
@@ -5173,7 +5533,9 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 11,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5201,6 +5563,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 41,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5229,6 +5593,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5257,6 +5623,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5285,6 +5653,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5313,6 +5683,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5341,6 +5713,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5369,6 +5743,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5397,6 +5773,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5425,7 +5803,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 21,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5453,6 +5833,8 @@
    "pure": true,
    "lines": 29,
    "sourceLines": 26,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5481,6 +5863,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5509,6 +5893,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5537,6 +5923,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5565,6 +5953,8 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5593,7 +5983,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5602,7 +5994,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 16,
-   "dollarLocals": 4,
+   "dollarLocals": 5,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5615,6 +6007,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -5622,7 +6016,7 @@
    "lines": 58,
    "sourceLines": 63,
    "readable": false,
-   "generatedNames": 4
+   "generatedNames": 5
   },
   {
    "root": "json-stringify-stable-replacer/index.js#replacer",
@@ -5649,7 +6043,9 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5677,6 +6073,8 @@
    "pure": false,
    "lines": 21,
    "sourceLines": 13,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -5705,6 +6103,8 @@
    "pure": false,
    "lines": 9,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5714,7 +6114,7 @@
    "params": 3,
    "dollarParams": 0,
    "locals": 11,
-   "dollarLocals": 1,
+   "dollarLocals": 5,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5733,8 +6133,10 @@
    "pure": true,
    "lines": 46,
    "sourceLines": 20,
-   "readable": true,
-   "generatedNames": 1
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 5
   },
   {
    "root": "@remix-run/route-pattern/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
@@ -5742,7 +6144,7 @@
    "params": 6,
    "dollarParams": 0,
    "locals": 25,
-   "dollarLocals": 7,
+   "dollarLocals": 11,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5755,6 +6157,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -5762,7 +6166,7 @@
    "lines": 122,
    "sourceLines": 47,
    "readable": false,
-   "generatedNames": 7
+   "generatedNames": 11
   },
   {
    "root": "@remix-run/route-pattern/src/lib/route-pattern/serialize.ts#serializeProtocol",
@@ -5789,6 +6193,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5817,6 +6223,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5845,6 +6253,8 @@
    "pure": false,
    "lines": 32,
    "sourceLines": 13,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5873,6 +6283,8 @@
    "pure": true,
    "lines": 80,
    "sourceLines": 61,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -5901,6 +6313,8 @@
    "pure": false,
    "lines": 122,
    "sourceLines": 10,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 13
   },
@@ -5929,6 +6343,8 @@
    "pure": false,
    "lines": 122,
    "sourceLines": 10,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 13
   },
@@ -5957,6 +6373,8 @@
    "pure": false,
    "lines": 7,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5966,7 +6384,7 @@
    "params": 23,
    "dollarParams": 0,
    "locals": 34,
-   "dollarLocals": 2,
+   "dollarLocals": 3,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5985,8 +6403,10 @@
    "pure": true,
    "lines": 160,
    "sourceLines": 107,
-   "readable": true,
-   "generatedNames": 2
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 3
   },
   {
    "root": "@lp-labs/base64url-text-codec/dist/cjs/index.js#encodeBase64Url",
@@ -6013,6 +6433,8 @@
    "pure": false,
    "lines": 10,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6022,7 +6444,7 @@
    "params": 6,
    "dollarParams": 0,
    "locals": 97,
-   "dollarLocals": 51,
+   "dollarLocals": 53,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6035,6 +6457,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6042,7 +6466,7 @@
    "lines": 337,
    "sourceLines": 165,
    "readable": false,
-   "generatedNames": 51
+   "generatedNames": 53
   },
   {
    "root": "@qixian.cs/path-to-regexp/dist/index.js#tokensToRegexp",
@@ -6063,6 +6487,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6078,7 +6504,7 @@
    "params": 24,
    "dollarParams": 0,
    "locals": 119,
-   "dollarLocals": 51,
+   "dollarLocals": 53,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6091,6 +6517,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6098,7 +6526,7 @@
    "lines": 445,
    "sourceLines": 254,
    "readable": false,
-   "generatedNames": 51
+   "generatedNames": 53
   },
   {
    "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeOutgoingEdges",
@@ -6125,6 +6553,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6153,6 +6583,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6181,6 +6613,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6209,6 +6643,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6237,6 +6673,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6265,6 +6703,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6293,6 +6733,8 @@
    "pure": true,
    "lines": 54,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 0
   },
@@ -6321,6 +6763,8 @@
    "pure": true,
    "lines": 26,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6330,7 +6774,7 @@
    "params": 1,
    "dollarParams": 0,
    "locals": 5,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6349,8 +6793,10 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 6,
-   "readable": true,
-   "generatedNames": 0
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
+   "generatedNames": 1
   },
   {
    "root": "@zbcdo/cronlint/dist/cjs/types.js#docsUrl",
@@ -6377,6 +6823,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6405,6 +6853,8 @@
    "pure": true,
    "lines": 22,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6414,7 +6864,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 5,
-   "dollarLocals": 0,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6433,8 +6883,10 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 10,
-   "readable": true,
-   "generatedNames": 0
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
+   "generatedNames": 1
   },
   {
    "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#ordinal",
@@ -6461,6 +6913,8 @@
    "pure": true,
    "lines": 8,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6489,6 +6943,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6517,6 +6973,8 @@
    "pure": true,
    "lines": 28,
    "sourceLines": 26,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6545,7 +7003,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 16,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -6573,7 +7033,9 @@
    "pure": true,
    "lines": 16,
    "sourceLines": 9,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -6601,6 +7063,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6629,6 +7093,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6651,6 +7117,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6685,6 +7153,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -6713,6 +7183,8 @@
    "pure": true,
    "lines": 41,
    "sourceLines": 36,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -6741,6 +7213,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -6763,6 +7237,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6797,7 +7273,9 @@
    "pure": true,
    "lines": 49,
    "sourceLines": 95,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -6825,6 +7303,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6834,7 +7314,7 @@
    "params": 2,
    "dollarParams": 0,
    "locals": 6,
-   "dollarLocals": 0,
+   "dollarLocals": 4,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6853,8 +7333,10 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 10,
-   "readable": true,
-   "generatedNames": 0
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
+   "generatedNames": 4
   },
   {
    "root": "parse-duration-ms/index.js#parseDuration",
@@ -6881,6 +7363,8 @@
    "pure": true,
    "lines": 41,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -6903,6 +7387,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6931,6 +7417,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6959,6 +7447,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -6987,6 +7477,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -7021,7 +7513,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 13,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -7043,6 +7537,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -7071,6 +7567,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -7099,6 +7597,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 1,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -7133,6 +7633,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -7142,7 +7644,7 @@
    "params": 4,
    "dollarParams": 0,
    "locals": 6,
-   "dollarLocals": 0,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -7155,6 +7657,8 @@
    "parenOperands": 0,
    "quotedKeys": 0,
    "doubleNegations": 0,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "wrapper": false,
    "issueNumbers": 0,
    "requires": 0,
@@ -7162,7 +7666,7 @@
    "lines": 22,
    "sourceLines": 56,
    "readable": true,
-   "generatedNames": 0
+   "generatedNames": 2
   },
   {
    "root": "typescript-slugify/index.ts#slugify",
@@ -7189,7 +7693,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 7,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   }
  ]

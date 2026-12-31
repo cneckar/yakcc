@@ -1328,13 +1328,23 @@ ts --strict`) and measures the text with TypeScript's parser.
 | Size | emitted code lines over the source lines of the same closure: median at most 1.5; the ten worst listed |
 
 **Each root is marked readable or machine-shaped** (criterion 6b, the steward's restatement of 14:26
-UTC 12-31 on #1667). A row's `readable` is false where its file has more than three `$` locals or a
-module-replay wrapper, and `generatedNames` is its count of `$` locals, for the line the lookup card
-and the fetched file's header carry. `isReadable` in `readable.mjs` is the rule, read from the row's
-own columns. The summary's `readable` is the count over the pinned roots, and at least 75% must be
-readable (6d, a floor). `readable-mark.test.mjs` holds the marks to the rule, every pinned root to a
-row, and the floor. On the 252: 195 readable (77.4%), 57 machine-shaped, 56 by `$` locals and one,
-`toMilliseconds`, a module replayed whole.
+UTC 12-31 on #1667, widened after the steward's third read at 17:29). A row's `readable` is false
+where its file has more than three `$` locals, a module-replay wrapper, a top-level binding nothing
+reads (`unreadBindings`), a statement that does nothing (`noopStatements`: `void 0;`, or a bare name
+or number) or a module value written as `let X; X = void 0; { X = … }` (`voidThenSet`).
+`generatedNames` is its count of `$` locals. `isReadable` in `readable.mjs` is the rule, read from
+the row's own columns, and `text-shape.ts` in mcp-registry is the same rule for the line the lookup
+card and the fetched file's header carry; the nightly's `mark-agrees.mjs` holds the two to the same
+mark on every pinned root. The summary's `readable` is the count over the pinned roots, and at least
+60% must be readable (6d, a floor). `readable-mark.test.mjs` holds the marks to the rule, every
+pinned root to a row, and the floor.
+
+**On the 252: 159 readable (63.1%), 93 machine-shaped.** The two new columns were measured by
+`measure` on the text a fetch writes, the other columns unchanged (12-31). By cause, a root counted
+under each it has: 56 by `$` locals, one module replayed whole (`toMilliseconds`), 38 by `void 0;`
+(56 statements, 21 packages), 13 by unread bindings, 8 by the let-void form.
+
+**The floor's history:** it was 75% on the morning of 12-31, against a mark that counted only generated names; the mark now also counts unread bindings, statements that do nothing and the let-void module form, and on that mark 159 of 252 read as written (63.1%); 60% is the floor from the steward's ruling of 17:42 UTC 12-31 on #1667, and 90% is the next release's goal (#2896).
 
 The source side of size comes from the closure emit collects. For each module it keeps, it is the
 source declarations of the names its kept parts declare: the shallowest declaration of each name
@@ -2967,8 +2977,9 @@ was merged in:
 
 Measured on the 47 roots whose text moves; the other 205 emit the same bytes:
 - 3 roots move to readable: magic-bytes' `merge`, @qixian.cs/path-to-regexp's `tokensToRegexp`
-  and slugify-pl's `slugify`, **met**; none moves the other way. The pack reads 198 of 252
-  readable (78.6%), from 195;
+  and slugify-pl's `slugify`, **met**; none moves the other way. On the mark of 14:26 the pack reads
+  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), 162 (64.3%), from
+  159;
 - `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 47 locks move and none is refused (no graph or contract moves);
@@ -2996,7 +3007,8 @@ The bar, stated beforehand on #1667 (14:32 UTC), over the 252 on top of the one-
 
 Measured on the 23 roots whose text moves:
 - 1 root moves to readable: cookie-es's `splitSetCookieString` (7 `$` locals to 3), **met**. The
-  pack reads 199 of 252 readable;
+  pack reads 199 of 252 readable on the mark of 14:26, and 163 (64.7%) on the widened mark of 17:40
+  (#2907);
 - `$` locals 1,895 to 1,820 (−75), **met**; lines 17,978 to 17,835;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 23 locks move and none is refused;
