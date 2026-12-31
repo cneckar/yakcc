@@ -344,6 +344,36 @@ test("a change under shave's names selects the CLI emit tests that shave a fixtu
   ]);
 });
 
+test("a change to duc's lifter or emitters selects the CLI emit tests that shave a fixture (#1667 12-31 10:40)", () => {
+  const files = {
+    // Imports no duc file the change touches: it reaches them through the CLI's emit (#2877).
+    "packages/cli/src/commands/emit-strict.test.ts":
+      'import { strictDiagnostics } from "@yakcc/duc";\nimport { shave } from "./shave.js";',
+    "packages/cli/src/commands/emit-atom.test.ts": 'import { emitAtom } from "./emit-atom.js";',
+  };
+  const opts = {
+    testsOf: (pkg) => Object.keys(files).filter((f) => f.startsWith(`${pkg}/`)),
+    exists: (f) => f in files,
+    readFile: (f) => files[f],
+  };
+  for (const f of ["packages/duc/src/lift.ts", "packages/duc/src/emit-ts-readable.ts"]) {
+    const { selected } = selectTests(new Set([f]), opts);
+    assert.deepEqual(
+      [...(selected.get("packages/cli") ?? [])],
+      ["packages/cli/src/commands/emit-strict.test.ts"],
+    );
+  }
+  // A test of duc, a stored atom, a fixture: not the lifter or an emitter.
+  for (const f of [
+    "packages/duc/src/lift.test.ts",
+    "packages/duc/src/atoms/math.ts",
+    "packages/duc/src/__fixtures__/runtime-library.ts",
+  ]) {
+    const { selected } = selectTests(new Set([f]), opts);
+    assert.equal(selected.get("packages/cli"), undefined, f);
+  }
+});
+
 test("importedPaths resolves a test's relative imports to repository paths without extension", () => {
   assert.deepEqual(
     [
