@@ -1553,7 +1553,13 @@ function emitFunction(
         continue;
       }
       for (const v of starts) declaredAs.set(v, "let");
-      for (const v of assigned) declaredAs.set(v, "");
+      // An arm's value written as an assignment is the variable's, member or not (the arm's own
+      // value need not be one): written under its emitter's name it would assign a name nothing
+      // declares (@allex/crc32's `hex` on the format-8 seed).
+      for (const v of assigned) {
+        declaredAs.set(v, "");
+        variables.set(v, name);
+      }
       for (const v of members) if (!taken.has(v)) variables.set(v, name);
       for (const v of onto) joinOnto.add(v);
       for (const v of opens) joinOpens.add(v);
