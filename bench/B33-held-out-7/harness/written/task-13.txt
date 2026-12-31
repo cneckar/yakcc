@@ -1,0 +1,25 @@
+// small: a recursive walk over the patch's keys with three branches (null deletes, object recurses, anything else replaces) fits in about 12 lines.
+{
+  id: "apply-json-merge-patch",
+  class: "none",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  near: [{ id: "@hsworks/deep-merge/dist/index.cjs#deepMerge", differs: "for solve({ title: \"Hello\", author: { name: \"Ann\", email: \"ann@x.io\" } }, { author: { email: null } }) it keeps the key with a null value, returning { title: \"Hello\", author: { name: \"Ann\", email: null } } instead of removing email; it also keeps nulls inside a patch object placed over a non-object (returns { a: { b: 1, c: null } } for the fourth example)" }],
+  spec: "Write `export function solve(doc: object, patch: object): object` that applies a JSON merge patch (as in RFC 7396) to a JSON object and returns the patched object. Both arguments are plain JSON objects; do not mutate them.\n\nFor each key of `patch`:\n- if its value is `null`, the key is removed from the result (nothing happens if `doc` lacks it);\n- if its value is a plain object, the result's value is that patch object applied recursively to the document's value at that key, or to an empty object `{}` when the document's value is missing or is not a plain object (so `null`s inside it are dropped too);\n- otherwise (a string, number, boolean or array) it replaces the document's value; arrays are taken whole, never merged, and their items are left as they are.\n\nKeys of `doc` that `patch` does not mention stay unchanged, including ones whose value is `null` in `doc`. Keep the document's keys in their order and append new keys in the patch's order.\n\nExamples:\n- `solve({ name: \"app\", server: { host: \"localhost\", port: 80 } }, { server: { port: 8080 } })` returns `{ name: \"app\", server: { host: \"localhost\", port: 8080 } }`\n- `solve({ title: \"Hello\", author: { name: \"Ann\", email: \"ann@x.io\" } }, { author: { email: null } })` returns `{ title: \"Hello\", author: { name: \"Ann\" } }`\n- `solve({ tags: [\"a\", \"b\"], n: 1 }, { tags: [\"c\"] })` returns `{ tags: [\"c\"], n: 1 }`\n- `solve({ a: 5 }, { a: { b: 1, c: null } })` returns `{ a: { b: 1 } }`",
+  reference: "function isObj(v: unknown): v is Record<string, unknown> {\n  return typeof v === \"object\" && v !== null && !Array.isArray(v);\n}\nexport function solve(doc: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {\n  const out: Record<string, unknown> = {};\n  for (const k of Object.keys(doc)) out[k] = doc[k];\n  for (const k of Object.keys(patch)) {\n    const v = patch[k];\n    if (v === null) delete out[k];\n    else if (isObj(v)) out[k] = solve(isObj(out[k]) ? (out[k] as Record<string, unknown>) : {}, v);\n    else out[k] = v;\n  }\n  return out;\n}",
+  cases: [
+    { args: [{ name: "app", server: { host: "localhost", port: 80 } }, { server: { port: 8080 } }], returns: { name: "app", server: { host: "localhost", port: 8080 } } },
+    { args: [{ title: "Hello", author: { name: "Ann", email: "ann@x.io" } }, { author: { email: null } }], returns: { title: "Hello", author: { name: "Ann" } } },
+    { args: [{ tags: ["a", "b"], n: 1 }, { tags: ["c"] }], returns: { tags: ["c"], n: 1 } },
+    { args: [{ a: 5 }, { a: { b: 1, c: null } }], returns: { a: { b: 1 } } },
+    { args: [{ a: 1, b: 2 }, {}], returns: { a: 1, b: 2 } },
+    { args: [{}, { x: { y: { z: true } } }], returns: { x: { y: { z: true } } } },
+    { args: [{ a: 1, b: 2, c: 3 }, { b: null, d: null }], returns: { a: 1, c: 3 } },
+    { args: [{ a: { b: { c: 1, d: 2 } } }, { a: { b: { c: null, e: [1, 2] } } }], returns: { a: { b: { d: 2, e: [1, 2] } } } },
+    { args: [{ a: [1, 2], b: "s" }, { a: { k: 1 }, b: [null] }], returns: { a: { k: 1 }, b: [null] } },
+    { args: [{ a: { x: 1 } }, { a: "flat" }], returns: { a: "flat" } },
+    { args: [{ a: null, b: 1 }, { c: false, d: 0, e: "" }], returns: { a: null, b: 1, c: false, d: 0, e: "" } },
+    { args: [{ a: { b: 1 } }, { a: { b: null } }], returns: { a: {} } },
+  ],
+}

@@ -1,0 +1,27 @@
+// Small: with the platform's URL parser (or url.domainToASCII) doing the IDN-to-punycode step, the trim, lowercase, trailing-dot and forbidden-character checks fit in well under 15 lines.
+{
+  id: "domain-to-ascii-punycode",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain", name: "toAsciiDomain" },
+  spec: "Write `export function solve(domain: string): string | null` that turns a domain name as a user typed it (for example the part of an email address after the `@`) into its ASCII form for DNS lookups.\n\nSteps: trim surrounding whitespace, lowercase it, and remove one trailing dot if there is one. If what remains is empty, or contains any whitespace character or any of the characters `/ ? # @ : \\ [ ]`, return `null`. Otherwise return the host name a WHATWG URL parser gives for it (as `new URL(\"http://\" + domain).hostname` does): labels with non-ASCII characters become punycode `xn--` labels, ASCII labels stay as they are (lowercased).\n\nExamples:\n- `solve(\"Bücher.Example\")` returns `\"xn--bcher-kva.example\"`\n- `solve(\"Example.COM.\")` returns `\"example.com\"`\n- `solve(\"  mail.Example.org  \")` returns `\"mail.example.org\"`\n- `solve(\"a@b.com\")` returns `null`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.toAsciiDomain as any)(...a); }",
+  cases: [
+    { args: ["Bücher.Example"], returns: "xn--bcher-kva.example" },
+    { args: ["Example.COM."], returns: "example.com" },
+    { args: ["  mail.Example.org  "], returns: "mail.example.org" },
+    { args: ["a@b.com"], returns: null },
+    { args: ["пример.рф"], returns: "xn--e1afmkfd.xn--p1ai" },
+    { args: ["münchen.de"], returns: "xn--mnchen-3ya.de" },
+    { args: ["日本.jp"], returns: "xn--wgv71a.jp" },
+    { args: ["xn--bcher-kva.example"], returns: "xn--bcher-kva.example" },
+    { args: ["sub.domain.co.uk"], returns: "sub.domain.co.uk" },
+    { args: [""], returns: null },
+    { args: ["   "], returns: null },
+    { args: ["foo bar.com"], returns: null },
+    { args: ["example.com:8080"], returns: null },
+    { args: ["user/path.com"], returns: null },
+  ],
+}

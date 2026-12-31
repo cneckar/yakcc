@@ -1,0 +1,171 @@
+// medium: a correct strict SemVer parser needs separate grammar rules for the core, prerelease and build parts (leading zeros, numeric-identifier conversion, empty identifiers, prefix and whitespace handling) plus normalized output strings, well beyond 15 lines.
+{
+  "id": "parse-semantic-version",
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "lib": {
+    "id": "semver-ts/dist/index.cjs#parse",
+    "name": "parse"
+  },
+  "spec": "Write `export function solve(ver: string): { version: string; fullVersion: string; major: number; minor: number; patch: number; prerelease: (string | number)[]; build: string[] } | null` that parses a strict semantic version string (SemVer 2.0.0) and returns its parts, or `null` if the string is not a valid version.\n\nRules:\n- Leading and trailing whitespace is ignored. After that, the string may start with one lowercase `v` placed directly before the major number (no other prefix, no uppercase `V`, no space after the `v`).\n- The core is exactly three dot-separated non-negative decimal integers `MAJOR.MINOR.PATCH`; none may have a leading zero (a lone `0` is fine).\n- An optional prerelease follows a `-`: one or more dot-separated identifiers, each non-empty and made only of ASCII letters, digits and `-`. An identifier made only of digits must not have a leading zero (a lone `0` is fine) and is returned as a number; every other identifier is returned as a string (so `0a` or `00b` stays a string).\n- An optional build metadata part follows a `+` (after the prerelease, if any): one or more dot-separated non-empty identifiers of ASCII letters, digits and `-`. Build identifiers are always returned as strings, and leading zeros are allowed there.\n- Anything else (missing or extra core numbers, empty identifiers, other characters) makes the input invalid: return `null`.\n- `version` is `MAJOR.MINOR.PATCH`, followed by `-` and the prerelease identifiers joined by `.` when there are any; `fullVersion` is `version` followed by `+` and the build identifiers joined by `.` when there are any. Neither includes the `v` or whitespace. `prerelease` and `build` are empty arrays when absent.\n\nExamples:\n- `solve(\"1.2.3\")` returns `{\"version\":\"1.2.3\",\"fullVersion\":\"1.2.3\",\"major\":1,\"minor\":2,\"patch\":3,\"prerelease\":[],\"build\":[]}`\n- `solve(\"v1.0.0-alpha.1+build.007\")` returns `{\"version\":\"1.0.0-alpha.1\",\"fullVersion\":\"1.0.0-alpha.1+build.007\",\"major\":1,\"minor\":0,\"patch\":0,\"prerelease\":[\"alpha\",1],\"build\":[\"build\",\"007\"]}`\n- `solve(\" \\t2.10.0-rc.1  \")` returns `{\"version\":\"2.10.0-rc.1\",\"fullVersion\":\"2.10.0-rc.1\",\"major\":2,\"minor\":10,\"patch\":0,\"prerelease\":[\"rc\",1],\"build\":[]}`\n- `solve(\"01.2.3\")` returns `null`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.parse as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "1.2.3"
+      ],
+      "returns": {
+        "version": "1.2.3",
+        "fullVersion": "1.2.3",
+        "major": 1,
+        "minor": 2,
+        "patch": 3,
+        "prerelease": [],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "v1.0.0-alpha.1+build.007"
+      ],
+      "returns": {
+        "version": "1.0.0-alpha.1",
+        "fullVersion": "1.0.0-alpha.1+build.007",
+        "major": 1,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [
+          "alpha",
+          1
+        ],
+        "build": [
+          "build",
+          "007"
+        ]
+      }
+    },
+    {
+      "args": [
+        " \t2.10.0-rc.1  "
+      ],
+      "returns": {
+        "version": "2.10.0-rc.1",
+        "fullVersion": "2.10.0-rc.1",
+        "major": 2,
+        "minor": 10,
+        "patch": 0,
+        "prerelease": [
+          "rc",
+          1
+        ],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "01.2.3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3-01"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "V1.2.3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3-"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3-alpha..1"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3.4"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "0.0.0-0"
+      ],
+      "returns": {
+        "version": "0.0.0-0",
+        "fullVersion": "0.0.0-0",
+        "major": 0,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [
+          0
+        ],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "1.2.3-0a.00b.x-y+exp.sha.5114f85"
+      ],
+      "returns": {
+        "version": "1.2.3-0a.00b.x-y",
+        "fullVersion": "1.2.3-0a.00b.x-y+exp.sha.5114f85",
+        "major": 1,
+        "minor": 2,
+        "patch": 3,
+        "prerelease": [
+          "0a",
+          "00b",
+          "x-y"
+        ],
+        "build": [
+          "exp",
+          "sha",
+          "5114f85"
+        ]
+      }
+    },
+    {
+      "args": [
+        "1.2.3+"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3-alpha_beta"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "v 1.2.3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "=1.2.3"
+      ],
+      "returns": null
+    }
+  ]
+}
