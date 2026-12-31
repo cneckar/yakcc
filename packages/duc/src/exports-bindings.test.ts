@@ -319,6 +319,40 @@ describe("exports as bindings: rolldown's module form (#2348, the pack's wrapper
     expect(run(4)).toBe(5);
   });
 
+  it("an unread value made by a constructor that runs nothing, or chosen by typeof, goes (withoutUnread)", async () => {
+    const lib: Module = {
+      name: "module_00000000003e",
+      statements: [
+        [[], 'Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });'],
+        [["encoder"], "const encoder = new TextEncoder();"],
+        [["table"], "const table = new Uint32Array(256);"],
+        [
+          ["decode"],
+          'const decode = "undefined" !== typeof atob ? function (s) { return atob(s); } : function (s) { return s; };',
+        ],
+        [["pairs"], "const pairs = new Map([[1, 2]]);"],
+        [["used"], "function used(n) { return n + 1; }", true],
+        [
+          [],
+          'Object.defineProperty(exports, "used", { enumerable: true, get: function () { return used; } });',
+        ],
+      ],
+    };
+    const user: Module = {
+      name: "module_00000000003f",
+      requires: { "./lib": lib.name },
+      statements: [
+        [["lib_1"], 'const lib_1 = require("./lib");'],
+        [["g"], "function g(x) { return lib_1.used(x); }", true],
+      ],
+    };
+    const { text, run } = await bindingForm(closureOf([lib, user], "g"), "g", "made");
+    expect(text).not.toMatch(/\bencoder\b|\btable\b|\bdecode\b/);
+    // A Map given a value iterates it, which could run code: it stays.
+    expect(text).toContain("new Map(");
+    expect(run(4)).toBe(5);
+  });
+
   it("a name a function assigns again refuses: the getter would read it as it then is", () => {
     const later: Module = {
       ...roll,

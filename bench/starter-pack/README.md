@@ -2899,6 +2899,43 @@ Measured:
 - `csCzCheck` takes 54.21, 56.49 and 47.56 s against main's 56.32, 56.23 and 49.28 s, 0.98 times.
   Both emit it on version 8.
 
+**A value nothing reads, made by running nothing (12-31, #2348).** The table's unread bindings were
+15 over the 205, against a bar of 0. Each is a top-level value its root never reads.
+`withoutUnread` (DEC-EMIT-EXPORTS-AS-BINDINGS-001 item 8) leaves out such a value only where making
+it runs nothing, and only on R's closure. It kept:
+- pure-xxhash's `const encoder = new TextEncoder();` in 4 roots, because its modules are ES modules
+  (R refuses them) and because a `new` other than `new RegExp` counted as running code;
+- b2a's `_atob = typeof atob !== "undefined" ? f : g`, because `typeof`, a comparison and a select
+  counted as running code.
+
+Now, where R refuses, it runs too, with every name a module's import or export record names
+counted read. A closure with an `export *` or a namespace read is left alone. `makesOnly` also
+takes `typeof`, strict comparisons, a select, and `new` of a constructor that runs nothing of the
+program on what it is given: `TextEncoder`, `Map`, `Set`, `WeakMap` or `WeakSet` with no argument,
+or a typed array or `ArrayBuffer` with none or a small integer (DEC item 9).
+
+The bar, stated beforehand on #2348, after trying the change on 5 roots:
+- unread bindings fall from 15 by at least 4;
+- no row's `$` locals or lines rise, all strict-ok, no lock refused;
+- `csCzCheck` within 1.25 times main's.
+
+Measured:
+- unread bindings: 15 to 11, **met** (the 4 pure-xxhash roots);
+- b2a's `btoau` still counts 1. `_atob` goes (88 to 55 lines), and that leaves
+  `E$1 = error(…)` unread, a call into the module;
+- measured again on version 8 (#2877), over the same shave as main's build: `$` locals 1,798 to
+  1,792, locals 4,318 to 4,301, lines 14,987 to 14,950; 5 rows change, none worse; all 205
+  strict-ok, no fallback; 5 locks move, none refused (on version 7: `$` locals 2,048 to 2,042);
+- `csCzCheck` takes 53.63, 60.76 and 63.96 s against main's 51.62, 60.37 and 65.42 s, 1.01 times.
+  Both emit it on version 8.
+
+What is left:
+- email-validator's `COMMON_EMAIL_DOMAINS` ×8, a spread of a `.filter` with a callback;
+- crc32's `crc32b`, an IIFE with a loop;
+- b2a's `E$1`, a call into a module function.
+
+Each needs a call shown to run nothing. ip-address's `__importStar` is kept on purpose (item 7).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
