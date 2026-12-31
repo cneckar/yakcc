@@ -2295,7 +2295,7 @@
       "licence": "MIT",
       "integrity": "sha512-Ee7SUAyWeIx4ICRygOi7dVlGpHRxynsaLIZwOtHtGKls3LhLchTRk5KrI0O8ioWqy94ikkE8Z2Li3LWNd027/A==",
       "lock": {
-        "sha256": "e1ef06136f766140a2f787f1b9774be2393411827a86c307fa32362ffa64dbed",
+        "sha256": "0ef09fd9460a3ccaed0f0788ddef1d44f80b157288e7f88faa742c683589e538",
         "roots": [
           {
             "root": "b2a/lib/index.js#btoau",
@@ -4670,7 +4670,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "c31e464724dc9d69f2d811af9b2b69a4431ec0c7e7e62d4744e7002d360d952d",
+        "sha256": "853ce5c21edecd8c29df8c5b39698cc0b2422b49b6fd3100c579c8b266f17842",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64-stream.ts#xxh64Digest",
@@ -4705,7 +4705,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "53cf413f2fc94abeb8eb8caa34fa9085a209f817fcbbfa03457497fb27630d55",
+        "sha256": "1f6c917c1a29aa4115350ea8f1e3e83a3d04e5ed464aada48d8e32e57be6c5e2",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64-stream.ts#xxh64DigestPair",
@@ -4845,7 +4845,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "273c8d13437c6111c5b9b826cf74cdf4da6d1872c4952255486c86599008e8ac",
+        "sha256": "9035c987cb32ad63c63d24ec0b81592f98cbf1e90d9b213d9446efd7d8c7e040",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh32-stream.ts#xxh32Digest",
@@ -4880,7 +4880,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "6791f3a481d278862f3cede33c84545c945181d26ec9889ae7d65cdcb46df076",
+        "sha256": "6b0082e84409c18777b2c4e429c7e00dc7edb846f8273ff023593358aeb901aa",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh32.ts#checkSeed32",
