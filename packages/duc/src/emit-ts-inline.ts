@@ -6892,8 +6892,12 @@ export function valuesWrittenIn(text: string, stored: readonly StoredFunction[])
   return out;
 }
 
-/** The most values of one function valuesWrittenIn tries leaving out, or writing in one at a time. */
-const ONE_AT_A_TIME = 96;
+/**
+ * The most values of one function valuesWrittenIn tries leaving out, and then writing in one at a
+ * time: each try lifts the whole function back, so more costs more than it gives (pure-xxhash's
+ * xxh64, 50 s to 267 s at 96 tries; 64 s at 8, md5 the same).
+ */
+const ONE_AT_A_TIME = 8;
 
 /** Whether `n`, read where it stands, is evaluated once each time its statement list `list` runs. */
 function evaluatedOnceThere(n: Node, list: Node | undefined): boolean {
