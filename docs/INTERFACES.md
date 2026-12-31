@@ -212,6 +212,13 @@ totals across every size of task, never an average of per-task ratios. Beside it
 - the collector's dollars over the client's own total where a session states one;
 - how many yakcc sessions kept a fetched module.
 
+**Which atoms are used** ([DEC-FIELD-ATOM-USE-001](decisions/DEC-FIELD-ATOM-USE-001.md)): the same
+command lists, under the spend report, the registry roots sessions kept most (`--atoms N`, 25 by
+default; `--json` carries all of them). For each root it gives the sessions that kept it, kept it
+unchanged, fetched it, removed it, and in which a search decided on it, with the projects and
+project types among those that kept it. Counts are of sessions; the holdout is left out; a root
+shaved from the user's own code is counted and never named.
+
 `fieldSpendReport` in `@yakcc/contracts` is the function; a benchmark's rows go through the same
 pricing (`scripts/spend-report.mjs`).
 
