@@ -20,6 +20,7 @@ import {
   passesToEnd,
   readableBudgetSpent,
   statementsLiftBack,
+  superAsThis,
   tryReturns,
   unbudgeted,
   undoDrift,
@@ -226,8 +227,11 @@ function readableChecked(
       namedValues(
         constAtLoad(
           keepStatements(
-            undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored)
-              .text,
+            undoDrift(
+              tryReturns(inlineSingleUse(superAsThis(text), { joins, stored }), stored),
+              raw,
+              stored,
+            ).text,
             raw,
             stored,
           ),

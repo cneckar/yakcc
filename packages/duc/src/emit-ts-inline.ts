@@ -5072,6 +5072,17 @@ function functionAtom(fn: Node, text: string): string | undefined {
   if (Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))
     return `const __yakccFn = ${text};\nvoid 0;`;
   if (Node.isMethodDeclaration(fn)) return `const __yakccFn = { ${text} };\nvoid 0;`;
+  // A constructor in a class of its own with the same base, both sides alike: its `super(..)` and
+  // `this` mean what they meant (#2348: route-pattern's error class, whose reads before `super`
+  // were never written in, as no edit in a constructor could be checked).
+  if (Node.isConstructorDeclaration(fn)) {
+    const cls = fn.getParent();
+    const base =
+      Node.isClassDeclaration(cls) || Node.isClassExpression(cls)
+        ? cls.getExtends()?.getExpression().getText()
+        : undefined;
+    return `const __yakccFn = class${base === undefined ? "" : ` extends (${base})`} { ${text} };\nvoid 0;`;
+  }
   return undefined;
 }
 
@@ -8416,6 +8427,56 @@ function nestedFunctions(file: SourceFile, top: ReadonlyMap<string, Node[]>): Ma
  * stored graph decides: taken for each function only where no function then fails to lift back that
  * did before.
  */
+/**
+ * `const $v = super(..);` in a constructor, `$v` read only where `this` is the constructor's: the
+ * call's value is `this`, so it is written `super(..);`, and `this` where `$v` was (#2348:
+ * route-pattern's `MatcherResourceError`, `$v.name = …` for the source's `this.name = …`). Each
+ * rewrite keeps the constructor's graph, or it is not made.
+ */
+export function superAsThis(text: string): string {
+  if (!/\bconst \$[\w$]* = super\(/.test(text)) return text;
+  let current = text;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const project = new Project({
+      useInMemoryFileSystem: true,
+      compilerOptions: { allowJs: true },
+    });
+    const file = project.createSourceFile("written.ts", current, { overwrite: true });
+    let next: string | undefined;
+    for (const d of file.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+      const name = d.getNameNode();
+      const init = d.getInitializer();
+      if (
+        !Node.isIdentifier(name) ||
+        !EMITTER_NAME.test(name.getText()) ||
+        !Node.isCallExpression(init) ||
+        init.getExpression().getKind() !== ts.SyntaxKind.SuperKeyword
+      )
+        continue;
+      const st = d.getVariableStatement();
+      if (st === undefined || st.getDeclarations().length !== 1) continue;
+      const ctor = enclosingFunction(st);
+      if (!Node.isConstructorDeclaration(ctor)) continue;
+      const uses = identifiersNamed(ctor, name.getText()).filter((id) => id !== name);
+      // `this` only where it is the constructor's, and never a shorthand property (`{ $v }`).
+      if (
+        uses.some((u) => thisScope(u) !== ctor || Node.isShorthandPropertyAssignment(u.getParent()))
+      )
+        continue;
+      const edits: TextEdit[] = [
+        { pos: st.getStart(), end: st.getEnd(), text: `${init.getText()};` },
+        ...uses.map((u) => ({ pos: u.getStart(), end: u.getEnd(), text: "this" })),
+      ];
+      if (!keepsGraph(st, current, edits)) continue;
+      next = edited(current, 0, edits);
+      break;
+    }
+    if (next === undefined) return current;
+    current = next;
+  }
+  return current;
+}
+
 export function destructuredParameters(text: string, stored: readonly StoredFunction[]): string {
   const candidates = destructuringCandidates(text);
   if (candidates.length === 0) return text;
