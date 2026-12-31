@@ -1,0 +1,215 @@
+// medium: splitting into lines with the trailing-newline and last-line rules, a shared dedup table with a reserved slot 0, and building char-code strings for two texts takes more than about 15 careful lines.
+{
+  "id": "encode-lines-as-chars-for-diff",
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "lib": {
+    "id": "diff-match-patch-es/dist/index.mjs#diffLinesToChars",
+    "name": "diffLinesToChars"
+  },
+  "spec": "Write `export function solve(text1: string, text2: string): { chars1: string; chars2: string; lineArray: string[] }` that encodes two texts line by line so each distinct line becomes one character, as a preparation step for a line-level diff.\n\nSplit each text into lines: a line runs up to and including its \"\\n\"; text after the last \"\\n\" (if any) is a final line without one. Only \"\\n\" ends a line (a \"\\r\" stays part of the line), and a line's trailing \"\\n\" is part of it, so \"b\" and \"b\\n\" are different lines. An empty text has no lines.\n\nKeep one table `lineArray` shared by both texts. Its entry 0 is always the empty string \"\" and is never used for a line. Go through text1's lines in order and then text2's; the first time a distinct line is seen, append it to `lineArray`. Each line is encoded as the single character whose UTF-16 code is that line's index in `lineArray` (`String.fromCharCode(index)`), so the first new line is \"\\u0001\". `chars1` and `chars2` are the encodings of text1 and text2, one character per line, in order. Return `{ chars1, chars2, lineArray }`. Inputs have fewer than 40000 distinct lines.\n\nExamples:\n- `solve(\"alpha\\nbeta\\nalpha\\n\", \"beta\\nalpha\\nbeta\\n\")` returns `{\"chars1\":\"\\u0001\\u0002\\u0001\",\"chars2\":\"\\u0002\\u0001\\u0002\",\"lineArray\":[\"\",\"alpha\\n\",\"beta\\n\"]}`\n- `solve(\"a\\nb\", \"a\\nb\\n\")` returns `{\"chars1\":\"\\u0001\\u0002\",\"chars2\":\"\\u0001\\u0003\",\"lineArray\":[\"\",\"a\\n\",\"b\",\"b\\n\"]}`\n- `solve(\"\", \"x\\n\")` returns `{\"chars1\":\"\",\"chars2\":\"\\u0001\",\"lineArray\":[\"\",\"x\\n\"]}`\n- `solve(\"\\n\\nfoo\\n\\n\", \"foo\\n\")` returns `{\"chars1\":\"\\u0001\\u0001\\u0002\\u0001\",\"chars2\":\"\\u0002\",\"lineArray\":[\"\",\"\\n\",\"foo\\n\"]}`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.diffLinesToChars as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "alpha\nbeta\nalpha\n",
+        "beta\nalpha\nbeta\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002\u0001",
+        "chars2": "\u0002\u0001\u0002",
+        "lineArray": [
+          "",
+          "alpha\n",
+          "beta\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "a\nb",
+        "a\nb\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002",
+        "chars2": "\u0001\u0003",
+        "lineArray": [
+          "",
+          "a\n",
+          "b",
+          "b\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "",
+        "x\n"
+      ],
+      "returns": {
+        "chars1": "",
+        "chars2": "\u0001",
+        "lineArray": [
+          "",
+          "x\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "\n\nfoo\n\n",
+        "foo\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0001\u0002\u0001",
+        "chars2": "\u0002",
+        "lineArray": [
+          "",
+          "\n",
+          "foo\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "",
+        ""
+      ],
+      "returns": {
+        "chars1": "",
+        "chars2": "",
+        "lineArray": [
+          ""
+        ]
+      }
+    },
+    {
+      "args": [
+        "one\ntwo\nthree\n",
+        "one\ntwo\nthree\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002\u0003",
+        "chars2": "\u0001\u0002\u0003",
+        "lineArray": [
+          "",
+          "one\n",
+          "two\n",
+          "three\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "same",
+        "same"
+      ],
+      "returns": {
+        "chars1": "\u0001",
+        "chars2": "\u0001",
+        "lineArray": [
+          "",
+          "same"
+        ]
+      }
+    },
+    {
+      "args": [
+        "x\ny\nz\n",
+        "z\ny\nx\nw"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002\u0003",
+        "chars2": "\u0003\u0002\u0001\u0004",
+        "lineArray": [
+          "",
+          "x\n",
+          "y\n",
+          "z\n",
+          "w"
+        ]
+      }
+    },
+    {
+      "args": [
+        "line1\r\nline2\n",
+        "line1\nline2\r\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002",
+        "chars2": "\u0003\u0004",
+        "lineArray": [
+          "",
+          "line1\r\n",
+          "line2\n",
+          "line1\n",
+          "line2\r\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "  indented\nindented\n",
+        "indented\n  indented\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002",
+        "chars2": "\u0002\u0001",
+        "lineArray": [
+          "",
+          "  indented\n",
+          "indented\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "a\n",
+        ""
+      ],
+      "returns": {
+        "chars1": "\u0001",
+        "chars2": "",
+        "lineArray": [
+          "",
+          "a\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "\n",
+        "\n\n\n"
+      ],
+      "returns": {
+        "chars1": "\u0001",
+        "chars2": "\u0001\u0001\u0001",
+        "lineArray": [
+          "",
+          "\n"
+        ]
+      }
+    },
+    {
+      "args": [
+        "p\nq\nr\ns\nt\n",
+        "t\ns\nr\nq\np\nu\n"
+      ],
+      "returns": {
+        "chars1": "\u0001\u0002\u0003\u0004\u0005",
+        "chars2": "\u0005\u0004\u0003\u0002\u0001\u0006",
+        "lineArray": [
+          "",
+          "p\n",
+          "q\n",
+          "r\n",
+          "s\n",
+          "t\n",
+          "u\n"
+        ]
+      }
+    }
+  ]
+}

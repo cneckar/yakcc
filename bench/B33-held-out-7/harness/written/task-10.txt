@@ -1,0 +1,23 @@
+// small: hex-encoding 16 bytes from an offset and inserting four hyphens is a few lines by hand.
+({
+  id: "format-bytes-as-uuid-string",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: {"id":"react-native-uuid/dist/cjs/stringify.js#unsafeStringify","name":"unsafeStringify"},
+  spec: "Write `export function solve(bytes: Uint8Array, offset?: number): string` that formats 16 bytes as a UUID string. Read the 16 bytes starting at index `offset` (default 0; bytes before it and after the 16th are ignored), write each byte as two lowercase hex digits, and put hyphens after the 4th, 6th, 8th and 10th byte, giving the 8-4-4-4-12 form. Do not check version or variant bits: any 16 bytes are formatted. You may assume `bytes` holds at least `offset + 16` bytes.\n\nExamples:\n- `solve({ \"$bytes\": [0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8])` returns `\"6ba7b810-9dad-11d1-80b4-00c04fd430c8\"`\n- `solve({ \"$bytes\": [0x01, 0x02, 0x03, 0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x0f, 0xed, 0xcb, 0xa9, 0x87, 0x65, 0x43, 0x21, 0x04], 3)` returns `\"12345678-9abc-def0-0fed-cba987654321\"`\n- `solve({ \"$bytes\": [0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f])` returns `\"00010203-0405-0607-0809-0a0b0c0d0e0f\"`\n- `solve({ \"$bytes\": [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])` returns `\"ffffffff-ffff-ffff-ffff-ffffffffffff\"`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.unsafeStringify as any)(...a); }",
+  cases: [
+    {"args":[{"$bytes":[107,167,184,16,157,173,17,209,128,180,0,192,79,212,48,200]}],"returns":"6ba7b810-9dad-11d1-80b4-00c04fd430c8"},
+    {"args":[{"$bytes":[1,2,3,18,52,86,120,154,188,222,240,15,237,203,169,135,101,67,33,4]},3],"returns":"12345678-9abc-def0-0fed-cba987654321"},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]}],"returns":"00010203-0405-0607-0809-0a0b0c0d0e0f"},
+    {"args":[{"$bytes":[255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255]}],"returns":"ffffffff-ffff-ffff-ffff-ffffffffffff"},
+    {"args":[{"$bytes":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}],"returns":"00000000-0000-0000-0000-000000000000"},
+    {"args":[{"$bytes":[240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,0,1,2,3]},2],"returns":"f2f3f4f5-f6f7-f8f9-fafb-fcfdfeff0001"},
+    {"args":[{"$bytes":[16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47]},16],"returns":"20212223-2425-2627-2829-2a2b2c2d2e2f"},
+    {"args":[{"$bytes":[160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,176]},1],"returns":"a1a2a3a4-a5a6-a7a8-a9aa-abacadaeafb0"},
+    {"args":[{"$bytes":[1,143,60,42,123,16,124,222,154,0,17,34,51,68,85,102]},0],"returns":"018f3c2a-7b10-7cde-9a00-112233445566"},
+    {"args":[{"$bytes":[128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,144,145,146,147,148,149,150,151]},8],"returns":"88898a8b-8c8d-8e8f-9091-929394959697"},
+  ],
+})

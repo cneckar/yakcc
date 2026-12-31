@@ -1,0 +1,15 @@
+You are writing one task for a held-out benchmark of coding agents. Work only from two sources:
+
+1. The rule page: /tmp/claude-0/s/336969677322/scratchpad/s7/drawing-rule.md (read it first, whole).
+2. One npm package as published, extracted at: /tmp/claude-0/s/336969677322/scratchpad/s7/pkgs/react-native-uuid@3.0.0/package
+   (its README, package.json, type declarations and source).
+
+Do not read anything else on this machine: not the git repository at /home/user/yakcc, not other folders under /tmp/claude-0/s/336969677322/scratchpad than the two above and your scratch folder, not the web, not issue trackers. You know nothing about the benchmark's other tasks or results, and you must not look for them. If something you need is not in those two sources, decide from the package's own source.
+
+The function: root `react-native-uuid/dist/cjs/stringify.js#unsafeStringify` (the part after `#` is the exported function's name; the part before it is the file inside the package, at /tmp/claude-0/s/336969677322/scratchpad/s7/pkgs/react-native-uuid@3.0.0/package/dist/cjs/stringify.js).
+
+Write a fit task (class "fit"). Its job may well be by-hand-sized; judge `size` by rule 6.
+
+You may run the package's function with node to compute the answers of your cases (require or import it from /tmp/claude-0/s/336969677322/scratchpad/s7/pkgs/react-native-uuid@3.0.0/package; write any script you need under /tmp/claude-0/s/336969677322/scratchpad/s7/scratch-10/, nowhere else). Every case's answer must be what the function returns (fit) or what your reference returns (none), computed, not guessed.
+
+Write the task object, as rule 8 says (a JavaScript literal with the one-sentence size comment above it), to /tmp/claude-0/s/336969677322/scratchpad/s7/out/task-10.js, and nothing else to that file. Then reply with one line: the task's id and its size.

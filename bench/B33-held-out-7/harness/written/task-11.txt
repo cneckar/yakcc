@@ -1,0 +1,196 @@
+// Medium: getting the semver grammar right (no leading zeros, prerelease identifier rules, numeric conversion, optional parts) and the normalized strings takes more than about 15 lines.
+{
+  "id": "parse-semver-with-optional-minor-patch",
+  "class": "none",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "near": [
+    {
+      "id": "semver-ts/dist/index.cjs#parse",
+      "differs": "On \"1.2\" (and any version with the minor or patch left out, such as \"  2-rc.0  \") the module returns null instead of the parsed version with the missing parts as 0, e.g. version \"1.2.0\"."
+    }
+  ],
+  "spec": "Write `export function solve(text: string): { version: string; fullVersion: string; major: number; minor: number; patch: number; prerelease: (string | number)[]; build: string[] } | null` that parses a semantic version string in which the minor and patch numbers may be left out.\n\nIgnore whitespace around the string and allow one optional leading lowercase `v` (no other prefix, such as `=`). The rest has the form `MAJOR[.MINOR[.PATCH]][-PRERELEASE][+BUILD]`: one to three numbers separated by dots, a missing minor or patch counting as 0, and the prerelease and build parts may follow however many numbers are given. MAJOR, MINOR and PATCH are decimal numbers with no leading zeros (`0` itself is fine) and at most 9007199254740991. PRERELEASE is one or more dot-separated non-empty identifiers of letters, digits and `-`; an identifier made only of digits must not have a leading zero and is returned as a number, any other is returned as a string. BUILD is one or more dot-separated non-empty identifiers of letters, digits and `-`, always returned as strings (leading zeros allowed). Anything else (more than three numbers, empty parts, other characters) returns `null`.\n\nThe result has `major`, `minor`, `patch` (numbers), `prerelease` and `build` (arrays, empty when the part is absent), `version` = `\"MAJOR.MINOR.PATCH\"` with all three numbers, followed by `-` and the prerelease identifiers joined by `.` if there are any, and `fullVersion` = `version` followed by `+` and the build identifiers joined by `.` if there are any.\n\nExamples:\n- `solve(\"1.2\")` returns `{\"version\":\"1.2.0\",\"fullVersion\":\"1.2.0\",\"major\":1,\"minor\":2,\"patch\":0,\"prerelease\":[],\"build\":[]}`\n- `solve(\"v1.2.3-beta.1+build.5\")` returns `{\"version\":\"1.2.3-beta.1\",\"fullVersion\":\"1.2.3-beta.1+build.5\",\"major\":1,\"minor\":2,\"patch\":3,\"prerelease\":[\"beta\",1],\"build\":[\"build\",\"5\"]}`\n- `solve(\"1.02.3\")` returns `null`\n- `solve(\"  2-rc.0  \")` returns `{\"version\":\"2.0.0-rc.0\",\"fullVersion\":\"2.0.0-rc.0\",\"major\":2,\"minor\":0,\"patch\":0,\"prerelease\":[\"rc\",0],\"build\":[]}`",
+  "reference": "export function solve(text: string): { version: string; fullVersion: string; major: number; minor: number; patch: number; prerelease: (string | number)[]; build: string[] } | null {\n  if (typeof text !== \"string\") return null;\n  const m = text.trim().match(/^v?(0|[1-9]\\d*)(?:\\.(0|[1-9]\\d*))?(?:\\.(0|[1-9]\\d*))?(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][a-zA-Z0-9-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][a-zA-Z0-9-]*))*))?(?:\\+([a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)*))?$/);\n  if (!m) return null;\n  if (m[3] !== undefined && m[2] === undefined) return null;\n  const major = Number(m[1]);\n  const minor = m[2] === undefined ? 0 : Number(m[2]);\n  const patch = m[3] === undefined ? 0 : Number(m[3]);\n  if (major > Number.MAX_SAFE_INTEGER || minor > Number.MAX_SAFE_INTEGER || patch > Number.MAX_SAFE_INTEGER) return null;\n  const prerelease: (string | number)[] = m[4] ? m[4].split(\".\").map((id) => (/^[0-9]+$/.test(id) ? Number(id) : id)) : [];\n  const build: string[] = m[5] ? m[5].split(\".\") : [];\n  let version = `${major}.${minor}.${patch}`;\n  if (prerelease.length) version += `-${prerelease.join(\".\")}`;\n  const fullVersion = build.length ? `${version}+${build.join(\".\")}` : version;\n  return { version, fullVersion, major, minor, patch, prerelease, build };\n}",
+  "cases": [
+    {
+      "args": [
+        "1.2"
+      ],
+      "returns": {
+        "version": "1.2.0",
+        "fullVersion": "1.2.0",
+        "major": 1,
+        "minor": 2,
+        "patch": 0,
+        "prerelease": [],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "v1.2.3-beta.1+build.5"
+      ],
+      "returns": {
+        "version": "1.2.3-beta.1",
+        "fullVersion": "1.2.3-beta.1+build.5",
+        "major": 1,
+        "minor": 2,
+        "patch": 3,
+        "prerelease": [
+          "beta",
+          1
+        ],
+        "build": [
+          "build",
+          "5"
+        ]
+      }
+    },
+    {
+      "args": [
+        "1.02.3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "  2-rc.0  "
+      ],
+      "returns": {
+        "version": "2.0.0-rc.0",
+        "fullVersion": "2.0.0-rc.0",
+        "major": 2,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [
+          "rc",
+          0
+        ],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "1.2.3"
+      ],
+      "returns": {
+        "version": "1.2.3",
+        "fullVersion": "1.2.3",
+        "major": 1,
+        "minor": 2,
+        "patch": 3,
+        "prerelease": [],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "3"
+      ],
+      "returns": {
+        "version": "3.0.0",
+        "fullVersion": "3.0.0",
+        "major": 3,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "v10.0"
+      ],
+      "returns": {
+        "version": "10.0.0",
+        "fullVersion": "10.0.0",
+        "major": 10,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [],
+        "build": []
+      }
+    },
+    {
+      "args": [
+        "1.2+exp.sha.5114f85"
+      ],
+      "returns": {
+        "version": "1.2.0",
+        "fullVersion": "1.2.0+exp.sha.5114f85",
+        "major": 1,
+        "minor": 2,
+        "patch": 0,
+        "prerelease": [],
+        "build": [
+          "exp",
+          "sha",
+          "5114f85"
+        ]
+      }
+    },
+    {
+      "args": [
+        "1.2.3-alpha.01"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.2.3.4"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        ""
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1.x"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "0.0.0-0a.x-y+001"
+      ],
+      "returns": {
+        "version": "0.0.0-0a.x-y",
+        "fullVersion": "0.0.0-0a.x-y+001",
+        "major": 0,
+        "minor": 0,
+        "patch": 0,
+        "prerelease": [
+          "0a",
+          "x-y"
+        ],
+        "build": [
+          "001"
+        ]
+      }
+    },
+    {
+      "args": [
+        "=1.2.3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "1..3"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "9007199254740992.0.0"
+      ],
+      "returns": null
+    }
+  ]
+}
