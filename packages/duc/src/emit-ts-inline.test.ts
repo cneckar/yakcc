@@ -336,6 +336,38 @@ describe("single-use values written where they are used (#2348)", () => {
 });
 
 describe("joins written as returns and as updates to a name (#2348, the steward's 03:45 order, item 1)", () => {
+  it("writes each block's copy of a name on the name, not the other block's copy (cidr-regex, format 8)", () => {
+    // Version 8 writes each member store of a module's binding as a block of its own, each with
+    // its own `let $v1$`. A copy's reads are those its declaration binds: renaming the first block's
+    // must not rename the second block's declaration, which made `let cidrRegex = cidrRegex;`.
+    const code = [
+      "const regexFor = (a, o) => [a, o];",
+      "const V46 = 1;",
+      "const v4 = 2;",
+      "const v6 = 3;",
+      "const cidrRegex = (opts = {}) => {",
+      "  return regexFor(V46, opts);",
+      "};",
+      "{",
+      "  let $v1$ = cidrRegex;",
+      "  $v1$.v4 = v4;",
+      "}",
+      "{",
+      "  let $v1$ = cidrRegex;",
+      "  $v1$.v6 = v6;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/let cidrRegex = cidrRegex/);
+    expect(out, out).toContain("cidrRegex.v4 = v4;");
+    expect(out, out).toContain("cidrRegex.v6 = v6;");
+    // Nothing assigns the name: it stays `const`.
+    expect(out, out).toContain("const cidrRegex = ");
+    const tail = "\nreturn [cidrRegex.v4, cidrRegex.v6, cidrRegex()];";
+    expect(new Function(`${out}${tail}`)()).toEqual(new Function(`${code}${tail}`)());
+  });
+
   it("writes a returned join, and a copy into one, as the returns it joins", () => {
     const code = [
       "function f(result) {",

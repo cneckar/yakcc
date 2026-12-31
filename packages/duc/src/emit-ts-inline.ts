@@ -1789,7 +1789,31 @@ function updatesOnName(project: Project, code: string): string {
       // b$;`): the copy is then the join's last use, and the join goes on in its name.
       // Read after the copy only up to the copy's first write (whose value reads `n` as the copy),
       // and written nowhere after it.
-      const firstWrite = identifiersNamed(fn, temp)
+      // The copy's own reads and writes: those its declaration binds, in its block, not those of
+      // another block's copy of the same name (version 8 writes each member store of a module's
+      // binding as a block of its own, each with its `let $v1$`: cidr-regex's `.v4` and `.v6`).
+      // A use is the declaration's whose scope (the block or function it is declared in) is the
+      // nearest of those enclosing it.
+      const scopeOf = (z: Node): Node | undefined =>
+        z.getAncestors().find((a) => Node.isBlock(a) || Node.isSourceFile(a) || isFunctionNode(a));
+      const decls = declarationsNamed(fn, temp).map((z) => ({
+        z,
+        scope: scopeOf(z),
+      }));
+      const ownTemps = identifiersNamed(fn, temp).filter((r) => {
+        let best: Node | undefined;
+        let depth = -1;
+        const up = r.getAncestors();
+        for (const { z, scope } of decls) {
+          const at = scope === undefined ? -1 : up.indexOf(scope);
+          if (at !== -1 && (depth === -1 || at < depth)) {
+            best = z;
+            depth = at;
+          }
+        }
+        return best === d;
+      });
+      const firstWrite = ownTemps
         .filter((r) => r !== d.getNameNode() && written(r))
         .map((r) => r.getParentOrThrow())[0];
       const deadAfter = identifiersNamed(fn, n).every(
@@ -1829,7 +1853,7 @@ function updatesOnName(project: Project, code: string): string {
       };
       const all = identifiersNamed(fn, n).filter((r) => !shadowed(r));
       if (all.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
-      const temps = identifiersNamed(fn, temp).filter((r) => r !== d.getNameNode());
+      const temps = ownTemps.filter((r) => r !== d.getNameNode());
       if (temps.some((r) => enclosingFunction(r) !== fn)) continue;
       // `n = t$;`, the copy written back: `n = n;`, which goes.
       const backs = temps
@@ -1937,7 +1961,9 @@ function updatesOnName(project: Project, code: string): string {
           key: String(st.getStart()),
           edits: [
             removal(text, st),
-            ...(constList === undefined
+            // A copy only read and stored through (cidr-regex's `$v1$.v4 = v4`) leaves the name
+            // `const`: nothing assigns it.
+            ...(constList === undefined || firstWrite === undefined
               ? []
               : [{ pos: constList.getStart(), end: constList.getStart() + 5, text: "let" }]),
             ...backs.map((b) => removal(text, b)),
