@@ -290,9 +290,9 @@ down to one entry or file; one still too large alone is left out and counted, no
 `yakcc commons flush`. `init` says so once, and the first send from a project prints one
 line naming the commons. Code atomized by the IDE hook stays local unless `.yakccrc.json` sets
 `"hook": { "contribute": true }`; then each atom the hook stored is submitted, and nothing else of
-the code (gate step `hook-contribute`). Whatever that setting says, a function the agent wrote
-after a lookup it took no module from is sent at the session's end with its `writtenInsteadOf`
-links (INTEGRATION.md, gate step `session-end-contribute`). The MCP server asks the commons a question (the text of the
+the code (gate step `hook-contribute`). Whatever that setting says, the one pure function the agent
+wrote for a lookup with examples it took no module from, if it reproduces every example, is sent at
+the session's end with its `writtenInsteadOf` links (INTEGRATION.md, gate step `session-end-contribute`). The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.
 
 **The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A

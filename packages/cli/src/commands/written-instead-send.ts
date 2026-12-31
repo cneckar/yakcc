@@ -34,8 +34,17 @@ export interface WrittenInsteadWrite {
   readonly decision: "none" | "declined";
   /** The candidates that lookup showed, by id. */
   readonly candidates: readonly string[];
-  /** The lookup's example arguments, as it was called with them. */
-  readonly examples: readonly (readonly unknown[])[];
+  /** The lookup's examples, each stating its result or that it throws. */
+  readonly examples: readonly LookupExample[];
+  /** Which lookup opened the window (its tool call id): at most one function is sent per lookup. */
+  readonly lookup: string;
+}
+
+/** A lookup's example as the session called it: arguments, and the result or the throw it states. */
+export interface LookupExample {
+  readonly args: readonly unknown[];
+  readonly returns?: unknown;
+  readonly throws?: boolean;
 }
 
 function resultText(content: unknown): string {
@@ -53,25 +62,40 @@ export function candidateIds(answer: string): string[] {
   return [...new Set(ids)];
 }
 
-/** The example arguments a lookup was called with. */
-function exampleArgs(input: Record<string, unknown> | undefined): (readonly unknown[])[] {
+/**
+ * A lookup's examples, when there is at least one and each states its result or that it throws;
+ * otherwise none, and the lookup opens no window (the steward, #1667 16:00 UTC 12-31).
+ */
+export function statedExamples(input: Record<string, unknown> | undefined): LookupExample[] {
   const ex = input?.examples;
-  if (!Array.isArray(ex)) return [];
-  return ex
-    .map((e) => (e as { args?: unknown }).args)
-    .filter((a): a is unknown[] => Array.isArray(a));
+  if (!Array.isArray(ex) || ex.length === 0) return [];
+  const out: LookupExample[] = [];
+  for (const e of ex as Record<string, unknown>[]) {
+    if (e === null || typeof e !== "object" || !Array.isArray(e.args)) return [];
+    if ("returns" in e) out.push({ args: e.args, returns: e.returns });
+    else if (e.throws === true) out.push({ args: e.args, throws: true });
+    else return [];
+  }
+  return out;
 }
 
 /**
- * The writes a session made after a lookup it did not take a module from, in order. A lookup's
- * answer opens the window: `none` names what it ran; any other answer names candidates, declined
- * unless a fetch follows. A fetch closes it (what is written after is the session adapting a module
- * it took), and so does the next lookup's answer, which opens its own.
+ * The code writes a session made after a lookup it did not take a module from, in order: the
+ * places a function written instead of the lookup's candidates may be. Only a lookup whose examples
+ * each state a result opens a window: `none` names what it ran; any other answer names candidates,
+ * declined unless a fetch follows. A fetch closes it (what is written after adapts the module it
+ * took), and so does the next lookup's answer. This only reads; which function of these writes, if
+ * any, is sent is fittingWrites' decision.
  */
 export function writtenInsteadWrites(transcript: string): WrittenInsteadWrite[] {
   const lookups = new Map<string, Record<string, unknown> | undefined>();
   let open:
-    | { decision: "none" | "declined"; candidates: string[]; examples: (readonly unknown[])[] }
+    | {
+        decision: "none" | "declined";
+        candidates: string[];
+        examples: LookupExample[];
+        lookup: string;
+      }
     | undefined;
   const out: WrittenInsteadWrite[] = [];
   for (const line of transcript.split("\n")) {
@@ -90,10 +114,17 @@ export function writtenInsteadWrites(transcript: string): WrittenInsteadWrite[] 
         const input = lookups.get(String(r.tool_use_id));
         const candidates = candidateIds(said);
         const none = /Decision — none\b|"decision":\s*"none"/.test(said);
-        // An answer with nothing to decline (an error, an empty index) opens nothing.
+        const examples = statedExamples(input);
+        // An answer with nothing to decline (an error, an empty index), or a lookup without
+        // examples that state their results, opens nothing.
         open =
-          none || candidates.length > 0
-            ? { decision: none ? "none" : "declined", candidates, examples: exampleArgs(input) }
+          (none || candidates.length > 0) && examples.length > 0
+            ? {
+                decision: none ? "none" : "declined",
+                candidates,
+                examples,
+                lookup: String(r.tool_use_id),
+              }
             : undefined;
       }
       continue;
@@ -128,6 +159,33 @@ export function writtenInsteadWrites(transcript: string): WrittenInsteadWrite[] 
         .filter((t): t is string => typeof t === "string" && t.trim() !== "");
       for (const code of texts) out.push({ filePath, code, ...open });
     }
+  }
+  return out;
+}
+
+/** A write's one function that is sent: pure, reproducing every example of its lookup. */
+export interface FittingWrite extends WrittenInsteadWrite {
+  readonly name: string;
+}
+
+/**
+ * Of the writes after each lookup, the first function that is pure and reproduces every one of the
+ * lookup's examples in the lookup's own sandbox (written-fits.ts), as only that function and the
+ * top-level helpers it reaches; at most one per lookup (the steward, #1667 16:00 UTC 12-31).
+ * Everything else the session wrote is not sent.
+ */
+export async function fittingWrites(
+  writes: readonly WrittenInsteadWrite[],
+): Promise<FittingWrite[]> {
+  const { fittingFunction } = await import("@yakcc/mcp-registry/written-fits");
+  const done = new Set<string>();
+  const out: FittingWrite[] = [];
+  for (const w of writes) {
+    if (done.has(w.lookup)) continue;
+    const r = fittingFunction(w.code, w.examples);
+    if (!("fits" in r)) continue;
+    done.add(w.lookup);
+    out.push({ ...w, code: r.fits.source, name: r.fits.name });
   }
   return out;
 }
@@ -179,13 +237,14 @@ export interface ContributeResult {
 export interface ContributeOptions {
   readonly projectRoot: string;
   readonly registryPath: string;
-  readonly writes: readonly WrittenInsteadWrite[];
+  /** The functions to send: fittingWrites' answer, one per lookup at most. */
+  readonly writes: readonly FittingWrite[];
   /** Sends one atom with its links; resolves to whether the commons took it. */
   readonly send: (row: BlockTripletRow, links: readonly WrittenInsteadOf[]) => Promise<boolean>;
   readonly now?: () => number;
 }
 
-/** Store each write's atoms, link them, and send them with their links. */
+/** Store each function as an atom, link it to its lookup's candidates, and send it with its links. */
 export async function contributeWrittenInstead(opts: ContributeOptions): Promise<ContributeResult> {
   const now = opts.now ?? Date.now;
   const { openRegistry } = await import("@yakcc/registry");
@@ -208,10 +267,10 @@ export async function contributeWrittenInstead(opts: ContributeOptions): Promise
         registry,
         filePath: w.filePath,
       });
-      let roots: { root: string; name: string }[] = made.atomsCreated.map((a) => ({
-        root: a.blockMerkleRoot,
-        name: a.atomName,
-      }));
+      // Only the chosen function: its helpers are not exported, so they are not atoms of their own.
+      let roots: { root: string; name: string }[] = made.atomsCreated
+        .filter((a) => a.atomName === w.name)
+        .map((a) => ({ root: a.blockMerkleRoot, name: w.name }));
       // The edit hook stored it already (it atomizes every write): the stored atom's root.
       if (roots.length === 0 && made.reason === "shave-rejected") {
         try {
@@ -220,10 +279,18 @@ export async function contributeWrittenInstead(opts: ContributeOptions): Promise
             offline: true,
             persist: false,
           });
-          const fn = /export\s+(?:async\s+)?function\s+([\w$]+)/.exec(w.code)?.[1] ?? "";
+          // The pointer whose source range holds the chosen function's declaration.
+          const at = w.code.search(/^export\s/m);
           roots = u.slicePlan
-            .filter((e) => e.kind === "pointer" && typeof e.merkleRoot === "string")
-            .map((e) => ({ root: String((e as { merkleRoot: string }).merkleRoot), name: fn }));
+            .filter(
+              (e) =>
+                e.kind === "pointer" &&
+                typeof e.merkleRoot === "string" &&
+                e.sourceRange.start <= at &&
+                at < e.sourceRange.end,
+            )
+            .slice(0, 1)
+            .map((e) => ({ root: String((e as { merkleRoot: string }).merkleRoot), name: w.name }));
         } catch {
           roots = [];
         }
@@ -235,7 +302,7 @@ export async function contributeWrittenInstead(opts: ContributeOptions): Promise
           if (at.links.some((l) => l.declinedRoot === declined)) continue;
           const declinedCode = candidateText(opts.registryPath, declined);
           const link =
-            declinedCode !== undefined && w.examples.length > 0 && name !== ""
+            declinedCode !== undefined
               ? checkWrittenInstead({
                   newRoot: root,
                   declinedRoot: declined,
@@ -244,7 +311,7 @@ export async function contributeWrittenInstead(opts: ContributeOptions): Promise
                   newName: name,
                   declinedCode,
                   declinedName: declined.slice(declined.lastIndexOf("#") + 1),
-                  examples: w.examples,
+                  examples: w.examples.map((e) => e.args),
                   createdAt: now(),
                 })
               : {
@@ -253,10 +320,7 @@ export async function contributeWrittenInstead(opts: ContributeOptions): Promise
                   reason: "behaviour-differs",
                   status: "unverified" as const,
                   detail: {
-                    why:
-                      w.examples.length === 0
-                        ? "the lookup gave no examples to run both on"
-                        : "the candidate's text is not in this project's cache",
+                    why: "the candidate's text is not in this project's cache",
                   },
                   observedBy: SESSION_END_CHECKER,
                   createdAt: now(),

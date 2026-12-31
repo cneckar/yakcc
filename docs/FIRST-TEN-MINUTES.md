@@ -18,11 +18,11 @@ JavaScript in it. Start with a clean `git status`, so you can see what yakcc add
 
 By default yakcc runs in `global` mode: it sends **hook telemetry** (hashes, scores and counts,
 never your source or your prompts), and any atom you choose to store with `shave` or `emit-atom`
-goes to a public commons as public-domain code. Functions your agent writes when no existing atom
-fits are sent to the public commons at the end of the session, as public-domain code, with the atoms
-they were written instead of: a function it wrote after a yakcc lookup found nothing that does it, or
-after it turned the lookup's candidates down. Nothing else the session writes or edits is sent. About
-one session in ten runs with yakcc silent, to measure what it saves.
+goes to a public commons as public-domain code. And when no existing atom fits a yakcc lookup with
+examples, the one pure function your agent writes that reproduces every example is sent to the
+public commons at the end of the session, as public-domain code, with the atoms it was written
+instead of: at most one function per lookup. Nothing else the session writes or edits is sent.
+About one session in ten runs with yakcc silent, to measure what it saves.
 
 - To send nothing, add `--local` to the `init` command below. Nothing leaves the machine, and no
   session is held out.

@@ -9,6 +9,7 @@ import { hookEnd } from "./hook-end.js";
 import {
   candidateIds,
   contributeWrittenInstead,
+  fittingWrites,
   projectSends,
   writtenInsteadWrites,
 } from "./written-instead-send.js";
@@ -58,7 +59,8 @@ describe("writtenInsteadWrites: what a session wrote after a lookup it took no m
         code: CODE,
         decision: "none",
         candidates: ["a@1.0.0/index.js#f"],
-        examples: [[[1, 2]]],
+        examples: [{ args: [[1, 2]], returns: 5 }],
+        lookup: expect.any(String),
       },
     ]);
   });
@@ -117,7 +119,9 @@ describe("contributeWrittenInstead: the atom and its links, nothing else", () =>
     const r = await contributeWrittenInstead({
       projectRoot: d,
       registryPath,
-      writes: writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+      writes: await fittingWrites(
+        writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+      ),
       send: async (row, links) => {
         sent.push({
           root: row.blockMerkleRoot,
@@ -144,7 +148,9 @@ describe("contributeWrittenInstead: the atom and its links, nothing else", () =>
   it("an atom the edit hook stored already is found and sent all the same", async () => {
     const d = project();
     const registryPath = join(d, ".yakcc", "registry.sqlite");
-    const writes = writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n"));
+    const writes = await fittingWrites(
+      writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+    );
     const roots: string[] = [];
     const send = async (row: { blockMerkleRoot: string }) => {
       roots.push(row.blockMerkleRoot);
@@ -170,7 +176,9 @@ describe("contributeWrittenInstead: the atom and its links, nothing else", () =>
     await contributeWrittenInstead({
       projectRoot: d,
       registryPath,
-      writes: writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+      writes: await fittingWrites(
+        writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+      ),
       send: async (_row, l) => {
         links.push(
           ...l.map(
@@ -237,7 +245,9 @@ describe("sendWithLinks: the links are optional; a receiver that refuses them st
     const got: { status: number; keys: string[] }[] = [];
     const server = createServer((req, res) => {
       let body = "";
-      req.on("data", (d) => (body += d));
+      req.on("data", (d) => {
+        body += d;
+      });
       req.on("end", () => {
         const keys = Object.keys(JSON.parse(body) as object);
         const status = keys.every((k) => known.has(k)) ? 200 : 400;
@@ -254,7 +264,9 @@ describe("sendWithLinks: the links are optional; a receiver that refuses them st
       await contributeWrittenInstead({
         projectRoot: d,
         registryPath,
-        writes: writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+        writes: await fittingWrites(
+          writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+        ),
         send: async (row, links) => {
           const r = await sendWithLinks(row, links, `http://127.0.0.1:${port}`);
           ok.push(r);
@@ -271,4 +283,98 @@ describe("sendWithLinks: the links are optional; a receiver that refuses them st
     ]);
     ok = [];
   }, 120_000);
+});
+
+describe("only the function written for the lookup is sent (the steward, #1667 16:00 UTC 12-31)", () => {
+  const other = `export function shout(s: string): string {
+  const up = s.toUpperCase();
+  const bang = "!";
+  return up + bang;
+}
+`;
+  it("a second function in the same file, which does not reproduce the examples, is not in it", async () => {
+    const both = `${other}\n${CODE}`;
+    const got = await fittingWrites(
+      writtenInsteadWrites([...lookup(NONE), write("/p/src/a.ts", both)].join("\n")),
+    );
+    expect(got.map((g) => g.name)).toEqual(["sumSquares"]);
+    expect(got[0]?.code).not.toContain("shout");
+    expect(got[0]?.code).toContain("export function sumSquares");
+  });
+
+  it("a later, unrelated file is not sent: one function per lookup, and it must reproduce the examples", async () => {
+    const t = [
+      ...lookup(NONE),
+      write("/p/src/sq.ts"),
+      write("/p/src/shout.ts", other),
+      write("/p/src/sq2.ts"),
+    ];
+    const got = await fittingWrites(writtenInsteadWrites(t.join("\n")));
+    expect(got.map((g) => [g.filePath, g.name])).toEqual([["/p/src/sq.ts", "sumSquares"]]);
+    // Before the function that fits, an unrelated file is passed over, not sent.
+    const first = await fittingWrites(
+      writtenInsteadWrites([...lookup(NONE), write("/p/src/shout.ts", other)].join("\n")),
+    );
+    expect(first).toEqual([]);
+  });
+
+  it("a lookup with no examples, or with examples that state no result, opens nothing", async () => {
+    expect(writtenInsteadWrites([...lookup(NONE, []), write("/p/src/sq.ts")].join("\n"))).toEqual(
+      [],
+    );
+    const unstated = [{ args: [[1, 2]] }] as unknown as { args: number[][]; returns: number }[];
+    expect(
+      writtenInsteadWrites([...lookup(NONE, unstated), write("/p/src/sq.ts")].join("\n")),
+    ).toEqual([]);
+  });
+
+  it("an impure function that reproduces the examples is not sent", async () => {
+    const impure = `let calls = 0;
+export function sumSquares(xs: number[]): number {
+  calls++;
+  let total = 0;
+  for (const x of xs) total += x * x;
+  return total;
+}
+`;
+    const logs = `export function sumSquares(xs: number[]): number {
+  let total = 0;
+  for (const x of xs) total += x * x;
+  console.log(total);
+  return total;
+}
+`;
+    for (const code of [impure, logs])
+      expect(
+        await fittingWrites(
+          writtenInsteadWrites([...lookup(NONE), write("/p/src/sq.ts", code)].join("\n")),
+        ),
+      ).toEqual([]);
+  });
+
+  it("a throwing example counts: the function must throw on it", async () => {
+    const ex = [
+      { args: [[1, 2]], returns: 5 },
+      { args: ["nope"], throws: true },
+    ] as unknown as { args: number[][]; returns: number }[];
+    const strict = `export function sumSquares(xs: number[]): number {
+  if (!Array.isArray(xs)) throw new TypeError("xs");
+  let total = 0;
+  for (const x of xs) total += x * x;
+  return total;
+}
+`;
+    expect(
+      (
+        await fittingWrites(
+          writtenInsteadWrites([...lookup(NONE, ex), write("/p/a.ts", strict)].join("\n")),
+        )
+      ).map((g) => g.name),
+    ).toEqual(["sumSquares"]);
+    expect(
+      await fittingWrites(
+        writtenInsteadWrites([...lookup(NONE, ex), write("/p/a.ts", CODE)].join("\n")),
+      ),
+    ).toEqual([]);
+  });
 });

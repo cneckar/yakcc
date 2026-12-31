@@ -10609,11 +10609,36 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["init"],
-    what: "At a session's end, in a default (global) project, each function the session wrote after a lookup answered `none` is stored and sent with its `writtenInsteadOf` links, as `POST /v1/blocks/submit`, and nothing else the session wrote; a `local` and an `airgapped` project send nothing; `init` says in its output what will be sent (the steward, #1667 14:50 UTC 12-31)",
+    what: "At a session's end, in a default (global) project, the one pure function the session wrote after a lookup with stated examples, which reproduces every one of them, is stored and sent with its `writtenInsteadOf` links, as `POST /v1/blocks/submit`; not a second function in the same file, a later unrelated file, a write after a lookup with no examples, or an impure function that reproduces its lookup's examples; a `local` and an `airgapped` project send nothing; `init` says in its output what will be sent (the steward, #1667 14:50 and 16:00 UTC 12-31)",
     async run() {
-      // The transcript is a session's own record: a lookup that answered none, a Write of a function
-      // after it, and, before that lookup, a Write of another file, which must not be sent. hook-end
-      // starts the contributing process detached, so the step waits for what it sends.
+      // The transcript is a session's own record. Only `sumOfSquares` may be sent: it is pure and
+      // reproduces the examples of the lookup before it. Each other function is one of the steward's
+      // cases (16:00): a write before any lookup; a write after a lookup with no examples; a second
+      // function in the same file that does not reproduce them; a later unrelated file; and an
+      // impure function that does reproduce its own lookup's examples. hook-end starts the
+      // contributing process detached, so the step waits for what it sends.
+      const NOT_SENT = [
+        "notAfterALookup",
+        "noExamplesAsked",
+        "secondInFile",
+        "laterUnrelated",
+        "impureSquares",
+      ];
+      const fn3 = (name, params, body) =>
+        `export function ${name}(${params}): number {\n  const a = 1;\n  const b = 2;\n  return ${body};\n}\n`;
+      const noExamples = fn3("noExamplesAsked", "x: number", "x * a + b");
+      const second = fn3("secondInFile", "x: number", "x - a - b");
+      const unrelated = fn3("laterUnrelated", "x: number", "x * b - a");
+      const impure = `let hits = 0;
+export function impureSquares(values: readonly number[]): number {
+  hits++;
+  let total = 0;
+  for (const v of values) total += v * v;
+  return total;
+}
+`;
+      const NONE_ANSWER =
+        "Decision — none: no candidate reproduces every example: write it yourself.\n1. pure-math@1 › sumOf\n   id: pure-math@1.0.0/index.js#sumOf";
       const other = `export function notAfterALookup(a: number, b: number): number {
   const s = a + b;
   const d = a - b;
@@ -10652,18 +10677,28 @@ const STEPS = [
             transcript,
             [
               tool("w0", "Write", { file_path: join(dir, "src", "other.ts"), content: other }),
+              tool("l0", "mcp__yakcc__yakcc_lookup", { need: "scale and shift a number" }),
+              answer("l0", NONE_ANSWER),
+              tool("w0b", "Write", {
+                file_path: join(dir, "src", "scale.ts"),
+                content: noExamples,
+              }),
               tool("l1", "mcp__yakcc__yakcc_lookup", {
                 need: "the sum of the squares of a list of numbers",
                 examples: [{ args: [[1, 2]], returns: 5 }],
               }),
-              answer(
-                "l1",
-                "Decision — none: no candidate reproduces every example: write it yourself.\n1. pure-math@1 › sumOf\n   id: pure-math@1.0.0/index.js#sumOf",
-              ),
+              answer("l1", NONE_ANSWER),
               tool("w1", "Write", {
                 file_path: join(dir, "src", "squares.ts"),
-                content: SOURCE_HOOK_WRITE,
+                content: `${second}\n${SOURCE_HOOK_WRITE}`,
               }),
+              tool("w2", "Write", { file_path: join(dir, "src", "later.ts"), content: unrelated }),
+              tool("l2", "mcp__yakcc__yakcc_lookup", {
+                need: "the sum of the squares, counted",
+                examples: [{ args: [[2, 3]], returns: 13 }],
+              }),
+              answer("l2", NONE_ANSWER),
+              tool("w3", "Write", { file_path: join(dir, "src", "impure.ts"), content: impure }),
             ].join("\n"),
           );
           const h = run(bin(), ["hook-end"], {
@@ -10690,7 +10725,7 @@ const STEPS = [
             withLinks: sent.filter(
               (b) => /"writtenInsteadOf":\[\{/.test(b) && b.includes("sumOfSquares"),
             ),
-            withOther: sent.filter((b) => b.includes("notAfterALookup")),
+            withOther: sent.filter((b) => NOT_SENT.some((n) => b.includes(n))),
           };
         });
       const global = await once("global", []);
@@ -10701,7 +10736,7 @@ const STEPS = [
         local.failed && `local: ${local.failed}`,
         air.failed && `airgapped: ${air.failed}`,
         !global.failed &&
-          !/functions your agent writes when no existing atom fits are sent to the public commons at the end of the session/.test(
+          !/when no existing atom fits a yakcc lookup with examples, the one pure function your agent writes that reproduces every example is sent to the public commons at the end of the session/.test(
             global.notice,
           ) &&
           "global: init's output does not say what a session's end sends",
@@ -10713,7 +10748,7 @@ const STEPS = [
           `global: ${global.submits.length} atom submissions, not 1`,
         !global.failed &&
           global.withOther.length > 0 &&
-          "global: the function written before any lookup was sent",
+          `global: a function that must not be sent was (${NOT_SENT.filter((n) => global.withOther.some((b) => b.includes(n))).join(", ")})`,
         !global.failed &&
           global.posts.some((q) => q !== "POST /v1/blocks/submit") &&
           `global: also sent ${global.posts.filter((q) => q !== "POST /v1/blocks/submit").join(", ")}`,
@@ -10724,7 +10759,7 @@ const STEPS = [
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : "global: init said what is sent; the function written after a `none` sent once with its link, the one written before the lookup not sent, nothing else posted; local and airgapped: nothing posted",
+          : `global: init said what is sent; \`sumOfSquares\` sent once with its link; not sent: ${NOT_SENT.join(", ")}; nothing else posted; local and airgapped: nothing posted`,
       };
     },
   },

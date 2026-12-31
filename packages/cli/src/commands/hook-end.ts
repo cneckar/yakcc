@@ -270,14 +270,14 @@ async function contribute(
   if (!projectSends(projectRoot)) return;
   const writes = writtenInsteadWrites(transcript);
   if (writes.length === 0) return;
-  const { contributeWrittenInstead } = await import("./written-instead-send.js");
+  const { contributeWrittenInstead, fittingWrites } = await import("./written-instead-send.js");
   const { projectRegistryPath } = await import("@yakcc/registry");
   const send =
     options.send ?? (await import("../lib/commons-submit.js")).sendWithLinks.bind(undefined);
   const done = await contributeWrittenInstead({
     projectRoot,
     registryPath: projectRegistryPath(projectRoot),
-    writes,
+    writes: await fittingWrites(writes),
     send: (row, links) => send(row, links),
   });
   const recorder =
