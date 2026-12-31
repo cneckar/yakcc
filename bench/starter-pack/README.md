@@ -2922,7 +2922,7 @@ in a class of its own with the same base, and `const $v = super(..)` is written 
 check, then `readable.mjs` on the roots that moved):
 - 25 roots move, and none writes more lines or more `$` locals;
 - **`decodePercentChunk` goes from machine-shaped to readable** (5 `$` locals to 1), and none goes
-  the other way: 196 of 252 readable, from 195;
+  the other way: 160 of 252 readable under the mark as #2907 widened it, from 159;
 - `md5` 20 `$` locals to 4, `sha1` 19 to 7, pure-xxhash's `xxh64` 165 to 151, `@orcish/dag`'s four
   2 fewer each (`addNode` 2 to 0);
 - the 25 locks and their rows in `readable.json` re-recorded.
