@@ -25,6 +25,7 @@ import {
   type BinaryExpression,
   type Block,
   type ExpressionStatement,
+  type Identifier,
   type IfStatement,
   Node,
   type ParameterDeclaration,
@@ -758,6 +759,10 @@ export function inlineSingleUse(
   liftsLeft = LIFT_BUDGET;
   budgetSpent = false;
   postfixLeft.left = POSTFIX_LIFTS;
+  reassignedLeft.left = REASSIGNED_LIFTS;
+  sourceNames = new Map(
+    (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
+  );
   const once = inlineStages(code, options.joins, undefined);
   const stored = options.stored;
   if (stored === undefined) return once;
@@ -820,6 +825,17 @@ const POSTFIX_LIFTS = 400_000;
 const postfixLeft = { left: POSTFIX_LIFTS };
 let own: { left: number } | undefined;
 
+/**
+ * namesReassigned's own allowance, apart from LIFT_BUDGET, as postfixCarries': it lifts only
+ * functions with a name the emitter left split, and runs after the passes that spend the budget.
+ * Measured on the 205 pinned roots (#1309): the most one root's pass lifts is stated on the PR.
+ */
+const REASSIGNED_LIFTS = 400_000;
+const reassignedLeft = { left: REASSIGNED_LIFTS };
+
+/** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
+let sourceNames = new Map<string, Readonly<Record<string, string>>>();
+
 /** The passes left out past the budget under passesToEnd: those added since it was set (#2836). */
 const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Set([
   sameJoins,
@@ -843,6 +859,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   joinsOnName,
   guardConditions,
   aliasCopies,
+  namesReassigned,
 ]);
 
 /**
@@ -997,27 +1014,30 @@ function inlineStages(
     options.joins === false ? text : p(earlyReturns)(p(elseAfterExit)(p(resultReturns)(text)));
   // A return state taken in an `else` arm, once the rounds have written its condition's value in
   // place, leaves that arm one `if`: written `else if`.
-  return p(elseIfChains)(
-    r(true)(
-      p(valueRuns)(
-        p(usesMovedUp)(
-          p(doWhiles)(
-            p(selfAssignments)(
-              p(joinCopies)(
-                p(exhaustiveSwitches)(
-                  joins(
-                    r(true)(
-                      p(negatedBranches)(
-                        earlyJoins(
-                          p(elseIfChains)(
-                            p(literalJoins)(
-                              p(armStarts)(
-                                p(onceBindings)(
-                                  p(keyNamedFunctions)(
-                                    p(moduleBindings)(
-                                      p(liftedMoves)(
-                                        r(true)(
-                                          p(destructurings)(r(true)(r()(p(nullishForms)(once)))),
+  // A name the source assigns in turn, last: what the passes before write in place is in place.
+  return p(namesReassigned)(
+    p(elseIfChains)(
+      r(true)(
+        p(valueRuns)(
+          p(usesMovedUp)(
+            p(doWhiles)(
+              p(selfAssignments)(
+                p(joinCopies)(
+                  p(exhaustiveSwitches)(
+                    joins(
+                      r(true)(
+                        p(negatedBranches)(
+                          earlyJoins(
+                            p(elseIfChains)(
+                              p(literalJoins)(
+                                p(armStarts)(
+                                  p(onceBindings)(
+                                    p(keyNamedFunctions)(
+                                      p(moduleBindings)(
+                                        p(liftedMoves)(
+                                          r(true)(
+                                            p(destructurings)(r(true)(r()(p(nullishForms)(once)))),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -2073,6 +2093,146 @@ function cellLets(project: Project, code: string): string {
   }
   if (byFn.size === 0) return code;
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A name the source gives several values of one function, written as the source writes it: one
+ * `let` the values are assigned to in turn (#1309 item 3, lane:native's 12-30 19:40; pure-xxhash's
+ * `stripes64`, whose `inputLow`, `lowLimb`, `highByLow` each take a lane's value in turn in one loop
+ * body). The emitter writes such values as one variable only where they are a join's or a loop
+ * carry's (emitFunction's `variables`); else the first value keeps the name and the rest are
+ * written `$vN`, which valueNames then names from what each is (`int32`, `imulResult2`). Here, for a
+ * name of a stored function's (StoredFunction's `names`) that more than one of the values written
+ * in the function have, the declaration whose block holds every read of them, before them all, is
+ * the name's `let` (else the first of them, where they are all in one statement list), each other
+ * `const X = E` is `name = E`, and every read of one is a read of the name. Kept where the lift
+ * keeps the function's graph (keptByLift): a value read after the name is assigned again refuses
+ * it, as a function that captures one does.
+ */
+function namesReassigned(project: Project, code: string): string {
+  if (sourceNames.size === 0) return code;
+  const was = own;
+  own = reassignedLeft;
+  try {
+    return namesReassignedIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+function namesReassignedIn(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const st of file.getStatements()) {
+    const fn = Node.isFunctionDeclaration(st)
+      ? st
+      : Node.isVariableStatement(st)
+        ? st.getDeclarations()[0]?.getInitializer()
+        : undefined;
+    if (fn === undefined || !isFunctionNode(fn)) continue;
+    const name = Node.isFunctionDeclaration(st)
+      ? st.getName()
+      : st.asKind(ts.SyntaxKind.VariableStatement)?.getDeclarations()[0]?.getName();
+    const names = name === undefined ? undefined : sourceNames.get(name);
+    if (names === undefined) continue;
+    const ids = fn.getDescendantsOfKind(ts.SyntaxKind.Identifier);
+    const byName = new Map<string, Identifier[]>();
+    for (const id of ids) {
+      const t = id.getText();
+      const a = byName.get(t);
+      if (a === undefined) byName.set(t, [id]);
+      else a.push(id);
+    }
+    const groups = new Map<string, string[]>();
+    for (const [key, source] of Object.entries(names))
+      if (byName.has(key)) groups.set(source, [...(groups.get(source) ?? []), key]);
+    const items: Checked[] = [];
+    for (const [source, keys] of groups) {
+      const members = byName.has(source) ? [source, ...keys] : keys;
+      if (members.length < 2) continue;
+      const edits = reassignedEdits(code, fn, source, members, byName);
+      if (edits !== undefined) items.push({ key: `${name}:${source}`, edits });
+    }
+    if (items.length > 0) byFn.set(fn, items);
+  }
+  if (byFn.size === 0) return code;
+  const kept = keptByLift(code, file, byFn, new Set(), ITSELF, 0);
+  return kept.length === 0 ? code : edited(code, 0, kept);
+}
+
+/**
+ * The edits writing `members` (identifiers of one function `fn`, each declared once by a `const` or
+ * `let` of one declaration) as the one `let` named `source`, or undefined where they are not so
+ * declared, where one is read in a function other than its declaration's, or where no declaration
+ * can be the `let` (namesReassigned).
+ */
+function reassignedEdits(
+  code: string,
+  fn: Node,
+  source: string,
+  members: readonly string[],
+  byName: ReadonlyMap<string, readonly Identifier[]>,
+): TextEdit[] | undefined {
+  const decls: { name: Identifier; decl: VariableDeclaration; st: Node }[] = [];
+  for (const m of members) {
+    const own = (byName.get(m) ?? []).filter((id) => {
+      const d = id.getParent();
+      return Node.isVariableDeclaration(d) && d.getNameNode() === id;
+    });
+    if (own.length !== 1) return undefined;
+    const id = own[0] as Identifier;
+    const decl = id.getParent() as VariableDeclaration;
+    const list = decl.getParent();
+    const st = list?.getParent();
+    if (!Node.isVariableDeclarationList(list) || !Node.isVariableStatement(st)) return undefined;
+    if (list.getDeclarations().length !== 1 || decl.getInitializer() === undefined)
+      return undefined;
+    // Not the name of anything else: a parameter, a function, a binding element.
+    for (const id2 of byName.get(m) ?? []) {
+      const p = id2.getParent();
+      if (
+        id2 !== id &&
+        (Node.isParameterDeclaration(p) || Node.isBindingElement(p) || isFunctionNode(p))
+      )
+        return undefined;
+    }
+    decls.push({ name: id, decl, st });
+  }
+  decls.sort((a, b) => a.st.getStart() - b.st.getStart());
+  const home = enclosingFunction((decls[0] as (typeof decls)[0]).st);
+  const occurrences = members.flatMap((m) => byName.get(m) ?? []);
+  // Each read in the function its declaration is in, not in one inside it: a function made in it
+  // would read the `let` as it is when called.
+  if (occurrences.some((id) => enclosingFunction(id) !== home)) return undefined;
+  const first = decls[0] as (typeof decls)[0];
+  const block = first.st.getParent();
+  const holds = (n: Node): boolean =>
+    block !== undefined && n.getStart() >= block.getStart() && n.getEnd() <= block.getEnd();
+  if (occurrences.some((id) => !holds(id) || id.getStart() < first.st.getStart())) return undefined;
+  const edits: TextEdit[] = [];
+  // A value that is a copy of another of the name's (`let $v5 = twoBack;`, which a later pass left
+  // out as an alias) is the name already: its statement goes, not `twoBack = twoBack;`.
+  const copies = new Set(
+    decls.filter((d) => {
+      const init = d.decl.getInitializer();
+      return d !== first && Node.isIdentifier(init) && members.includes(init.getText());
+    }),
+  );
+  for (const d of decls) {
+    if (copies.has(d)) {
+      edits.push(removal(code, d.st));
+      continue;
+    }
+    const head = { pos: d.st.getStart(), end: (d.decl.getInitializer() as Node).getStart() };
+    edits.push({ ...head, text: d === first ? `let ${source} = ` : `${source} = ` });
+  }
+  const removed = (id: Node): boolean =>
+    [...copies].some((d) => id.getStart() >= d.st.getStart() && id.getEnd() <= d.st.getEnd());
+  for (const id of occurrences) {
+    if (decls.some((d) => d.name === id) || removed(id)) continue;
+    if (id.getText() !== source) edits.push({ pos: id.getStart(), end: id.getEnd(), text: source });
+  }
+  return edits;
 }
 
 /**
@@ -6372,6 +6532,11 @@ export interface StoredFunction {
    * `<module>.exports`, `<module>.exports.<name>`): the local name (storedFunctions).
    */
   readonly reads?: Readonly<Record<string, string>>;
+  /**
+   * The source's names for its values, its inner functions' included, by the emitter's names (the
+   * atom's `names`): what namesReassigned writes a name the emitter left split as.
+   */
+  readonly names?: Readonly<Record<string, string>>;
 }
 
 /**
