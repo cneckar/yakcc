@@ -10,13 +10,34 @@
 //   correct answer F over H+y >= 5x with lower bound >= 3x (hard subset); 1d H+y - H > 0 (hard subset);
 //   intervals: paired bootstrap over tasks, 4000 resamples, seeded; fewer than 3 hard tasks: 1a, 1c and
 //   1d read "too few to read".
-//   node bench/B32-frontier-cost/score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> [--json out.json]
+// The steward, #1667 06:26 UTC 12-31, adds a second subset named before any session: fit tasks whose
+// module is at least 40 emitted code lines (the pack's readable.json `lines` for the task's root), scored
+// on all 30 seeds. 1a, 1c and 1d are read on each subset that has at least 3 tasks; both are reported.
+//   node bench/B32-frontier-cost/score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> \
+//     [--tasks <set>/tasks.mjs --readable bench/starter-pack/readable.json] [--json out.json]
 import { readFileSync, writeFileSync } from "node:fs";
 
 export const HALF = 15;
 export const HARD_BELOW = 13;
 export const RESAMPLES = 4000;
 export const MIN_HARD = 3;
+export const SIZE_LINES = 40;
+
+/** A task's root as readable.json names it: the package's version taken out of the id. */
+export function rootOf(libId) {
+  return libId.replace(/^((?:@[^/]+\/)?[^@/]+)@[^/]+/, "$1");
+}
+
+/** Fit tasks whose module is at least SIZE_LINES emitted code lines; a root readable.json lacks is left out. */
+export function sizeTasks(taskDefs, readableRows) {
+  const lines = new Map(readableRows.map((r) => [r.root, r.lines]));
+  return taskDefs
+    .filter(
+      (t) => t.class === "fit" && t.lib?.id && (lines.get(rootOf(t.lib.id)) ?? 0) >= SIZE_LINES,
+    )
+    .map((t) => t.id)
+    .sort();
+}
 
 export function readRows(path) {
   return readFileSync(path, "utf8")
@@ -114,7 +135,7 @@ export function measure(cells, seed = 2876) {
   return { ...point, ci, tasks: cells.length };
 }
 
-export function score(yRows, hRows, fRows) {
+export function score(yRows, hRows, fRows, { size } = {}) {
   const y = byTask(yRows);
   const h = byTask(hRows);
   const f = byTask(fRows);
@@ -126,24 +147,49 @@ export function score(yRows, hRows, fRows) {
     ts.map((t) => ({ task: t, y: cell(y, t, seeds), h: cell(h, t, seeds), f: cell(f, t, seeds) }));
   const hardM = measure(cells(hard, second));
   const wholeM = measure(cells(tasks, all));
-  const few = hard.length < MIN_HARD;
   const verdict = (ok) => (ok ? "met" : "not met");
+  const subsetBars = (m, n) =>
+    n < MIN_HARD
+      ? { "1a": "too few to read", "1c": "too few to read", "1d": "too few to read" }
+      : {
+          "1a": verdict(m.ci.yMinusF[0] >= -0.05),
+          "1c": verdict(m.costRatio >= 5 && m.ci.costRatio[0] >= 3),
+          "1d": verdict(m.yMinusH > 0),
+        };
   const bars = {
-    "1a": few ? "too few to read" : verdict(hardM.ci.yMinusF[0] >= -0.05),
     "1b": verdict(wholeM.ci.yMinusF[0] >= -0.05),
-    "1c": few ? "too few to read" : verdict(hardM.costRatio >= 5 && hardM.ci.costRatio[0] >= 3),
-    "1d": few ? "too few to read" : verdict(hardM.yMinusH > 0),
+    failsAlone: subsetBars(hardM, hard.length),
   };
-  return { tasks, hard, hardSubset: hardM, wholeSet: wholeM, bars };
+  const out = { tasks, hard, hardSubset: hardM, wholeSet: wholeM, bars };
+  if (size) {
+    const big = size.filter((t) => tasks.includes(t));
+    const sizeM = measure(cells(big, all));
+    Object.assign(out, { size40: big, size40Subset: sizeM });
+    bars.size40 = subsetBars(sizeM, big.length);
+  }
+  return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [yP, hP, fP] = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  const args = process.argv.slice(2);
+  const [yP, hP, fP] = args.filter((a, i) => !a.startsWith("--") && !args[i - 1]?.startsWith("--"));
   if (!fP) {
     console.error("usage: score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> [--json out.json]");
     process.exit(2);
   }
-  const out = score(readRows(yP), readRows(hP), readRows(fP));
+  const opt = (name) => {
+    const i = process.argv.indexOf(name);
+    return i > 0 ? process.argv[i + 1] : undefined;
+  };
+  let size;
+  if (opt("--tasks")) {
+    const { tasks } = await import(new URL(opt("--tasks"), `file://${process.cwd()}/`).href);
+    const rows = JSON.parse(
+      readFileSync(opt("--readable") ?? "bench/starter-pack/readable.json", "utf8"),
+    ).rows;
+    size = sizeTasks(tasks, rows);
+  }
+  const out = score(readRows(yP), readRows(hP), readRows(fP), { size });
   const j = process.argv.indexOf("--json");
   if (j > 0) writeFileSync(process.argv[j + 1], `${JSON.stringify(out, null, 2)}\n`);
   console.log(JSON.stringify(out, null, 2));

@@ -21,6 +21,13 @@ The hard subset is "tasks the small model fails alone". To keep it from being pi
 - **A task is hard** when H passes fewer than 13 of seeds 0 to 14.
 - **The whole set,** all seeds, is reported beside the subset.
 
+## The size subset
+
+The steward added this subset on #1667 at 06:26 UTC on 12-31, before set 7 was drawn. It's named before any session runs.
+- **A task is in it** when it's a fit task whose module is **at least 40 emitted code lines**. The count is `lines` in the pack's `bench/starter-pack/readable.json` for the task's root.
+- **It's scored on all 30 seeds.** Unlike the hard subset, it isn't picked from H's results, so it doesn't need the split.
+- **Set 7's draw stays mechanical.** It isn't bent toward hard tasks.
+
 ## Bars
 
 Intervals are a paired bootstrap over tasks: 4,000 resamples, seeded.
@@ -32,13 +39,14 @@ Intervals are a paired bootstrap over tasks: 4,000 resamples, seeded.
 | 1c | cost per correct answer, F ÷ H+y, hard subset | ≥ 5×, with lower bound ≥ 3× |
 | 1d | H+y − H, hard subset | > 0 |
 
-If fewer than 3 tasks are hard, 1a, 1c and 1d read "too few to read", not "met".
+1a, 1c and 1d are read on each subset, the hard one and the size one, that has at least 3 tasks. Both are reported. A subset with fewer than 3 tasks reads "too few to read", not "met". If neither subset has 3 tasks, item 1 gets its own task set after the tag, drawn by size (the steward, 06:26).
 
 ## Running it
 
 ```
-node bench/B32-frontier-cost/score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> [--json out.json]
+node bench/B32-frontier-cost/score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> \
+  --tasks bench/<set>/tasks.mjs --readable bench/starter-pack/readable.json [--json out.json]
 node --test bench/B32-frontier-cost/score.test.mjs
 ```
 
-**A plumbing check on set 6's recorded rows.** Set 6's plain arm stood in for F, so this checks the code and is no reading. The whole-set rates come out as 0.950 and 0.943, as set 6's README has them. Only one task (`ini-unquote`) is hard by the rule. On a set like set 6, the hard-subset bars would read "too few to read": that's a property of the set, and it's said here before set 7 is drawn.
+**A plumbing check on set 6's recorded rows.** Set 6's plain arm stood in for F, so this checks the code and is no reading. The whole-set rates come out as 0.950 and 0.943, as set 6's README has them. Only one task (`ini-unquote`) is hard by the rule. On a set like set 6, the hard-subset bars would read "too few to read": that's a property of the set, and it's said here before set 7 is drawn. The size subset on set 6 has 4 tasks (`ip-address-bytes`, `patch-reverse`, `semver-change`, `url-pattern-split`), so its bars would read.

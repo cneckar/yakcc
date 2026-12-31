@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { score } from "./score.mjs";
+import { rootOf, score, sizeTasks } from "./score.mjs";
 
 const rows = (arm, task, passes, dollars) =>
   Array.from({ length: 30 }, (_, seed) => ({ task, seed, arm, pass: passes(seed), dollars }));
@@ -19,7 +19,7 @@ test("hard subset is named on seeds 0-14 and scored on 15-29", () => {
   const out = score(y, h, f);
   assert.deepEqual(out.hard, ["hard"]);
   assert.equal(out.hardSubset.hRate, 1);
-  assert.equal(out.bars["1a"], "too few to read");
+  assert.equal(out.bars.failsAlone["1a"], "too few to read");
   assert.equal(out.bars["1b"], "met");
 });
 
@@ -37,9 +37,9 @@ test("cost per correct answer: frontier over cheap-with-yakcc", () => {
   );
   assert.deepEqual(out.hard, ["a", "b", "c"]);
   assert.ok(Math.abs(out.hardSubset.costRatio - 20) < 1e-9);
-  assert.equal(out.bars["1c"], "met");
-  assert.equal(out.bars["1d"], "met");
-  assert.equal(out.bars["1a"], "met");
+  assert.equal(out.bars.failsAlone["1c"], "met");
+  assert.equal(out.bars.failsAlone["1d"], "met");
+  assert.equal(out.bars.failsAlone["1a"], "met");
 });
 
 test("a frontier arm that passes more misses 1a", () => {
@@ -54,5 +54,33 @@ test("a frontier arm that passes more misses 1a", () => {
     ts.flatMap((t) => t.h),
     ts.flatMap((t) => t.f),
   );
-  assert.equal(out.bars["1a"], "not met");
+  assert.equal(out.bars.failsAlone["1a"], "not met");
+});
+
+test("the size subset: fit tasks whose root is at least 40 emitted code lines, all seeds", () => {
+  assert.equal(
+    rootOf("@chainsafe/is-ip@2.1.0/lib/parse.js#parseIP"),
+    "@chainsafe/is-ip/lib/parse.js#parseIP",
+  );
+  assert.equal(
+    rootOf("diff@8.0.2/libcjs/patch/reverse.js#reversePatch"),
+    "diff/libcjs/patch/reverse.js#reversePatch",
+  );
+  const defs = [
+    { id: "big", class: "fit", lib: { id: "p@1.0.0/a.js#f" } },
+    { id: "small", class: "fit", lib: { id: "p@1.0.0/b.js#g" } },
+    { id: "none-big", class: "none", lib: { id: "p@1.0.0/a.js#f" } },
+  ];
+  const readable = [
+    { root: "p/a.js#f", lines: 40 },
+    { root: "p/b.js#g", lines: 39 },
+  ];
+  assert.deepEqual(sizeTasks(defs, readable), ["big"]);
+  const y = rows("yakcc", "big", () => true, 0.02);
+  const h = rows("plain", "big", () => true, 0.01);
+  const f = rows("plain", "big", () => true, 0.4);
+  const out = score(y, h, f, { size: ["big"] });
+  assert.deepEqual(out.size40, ["big"]);
+  assert.equal(out.size40Subset.tasks, 1);
+  assert.equal(out.bars.size40["1c"], "too few to read");
 });
