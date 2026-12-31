@@ -390,8 +390,8 @@ export const WATCHES = [
     files: /^bench\/starter-pack\/(surface(\.test)?\.mjs|fixtures\/surface\/)/,
     tests: ["bench/starter-pack/surface.test.mjs"],
   },
-  // Criterion 6b and 6d (#1667, 12-31 14:26): each pinned root's readable mark is the instrument's,
-  // and at least 75% are readable.
+  // Criterion 6b and 6d (#1667, 12-31 14:26, 17:29 and 17:42): each pinned root's readable mark is
+  // the instrument's, and at least 60% are readable.
   {
     files: /^bench\/starter-pack\/(readable(-mark\.test)?\.mjs|readable\.json|admitted\.json)$/,
     tests: ["bench/starter-pack/readable-mark.test.mjs"],
