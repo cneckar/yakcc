@@ -16,6 +16,9 @@
 //                23:35 UTC 12-22 on #1667)
 //   size         emitted code lines at most 1.5× the source lines of the same closure, median over
 //                the pack; the ten worst listed
+//   readable     each row marked `readable` (criterion 6b, #1667 12-31 14:26): false where its file
+//                has more than three `$` locals or a module-replay wrapper (machine-shaped); at
+//                least 75% of the pinned roots readable (6d). readable-mark.test.mjs holds both.
 //
 // Usage: node bench/starter-pack/readable.mjs --project <dir> [--pkgs <dir>] [--out readable.json]
 //          [--fetched <fetch-is-emit result.json>]
@@ -63,7 +66,27 @@ export const BARS = {
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
   strictFallbacks: 0, // roots whose `--strict` text is a fallback (strict-fallback.mjs)
+  // Criterion 6d (#1667, the steward 12-31 14:26): at least this share of the pinned roots marked
+  // readable (`isReadable`). A floor the next release is held to, not a target.
+  readableShare: 0.75,
 };
+
+/** More `$` locals in a file than this, and its text is machine-shaped (criterion 6b). */
+export const MACHINE_SHAPED_DOLLAR_LOCALS = 3;
+
+/**
+ * Criterion 6b's mark (#1667, the steward 12-31 14:26): a root's text reads as written unless its
+ * file has more than three emitter names (`$` locals) or replays a module whole (a wrapper), in which
+ * case it is machine-shaped. Read from the row's own columns, so the mark can be checked against them.
+ */
+export function isReadable(row) {
+  return row.dollarLocals <= MACHINE_SHAPED_DOLLAR_LOCALS && row.wrapper !== true;
+}
+
+/** A measured row with its mark: `readable`, and `generatedNames` for the card's line. */
+export function marked(row) {
+  return { ...row, readable: isReadable(row), generatedNames: row.dollarLocals };
+}
 
 /** The language's and the host's global names (`URL`, `Map`, `Buffer`), as Node has them. */
 const STANDARD_GLOBALS = new Set(
@@ -610,6 +633,11 @@ export function summarize(rows) {
     sourceLines: sum("sourceLines"),
     sizeMedian: Number(median(ratios).toFixed(2)),
     strictFallbacks: rows.filter((r) => r.strictFallback !== undefined).length,
+    readable: {
+      count: rows.filter((r) => isReadable(r)).length,
+      of: rows.length,
+      share: Number((rows.filter((r) => isReadable(r)).length / rows.length).toFixed(4)),
+    },
     worst: rows
       .filter((r) => r.sourceLines > 0)
       .map((r) => ({
@@ -643,6 +671,7 @@ export function summarize(rows) {
       t.requiresInPure <= BARS.requiresInPure,
     size: t.sizeMedian <= BARS.sizeMedian,
     typeChecks: t.strictFallbacks <= BARS.strictFallbacks,
+    readableShare: t.readable.share >= BARS.readableShare,
   };
   return t;
 }
@@ -726,7 +755,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         fileOf,
         `${a.package}/${id.slice(0, id.lastIndexOf("#"))}`,
       );
-    rows.push({ root: a.root, ...m, sourceLines: lines ?? null });
+    rows.push(marked({ root: a.root, ...m, sourceLines: lines ?? null }));
   }
   await reg?.close();
   const measured = rows.filter((r) => r.error === undefined);

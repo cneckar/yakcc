@@ -2521,6 +2521,12 @@ const STEPS = [
   },
   {
     id: "lookup-latency",
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/discovery-search/",
+      "packages/cli/",
+    ],
     part: 2,
     issue: 2346,
     needs: ["init"],
@@ -2741,6 +2747,14 @@ const STEPS = [
   },
   {
     id: "fetch-within-budget",
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/shave/",
+    ],
     part: 2,
     issue: 1667,
     needs: ["fetch-types-unchecked"],
@@ -3157,6 +3171,7 @@ const STEPS = [
   },
   {
     id: "readable-heap-floor",
+    reads: ["packages/mcp-registry/", "packages/registry/", "packages/duc/", "packages/cli/"],
     part: 2,
     issue: 1667,
     needs: ["install"],
@@ -3232,6 +3247,13 @@ const STEPS = [
   },
   {
     id: "mcp-exits-on-sigterm",
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/cli/",
+      "packages/discovery-search/",
+      "packages/duc/",
+    ],
     part: 2,
     issue: 1667,
     needs: ["install"],
@@ -3416,6 +3438,15 @@ const STEPS = [
   },
   {
     id: "server-memory",
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/cli/",
+      "packages/discovery-search/",
+      "packages/node-platform/",
+      "packages/duc/",
+      "packages/shave/",
+    ],
     part: 2,
     issue: 1667,
     needs: ["install"],
@@ -3770,6 +3801,14 @@ const STEPS = [
   })),
   {
     id: "card-size-bounds-fetch",
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/shave/",
+    ],
     part: 2,
     issue: 1667,
     needs: ["install"],
@@ -8978,6 +9017,13 @@ const STEPS = [
   },
   {
     id: "shave-runtime",
+    reads: [
+      "packages/duc/",
+      "packages/shave/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/ir/",
+    ],
     part: 1,
     issue: 2150,
     needs: ["init"],
@@ -9026,6 +9072,13 @@ const STEPS = [
   },
   {
     id: "shave-c-budget",
+    reads: [
+      "packages/duc/",
+      "packages/shave/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/ir/",
+    ],
     part: 1,
     issue: 1652,
     needs: ["init"],
@@ -9853,6 +9906,7 @@ const STEPS = [
   },
   {
     id: "model-one-cache",
+    reads: ["packages/cli/", "packages/discovery-search/"],
     part: 2,
     issue: 1667,
     needs: ["install"],
@@ -11068,6 +11122,13 @@ const STEPS = [
   },
   {
     id: "audit-finding-zlib",
+    reads: [
+      "packages/duc/",
+      "packages/shave/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/ir/",
+    ],
     part: 1,
     issue: 1693,
     needs: ["init"],
@@ -12281,6 +12342,7 @@ const STEPS = [
   },
   {
     id: "upgrade-registry-0.8.0",
+    reads: ["packages/cli/", "packages/registry/"],
     part: 2,
     issue: 2346,
     needs: ["install"],
