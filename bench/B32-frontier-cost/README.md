@@ -12,7 +12,14 @@ All three arms run on the frozen held-out set's fit tasks, with B18's sessions (
 |---|---|---|---|
 | H+y | Haiku 5.5 | default arm, release build | the set's own `main-<sha>` run |
 | H | Haiku 5.5 | plain | the set's own `plain` run |
-| F | Fable 5.2 | plain | `plain-fable`: the one new run, capped at $40 |
+| F | Fable 5.2 | plain | `plain-fable`: the one new run, on the two subsets only, seeds 15 to 24, capped at $60 |
+
+**The cost of F, and option C** (the steward, #1667 07:26 UTC 12-31):
+- **The measured cost:** one plain Fable session through B18 cost $1.20, on a dev task and not held-out. The protocol as first accepted would have needed about $430, against a $40 cap.
+- **What option C does:** F runs only on the tasks in the two subsets, 10 seeds a task: seeds 15 to 24, `run.mjs --first-seed 15 --seeds 10`. The cap is $60.
+- **Bar 1b,** the whole set, is dropped for F, and the scorer says so.
+- **Bars 1a, 1c and 1d stand,** with intervals as wide as 10 seeds make them.
+- **Each arm is scored** on the seeds it has in the subset's range.
 
 ## The hard subset
 

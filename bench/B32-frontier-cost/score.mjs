@@ -13,6 +13,9 @@
 // The steward, #1667 06:26 UTC 12-31, adds a second subset named before any session: fit tasks whose
 // module is at least 40 emitted code lines (the pack's readable.json `lines` for the task's root), scored
 // on all 30 seeds. 1a, 1c and 1d are read on each subset that has at least 3 tasks; both are reported.
+// The steward, #1667 07:26 UTC 12-31 (option C, $60): the frontier arm runs on the two subsets only, 10
+// seeds a task (seeds 15-24: `run.mjs --first-seed 15 --seeds 10`). Each arm is scored on the seeds it
+// has in the subset's range; bar 1b reads "dropped for the frontier arm" when F lacks any of the set's tasks.
 //   node bench/B32-frontier-cost/score.mjs <H+y.jsonl> <H.jsonl> <F.jsonl> \
 //     [--tasks <set>/tasks.mjs --readable bench/starter-pack/readable.json] [--json out.json]
 import { readFileSync, writeFileSync } from "node:fs";
@@ -101,15 +104,20 @@ function rng(seed) {
 function stats(cells) {
   // cells: per task { y:[p,n,d], h:[...], f:[...] }
   const sum = (k, i) => cells.reduce((a, c) => a + c[k][i], 0);
-  const rate = (k) => sum(k, 0) / Math.max(1, sum(k, 1));
+  const rate = (k) => (sum(k, 1) ? sum(k, 0) / sum(k, 1) : null);
   const perPass = (k) => sum(k, 2) / Math.max(1e-12, sum(k, 0));
+  const hasF = sum("f", 1) > 0;
   return {
     yRate: rate("y"),
     hRate: rate("h"),
     fRate: rate("f"),
-    yMinusF: rate("y") - rate("f"),
+    yMinusF: hasF ? rate("y") - rate("f") : null,
     yMinusH: rate("y") - rate("h"),
-    costRatio: sum("y", 0) === 0 ? Number.POSITIVE_INFINITY : perPass("f") / perPass("y"),
+    costRatio: !hasF
+      ? null
+      : sum("y", 0) === 0
+        ? Number.POSITIVE_INFINITY
+        : perPass("f") / perPass("y"),
     yPerPass: perPass("y"),
     fPerPass: perPass("f"),
   };
@@ -127,7 +135,7 @@ export function measure(cells, seed = 2876) {
   }
   const ci = {};
   for (const k of keys) {
-    const a = draws[k].sort((x, y) => x - y);
+    const a = draws[k].filter((x) => x !== null).sort((x, y) => x - y);
     ci[k] = a.length
       ? [a[Math.floor(0.025 * a.length)], a[Math.ceil(0.975 * a.length) - 1]]
       : [null, null];
@@ -139,7 +147,8 @@ export function score(yRows, hRows, fRows, { size } = {}) {
   const y = byTask(yRows);
   const h = byTask(hRows);
   const f = byTask(fRows);
-  const tasks = [...y.keys()].filter((t) => h.has(t) && f.has(t)).sort();
+  const tasks = [...y.keys()].filter((t) => h.has(t)).sort();
+  const fCoversSet = tasks.every((t) => f.has(t));
   const hard = hardTasks(h, tasks);
   const second = Array.from({ length: HALF }, (_, i) => HALF + i);
   const all = Array.from({ length: 2 * HALF }, (_, i) => i);
@@ -151,15 +160,21 @@ export function score(yRows, hRows, fRows, { size } = {}) {
   const subsetBars = (m, n) =>
     n < MIN_HARD
       ? { "1a": "too few to read", "1c": "too few to read", "1d": "too few to read" }
-      : {
-          "1a": verdict(m.ci.yMinusF[0] >= -0.05),
-          "1c": verdict(m.costRatio >= 5 && m.ci.costRatio[0] >= 3),
-          "1d": verdict(m.yMinusH > 0),
-        };
+      : m.yMinusF === null
+        ? { "1a": "no frontier rows", "1c": "no frontier rows", "1d": verdict(m.yMinusH > 0) }
+        : {
+            "1a": verdict(m.ci.yMinusF[0] >= -0.05),
+            "1c": verdict(m.costRatio >= 5 && m.ci.costRatio[0] >= 3),
+            "1d": verdict(m.yMinusH > 0),
+          };
   const bars = {
-    "1b": verdict(wholeM.ci.yMinusF[0] >= -0.05),
+    "1b": fCoversSet
+      ? verdict(wholeM.ci.yMinusF[0] >= -0.05)
+      : "dropped for the frontier arm (the steward, 07:26 UTC 12-31)",
     failsAlone: subsetBars(hardM, hard.length),
   };
+  if (!fCoversSet)
+    Object.assign(wholeM, { fRate: null, yMinusF: null, costRatio: null, fPerPass: null });
   const out = { tasks, hard, hardSubset: hardM, wholeSet: wholeM, bars };
   if (size) {
     const big = size.filter((t) => tasks.includes(t));
