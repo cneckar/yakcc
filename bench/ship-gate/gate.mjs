@@ -12,7 +12,7 @@
 //
 // Usage:
 //   node bench/ship-gate/gate.mjs [--tarball <path>] [--keep] [--json <out>] [--only <step,step>]
-//     [--shard <i>/<n>] [--plan]
+//     [--shard <i>/<n>] [--plan] [--changed <file of changed paths>]
 //
 // With --shard, one of n parts of the run, for CI to run side by side; join.mjs joins them.
 //
@@ -61,6 +61,36 @@ const flag = (name) => {
 };
 const KEEP = argv.includes("--keep");
 const ONLY = flag("--only")?.split(",");
+// --changed <file>: the paths a pull request changes, one a line (ship-gate.yml passes it on a
+// pull request only). A step that names the paths it reads (`reads`) is reported `skipped` when
+// none of them, and none of ALWAYS, is among those: the three heaviest steps are 85 of a run's 150
+// step-minutes and most pull requests cannot change what they measure (#1667, the steward 12-31).
+// Without the flag (main, the schedule, a release, a run by hand) every step runs.
+const CHANGED_FILE = flag("--changed");
+const CHANGED =
+  CHANGED_FILE === undefined
+    ? undefined
+    : readFileSync(resolve(CHANGED_FILE), "utf8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l !== "");
+/** Paths that can change any step: the gate itself, the workflows, the workspace's manifests. */
+const ALWAYS = [
+  "bench/ship-gate/",
+  ".github/",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "tsconfig",
+  "scripts/",
+];
+/** Why a step with `reads` is not run on this pull request, or undefined when it runs. */
+function unread(step) {
+  if (CHANGED === undefined || step.reads === undefined) return undefined;
+  const prefixes = [...ALWAYS, ...step.reads];
+  if (CHANGED.some((path) => prefixes.some((p) => path.startsWith(p)))) return undefined;
+  return `not run on this pull request: it changes nothing under ${step.reads.join(", ")}; the step runs on main`;
+}
 const SHARD = flag("--shard");
 const EXPECTED = JSON.parse(readFileSync(join(HERE, "expected.json"), "utf8")).steps;
 
@@ -3634,6 +3664,14 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
+    // The server, its store, the children it starts and its native modules.
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/cli/",
+      "packages/discovery-search/",
+      "packages/node-platform/",
+    ],
     what: `Third ${third} of 3 (the three steps together are 30 servers). The server-memory sequence 10 times, three servers at a time, each on a fresh copy of one project (a seeded \`init\`, then \`yakcc shave\` of semver and of validator): start the server from \`.mcp.json\`, fetch semver's \`maxSatisfying\` and validator's \`csCzCheck\` 5 s in, during the warm-up, wait for the passes and the warm-up to end (the cache's three writes), stop it. No server exits before it is stopped`,
     async run() {
       // The steward, #1667 12-29 08:45, step 5: "a gate step that loops the sequence 30 times stays
@@ -4678,6 +4716,15 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/starter-pack/",
+    ],
     what: "Every atom of the pack the pinned seed holds (`bench/starter-pack/seeded.json`, which `seed-has-catalog` holds to the pin) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
     async run() {
       let roots;
@@ -4838,6 +4885,15 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/starter-pack/",
+    ],
     what: "Every atom of the pack the pinned seed holds (`seeded.json`), emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
     async run() {
       let admitted;
@@ -12436,7 +12492,10 @@ function shardOf(spec) {
   if (!(n >= 1 && i >= 1 && i <= n && n <= STEPS.length))
     throw new Error(`--shard ${spec}: expected <i>/<n>, 1 <= i <= n`);
   const seconds = JSON.parse(readFileSync(join(HERE, "durations.json"), "utf8"));
-  const weight = (id) => seconds[id] ?? 60;
+  // A step not run on this pull request (`unread`) takes no time, so the slices are cut again
+  // without it: every shard reads the same list of changed paths and makes the same cut.
+  const byId = new Map(STEPS.map((s) => [s.id, s]));
+  const weight = (id) => (unread(byId.get(id)) !== undefined ? 0 : (seconds[id] ?? 60));
   const ids = STEPS.map((s) => s.id);
   const cost = (from, to) => {
     let t = 0;
@@ -12477,7 +12536,11 @@ if (argv.includes("--plan")) {
   const runs = STEPS.filter((s) => !WANTED || WANTED.has(s.id)).map((s) => s.id);
   console.log(
     JSON.stringify(
-      { owned: shard?.owned ?? runs, needed: runs.filter((id) => OWNED && !OWNED.has(id)) },
+      {
+        owned: shard?.owned ?? runs,
+        needed: runs.filter((id) => OWNED && !OWNED.has(id)),
+        notRun: STEPS.filter((s) => unread(s) !== undefined).map((s) => s.id),
+      },
       null,
       2,
     ),
@@ -12506,7 +12569,11 @@ try {
     let detail;
     const began = Date.now();
     const blockedBy = (step.needs ?? []).filter((n) => !passed.has(n));
-    if (blockedBy.length > 0) {
+    const notRead = unread(step);
+    if (notRead !== undefined) {
+      outcome = "skipped";
+      detail = notRead;
+    } else if (blockedBy.length > 0) {
       outcome = "fail";
       detail = `not run: needs ${blockedBy.join(", ")}`;
     } else {

@@ -2687,6 +2687,28 @@ stay strict-ok; `csCzCheck` within 1.25 times main's. Measured:
   the same point. The write-back has no allowance of its own: it lifts within `returnStates`' share
   of the readable budget, as before.
 
+**An if with an empty then-arm (12-31, #2348).** The table's empty blocks were 16 over the 205,
+against a bar of 0. Rewrite N (`negatedBranches`) writes `if (c) {} else { B }` as `if (!c) { B }`,
+but early: the passes after it empty arms of their own, and on a large closure its budget is spent
+first. `emptyThenArms` writes what is left the same way, last, with its own allowance of 200,000
+characters lifted a root: `if (!c) { B }`, or `if (x) { B }` where the test was `!x`, kept where the
+function lifts to the same graph with N undone and exactly one negation more, or one fewer, undone
+for each `if` so written. An `else` that is itself an `if` stays.
+
+The bar, stated beforehand on #2348: empty blocks fall from 16 by at least 8; no row's `$` locals or
+lines rise, all strict-ok, no lock refused; `csCzCheck` within 1.25 times main's. Measured:
+- empty blocks: 16 to 10, **a miss** (6, against 8). Gone: magic-bytes's `filetypename` 4 of 5, one
+  each in pure-xxhash's `xxh64` and `xxh64Pair`. Left: 6 in pure-xxhash, each
+  `if (c) {} else if (D) { throw … }`, the lift of two early returns of the same value before a
+  `throw` (`checkBytes`: `if (a) return input; if (b) return input; throw …`), which needs those
+  returns written back, not a negation (written `if (!c && D)`, it lifts to another graph); two in
+  pnpm's graph-sequencer and one in diff's `applyPatches`, each in front of an `else if`; and one in
+  magic-bytes, in front of a block `else`, where the rewrite lifts to another graph and is refused;
+- lines 15,365 to 15,359; 3 rows change, none worse; `$` locals and locals unchanged; all 205
+  strict-ok, no fallback; 3 locks move, none refused;
+- `csCzCheck` takes 42.5 and 44.1 s against main's 40.4 and 40.2 s, 1.07 times. Both refuse it at
+  the same point.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

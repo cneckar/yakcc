@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Single-use values written where they are used (#2348): the text lifts to the same graph and
 // computes the same, and a value is not moved where moving it would change what runs.
-import { ts } from "ts-morph";
+import { Project, ts } from "ts-morph";
 import { describe, expect, it } from "vitest";
 import { EMIT_CASES } from "./__fixtures__/emit-cases.js";
 import { runnable } from "./__fixtures__/runnable.js";
@@ -10,6 +10,7 @@ import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import {
   constAtLoad,
+  emptyThenArms,
   guarded,
   inlineSingleUse,
   liftBack,
@@ -2348,5 +2349,106 @@ describe("a return inside a loop, written back from its loop's flags (#2348, loo
     const out = inlineSingleUse(t);
     expect(out).not.toContain("return true");
     for (const c of [true, false]) expect(run(out, [c, 1])).toEqual(run(t, [c, 1]));
+  });
+});
+
+describe("an if with an empty then-arm, written on its negated test (#2348, empty blocks)", () => {
+  it("`if (c) {} else { B }` is `if (!c) { B }`, and computes the same", () => {
+    const t = [
+      "export function f(a, n, out) {",
+      "  for (const x of a) {",
+      "    if (x >= n) {",
+      "    } else {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).not.toMatch(/\{\s*\}/);
+    expect(out).toContain("if (!(x >= n)) {");
+    expect(run(out, [[1, 5, 2, 9], 3, []])).toEqual(run(t, [[1, 5, 2, 9], 3, []]));
+  });
+
+  it("`if (!x) {} else { B }` is `if (x) { B }`", () => {
+    const t = [
+      "export function f(a, s, out) {",
+      "  for (const x of a) {",
+      "    if (!s.has(x)) {",
+      "    } else {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("if (s.has(x)) {");
+    expect(out).not.toMatch(/\{\s*\}/);
+    expect(run(out, [[1, 2, 3], new Set([2]), []])).toEqual(run(t, [[1, 2, 3], new Set([2]), []]));
+  });
+
+  it("an empty arm in front of an `else if` stays, and computes the same", () => {
+    const t = [
+      "export function f(a, out) {",
+      "  for (const x of a) {",
+      "    if (x === 0) {",
+      "    } else if (x > 0) {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(run(out, [[0, 1, -1, 2], []])).toEqual(run(t, [[0, 1, -1, 2], []]));
+  });
+
+  it("the pass on its own writes both, each held to its negations undone", () => {
+    const t = [
+      "export function f(a, s, n, out) {",
+      "  for (const x of a) {",
+      "    if (x >= n) {",
+      "    } else {",
+      "      out.push(x);",
+      "    }",
+      "    if (!s.has(x)) {",
+      "    } else {",
+      "      out.push(-x);",
+      "    }",
+      "    out.push(0);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = emptyThenArms(new Project({ useInMemoryFileSystem: true }), t);
+    expect(out).toContain("if (!(x >= n)) {");
+    expect(out).toContain("if (s.has(x)) {");
+    expect(out).not.toMatch(/\{\s*\}/);
+    const args = [[1, 5, 2, 9], new Set([2, 9]), 3, []];
+    expect(run(out, args)).toEqual(run(t, [[1, 5, 2, 9], new Set([2, 9]), 3, []]));
+  });
+
+  it("the pass on its own leaves an empty arm with a comment in it", () => {
+    const t = [
+      "export function f(c, out) {",
+      "  if (c) {",
+      "    // nothing to do",
+      "  } else {",
+      "    out.push(1);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    expect(emptyThenArms(new Project({ useInMemoryFileSystem: true }), t)).toBe(t);
   });
 });

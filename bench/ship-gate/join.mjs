@@ -4,7 +4,10 @@
 // one run's table and verdict, as CI runs it (.github/workflows/ship-gate.yml).
 //
 // Usage:
-//   node bench/ship-gate/join.mjs --shards <n> [--json <out>] <shard.json>...
+//   node bench/ship-gate/join.mjs --shards <n> [--json <out>] [--pull-request] <shard.json>...
+//
+// A step not run because the pull request changes nothing it reads (gate.mjs --changed) is accepted
+// only with --pull-request: on main, on the schedule and at a release every step runs.
 //
 // It fails as the gate does, on a step whose outcome differs from expected.json, and also when a
 // shard is missing or a step was reported by no shard or by two.
@@ -66,6 +69,10 @@ for (const s of shards)
     byId.set(r.id, { ...r, expected, verdict: verdictOf(r.outcome, expected) });
   }
 for (const id of steps) if (!byId.has(id)) problems.push(`${id}: reported by no shard`);
+if (!argv.includes("--pull-request"))
+  for (const r of byId.values())
+    if (r.outcome === "skipped" && String(r.detail).startsWith("not run on this pull request"))
+      problems.push(`${r.id}: not run, and this is not a pull request's run`);
 const results = steps.filter((id) => byId.has(id)).map((id) => byId.get(id));
 
 const { text, passing, counted } = report(results);
