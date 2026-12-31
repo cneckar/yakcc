@@ -2653,6 +2653,40 @@ miss. On the 205, on main at 72f1ea13:
 - `csCzCheck` takes 46.9 and 47.9 s against main's 44.3 and 42.0 s, 1.10 times. Both refuse it at
   the same point.
 
+**A return inside a loop (12-31, #2348).** The lift reads a `return` inside a loop as a flag that
+ends the loop (`if (!(!$v66)) break;`, or `(!$v40) && …` in a `while`'s test), a select of the value
+returned, and a select of both after the loop. `writtenBack` wrote such returns back only outside
+loops. It now writes a flag's select inside a loop as `if (c) { return X; }`, drops the lifter's
+`if (c) continue;` right after it, and lets the flag, false wherever it is still read, fold away
+with its tests. Each function is kept so only where it lifts to the same graph.
+
+The bar, stated beforehand on #2348, over the 205: the roots with a loop's return flag fall from 21
+by at least 8; the loop-exit double negations by at least 6; no row's `$` locals or lines rise, all
+stay strict-ok; `csCzCheck` within 1.25 times main's. Measured:
+- roots with a loop's return flag: 21 to 15, **a miss** (6, against 8). Gone from: email-validator's
+  `validateEmailAddress`, slugify, route-pattern's `split`, and dag's `topologicalSort`,
+  `topologicalGenerations` and `redundantEdges` (their `cycleWithin`).
+  Left, by what each is (checked after the run, one by one):
+  - 7 are a return in one arm of an `if`/`else` whose flag reaches the loop through a cell joined
+    across the arms (`$v22$ = c ? true : F; … F = $v22$;`), a shape the write-back does not read:
+    path-to-regexp ×2, route-pattern's `canonicalizeSimpleSegmentText`, diff's `applyPatches`
+    (its `parsePatch`), glob-to-regex's `expandBraces` and `toRegex` (seen in `expandBraces`),
+    magic-bytes;
+  - 6 are in a method of a class (is-ip's `readNumber` in all four of its roots, diff's
+    `diffWithOptionsObj` in `tokenize` and `formatPatch`); why they are not written back is not yet
+    found;
+  - 1 is a `switch`'s `break` the lift made a flag, not a return (gitignore-to-minimatch);
+  - 1 is a return in an `else` arm (`F = c ? F : true`), semver-diff's, a shape no other root has.
+  Neither the readable budget nor a step the write-back cannot take stops them: with the budget
+  lifted (`tokenize`, path-to-regexp's `parse`), or with the write-back passing over such a step
+  (those two, is-ip's `parseIPv4` and magic-bytes), they keep their flags;
+- double negations: 14 to 4 (the 10 loop exits all go); the 4 left are the sources' own `!!x`;
+- `$` locals 2,092 to 2,048, locals 4,622 to 4,578, lines 15,434 to 15,365; 11 rows change, none
+  worse; all 205 strict-ok, no fallback; 11 locks move, none refused;
+- `csCzCheck` takes 39.3 and 48.2 s against main's 40.7 and 40.9 s, 1.07 times. Both refuse it at
+  the same point. The write-back has no allowance of its own: it lifts within `returnStates`' share
+  of the readable budget, as before.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
