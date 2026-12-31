@@ -3005,6 +3005,38 @@ Measured on the 23 roots whose text moves:
 - `csCzCheck` takes 52.90, 59.50 and 51.91 s against main's 50.20, 49.91 and 48.82 s, 1.10
   times.
 
+**A value read once that the passes leave, named (12-31, #1667).** `namedValues` named only a
+`const $vN = E` read twice or more, and left a value read once to the inliner. Where the inliner
+cannot move it (an order the contract keeps, a value read in a loop), it kept its `$` name. Now,
+after every pass that writes values in (the inliner's and `valuesWrittenIn`), the values read once
+that are left are named by the same rules. Two rules are new:
+- an element read by a key that is not a literal takes its collection's word: a plural's singular
+  (`version1Tuples[i]` gives `version1Tuple`), a member's property (`walk.lowLink[node]` gives
+  `lowLink`), or a name's entry (`status[k]` gives `statusEntry`);
+- `void 0` reads as `undefined`, so `wIdx === void 0` gives `noWIdx`.
+
+A name feeds no graph. A first version named these values before `valuesWrittenIn` ran, and that
+pass writes in only `$` values, so three roots grew by a line or three; it was moved after.
+
+The bar, stated beforehand on #1667 (14:55 UTC), over the 252 on top of the copied-updates row:
+- at least 1 root moves from machine-shaped to readable;
+- `$` locals fall by at least 30;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, every moved package passes the admission check;
+- `csCzCheck` within 1.25 times main's.
+
+Measured on the 50 roots whose text moves:
+- 3 roots move to readable: @pnpm/deps.graph-sequencer's `computeStronglyConnectedComponents`,
+  route-pattern's `decodePercentChunk` and lil-uuid's `isUUID`, **met**. The pack reads 202 of
+  252 readable (80.2%);
+- `$` locals 1,820 to 1,574 (−246), **met**; locals and lines unchanged;
+- no column is worse on any root, surface unchanged, strict fallbacks 0;
+- 50 locks move and none is refused;
+- the admission check passes on the 21 packages of the 50 roots: 126 of 126 pinned roots
+  admitted again;
+- `csCzCheck` takes 65.47, 56.06 and 58.81 s against main's 53.80, 55.24 and 58.49 s, 1.08
+  times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
