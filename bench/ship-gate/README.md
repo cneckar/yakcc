@@ -83,8 +83,9 @@ reported by no shard or by two.
 
 ## On a pull request: a step that names what it reads
 
-Three steps are 85 of a run's 150 step-minutes: `server-no-crash-1` to `-3`, `starter-pack-emit` and
-`starter-pack-readable`. Each names the paths it reads (`reads`). On a pull request, CI gives the
+The long steps (the crash test, the pack's emit and readable steps, the C shaves, the server and
+lookup timing steps: 17 steps, about 140 of a run's 186 step-minutes) each name the paths they read
+(`reads`). On a pull request, CI gives the
 gate the paths the pull request changes (`--changed`), and a step none of whose paths changed is
 reported `skipped`, with that reason, and takes no part in how the shards are cut. A change under
 `bench/ship-gate/`, `.github/`, `scripts/` or to the workspace's manifests runs every step.
@@ -94,6 +95,20 @@ refuses a step skipped this way unless it is told the run is a pull request's (`
 So a crash that a lifter change causes, or an emit a server change breaks, is found on main after
 the merge and not on the pull request. A step gets `reads` only when it is long and the packages it
 cannot be changed by are plain.
+
+What a pull request that touches only one package runs, by the recorded step times (a whole run is
+186 step-minutes):
+
+| Only this changes | Step-minutes | Not run |
+|---|---:|---|
+| `packages/cli`, the gate, a workflow, a root manifest | 186 | nothing |
+| `packages/duc` | 118 | the crash test; the model, latency and registry-upgrade steps |
+| `packages/mcp-registry` | 119 | the pack's emit and readable steps; the C shaves; the model and registry-upgrade steps |
+| `packages/compile` | 90 | the crash test, the C shaves, the server steps |
+| `packages/contracts`, a hooks package | 45 | every step that names what it reads (17) |
+
+The packages whose changes run everything are the ones to keep still: `packages/cli`, and through
+it the gate itself. A long step added to the gate names what it reads.
 
 A step that reads what an earlier step left must name that step in `needs`: in another shard, the
 earlier step has not run. Each result records its `seconds`; refresh `durations.json` from a run
