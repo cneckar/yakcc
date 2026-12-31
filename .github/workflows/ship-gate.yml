@@ -53,6 +53,19 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # A pull request's checkout is its merge with the base: with the base beside it, the
+          # paths the pull request changes can be read.
+          fetch-depth: 2
+
+      - name: The paths this pull request changes
+        # On a pull request only: gate.mjs does not run a step that names the paths it reads when
+        # none of them changed (--changed). Main, the schedule and a release run every step.
+        if: github.event_name == 'pull_request'
+        run: |
+          git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-paths.txt"
+          echo "CHANGED=--changed $RUNNER_TEMP/changed-paths.txt" >> "$GITHUB_ENV"
+          wc -l < "$RUNNER_TEMP/changed-paths.txt"
 
       - name: Install pnpm
         uses: pnpm/action-setup@v3
@@ -89,7 +102,7 @@ jobs:
         # runs where up to every step had failed.
         run: |
           set -o pipefail
-          node bench/ship-gate/gate.mjs --shard ${{ matrix.shard }}/9 --json ship-gate-${{ matrix.shard }}.json | tee ship-gate-${{ matrix.shard }}.md
+          node bench/ship-gate/gate.mjs $CHANGED --shard ${{ matrix.shard }}/9 --json ship-gate-${{ matrix.shard }}.json | tee ship-gate-${{ matrix.shard }}.md
 
       - name: Keep the shard's results
         if: always()
@@ -125,7 +138,7 @@ jobs:
       - name: Join the shards
         run: |
           set -o pipefail
-          node bench/ship-gate/join.mjs --shards 9 --json ship-gate.json shards/*.json | tee ship-gate.md
+          node bench/ship-gate/join.mjs --shards 9 ${{ github.event_name == 'pull_request' && '--pull-request' || '' }} --json ship-gate.json shards/*.json | tee ship-gate.md
 
       - name: Summary
         if: always()
