@@ -4462,13 +4462,17 @@ function raiseBody(
   const sret = unitCxx !== undefined && result.k === "rec";
   const vars = new Map<string, CType>();
   const names = new Map<string, string>();
-  // The functions the body names (a local of one of their names would hide it).
+  // The functions the body names (a local of one of their names would hide it). A member function
+  // called (`X.msd()`) is one too: it is written as the function `msd(X)` (#2895: V8's
+  // `BasePowerOfTwo` wrote `let msd = msd(__this);`, which throws where it runs).
   const calledNames = new Set<string>();
   {
     const walk = (n: ClangNode): void => {
       const d = n.referencedDecl;
       if (n.kind === "DeclRefExpr" && d !== undefined && FUNCTION_KINDS.has(d.kind))
         calledNames.add(d.name ?? "");
+      const callee = n.kind === "CXXMemberCallExpr" ? n.inner?.[0] : undefined;
+      if (callee?.kind === "MemberExpr" && callee.name !== undefined) calledNames.add(callee.name);
       for (const k of n.inner ?? []) walk(k);
     };
     walk(fn);
