@@ -897,6 +897,49 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
     });
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
   });
+
+  it("an arm's updates of a loop's variable are written onto it (is-ip's readNumber; #2348)", () => {
+    // `result *= radix; result += digit;` in an arm: each value is from the one before, and the
+    // arm reads only the last, so the variable keeps its name through them.
+    const src =
+      "function f(read, radix, max) { let result = 0; while (true) { const digit = read(radix); if (digit === undefined) { break; } result *= radix; result += digit; if (result > max) { return undefined; } } return result; }";
+    const g = liftAtom(src);
+    const code = emitTypeScript(g, { inputs: ["any", "any", "any"], values: sourceNamesOf(g) });
+    expect(code).toContain("let result = 0;");
+    expect(code).toContain("result *= radix;");
+    expect(code).toContain("result += digit;");
+    expect(code).toContain("result > max");
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    const digits = (ds: readonly (number | undefined)[]) => {
+      let i = 0;
+      return () => ds[i++];
+    };
+    for (const [ds, max] of [
+      [[1, 2, 3, undefined], 1000],
+      [[9, 9, 9, 9, undefined], 1000],
+      [[undefined], 5],
+    ] as const)
+      expect(runSource(code, [digits(ds), 10, max])).toBe(run(src, [digits(ds), 10, max]));
+    // An update of a value the variable doesn't name (`s += x` reads `s *= 2`'s value, which
+    // `const before = s` names `before`) is left as it was, and means the same.
+    const kept =
+      "function f(xs, log) { let s = 0; for (const x of xs) { if (x > 0) { s *= 2; const before = s; s += x; log.push(before); } } return [s, log]; }";
+    const h = liftAtom(kept);
+    const out = emitTypeScript(h, { inputs: ["any", "any"], values: sourceNamesOf(h) });
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(h));
+    expect(runSource(out, [[1, 2, 3], []])).toEqual(run(kept, [[1, 2, 3], []]));
+    // A select that is a branch's join is written by the branch as a declaration of its own, so it
+    // is left to it: b2a's `atob`, where `bs = bc % 4 ? bs * 64 + x : x` in an arm was written
+    // `const bs = … bs * 64 …`, which reads itself before it is made.
+    const atob =
+      "function f(str, chars) { var output = ''; for (var bc = 0, bs, buffer, idx = 0; buffer = str.charAt(idx++); ~buffer && (bs = bc % 4 ? bs * 64 + buffer : buffer, bc++ % 4) ? output += String.fromCharCode(255 & bs >> (-2 * bc & 6)) : 0) { buffer = chars.indexOf(buffer); } return output; }";
+    const a = liftAtom(atob);
+    const written = emitTypeScript(a, { inputs: ["any", "any"], values: sourceNamesOf(a) });
+    expect(graphIdentity(liftAtom(written))).toBe(graphIdentity(a));
+    const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    expect(runSource(written, ["aGVsbG8", table])).toBe("hello");
+    expect(run(atob, ["aGVsbG8", table])).toBe("hello");
+  });
 });
 
 describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () => {
