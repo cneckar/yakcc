@@ -2287,3 +2287,66 @@ describe("a test that negates a negation, written as what it negates (#2348, dou
     expect(out).toMatch(/!!m|!\(!m\)/);
   });
 });
+
+describe("a return inside a loop, written back from its loop's flags (#2348, loop returns)", () => {
+  it("a return of `true` from a for-of is a return in the loop, and computes the same", () => {
+    const t = [
+      "export function f(domain, list) {",
+      "  let $v30 = false;",
+      "  let $v15 = undefined;",
+      "  for (const reserved of list) {",
+      "    if (!(!$v30)) break;",
+      "    const $v8 = domain === reserved || domain.endsWith(`.${reserved}`);",
+      "    $v30 = $v8 ? true : $v30;",
+      "    $v15 = $v8 ? true : $v15;",
+      "    if (!(!$v30)) break;",
+      "  }",
+      "  if ($v30) {",
+      "    return $v15;",
+      "  }",
+      "  return false;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("return true;");
+    expect(out).not.toMatch(/\$v30|\$v15|break;/);
+    for (const d of ["a.com", "x.a.com", "b.org", "c"])
+      expect(run(out, [d, ["a.com", "c"]])).toEqual(run(t, [d, ["a.com", "c"]]));
+  });
+
+  it("a return from a while, lifted from source, is written back as the return", () => {
+    const src = [
+      "export function f(q: number[], k: number) {",
+      "  let i = 0;",
+      "  while (i < q.length) {",
+      "    if (q[i] === k) {",
+      "      return i;",
+      "    }",
+      "    i++;",
+      "  }",
+      "  return -1;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlined(src);
+    expect(out).toMatch(/return \$v\d+;\n\s*\}/);
+    expect(out).not.toMatch(/break;|!\(!/);
+    for (const k of [1, 5, 9])
+      expect(run(out, [[1, 3, 5], k])).toEqual(runSource(src, [[1, 3, 5], k]));
+  });
+
+  it("a select on a name not the loop's carry outside any loop is not a return", () => {
+    const t = [
+      "export function f(c, a) {",
+      "  let $v1 = 0;",
+      "  $v1 = c ? true : $v1;",
+      "  return [$v1, a];",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).not.toContain("return true");
+    for (const c of [true, false]) expect(run(out, [c, 1])).toEqual(run(t, [c, 1]));
+  });
+});

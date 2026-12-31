@@ -1189,6 +1189,34 @@ function resultReturns(project: Project, code: string): string {
 /** A name the emitter gives a value it makes (`$v4`, `$n23_v30$`): the source named none of these. */
 const machineNamed = (name: string): boolean => name.startsWith("$");
 
+/** `n` is a statement's whole test, or the expression of a parenthesized expression. */
+function testOrParenthesized(n: Node): boolean {
+  const p = n.getParent();
+  if (p === undefined) return false;
+  if (Node.isParenthesizedExpression(p)) return true;
+  return (
+    (Node.isIfStatement(p) || Node.isWhileStatement(p) || Node.isDoStatement(p)) &&
+    p.getExpression() === n
+  );
+}
+
+/** `n` is in a loop of its own function: a `return` there is a loop's return state. */
+function inLoop(n: Node): boolean {
+  const fn = enclosingFunction(n);
+  return n
+    .getAncestors()
+    .some(
+      (a) =>
+        enclosingFunction(a) === fn &&
+        a !== fn &&
+        (Node.isForStatement(a) ||
+          Node.isForOfStatement(a) ||
+          Node.isForInStatement(a) ||
+          Node.isWhileStatement(a) ||
+          Node.isDoStatement(a)),
+    );
+}
+
 /** The literals a return state holds where nothing has returned. */
 const STATE_LITERALS: ReadonlySet<string> = new Set(["undefined", "false", "true", "null"]);
 
@@ -1271,7 +1299,8 @@ function returnPoints(scope: Node): Node[] {
   const own = (n: Node) =>
     enclosingFunction(n) === (Node.isBlock(scope) ? enclosingFunction(scope) : scope);
   for (const st of scope.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
-    if (!own(st) || st.getElseStatement() !== undefined) continue;
+    // An `else` arm stays as it is: the return ends the then-arm (dag's `cycleWithin`).
+    if (!own(st)) continue;
     const c = st.getExpression();
     if (!Node.isIdentifier(c)) continue;
     const then = st.getThenStatement();
@@ -1282,7 +1311,8 @@ function returnPoints(scope: Node): Node[] {
     if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
       continue;
     const t = x.getLeft();
-    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$")) continue;
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText())) continue;
+    if (!t.getText().endsWith("$") && !inLoop(st)) continue;
     // A later `c ? true : G` in the statements after the `if`.
     const after = laterStatements(st);
     const flagged = after.some((a) =>
@@ -1319,8 +1349,9 @@ function selectPoints(scope: Node): SelectPoint[] {
       return undefined;
     const t = x.getLeft();
     const q = bare(x.getRight());
-    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$"))
-      return undefined;
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText())) return undefined;
+    // A function's return state is a cell (`$v4$`); a loop's is the loop's carry (`$v30`).
+    if (!t.getText().endsWith("$") && !inLoop(st)) return undefined;
     if (!Node.isConditionalExpression(q)) return undefined;
     return { st, t: t.getText(), q };
   };
@@ -1480,6 +1511,22 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
       },
     ];
     if (carried !== undefined) edits.push(carried);
+    // `if (c) continue;` (or `break;`) right after the selects, the lifter's way past the rest of
+    // the loop's body on the return: nothing reaches it once the return is written.
+    const list = (flag.getParent() as Block).getStatements();
+    const after = list
+      .slice(list.indexOf(flag) + 1)
+      .find((st) => carried === undefined || st.getStart() > carried.end);
+    if (
+      after !== undefined &&
+      Node.isIfStatement(after) &&
+      after.getElseStatement() === undefined &&
+      bare(after.getExpression()).getText() === cond &&
+      (Node.isContinueStatement(after.getThenStatement()) ||
+        Node.isBreakStatement(after.getThenStatement())) &&
+      inLoop(after)
+    )
+      edits.push(removal(text, after));
     return edits;
   }
   // 2. A `$` binding that only ever holds one literal is that literal.
@@ -1493,13 +1540,17 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
     const writes = refs.filter(isWrite);
     const values = new Set<string>([
       ...(init === undefined ? [] : [bare(init).getText()]),
-      ...writes.map((w) => {
-        const p = w.getParent();
-        return Node.isBinaryExpression(p) &&
-          p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
-          ? bare(p.getRight()).getText()
-          : "?";
-      }),
+      ...writes
+        .map((w) => {
+          const p = w.getParent();
+          return Node.isBinaryExpression(p) &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
+            ? bare(p.getRight()).getText()
+            : "?";
+        })
+        // `F = F;`, what a loop's return state leaves once its return is written (1b), holds
+        // nothing new.
+        .filter((v) => v !== name),
     ]);
     if (values.size !== 1) continue;
     const [value] = values;
@@ -1584,6 +1635,23 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
     }
     if (Node.isParenthesizedExpression(n) && STATE_LITERALS.has(bare(n).getText()))
       return [{ pos: n.getStart(), end: n.getEnd(), text: bare(n).getText() }];
+    // A loop's test on its return state once that is `false`: `true && T` is `T`.
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      const k = bare(n.getLeft()).getText();
+      if (
+        (op === ts.SyntaxKind.AmpersandAmpersandToken && k === "true") ||
+        (op === ts.SyntaxKind.BarBarToken && (k === "false" || k === "undefined" || k === "null"))
+      )
+        return [
+          {
+            pos: n.getStart(),
+            end: n.getEnd(),
+            // Bare where the fold is the whole test or already in parentheses.
+            text: testOrParenthesized(n) ? bare(n.getRight()).getText() : paren(bare(n.getRight())),
+          },
+        ];
+    }
     if (Node.isIfStatement(n)) {
       const k = bare(n.getExpression()).getText();
       const arm =

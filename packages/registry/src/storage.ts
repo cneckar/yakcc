@@ -93,6 +93,7 @@ import type {
   SupersededRoot,
   TestRun,
   WorkspacePlumbingEntry,
+  WrittenInsteadOf,
 } from "./index.js";
 import { bm25Search, buildBm25, reciprocalRankFusion } from "./lexical.js";
 import {
@@ -3199,6 +3200,67 @@ class SqliteRegistry implements Registry {
         timing,
         link.createdAt ?? Date.now(),
       );
+  }
+
+  async storeWrittenInsteadOf(link: WrittenInsteadOf): Promise<void> {
+    this.assertOpen();
+    if (link.newRoot === link.declinedRoot)
+      throw new Error("an atom is not written instead of itself");
+    if (link.status === "verified" && link.example === undefined && link.detail === undefined)
+      throw new Error("a verified link records the example or the detail that bears it out");
+    const json = (v: unknown): string | null => (v === undefined ? null : JSON.stringify(v));
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO written_instead_of
+           (new_root, declined_root, reason, status, example, new_out, declined_out, detail,
+            observed_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        link.newRoot,
+        link.declinedRoot,
+        link.reason,
+        link.status,
+        json(link.example),
+        "newOut" in link ? json(link.newOut) : null,
+        "declinedOut" in link ? json(link.declinedOut) : null,
+        json(link.detail),
+        link.observedBy,
+        link.createdAt ?? Date.now(),
+      );
+  }
+
+  async listWrittenInsteadOf(blockRoot: string): Promise<readonly WrittenInsteadOf[]> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM written_instead_of WHERE new_root = ? OR declined_root = ?
+         ORDER BY status DESC, new_root, declined_root`,
+      )
+      .all(blockRoot, blockRoot) as {
+      new_root: string;
+      declined_root: string;
+      reason: string;
+      status: "verified" | "unverified";
+      example: string | null;
+      new_out: string | null;
+      declined_out: string | null;
+      detail: string | null;
+      observed_by: string;
+      created_at: number;
+    }[];
+    return rows.map((r) => ({
+      newRoot: r.new_root,
+      declinedRoot: r.declined_root,
+      reason: r.reason,
+      status: r.status,
+      ...(r.example !== null ? { example: JSON.parse(r.example) as unknown[] } : {}),
+      ...(r.new_out !== null ? { newOut: JSON.parse(r.new_out) as unknown } : {}),
+      ...(r.declined_out !== null ? { declinedOut: JSON.parse(r.declined_out) as unknown } : {}),
+      ...(r.detail !== null ? { detail: JSON.parse(r.detail) as Record<string, unknown> } : {}),
+      observedBy: r.observed_by,
+      createdAt: r.created_at,
+    }));
   }
 
   async storeFinding(row: FindingRow): Promise<void> {
