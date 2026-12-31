@@ -4051,17 +4051,13 @@ export function makeFindModulesTool(
           // #1667 12-27 08:00: `~27 lines` for a fetch that wrote 4,207).
           const writes = new Map<string, number>();
           const upTo = new Map<string, number>();
-          const shapes = new Map<string, string>();
           for (const h of shownHits) {
             const bundle =
               deps.bundleIfReady !== undefined
                 ? deps.bundleIfReady(h.entry)
                 : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
-            if (typeof bundle === "string") {
-              writes.set(h.entry.id, bundle.split("\n").length);
-              const line = machineShapedLine(textShape(bundle));
-              if (line !== undefined) shapes.set(h.entry.id, line);
-            } else {
+            if (typeof bundle === "string") writes.set(h.entry.id, bundle.split("\n").length);
+            else {
               const raw = deps.emittedIfReady?.(h.entry);
               if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
             }
@@ -4074,7 +4070,6 @@ export function makeFindModulesTool(
               closureTokens: h.entry.closureTokens,
               ...((n) => (n !== undefined ? { writesLines: n } : {}))(writes.get(h.entry.id)),
               ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
-              ...((t) => (t !== undefined ? { textShape: t } : {}))(shapes.get(h.entry.id)),
               ...licenceShown(h.entry),
               ...trustShown(h.entry.trust),
               ...otherBuildsShown(h),
@@ -4165,14 +4160,10 @@ export function makeFindModulesTool(
         // Before that, at most the emitter's raw text the warm-up made (the steward, 08:00).
         const written = new Map<string, number>();
         const upTo = new Map<string, number>();
-        const shapes = new Map<string, string>();
         for (const h of byTrust) {
           const bundle = deps.bundleIfReady?.(h.entry);
-          if (typeof bundle === "string") {
-            written.set(h.entry.id, bundle.split("\n").length);
-            const line = machineShapedLine(textShape(bundle));
-            if (line !== undefined) shapes.set(h.entry.id, line);
-          } else {
+          if (typeof bundle === "string") written.set(h.entry.id, bundle.split("\n").length);
+          else {
             const raw = deps.emittedIfReady?.(h.entry);
             if (typeof raw === "string") upTo.set(h.entry.id, raw.split("\n").length);
           }
@@ -4185,7 +4176,6 @@ export function makeFindModulesTool(
             closureTokens: h.entry.closureTokens,
             ...((n) => (n !== undefined ? { writesLines: n } : {}))(written.get(h.entry.id)),
             ...((n) => (n !== undefined ? { writesUpToLines: n } : {}))(upTo.get(h.entry.id)),
-            ...((t) => (t !== undefined ? { textShape: t } : {}))(shapes.get(h.entry.id)),
             ...licenceShown(h.entry),
             ...trustShown(h.entry.trust),
             ...otherBuildsShown(h),

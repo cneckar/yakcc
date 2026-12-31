@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { card } from "./lookup.js";
 import { machineShapedLine, textShape } from "./text-shape.js";
 
 const readable = `export function clamp(value: number, low: number, high: number): number {
@@ -57,24 +56,5 @@ describe("the one line, on the card and nowhere for a readable text", () => {
     expect(machineShapedLine({ generatedNames: 1, wrapper: true, machineShaped: true })).toBe(
       "verified; its text is machine-shaped: a module replayed whole, 1 generated name",
     );
-  });
-
-  it("the card carries it under the head when given, and no line when not", () => {
-    const base = {
-      id: "lib/find@1",
-      module: "find(xs, want): first index of want",
-      closureTokens: 90,
-    };
-    const shaped = card(
-      1,
-      { ...base, writesLines: 9, textShape: machineShapedLine(textShape(flags)) as string },
-      undefined,
-    );
-    expect(shaped.split("\n")).toContain(
-      "   verified; its text is machine-shaped: 4 generated names",
-    );
-    const plain = card(1, { ...base, writesLines: 4 }, undefined);
-    expect(plain).not.toMatch(/machine-shaped/);
-    expect(plain.split("\n").length).toBe(shaped.split("\n").length - 1);
   });
 });
