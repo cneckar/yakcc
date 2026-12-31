@@ -1068,7 +1068,7 @@ about 15 lines), each through admission. Set 7 is drawn from those.
 at 72f1ea13. `diff-match-patch-es` was admitted again on fb0169f9, whose emitter moved
 `patchFromText`'s text; the locks here are fb0169f9's.
 
-| Package | Admitted | Readable lines |
+| Package | Admitted | Readable lines (emitted text) |
 |---|---:|---|
 | korean-email-validator@1.0.6 | 0 | |
 | uuid-parse@1.1.0 | 0 | |
@@ -1087,9 +1087,17 @@ at 72f1ea13. `diff-match-patch-es` was admitted again on fb0169f9, whose emitter
 | deep-fusion@2.0.0 | 0 | |
 | path-to-regexp-typed@8.0.0 | 0 (no function) | |
 
-- **11 roots admitted, 8 of them not by-hand-sized:** the five semver-ts roots, `cleanDurationObject`,
-  `diffLinesToChars` and `patchFromText`. The five semver-ts roots share most of their closure (the
-  version parser); the rule counts roots, and they are counted as roots.
+- **11 roots admitted.** "Readable lines" above is the emitted text's size, not the size class.
+  The size class is set 6's reading of AGENTS.md's routing rule: whether the *task* can be written
+  correctly in about 15 lines. Read that way, **7 are not by-hand-sized**:
+  - `parse` and `coerce`;
+  - `clean`, `valid` and `prerelease`, each of which needs a strict semver 2.0 parse to answer
+    correctly, as set 6's `semverDiff` was medium;
+  - `patchFromText` and `diffLinesToChars`.
+  `cleanDurationObject` is by-hand-sized, whatever its 49 emitted lines: it turns `-0` into `0` in a
+  duration's fields, and the lines are its list of units. So are `matchAlphabet`, `slugify` and
+  `isNegativelySigned`. The five semver-ts roots share most of their closure, the version parser;
+  the rule counts roots. **7 is one short of set 7's 8**, so the refill goes on.
 - **@visulima/cron-parser** comes before most of these in the order and has no result yet. Whatever it
   admits joins rank 11 in a change of its own.
 - **Locks:** the 11 checked by `build-seed.mjs --check-locks` on fb0169f9: all match.
