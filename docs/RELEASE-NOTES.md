@@ -12,14 +12,14 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - 55.6 s when it never answers;
   - with `--airgapped`, a lookup makes no connection.
 
-  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
+  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
 
 **Finding and fetching a module**
 - **Speed** (gate steps `lookup-latency` and `first-lookup`, CI run on 1fe4870b, 12-26):
   - The compact lookup's p95 is 11 ms (bar 300 ms, 200 calls).
   - A lookup that decides by running candidates on the agent's examples has a p95 of 0.8 s (bar 5 s, 120 calls).
   - The first lookup takes 1.2 s (bar 5 s, median of three).
-- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits": fetching from a pack with no precomputed readable texts).
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 252 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits": fetching from a pack with no precomputed readable texts).
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
   | | set 1 (on the pin, 12-27) | set 2 (12-25) | set 3 (12-25) |
@@ -129,7 +129,7 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 ## The starter pack
 
-**200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
+**252 functions from 80 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
 - a differential test against the published function;
 - a check that it reads nothing of the machine;
 - a check that it lifts back to its stored graph.
@@ -138,12 +138,12 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 | Category | Roots | Topics |
 |---|---:|---|
-| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
-| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
-| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
-| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+| Validation and formats | 113 | email 18, UUID 31, IP and CIDR 16, semver 15, cron 23, slugs 10 |
+| Reliability and collections | 67 | backoff 2, token bucket 0, topological sort 25, LRU 0, diff 19, deep merge 2, glob 3, path matching 16 |
+| Hashing and encoding | 36 | CRC32 3, FNV 6, xxHash 21, base64url 6, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 36 | CSV 2, INI 6, query strings 0, canonical JSON 1, cookies 7, durations 10, byte sizes 10 |
 
-**Seven of the 28 topics have none:** token bucket, LRU, hex, constant-time compare, UTF-8, query strings and canonical JSON. For work in those, the lookup answers `none` and the agent writes the code, at the cost stated above.
+**Six of the 28 topics have none:** token bucket, LRU, hex, constant-time compare, UTF-8 and query strings. For work in those, the lookup answers `none` and the agent writes the code, at the cost stated above.
 
 ## Upgrading from 0.8.0-alpha.0
 
