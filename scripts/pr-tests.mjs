@@ -357,6 +357,22 @@ export const WATCHES = [
         /from\s*["']\.\/shave\.js["']/.test(source),
     },
   },
+  // The lifter, the canonical form and the emitters, read by the CLI's emit first: the same CLI emit
+  // tests, found by the same scan (#1667, steward 12-31 10:40: version 8, #2877, changed `lift.ts`
+  // and `emit-ts-readable.ts` and merged green with `emit-strict` failing; that test imports no
+  // file the change touched, and reaches them through the CLI's `emit.ts`). Every source directly
+  // under `packages/duc/src`, not its subdirectories (the stored atoms, fixtures). Compile's emit
+  // tests stay with the rules above, which choose them by file.
+  {
+    files: /^packages\/duc\/src\/[^/]+(?<!\.test|\.props\.test|\.d)\.ts$/,
+    tests: [],
+    scan: {
+      pkg: "packages/cli",
+      test: (t, source) =>
+        /^packages\/cli\/src\/commands\/emit-[^/]*\.test\.ts$/.test(t) &&
+        /from\s*["']\.\/shave\.js["']/.test(source),
+    },
+  },
   // The benchmarks' shared bootstrap generator (#2347, 12-23): its uniformity test.
   { files: /^scripts\/rng(\.test\.mjs|\.cjs)$/, tests: ["scripts/rng.test.mjs"] },
   // The starter pack's differential stage and its test of the test (#2348, 12-23).
