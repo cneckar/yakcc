@@ -2993,6 +2993,43 @@ What is left:
 
 Each needs a call shown to run nothing. ip-address's `__importStar` is kept on purpose (item 7).
 
+**A name's values as one `let`, and a `let` that only starts others (12-31, #1667).** Criterion 6
+counts a root as machine-shaped when its text has more than three `$` locals (the steward, #1667
+12-31 14:26). Some of those locals are one source variable written as several values. The lift
+gives each value its own name, and the passes left them apart whenever they sat in different blocks
+or in a function inside another. Two changes to `emit-ts-inline.ts`, each kept only where the
+function and the whole text lift to the same graph:
+- `namesReassigned` now groups a name's values in every function, inner ones included. It writes
+  them as one `let` where they sit in different blocks, declared before the statement that holds
+  the first of them.
+- `undefinedStarts` writes `let u; let x = u;` as `let x;`, where `u` has no value and only starts
+  other `let`s.
+
+The bar, stated beforehand on #1667 (14:28 UTC), over the 252 once main with cneckar/yakcc#2890
+was merged in:
+- at least 1 root moves from machine-shaped to readable;
+- `$` locals fall by at least 100;
+- no root moves the other way, and no column is worse on any root;
+- all 252 strict-ok, every moved package passes the admission check;
+- `csCzCheck` within 1.25 times main's.
+
+Measured on the 47 roots whose text moves; the other 205 emit the same bytes:
+- 3 roots move to readable: magic-bytes' `merge`, @qixian.cs/path-to-regexp's `tokensToRegexp`
+  and slugify-pl's `slugify`, **met**; none moves the other way. On the mark of 14:26 the pack reads
+  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), with cneckar/yakcc#2912
+  merged in, 163 (64.7%), from 160;
+- `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978 (with
+  cneckar/yakcc#2912: 1,982 to 1,792, the same 47 roots moving);
+- no column is worse on any root, surface unchanged, strict fallbacks 0;
+- 47 locks move and none is refused (no graph or contract moves);
+- the admission check passes on the 20 packages of the 47 roots: 120 of 120 pinned roots admitted
+  again;
+- `csCzCheck` takes 60.32, 55.20 and 52.93 s against main's 55.38, 62.22 and 60.30 s, 0.95 times.
+
+What is left: a loop's done flag (99 of the instrument's `$` locals) lifts to another graph
+written as `break`, `for (; t;)` or `while (t)`. Only a canonical loop exit in the lift removes it,
+which is a format change, after the tag (cneckar/yakcc#2896).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

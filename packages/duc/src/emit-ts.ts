@@ -1338,6 +1338,8 @@ function emitFunction(
       // (Written under the emitter's name, and assigned to the variable where it is made.)
       const taken = new Set<ValueId>();
       const out = new Set<ValueId>();
+      // (Made in an arm by a statement of its own, written as an assignment to the variable.)
+      const assigned = new Set<ValueId>();
       let ok = !members.some(captured);
       // A value only its one reader takes, made where that reader writes it.
       const absorbed = (v: ValueId, reader: DucNode, within?: string): boolean =>
@@ -1347,6 +1349,85 @@ function emitFunction(
         (consumers.get(v) ?? []).every((u) => u === reader) &&
         !g.obs.includes(v) &&
         (within === undefined || isPrefix(within, producer.get(v)?.region));
+      // The values of the name an arm makes at its top level, each by a statement of its own and
+      // each from the one before (`result *= radix; result += digit;`), the last of them the arm's
+      // value and read in the arm again (`if (result > max) …`), are the variable from where each is
+      // made, where every reader in the arm of the value each replaces is in that one's own
+      // expression, so it has run (#2348, is-ip's `readNumber`). Written as assignments,
+      // `result = result * radix;`. The chain from the variable's value before the arm, else none.
+      // Only operators: a select may be a branch's join, which the branch writes as its own
+      // declaration (`const bs = c ? bs * 64 + b : b;`, b2a's `atob`), not as an assignment.
+      const reassigned = (x: ValueId, side: string, before: ValueId): ValueId[] | undefined => {
+        const own = (y: ValueId): boolean => {
+          const p = producer.get(y);
+          return (
+            p !== undefined &&
+            p.region === side &&
+            !inline.has(p.id) &&
+            p.closure === undefined &&
+            p.kind === "op" &&
+            !joinAt.has(y) &&
+            !carryAt.has(y) &&
+            !g.obs.includes(y) &&
+            !captured(y)
+          );
+        };
+        const ancestry = (y: ValueId): Set<string> => {
+          const within = new Set<string>();
+          const walk = (n: DucNode): void => {
+            if (within.has(n.id)) return;
+            within.add(n.id);
+            for (const i of n.inputs) {
+              const q = producer.get(i);
+              if (q !== undefined && isPrefix(side, q.region)) walk(q);
+            }
+          };
+          const p = producer.get(y);
+          if (p !== undefined) walk(p);
+          return within;
+        };
+        const replacedOnlyBefore = (old: ValueId, by: ValueId): boolean => {
+          const within = ancestry(by);
+          return (consumers.get(old) ?? []).every(
+            (u) => !isPrefix(side, u.region) || within.has(u.id),
+          );
+        };
+        // An update (`r *= x`, `r.p = v`) is of the value it replaces.
+        const updates = (y: ValueId, of: ValueId): boolean => {
+          const p = producer.get(y);
+          const label = p?.label ?? "";
+          const update =
+            COMPOUND.has(label) ||
+            ["++", "--", "post++", "post--", "[]="].includes(label) ||
+            (label.startsWith(".") && label.endsWith("="));
+          return !update || p?.inputs[0] === of;
+        };
+        if (!own(x)) return undefined;
+        const rest = members.filter((m) => m !== x && producer.get(m)?.region === side);
+        if (!rest.every(own)) return undefined;
+        const chain = [x];
+        while (rest.length > 0) {
+          const cur = chain[0] as ValueId;
+          const at = ancestry(cur);
+          const made = (y: ValueId): boolean => at.has(producer.get(y)?.id ?? "");
+          // The value cur replaces: the latest of the rest its expression reads.
+          const prev = rest.find(
+            (y) =>
+              made(y) && rest.every((o) => o === y || ancestry(y).has(producer.get(o)?.id ?? "")),
+          );
+          if (prev === undefined || !replacedOnlyBefore(prev, cur) || !updates(cur, prev))
+            return undefined;
+          chain.unshift(prev);
+          rest.splice(rest.indexOf(prev), 1);
+        }
+        const first = chain[0] as ValueId;
+        if (
+          !ancestry(first).has(producer.get(before)?.id ?? "") &&
+          !(consumers.get(before) ?? []).some((u) => ancestry(first).has(u.id))
+        )
+          return undefined;
+        return replacedOnlyBefore(before, first) && updates(first, before) ? chain : undefined;
+      };
       for (const v of members) {
         const at = joinAt.get(v);
         if (at === undefined) continue;
@@ -1402,6 +1483,12 @@ function emitFunction(
           if (x !== start && absorbed(x, at.node, side)) {
             unite(v, x);
             taken.add(x);
+          } else if (x !== start && start !== undefined && onto.has(v)) {
+            const chain = reassigned(x, side, start);
+            for (const y of chain ?? []) {
+              unite(v, y);
+              assigned.add(y);
+            }
           }
       }
       for (const v of members) {
@@ -1431,7 +1518,7 @@ function emitFunction(
       // A start a join is written onto that is a value of its own statement (a select, a literal):
       // its `const` is the variable's `let`.
       const starts = members.filter((v) => {
-        if (carryAt.has(v) || joinAt.has(v) || taken.has(v)) return false;
+        if (carryAt.has(v) || joinAt.has(v) || taken.has(v) || assigned.has(v)) return false;
         const p = producer.get(v);
         return (
           p !== undefined &&
@@ -1466,6 +1553,13 @@ function emitFunction(
         continue;
       }
       for (const v of starts) declaredAs.set(v, "let");
+      // An arm's value written as an assignment is the variable's, member or not (the arm's own
+      // value need not be one): written under its emitter's name it would assign a name nothing
+      // declares (@allex/crc32's `hex` on the format-8 seed).
+      for (const v of assigned) {
+        declaredAs.set(v, "");
+        variables.set(v, name);
+      }
       for (const v of members) if (!taken.has(v)) variables.set(v, name);
       for (const v of onto) joinOnto.add(v);
       for (const v of opens) joinOpens.add(v);
@@ -1883,6 +1977,19 @@ function emitFunction(
     const as = out === undefined ? undefined : declaredAs.get(out);
     if (as === undefined) return lines;
     const head = `const ${nameOf(out as ValueId)} = `;
+    // An update of the variable through its temporary (`let r$ = r; r$ *= x; const r = r$;`),
+    // written onto the variable: `r *= x;`.
+    const v = nameOf(out as ValueId);
+    if (
+      as === "" &&
+      lines.length === 3 &&
+      lines[0] === `let ${v}$ = ${v};` &&
+      lines[2] === `const ${v} = ${v}$;`
+    ) {
+      const step = lines[1] as string;
+      const at = step.indexOf(`${v}$`);
+      if (at >= 0) return [`${step.slice(0, at)}${v}${step.slice(at + v.length + 1)}`];
+    }
     const at = lines.findIndex((l) => l.startsWith(head));
     if (at < 0) throw new EmitError(`the value ${out} is not written as a declaration of its own`);
     return lines.map((l, i) =>

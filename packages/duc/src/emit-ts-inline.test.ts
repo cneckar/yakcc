@@ -2278,6 +2278,93 @@ describe("a name the source gives several values of one function, written as one
     const t = text("$v3 * $v3");
     expect(inlineSingleUse(t)).not.toContain("limb");
   });
+
+  it("values in an arm and before it are one `let` in the block that holds them all (#1667)", () => {
+    const t = [
+      "export function f(a, c, out) {",
+      "  const $v1 = a & 65535;",
+      "  out.push($v1 * $v1);",
+      "  if (c) {",
+      "    const $v3 = a >>> 16;",
+      "    out.push($v3 * $v3);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const s = stored(t.replace("export ", ""), { $v1: "limb", $v3: "limb" });
+    const out = inlineSingleUse(t, { stored: s });
+    expect(out).toContain("let limb = a & 65535;");
+    expect(out).toContain("limb = a >>> 16;");
+    expect(out).not.toMatch(/\$v[13]\b/);
+    for (const c of [true, false])
+      expect(run(out, [0x12345678, c, []])).toEqual(run(t, [0x12345678, c, []]));
+    expect(() => liftBack(out, s)).not.toThrow();
+  });
+
+  it("a function made inside one is written so too, by its own values' names (#1667)", () => {
+    const t = [
+      "export function f(a, out) {",
+      "  const g = (b) => {",
+      "    const $n1_v1 = b & 65535;",
+      "    out.push($n1_v1 * $n1_v1);",
+      "    const $n1_v3 = b >>> 16;",
+      "    out.push($n1_v3 * $n1_v3);",
+      "  };",
+      "  g(a);",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const s = stored(t.replace("export ", ""), { $n1_v1: "limb", $n1_v3: "limb" });
+    const out = inlineSingleUse(t, { stored: s });
+    expect(out).toContain("let limb = b & 65535;");
+    expect(out).toContain("limb = b >>> 16;");
+    expect(run(out, [0x12345678, []])).toEqual(run(t, [0x12345678, []]));
+    expect(() => liftBack(out, s)).not.toThrow();
+  });
+});
+
+describe("a let with no value that only starts others, written as theirs (#1667)", () => {
+  it("`let u; let x = u;` is `let x;`, and computes the same", () => {
+    const t = [
+      "export function f(c, out) {",
+      "  let $v9;",
+      "  let x = $v9;",
+      "  let y = $v9;",
+      "  if (c) {",
+      "    x = out.length;",
+      "  } else {",
+      "    y = out.length + 1;",
+      "  }",
+      "  out.push(x, y);",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).not.toContain("$v9");
+    expect(out).toMatch(/let x;/);
+    expect(out).not.toMatch(/= undefined/);
+    for (const c of [true, false]) expect(run(out, [c, []])).toEqual(run(t, [c, []]));
+  });
+
+  it("a start read as anything else stays", () => {
+    const t = [
+      "export function f(c, out) {",
+      "  let $v9;",
+      "  let x = $v9;",
+      "  if (c) {",
+      "    x = out.length;",
+      "  }",
+      "  out.push(x, $v9);",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("$v9");
+  });
 });
 
 describe("a test that negates a negation, written as what it negates (#2348, double negations)", () => {
