@@ -3051,7 +3051,8 @@ Measured on the 38 roots whose text moves, with cneckar/yakcc#2912 on main:
 - the 19 move to readable, **met**: 163 to 182 of 252 (72.2%);
 - no column is worse on any root; lines 17,885 to 17,829; strict fallbacks 0;
 - 38 locks move and none is refused;
-- the admission check passes on the 21 packages of the 38 roots (ADMISSION);
+- the admission check passes on the 21 packages of the 38 roots: 86 of 86 pinned roots admitted
+  again;
 - `csCzCheck` takes 48.49, 50.72 and 50.17 s against main's 51.12, 50.90 and 46.07 s, 1.00 times
   (measured on the stack of four rows; this change touches only the module's markers).
 
