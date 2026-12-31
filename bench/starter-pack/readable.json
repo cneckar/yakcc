@@ -48,6 +48,8 @@
   "parenOperands": 0,
   "quotedKeys": 0,
   "doubleNegations": 9,
+  "noopStatements": 56,
+  "voidThenSet": 8,
   "wrappers": 1,
   "issueNumbers": 0,
   "requires": 0,
@@ -58,9 +60,9 @@
   "sizeMedian": 1.19,
   "strictFallbacks": 0,
   "readable": {
-   "count": 195,
+   "count": 159,
    "of": 252,
-   "share": 0.7738
+   "share": 0.631
   },
   "worst": [
    {
@@ -131,7 +133,7 @@
    "scaffolding": false,
    "size": true,
    "typeChecks": true,
-   "readableShare": true
+   "readableShare": false
   },
   "emitFailed": []
  },
@@ -161,6 +163,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -189,6 +193,8 @@
    "pure": true,
    "lines": 48,
    "sourceLines": 358,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -217,6 +223,8 @@
    "pure": false,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -245,6 +253,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -273,6 +283,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -301,6 +313,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -329,7 +343,9 @@
    "pure": true,
    "lines": 56,
    "sourceLines": 74,
-   "readable": true,
+   "noopStatements": 2,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 2
   },
   {
@@ -357,6 +373,8 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -385,6 +403,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -413,7 +433,9 @@
    "pure": true,
    "lines": 55,
    "sourceLines": 74,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 2
   },
   {
@@ -441,6 +463,8 @@
    "pure": true,
    "lines": 90,
    "sourceLines": 79,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 19
   },
@@ -469,6 +493,8 @@
    "pure": true,
    "lines": 95,
    "sourceLines": 80,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 20
   },
@@ -497,6 +523,8 @@
    "pure": true,
    "lines": 17,
    "sourceLines": 25,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -525,6 +553,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -553,6 +583,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -581,6 +613,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 17,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -609,6 +643,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 15,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -637,6 +673,8 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 20,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -665,6 +703,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -693,6 +733,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -721,6 +763,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -749,7 +793,9 @@
    "pure": true,
    "lines": 73,
    "sourceLines": 53,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -777,7 +823,9 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -805,7 +853,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -833,6 +883,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -861,6 +913,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 12,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -889,6 +943,8 @@
    "pure": false,
    "lines": 17,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -917,6 +973,8 @@
    "pure": false,
    "lines": 12,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -945,6 +1003,8 @@
    "pure": false,
    "lines": 24,
    "sourceLines": 20,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -973,6 +1033,8 @@
    "pure": false,
    "lines": 5,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1001,6 +1063,8 @@
    "pure": false,
    "lines": 5,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1029,6 +1093,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1057,6 +1123,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1085,6 +1153,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1113,6 +1183,8 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1141,6 +1213,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1169,6 +1243,8 @@
    "pure": true,
    "lines": 44,
    "sourceLines": 49,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1197,7 +1273,9 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 7,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -1225,7 +1303,9 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 20,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -1253,6 +1333,8 @@
    "pure": true,
    "lines": 21,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1281,6 +1363,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1309,6 +1393,8 @@
    "pure": true,
    "lines": 27,
    "sourceLines": 27,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1337,6 +1423,8 @@
    "pure": true,
    "lines": 70,
    "sourceLines": 54,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1365,6 +1453,8 @@
    "pure": true,
    "lines": 34,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1393,6 +1483,8 @@
    "pure": true,
    "lines": 75,
    "sourceLines": 45,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1421,6 +1513,8 @@
    "pure": true,
    "lines": 37,
    "sourceLines": null,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1449,6 +1543,8 @@
    "pure": true,
    "lines": 37,
    "sourceLines": null,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1477,6 +1573,8 @@
    "pure": true,
    "lines": 74,
    "sourceLines": 41,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 8
   },
@@ -1505,6 +1603,8 @@
    "pure": true,
    "lines": 257,
    "sourceLines": 147,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 12
   },
@@ -1533,6 +1633,8 @@
    "pure": true,
    "lines": 36,
    "sourceLines": 19,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -1561,6 +1663,8 @@
    "pure": true,
    "lines": 47,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1589,6 +1693,8 @@
    "pure": true,
    "lines": 80,
    "sourceLines": 81,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1617,6 +1723,8 @@
    "pure": true,
    "lines": 46,
    "sourceLines": 49,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1645,6 +1753,8 @@
    "pure": true,
    "lines": 23,
    "sourceLines": 31,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1673,6 +1783,8 @@
    "pure": true,
    "lines": 970,
    "sourceLines": 226,
+   "noopStatements": 4,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 43
   },
@@ -1701,6 +1813,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1729,6 +1843,8 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1757,6 +1873,8 @@
    "pure": true,
    "lines": 66,
    "sourceLines": 53,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1785,6 +1903,8 @@
    "pure": true,
    "lines": 32,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1813,6 +1933,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 19,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1841,6 +1963,8 @@
    "pure": true,
    "lines": 51,
    "sourceLines": 30,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -1869,6 +1993,8 @@
    "pure": true,
    "lines": 59,
    "sourceLines": 37,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -1897,6 +2023,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 31,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -1925,6 +2053,8 @@
    "pure": true,
    "lines": 36,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1953,6 +2083,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -1981,6 +2113,8 @@
    "pure": true,
    "lines": 39,
    "sourceLines": 38,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2009,6 +2143,8 @@
    "pure": false,
    "lines": 51,
    "sourceLines": 55,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2037,6 +2173,8 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -2065,6 +2203,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2093,6 +2233,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2121,6 +2263,8 @@
    "pure": false,
    "lines": 55,
    "sourceLines": 59,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -2149,6 +2293,8 @@
    "pure": true,
    "lines": 83,
    "sourceLines": 81,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 6
   },
@@ -2177,6 +2323,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2205,6 +2353,8 @@
    "pure": true,
    "lines": 28,
    "sourceLines": 28,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2233,6 +2383,8 @@
    "pure": false,
    "lines": 312,
    "sourceLines": 256,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 22
   },
@@ -2261,6 +2413,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2289,7 +2443,9 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2317,6 +2473,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2345,6 +2503,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2373,6 +2533,8 @@
    "pure": true,
    "lines": 188,
    "sourceLines": 97,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 26
   },
@@ -2401,6 +2563,8 @@
    "pure": true,
    "lines": 49,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -2429,6 +2593,8 @@
    "pure": true,
    "lines": 147,
    "sourceLines": 96,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 20
   },
@@ -2457,6 +2623,8 @@
    "pure": true,
    "lines": 241,
    "sourceLines": 172,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 23
   },
@@ -2485,7 +2653,9 @@
    "pure": true,
    "lines": 24,
    "sourceLines": 20,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -2513,6 +2683,8 @@
    "pure": true,
    "lines": 8,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2541,6 +2713,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2569,6 +2743,8 @@
    "pure": true,
    "lines": 63,
    "sourceLines": 1344,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2597,6 +2773,8 @@
    "pure": false,
    "lines": 40,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2625,6 +2803,8 @@
    "pure": false,
    "lines": 40,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2653,6 +2833,8 @@
    "pure": false,
    "lines": 7,
    "sourceLines": 142,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2681,7 +2863,9 @@
    "pure": false,
    "lines": 38,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -2709,7 +2893,9 @@
    "pure": false,
    "lines": 14,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2737,7 +2923,9 @@
    "pure": false,
    "lines": 58,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2765,7 +2953,9 @@
    "pure": false,
    "lines": 54,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2793,6 +2983,8 @@
    "pure": false,
    "lines": 388,
    "sourceLines": 2442,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 9
   },
@@ -2821,7 +3013,9 @@
    "pure": false,
    "lines": 25,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2849,7 +3043,9 @@
    "pure": false,
    "lines": 27,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2877,7 +3073,9 @@
    "pure": false,
    "lines": 16,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2905,7 +3103,9 @@
    "pure": false,
    "lines": 57,
    "sourceLines": 2442,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -2933,6 +3133,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2961,6 +3163,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -2989,6 +3193,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 19,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3017,6 +3223,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3045,6 +3253,8 @@
    "pure": true,
    "lines": 38,
    "sourceLines": 41,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3073,6 +3283,8 @@
    "pure": true,
    "lines": 17,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3101,6 +3313,8 @@
    "pure": true,
    "lines": 39,
    "sourceLines": 41,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3129,6 +3343,8 @@
    "pure": true,
    "lines": 42,
    "sourceLines": 25,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3157,7 +3373,9 @@
    "pure": true,
    "lines": 15,
    "sourceLines": 9,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3185,6 +3403,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3213,7 +3433,9 @@
    "pure": true,
    "lines": 31,
    "sourceLines": 44,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3241,6 +3463,8 @@
    "pure": true,
    "lines": 10,
    "sourceLines": 15,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3269,6 +3493,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3297,7 +3523,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3325,7 +3553,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3353,7 +3583,9 @@
    "pure": true,
    "lines": 78,
    "sourceLines": 38,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3381,6 +3613,8 @@
    "pure": true,
    "lines": 288,
    "sourceLines": 172,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 31
   },
@@ -3409,6 +3643,8 @@
    "pure": true,
    "lines": 292,
    "sourceLines": 176,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 31
   },
@@ -3437,6 +3673,8 @@
    "pure": true,
    "lines": 291,
    "sourceLines": 175,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 31
   },
@@ -3465,6 +3703,8 @@
    "pure": true,
    "lines": 298,
    "sourceLines": 182,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 31
   },
@@ -3493,6 +3733,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3521,6 +3763,8 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3549,6 +3793,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3577,7 +3823,9 @@
    "pure": true,
    "lines": 14,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -3605,6 +3853,8 @@
    "pure": true,
    "lines": 10,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3633,7 +3883,9 @@
    "pure": true,
    "lines": 17,
    "sourceLines": 14,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -3661,6 +3913,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3689,6 +3943,8 @@
    "pure": true,
    "lines": 33,
    "sourceLines": 47,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3717,6 +3973,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 18,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -3745,6 +4003,8 @@
    "pure": true,
    "lines": 136,
    "sourceLines": 53,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 5
   },
@@ -3773,6 +4033,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -3801,6 +4063,8 @@
    "pure": true,
    "lines": 105,
    "sourceLines": 90,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 18
   },
@@ -3829,6 +4093,8 @@
    "pure": true,
    "lines": 79,
    "sourceLines": 66,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 21
   },
@@ -3857,6 +4123,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3885,6 +4153,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3913,6 +4183,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3941,6 +4213,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3969,6 +4243,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -3997,6 +4273,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4025,6 +4303,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4053,6 +4333,8 @@
    "pure": false,
    "lines": 78,
    "sourceLines": 35,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 15
   },
@@ -4081,6 +4363,8 @@
    "pure": false,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4109,6 +4393,8 @@
    "pure": false,
    "lines": 13,
    "sourceLines": 12,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4137,6 +4423,8 @@
    "pure": false,
    "lines": 250,
    "sourceLines": 171,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 56
   },
@@ -4165,6 +4453,8 @@
    "pure": false,
    "lines": 193,
    "sourceLines": 139,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 44
   },
@@ -4193,6 +4483,8 @@
    "pure": false,
    "lines": 196,
    "sourceLines": 138,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 44
   },
@@ -4221,6 +4513,8 @@
    "pure": false,
    "lines": 629,
    "sourceLines": 361,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 165
   },
@@ -4249,6 +4543,8 @@
    "pure": false,
    "lines": 632,
    "sourceLines": 360,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 165
   },
@@ -4277,6 +4573,8 @@
    "pure": false,
    "lines": 96,
    "sourceLines": 78,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -4305,6 +4603,8 @@
    "pure": false,
    "lines": 42,
    "sourceLines": 33,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -4333,6 +4633,8 @@
    "pure": false,
    "lines": 6,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4361,6 +4663,8 @@
    "pure": false,
    "lines": 231,
    "sourceLines": 154,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 29
   },
@@ -4389,6 +4693,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4417,6 +4723,8 @@
    "pure": true,
    "lines": 21,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4445,6 +4753,8 @@
    "pure": true,
    "lines": 304,
    "sourceLines": 231,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 13
   },
@@ -4473,6 +4783,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 35,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4501,6 +4813,8 @@
    "pure": true,
    "lines": 22,
    "sourceLines": 38,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -4529,6 +4843,8 @@
    "pure": true,
    "lines": 38,
    "sourceLines": 55,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4557,6 +4873,8 @@
    "pure": true,
    "lines": 31,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4585,6 +4903,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4613,6 +4933,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4641,6 +4963,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4669,6 +4993,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4697,6 +5023,8 @@
    "pure": true,
    "lines": 9,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4725,6 +5053,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4753,6 +5083,8 @@
    "pure": true,
    "lines": 18,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4781,6 +5113,8 @@
    "pure": true,
    "lines": 19,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -4809,6 +5143,8 @@
    "pure": true,
    "lines": 185,
    "sourceLines": 151,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 9
   },
@@ -4837,6 +5173,8 @@
    "pure": true,
    "lines": 185,
    "sourceLines": 151,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 9
   },
@@ -4865,6 +5203,8 @@
    "pure": true,
    "lines": 55,
    "sourceLines": 61,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -4893,6 +5233,8 @@
    "pure": true,
    "lines": 229,
    "sourceLines": 177,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 10
   },
@@ -4921,6 +5263,8 @@
    "pure": false,
    "lines": 113,
    "sourceLines": 64,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 8
   },
@@ -4949,6 +5293,8 @@
    "pure": false,
    "lines": 448,
    "sourceLines": 389,
+   "noopStatements": 0,
+   "voidThenSet": 1,
    "readable": false,
    "generatedNames": 24
   },
@@ -4977,6 +5323,8 @@
    "pure": true,
    "lines": 66,
    "sourceLines": 44,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -5005,6 +5353,8 @@
    "pure": false,
    "lines": 1460,
    "sourceLines": 593,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 408
   },
@@ -5033,6 +5383,8 @@
    "pure": true,
    "lines": 47,
    "sourceLines": 11,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5061,6 +5413,8 @@
    "pure": true,
    "lines": 38,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5089,6 +5443,8 @@
    "pure": true,
    "lines": 45,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5117,6 +5473,8 @@
    "pure": true,
    "lines": 45,
    "sourceLines": 46,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5145,6 +5503,8 @@
    "pure": true,
    "lines": 1105,
    "sourceLines": 400,
+   "noopStatements": 5,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 293
   },
@@ -5173,7 +5533,9 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 11,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5201,6 +5563,8 @@
    "pure": true,
    "lines": 35,
    "sourceLines": 41,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5229,6 +5593,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5257,6 +5623,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5285,6 +5653,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5313,6 +5683,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5341,6 +5713,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5369,6 +5743,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5397,6 +5773,8 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5425,7 +5803,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 21,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5453,6 +5833,8 @@
    "pure": true,
    "lines": 29,
    "sourceLines": 26,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5481,6 +5863,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5509,6 +5893,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 1,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5537,6 +5923,8 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 37,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5565,6 +5953,8 @@
    "pure": true,
    "lines": 7,
    "sourceLines": 5,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5593,7 +5983,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 2,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5621,6 +6013,8 @@
    "pure": true,
    "lines": 61,
    "sourceLines": 63,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -5649,7 +6043,9 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 12,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -5677,6 +6073,8 @@
    "pure": false,
    "lines": 21,
    "sourceLines": 13,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -5705,6 +6103,8 @@
    "pure": false,
    "lines": 9,
    "sourceLines": 4,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -5733,6 +6133,8 @@
    "pure": true,
    "lines": 46,
    "sourceLines": 20,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 5
   },
@@ -5761,6 +6163,8 @@
    "pure": true,
    "lines": 130,
    "sourceLines": 47,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 19
   },
@@ -5789,6 +6193,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5817,6 +6223,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5845,6 +6253,8 @@
    "pure": false,
    "lines": 32,
    "sourceLines": 13,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5873,6 +6283,8 @@
    "pure": true,
    "lines": 80,
    "sourceLines": 61,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -5901,6 +6313,8 @@
    "pure": false,
    "lines": 122,
    "sourceLines": 10,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 13
   },
@@ -5929,6 +6343,8 @@
    "pure": false,
    "lines": 122,
    "sourceLines": 10,
+   "noopStatements": 3,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 13
   },
@@ -5957,6 +6373,8 @@
    "pure": false,
    "lines": 7,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -5985,7 +6403,9 @@
    "pure": true,
    "lines": 160,
    "sourceLines": 107,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 3
   },
   {
@@ -6013,6 +6433,8 @@
    "pure": false,
    "lines": 10,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6041,6 +6463,8 @@
    "pure": true,
    "lines": 359,
    "sourceLines": 165,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 75
   },
@@ -6069,6 +6493,8 @@
    "pure": true,
    "lines": 94,
    "sourceLines": 61,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 4
   },
@@ -6097,6 +6523,8 @@
    "pure": true,
    "lines": 471,
    "sourceLines": 254,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 79
   },
@@ -6125,6 +6553,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6153,6 +6583,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6181,6 +6613,8 @@
    "pure": true,
    "lines": 20,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6209,6 +6643,8 @@
    "pure": true,
    "lines": 5,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6237,6 +6673,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 9,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6265,6 +6703,8 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 16,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6293,6 +6733,8 @@
    "pure": true,
    "lines": 54,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 0
   },
@@ -6321,6 +6763,8 @@
    "pure": true,
    "lines": 26,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6349,7 +6793,9 @@
    "pure": true,
    "lines": 13,
    "sourceLines": 6,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -6377,6 +6823,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6405,6 +6853,8 @@
    "pure": true,
    "lines": 22,
    "sourceLines": 14,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6433,7 +6883,9 @@
    "pure": true,
    "lines": 40,
    "sourceLines": 10,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -6461,6 +6913,8 @@
    "pure": true,
    "lines": 8,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6489,6 +6943,8 @@
    "pure": true,
    "lines": 6,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6517,6 +6973,8 @@
    "pure": true,
    "lines": 28,
    "sourceLines": 26,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6545,7 +7003,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 16,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -6573,7 +7033,9 @@
    "pure": true,
    "lines": 16,
    "sourceLines": 9,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 1,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -6601,6 +7063,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 3,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6629,6 +7093,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 29,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6657,6 +7123,8 @@
    "pure": true,
    "lines": 71,
    "sourceLines": 53,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 8
   },
@@ -6685,6 +7153,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 23,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -6713,6 +7183,8 @@
    "pure": true,
    "lines": 41,
    "sourceLines": 36,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 3
   },
@@ -6741,6 +7213,8 @@
    "pure": true,
    "lines": 11,
    "sourceLines": 6,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 2
   },
@@ -6769,6 +7243,8 @@
    "pure": true,
    "lines": 148,
    "sourceLines": 87,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 16
   },
@@ -6797,7 +7273,9 @@
    "pure": true,
    "lines": 49,
    "sourceLines": 95,
-   "readable": true,
+   "noopStatements": 0,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 1
   },
   {
@@ -6825,6 +7303,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 2,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -6853,6 +7333,8 @@
    "pure": true,
    "lines": 12,
    "sourceLines": 10,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 4
   },
@@ -6881,6 +7363,8 @@
    "pure": true,
    "lines": 41,
    "sourceLines": 34,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 1
   },
@@ -6909,6 +7393,8 @@
    "pure": true,
    "lines": 121,
    "sourceLines": 122,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 10
   },
@@ -6937,6 +7423,8 @@
    "pure": true,
    "lines": 179,
    "sourceLines": 170,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 11
   },
@@ -6965,6 +7453,8 @@
    "pure": true,
    "lines": 146,
    "sourceLines": 74,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -6993,6 +7483,8 @@
    "pure": true,
    "lines": 143,
    "sourceLines": 79,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -7021,7 +7513,9 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 13,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   },
   {
@@ -7049,6 +7543,8 @@
    "pure": true,
    "lines": 199,
    "sourceLines": 116,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 15
   },
@@ -7077,6 +7573,8 @@
    "pure": true,
    "lines": 143,
    "sourceLines": 79,
+   "noopStatements": 2,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -7105,6 +7603,8 @@
    "pure": true,
    "lines": 142,
    "sourceLines": 79,
+   "noopStatements": 1,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 7
   },
@@ -7133,6 +7633,8 @@
    "pure": true,
    "lines": 3,
    "sourceLines": 8,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": true,
    "generatedNames": 0
   },
@@ -7161,6 +7663,8 @@
    "pure": true,
    "lines": 25,
    "sourceLines": 56,
+   "noopStatements": 0,
+   "voidThenSet": 0,
    "readable": false,
    "generatedNames": 4
   },
@@ -7189,7 +7693,9 @@
    "pure": true,
    "lines": 4,
    "sourceLines": 7,
-   "readable": true,
+   "noopStatements": 1,
+   "voidThenSet": 0,
+   "readable": false,
    "generatedNames": 0
   }
  ]
