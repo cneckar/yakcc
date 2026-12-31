@@ -378,3 +378,19 @@ export function sumSquares(xs: number[]): number {
     ).toEqual([]);
   });
 });
+
+describe("a function holding a credential-shaped string is refused (the steward, #2902 16:26 UTC 12-31)", () => {
+  it("is not sent, closes its lookup, and is counted", async () => {
+    const keyed = `const TOKEN = "${"gh"}p_16C7e42F292c6912E7710c838347Ae178B4a";
+export function sumSquares(xs: number[]): number {
+  let total = TOKEN.length > 0 ? 0 : 1;
+  for (const x of xs) total += x * x;
+  return total;
+}
+`;
+    const counts = { refused: 0 };
+    const t = [...lookup(NONE), write("/p/src/a.ts", keyed), write("/p/src/b.ts")];
+    expect(await fittingWrites(writtenInsteadWrites(t.join("\n")), counts)).toEqual([]);
+    expect(counts.refused).toBe(1);
+  });
+});

@@ -299,6 +299,48 @@ function assignsTo(id: ts.Identifier): boolean {
   return false;
 }
 
+/** Well-known prefixes of keys and tokens, and the start of a PEM block. */
+const CREDENTIAL_PREFIX =
+  /(?:sk-|ghp_|gho_|ghu_|ghs_|github_pat_|AKIA|ASIA|xox[abposr]-|-----BEGIN)/;
+/** A JWT: three base64url parts, the first a JSON header (`eyJ`). */
+const JWT = /eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/;
+/** A run of 32 or more key characters. */
+const LONG_RUN = /[A-Za-z0-9+/=_-]{32,}/g;
+
+/**
+ * Why a string looks like a credential, or undefined (the steward, #2902 16:26 UTC 12-31). The rule:
+ * - it contains a well-known prefix (`sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `github_pat_`,
+ *   `AKIA`, `ASIA`, `xoxb-` and the other Slack kinds, `-----BEGIN`), or a JWT shape; or
+ * - it has a run of 32 or more characters from `A-Z a-z 0-9 + / = _ -` holding both a letter and
+ *   a digit, unless no character in the run repeats: that is an alphabet table (base64's, base32's,
+ *   a hex digit table), which lists each symbol once, where a key of that length drawn at random
+ *   all but always repeats one.
+ */
+export function credentialShaped(text: string): string | undefined {
+  const p = CREDENTIAL_PREFIX.exec(text);
+  if (p !== null) return `a string starts like a credential (${p[0]})`;
+  if (JWT.test(text)) return "a string is shaped like a JWT";
+  for (const m of text.match(LONG_RUN) ?? []) {
+    if (!/[A-Za-z]/.test(m) || !/[0-9]/.test(m)) continue;
+    if (new Set(m).size === m.length) continue;
+    return `a string holds ${m.length} characters of mixed letters and digits`;
+  }
+  return undefined;
+}
+
+/** The string literals and template texts in `code`. */
+function stringTexts(code: string): string[] {
+  const file = ts.createSourceFile("s.ts", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    if (ts.isStringLiteralLike(n) || ts.isTemplateLiteralToken(n)) out.push(n.text);
+    else if (ts.isRegularExpressionLiteral(n)) out.push(n.text);
+    ts.forEachChild(n, visit);
+  };
+  visit(file);
+  return out;
+}
+
 /** The function a write holds for a lookup, ready to store and send. */
 export interface FittingFunction {
   readonly name: string;
@@ -313,7 +355,7 @@ export interface FittingFunction {
 export function fittingFunction(
   code: string,
   examples: readonly StatedExample[],
-): { fits: FittingFunction } | { why: string } {
+): { fits: FittingFunction } | { why: string; refused?: true } {
   if (!examplesStateResults(examples))
     return { why: "the lookup's examples do not each state a result" };
   const file = ts.createSourceFile("w.ts", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
@@ -360,7 +402,13 @@ export function fittingFunction(
       const decl = t.node.getText(file).replace(/^export\s+(default\s+)?/, "");
       parts.push(`${lead}${t.name === f.name ? "export " : ""}${decl}`);
     }
-    return { fits: { name: f.name, source: `${parts.join("\n\n")}\n` } };
+    const source = `${parts.join("\n\n")}\n`;
+    // Nothing that looks like a key leaves the machine: the function is refused, not trimmed.
+    for (const text of stringTexts(source)) {
+      const cred = credentialShaped(text);
+      if (cred !== undefined) return { why: `${f.name} is not sent: ${cred}`, refused: true };
+    }
+    return { fits: { name: f.name, source } };
   }
   return { why };
 }

@@ -292,7 +292,17 @@ line naming the commons. Code atomized by the IDE hook stays local unless `.yakc
 `"hook": { "contribute": true }`; then each atom the hook stored is submitted, and nothing else of
 the code (gate step `hook-contribute`). Whatever that setting says, the one pure function the agent
 wrote for a lookup with examples it took no module from, if it reproduces every example, is sent at
-the session's end with its `writtenInsteadOf` links (INTEGRATION.md, gate step `session-end-contribute`). The MCP server asks the commons a question (the text of the
+the session's end with its `writtenInsteadOf` links (INTEGRATION.md, gate step `session-end-contribute`).
+Such a function is refused, and nothing is sent for its lookup (counted as `refused`), if any string
+literal in the text to be sent looks like a credential (`credentialShaped` in
+`packages/mcp-registry/src/written-fits.ts`; the steward, #2902 16:26 UTC 12-31):
+- it contains a well-known key or token prefix: `sk-`, `ghp_`, `gho_`, `ghu_`, `ghs_`, `github_pat_`,
+  `AKIA`, `ASIA`, a Slack `xoxb-`-style prefix, or `-----BEGIN`;
+- or it has a JWT shape (`eyJ…` and two more dot-separated base64url parts);
+- or it has a run of 32 or more characters from `A-Z a-z 0-9 + / = _ -` holding both a letter and a
+  digit, unless no character in the run repeats. A run with no repeat is an alphabet table (base64's,
+  base32's), which lists each symbol once; a random key of that length all but always repeats one.
+The MCP server asks the commons a question (the text of the
 need) only in `global` mode too.
 
 **The queue.** A command waits up to 15 seconds for its sends to be answered before it exits. A

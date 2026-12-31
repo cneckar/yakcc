@@ -150,6 +150,7 @@ export const EVENT_KINDS = {
     verified: { type: "number" },
     sent: { type: "number" },
     failed: { type: "number" },
+    refused: { type: "number" },
   },
   /** A session ended. */
   "session.end": {

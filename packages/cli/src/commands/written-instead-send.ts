@@ -176,6 +176,7 @@ export interface FittingWrite extends WrittenInsteadWrite {
  */
 export async function fittingWrites(
   writes: readonly WrittenInsteadWrite[],
+  counts: { refused: number } = { refused: 0 },
 ): Promise<FittingWrite[]> {
   const { fittingFunction } = await import("@yakcc/mcp-registry/written-fits");
   const done = new Set<string>();
@@ -183,6 +184,13 @@ export async function fittingWrites(
   for (const w of writes) {
     if (done.has(w.lookup)) continue;
     const r = fittingFunction(w.code, w.examples);
+    if ("refused" in r) {
+      // The function written for this lookup holds a credential-shaped string: nothing is sent
+      // for the lookup, and the refusal is counted.
+      counts.refused++;
+      done.add(w.lookup);
+      continue;
+    }
     if (!("fits" in r)) continue;
     done.add(w.lookup);
     out.push({ ...w, code: r.fits.source, name: r.fits.name });

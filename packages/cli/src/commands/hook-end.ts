@@ -274,14 +274,16 @@ async function contribute(
   const { projectRegistryPath } = await import("@yakcc/registry");
   const send =
     options.send ?? (await import("../lib/commons-submit.js")).sendWithLinks.bind(undefined);
+  const counts = { refused: 0 };
+  const fitting = await fittingWrites(writes, counts);
   const done = await contributeWrittenInstead({
     projectRoot,
     registryPath: projectRegistryPath(projectRoot),
-    writes: await fittingWrites(writes),
+    writes: fitting,
     send: (row, links) => send(row, links),
   });
   const recorder =
     options.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
-  recorder.record("contributed", { ...done });
+  recorder.record("contributed", { ...done, refused: counts.refused });
   await recorder.flush(FUNNEL_FLUSH_MS);
 }

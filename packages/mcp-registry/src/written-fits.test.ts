@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from "vitest";
-import { examplesStateResults, fittingFunction, pureFunction } from "./written-fits.js";
+import {
+  credentialShaped,
+  examplesStateResults,
+  fittingFunction,
+  pureFunction,
+} from "./written-fits.js";
 
 const SQ = `/** Sum of squares. */
 export function sq(xs: number[]): number {
@@ -93,5 +98,30 @@ describe("the guarded process read passes the examples in the sandbox", () => {
     expect(fittingFunction(code, EX)).toMatchObject({
       why: expect.stringMatching(/not pure.*process/),
     });
+  });
+});
+
+describe("credential-shaped strings (the steward, #2902 16:26 UTC 12-31)", () => {
+  const withConst = (decl: string) => `const K = ${decl};
+export function sq(xs: number[]): number {
+  return xs.reduce((a, x) => a + x * x, 0) + (K.length > 0 ? 0 : 1);
+}`;
+  it("a function with a key-shaped constant is refused, and not sent", () => {
+    for (const key of [
+      '"sk-proj-abc123def456"',
+      // Split so this file holds no whole token for a secret scanner to flag.
+      `"${"gh"}p_16C7e42F292c6912E7710c838347Ae178B4a"`,
+      `"${"AK"}IAIOSFODNN7EXAMPLE"`,
+      '"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abcdEFGH1234"',
+      '"q8Fz2LmX9pR4tV7wK1nB3cY6hJ0dS5gA2qW8eR"',
+    ]) {
+      const r = fittingFunction(withConst(key), EX);
+      expect(r, key).toMatchObject({ refused: true });
+    }
+  });
+  it("a base64 alphabet table is sent", () => {
+    const table = '"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"';
+    expect("fits" in fittingFunction(withConst(table), EX)).toBe(true);
+    expect(credentialShaped(table)).toBeUndefined();
   });
 });
