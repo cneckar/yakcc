@@ -760,6 +760,7 @@ export function inlineSingleUse(
   budgetSpent = false;
   postfixLeft.left = POSTFIX_LIFTS;
   reassignedLeft.left = REASSIGNED_LIFTS;
+  negatedLeft.left = NEGATED_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -832,6 +833,12 @@ let own: { left: number } | undefined;
  */
 const REASSIGNED_LIFTS = 400_000;
 const reassignedLeft = { left: REASSIGNED_LIFTS };
+/**
+ * doubleNegatedTests' own allowance, as namesReassigned's: it runs last, where the readable budget
+ * is often spent, and lifts only functions with a test that negates a negation.
+ */
+const NEGATED_LIFTS = 200_000;
+const negatedLeft = { left: NEGATED_LIFTS };
 
 /** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
 let sourceNames = new Map<string, Readonly<Record<string, string>>>();
@@ -843,6 +850,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   storesThrough,
   elementUpdates,
   postfixUpdates,
+  doubleNegatedTests,
   cellLets,
   valueRuns,
   usesMovedUp,
@@ -1016,27 +1024,31 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   return p(namesReassigned)(
-    p(elseIfChains)(
-      r(true)(
-        p(valueRuns)(
-          p(usesMovedUp)(
-            p(doWhiles)(
-              p(selfAssignments)(
-                p(joinCopies)(
-                  p(exhaustiveSwitches)(
-                    joins(
-                      r(true)(
-                        p(negatedBranches)(
-                          earlyJoins(
-                            p(elseIfChains)(
-                              p(literalJoins)(
-                                p(armStarts)(
-                                  p(onceBindings)(
-                                    p(keyNamedFunctions)(
-                                      p(moduleBindings)(
-                                        p(liftedMoves)(
-                                          r(true)(
-                                            p(destructurings)(r(true)(r()(p(nullishForms)(once)))),
+    p(doubleNegatedTests)(
+      p(elseIfChains)(
+        r(true)(
+          p(valueRuns)(
+            p(usesMovedUp)(
+              p(doWhiles)(
+                p(selfAssignments)(
+                  p(joinCopies)(
+                    p(exhaustiveSwitches)(
+                      joins(
+                        r(true)(
+                          p(negatedBranches)(
+                            earlyJoins(
+                              p(elseIfChains)(
+                                p(literalJoins)(
+                                  p(armStarts)(
+                                    p(onceBindings)(
+                                      p(keyNamedFunctions)(
+                                        p(moduleBindings)(
+                                          p(liftedMoves)(
+                                            r(true)(
+                                              p(destructurings)(
+                                                r(true)(r()(p(nullishForms)(once))),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -1177,6 +1189,34 @@ function resultReturns(project: Project, code: string): string {
 /** A name the emitter gives a value it makes (`$v4`, `$n23_v30$`): the source named none of these. */
 const machineNamed = (name: string): boolean => name.startsWith("$");
 
+/** `n` is a statement's whole test, or the expression of a parenthesized expression. */
+function testOrParenthesized(n: Node): boolean {
+  const p = n.getParent();
+  if (p === undefined) return false;
+  if (Node.isParenthesizedExpression(p)) return true;
+  return (
+    (Node.isIfStatement(p) || Node.isWhileStatement(p) || Node.isDoStatement(p)) &&
+    p.getExpression() === n
+  );
+}
+
+/** `n` is in a loop of its own function: a `return` there is a loop's return state. */
+function inLoop(n: Node): boolean {
+  const fn = enclosingFunction(n);
+  return n
+    .getAncestors()
+    .some(
+      (a) =>
+        enclosingFunction(a) === fn &&
+        a !== fn &&
+        (Node.isForStatement(a) ||
+          Node.isForOfStatement(a) ||
+          Node.isForInStatement(a) ||
+          Node.isWhileStatement(a) ||
+          Node.isDoStatement(a)),
+    );
+}
+
 /** The literals a return state holds where nothing has returned. */
 const STATE_LITERALS: ReadonlySet<string> = new Set(["undefined", "false", "true", "null"]);
 
@@ -1259,7 +1299,8 @@ function returnPoints(scope: Node): Node[] {
   const own = (n: Node) =>
     enclosingFunction(n) === (Node.isBlock(scope) ? enclosingFunction(scope) : scope);
   for (const st of scope.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
-    if (!own(st) || st.getElseStatement() !== undefined) continue;
+    // An `else` arm stays as it is: the return ends the then-arm (dag's `cycleWithin`).
+    if (!own(st)) continue;
     const c = st.getExpression();
     if (!Node.isIdentifier(c)) continue;
     const then = st.getThenStatement();
@@ -1270,7 +1311,8 @@ function returnPoints(scope: Node): Node[] {
     if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
       continue;
     const t = x.getLeft();
-    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$")) continue;
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText())) continue;
+    if (!t.getText().endsWith("$") && !inLoop(st)) continue;
     // A later `c ? true : G` in the statements after the `if`.
     const after = laterStatements(st);
     const flagged = after.some((a) =>
@@ -1307,8 +1349,9 @@ function selectPoints(scope: Node): SelectPoint[] {
       return undefined;
     const t = x.getLeft();
     const q = bare(x.getRight());
-    if (!Node.isIdentifier(t) || !machineNamed(t.getText()) || !t.getText().endsWith("$"))
-      return undefined;
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText())) return undefined;
+    // A function's return state is a cell (`$v4$`); a loop's is the loop's carry (`$v30`).
+    if (!t.getText().endsWith("$") && !inLoop(st)) return undefined;
     if (!Node.isConditionalExpression(q)) return undefined;
     return { st, t: t.getText(), q };
   };
@@ -1468,6 +1511,22 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
       },
     ];
     if (carried !== undefined) edits.push(carried);
+    // `if (c) continue;` (or `break;`) right after the selects, the lifter's way past the rest of
+    // the loop's body on the return: nothing reaches it once the return is written.
+    const list = (flag.getParent() as Block).getStatements();
+    const after = list
+      .slice(list.indexOf(flag) + 1)
+      .find((st) => carried === undefined || st.getStart() > carried.end);
+    if (
+      after !== undefined &&
+      Node.isIfStatement(after) &&
+      after.getElseStatement() === undefined &&
+      bare(after.getExpression()).getText() === cond &&
+      (Node.isContinueStatement(after.getThenStatement()) ||
+        Node.isBreakStatement(after.getThenStatement())) &&
+      inLoop(after)
+    )
+      edits.push(removal(text, after));
     return edits;
   }
   // 2. A `$` binding that only ever holds one literal is that literal.
@@ -1481,13 +1540,17 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
     const writes = refs.filter(isWrite);
     const values = new Set<string>([
       ...(init === undefined ? [] : [bare(init).getText()]),
-      ...writes.map((w) => {
-        const p = w.getParent();
-        return Node.isBinaryExpression(p) &&
-          p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
-          ? bare(p.getRight()).getText()
-          : "?";
-      }),
+      ...writes
+        .map((w) => {
+          const p = w.getParent();
+          return Node.isBinaryExpression(p) &&
+            p.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken
+            ? bare(p.getRight()).getText()
+            : "?";
+        })
+        // `F = F;`, what a loop's return state leaves once its return is written (1b), holds
+        // nothing new.
+        .filter((v) => v !== name),
     ]);
     if (values.size !== 1) continue;
     const [value] = values;
@@ -1572,6 +1635,23 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
     }
     if (Node.isParenthesizedExpression(n) && STATE_LITERALS.has(bare(n).getText()))
       return [{ pos: n.getStart(), end: n.getEnd(), text: bare(n).getText() }];
+    // A loop's test on its return state once that is `false`: `true && T` is `T`.
+    if (Node.isBinaryExpression(n)) {
+      const op = n.getOperatorToken().getKind();
+      const k = bare(n.getLeft()).getText();
+      if (
+        (op === ts.SyntaxKind.AmpersandAmpersandToken && k === "true") ||
+        (op === ts.SyntaxKind.BarBarToken && (k === "false" || k === "undefined" || k === "null"))
+      )
+        return [
+          {
+            pos: n.getStart(),
+            end: n.getEnd(),
+            // Bare where the fold is the whole test or already in parentheses.
+            text: testOrParenthesized(n) ? bare(n.getRight()).getText() : paren(bare(n.getRight())),
+          },
+        ];
+    }
     if (Node.isIfStatement(n)) {
       const k = bare(n.getExpression()).getText();
       const arm =
@@ -2519,6 +2599,69 @@ function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined 
   if (up.getOperand().getText() !== t.getName()) return undefined;
   return { s0, s1, s2, m, i, t, a, up, op };
 }
+
+/**
+ * A test that negates a negation, written as what it negates (#2348, the readable bar's double
+ * negations): `if (!(!E))`, `if (!!E)`, `while (!!E)`, is `if (E)`. A test reads its value as a
+ * boolean, so the two negations change nothing it does; the emitter writes them where the source
+ * wrote `if (!c) continue;` or `return` in a loop (@orcish/dag's `if (!(!$v66)) break;`). Kept where
+ * the function lifts to the same graph with N undone, two negations fewer each (keptByLift); a `!!x`
+ * read as a value is not a test and stays.
+ */
+function doubleNegatedTests(project: Project, code: string): string {
+  const was = own;
+  own = negatedLeft;
+  try {
+    return doubleNegatedTestsIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+function doubleNegatedTestsIn(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const bare = (e: Node): Node => {
+    let x = e;
+    while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+    return x;
+  };
+  const negated = (e: Node): Node | undefined =>
+    Node.isPrefixUnaryExpression(e) && e.getOperatorToken() === ts.SyntaxKind.ExclamationToken
+      ? e.getOperand()
+      : undefined;
+  const tests = [
+    ...file.getDescendantsOfKind(ts.SyntaxKind.IfStatement),
+    ...file.getDescendantsOfKind(ts.SyntaxKind.WhileStatement),
+    ...file.getDescendantsOfKind(ts.SyntaxKind.DoStatement),
+  ];
+  for (const st of tests) {
+    const test = st.getExpression();
+    const once = negated(bare(test));
+    const twice = once === undefined ? undefined : negated(bare(once));
+    if (twice === undefined) continue;
+    const fn = enclosingFunction(st);
+    if (fn === file || functionAtom(fn, "") === undefined) continue;
+    byFn.set(fn, [
+      ...(byFn.get(fn) ?? []),
+      {
+        key: String(test.getStart()),
+        edits: [{ pos: test.getStart(), end: test.getEnd(), text: bare(twice).getText() }],
+      },
+    ]);
+  }
+  if (byFn.size === 0) return code;
+  // Both texts are read with N undone (DEC-EMIT-NEGATED-BRANCH-001): a branch on `!(!E)` undoes to
+  // the branch on `E`, two negations undone, so each test written so is held to exactly two fewer.
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), NEGATIONS_COUNTED, -2));
+}
+
+/** The graph with its negated branches undone, counting each: two fewer for each test written. */
+const NEGATIONS_COUNTED: Undo = Object.defineProperty(
+  (g: DucGraph) => undoNegatedBranches(g),
+  "name",
+  { value: "negationsCounted" },
+);
 
 /**
  * A postfix update the lift wrote out, written as one (#2348, the steward's 01:40 on 12-29, item

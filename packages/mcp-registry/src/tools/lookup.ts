@@ -219,6 +219,43 @@ export function namesEncoding(need: string): boolean {
 export const ASCII_ONLY_LINE =
   "Verified on ASCII text only: every string in your examples is ASCII, so what differs only outside ASCII (an encoding, accents, emoji) was not checked.";
 
+/** A value as a card shows it: JSON, cut short. */
+function shownJson(v: unknown, max = 60): string {
+  const t = JSON.stringify(v) ?? "undefined";
+  return t.length <= max ? t : `${t.slice(0, max - 1)}…`;
+}
+
+/**
+ * The card's line for a candidate another atom was written instead of, where running both showed
+ * the difference (#2793 P5 (3)): the atom written and the example on which the two differ, so the
+ * next caller can tell which of the two it wants. Only verified links (the registry holds no other
+ * kind on an entry); the first one. Undefined when there is none.
+ */
+export function writtenInsteadLine(entry: ModuleEntry | undefined): string | undefined {
+  const w = entry?.writtenInstead?.[0];
+  if (w === undefined) return undefined;
+  const more =
+    (entry?.writtenInstead?.length ?? 0) > 1
+      ? ` (${(entry?.writtenInstead?.length ?? 1) - 1} more written instead)`
+      : "";
+  if (w.example !== undefined) {
+    const outOf = (v: unknown): string => {
+      const t = v as { $throws?: string } | null;
+      return t !== null && typeof t === "object" && typeof t.$throws === "string"
+        ? `throws ${t.$throws}`
+        : `returns ${shownJson(v)}`;
+    };
+    return `${w.id} was written instead: on ${shownJson(w.example, 80)} this ${outOf(w.thisOut)}, that ${outOf(w.thatOut)}.${more}`;
+  }
+  const d = w.detail ?? {};
+  if (typeof d.newLines === "number" && typeof d.declinedLines === "number")
+    return `${w.id} was written instead, smaller: ${d.newLines} lines against ${d.declinedLines}.${more}`;
+  const sig = d.signatures as { new?: string } | undefined;
+  if (sig?.new !== undefined)
+    return `${w.id} was written instead, with another shape: ${sig.new.slice(0, 100)}.${more}`;
+  return undefined;
+}
+
 /** One candidate's card: three or four short lines. */
 export function card(
   n: number,
@@ -247,6 +284,8 @@ export function card(
   if (says) out.push(`   ${says}`);
   const ran = runLabel(c.examples, fits);
   if (ran !== undefined) out.push(`   ${ran}`);
+  const instead = writtenInsteadLine(entry);
+  if (instead !== undefined) out.push(`   ${instead}`);
   out.push(`   id: ${c.id}`);
   return out.join("\n");
 }

@@ -2626,6 +2626,67 @@ Met. On the 205, on main with the 205 pinned (#2869), react-native-uuid from its
 The values read twice with no word in them fall from 115 to 55: pure-xxhash 73 to 18, dag 8 to 4,
 diff 17 to 16.
 
+**A test that negates a negation (12-31, #2348).** The readable table's double negations were 19
+over the 205, against a bar of 0. Where they come from:
+- 5 are a test the lift made of a source's `if (!c) continue;`: the rest of the loop under
+  `if (!!c)` (dag's `cycleWithin` ×3, diff's `applyPatches` ×2);
+- 10 are a loop's exit test on the flag the emitter keeps for a `return` in the loop,
+  `if (!(!$v66)) break;` (dag ×6, email-validator's `validateEmailAddress` ×4);
+- 4 are the sources' own, read as values (node-match-path's `!!match` ×2, diff's
+  `!!options.ignoreCase` ×2).
+
+A test reads its value as a boolean, so `if (!!c)` and `if (c)` do the same. The lift gives them
+two graphs, but with N undone (DEC-EMIT-NEGATED-BRANCH-001) a branch on `!!c` is the branch on `c`,
+with two negations undone. The pass (`doubleNegatedTests`) writes such a test as `if (c)` where the
+function lifts to the same graph with N undone and exactly two negations fewer undone for each test
+so written. It runs last, with its own allowance of 200,000 characters lifted a root; the most one
+root used was 156,796 (`applyPatches`), a margin of 1.28 times.
+
+No bar was stated beforehand: the pass was measured first. Against the table's own bar of 0 it is a
+miss. On the 205, on main at 72f1ea13:
+- double negations fall from 19 to 14; 4 locks move (dag's `topologicalSort`,
+  `topologicalGenerations` and `redundantEdges`, and `applyPatches`) and only those rows change;
+- the loop exits stay, because the lift reads `if (!(!$v66)) break;` as the loop's test, not as a
+  branch the undo can read; they go when a `return` in a loop is written back, which is a change of
+  its own; the sources' own `!!` read as values stay;
+- `$` locals, locals and lines do not change (2,092, 4,622 and 15,434); all 205 are strict-ok;
+- `csCzCheck` takes 46.9 and 47.9 s against main's 44.3 and 42.0 s, 1.10 times. Both refuse it at
+  the same point.
+
+**A return inside a loop (12-31, #2348).** The lift reads a `return` inside a loop as a flag that
+ends the loop (`if (!(!$v66)) break;`, or `(!$v40) && …` in a `while`'s test), a select of the value
+returned, and a select of both after the loop. `writtenBack` wrote such returns back only outside
+loops. It now writes a flag's select inside a loop as `if (c) { return X; }`, drops the lifter's
+`if (c) continue;` right after it, and lets the flag, false wherever it is still read, fold away
+with its tests. Each function is kept so only where it lifts to the same graph.
+
+The bar, stated beforehand on #2348, over the 205: the roots with a loop's return flag fall from 21
+by at least 8; the loop-exit double negations by at least 6; no row's `$` locals or lines rise, all
+stay strict-ok; `csCzCheck` within 1.25 times main's. Measured:
+- roots with a loop's return flag: 21 to 15, **a miss** (6, against 8). Gone from: email-validator's
+  `validateEmailAddress`, slugify, route-pattern's `split`, and dag's `topologicalSort`,
+  `topologicalGenerations` and `redundantEdges` (their `cycleWithin`).
+  Left, by what each is (checked after the run, one by one):
+  - 7 are a return in one arm of an `if`/`else` whose flag reaches the loop through a cell joined
+    across the arms (`$v22$ = c ? true : F; … F = $v22$;`), a shape the write-back does not read:
+    path-to-regexp ×2, route-pattern's `canonicalizeSimpleSegmentText`, diff's `applyPatches`
+    (its `parsePatch`), glob-to-regex's `expandBraces` and `toRegex` (seen in `expandBraces`),
+    magic-bytes;
+  - 6 are in a method of a class (is-ip's `readNumber` in all four of its roots, diff's
+    `diffWithOptionsObj` in `tokenize` and `formatPatch`); why they are not written back is not yet
+    found;
+  - 1 is a `switch`'s `break` the lift made a flag, not a return (gitignore-to-minimatch);
+  - 1 is a return in an `else` arm (`F = c ? F : true`), semver-diff's, a shape no other root has.
+  Neither the readable budget nor a step the write-back cannot take stops them: with the budget
+  lifted (`tokenize`, path-to-regexp's `parse`), or with the write-back passing over such a step
+  (those two, is-ip's `parseIPv4` and magic-bytes), they keep their flags;
+- double negations: 14 to 4 (the 10 loop exits all go); the 4 left are the sources' own `!!x`;
+- `$` locals 2,092 to 2,048, locals 4,622 to 4,578, lines 15,434 to 15,365; 11 rows change, none
+  worse; all 205 strict-ok, no fallback; 11 locks move, none refused;
+- `csCzCheck` takes 39.3 and 48.2 s against main's 40.7 and 40.9 s, 1.07 times. Both refuse it at
+  the same point. The write-back has no allowance of its own: it lifts within `returnStates`' share
+  of the readable budget, as before.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

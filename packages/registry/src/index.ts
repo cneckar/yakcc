@@ -1035,6 +1035,32 @@ export interface EquivalenceLink {
   readonly createdAt?: number;
 }
 
+/**
+ * Why an atom was written instead of an existing one (#2793 P5, DEC-REGISTRY-WRITTEN-INSTEAD-OF-001):
+ * a link from the atom written (`newRoot`) to the atom it was written instead of (`declinedRoot`).
+ * Outside every identity.
+ */
+export interface WrittenInsteadOf {
+  readonly newRoot: string;
+  readonly declinedRoot: string;
+  /** The reason code given (`behaviour-differs`, `too-large`, `wrong-shape`, …). */
+  readonly reason: string;
+  /**
+   * `verified`: for a reason about behaviour, both were run on `example` and returned different
+   * things (`newOut`, `declinedOut`); for `too-large` and `wrong-shape`, `detail` records the sizes
+   * or the two signatures. `unverified`: the reason as given, not borne out by a run.
+   */
+  readonly status: "verified" | "unverified";
+  /** The arguments on which the two differ, as JSON values (tagged forms as the codec writes them). */
+  readonly example?: readonly unknown[];
+  readonly newOut?: unknown;
+  readonly declinedOut?: unknown;
+  readonly detail?: Readonly<Record<string, unknown>>;
+  /** Who checked it (a tool and version). */
+  readonly observedBy: string;
+  readonly createdAt?: number;
+}
+
 export interface DucModuleRow {
   /** BLAKE3 of the record's canonical JSON. */
   readonly moduleRoot: string;
@@ -1645,6 +1671,15 @@ export interface Registry {
 
   /** Every observation that involves a block, as seen from it (`a` is the block). */
   listEquivalents?(blockRoot: string): Promise<readonly EquivalenceLink[]>;
+
+  /**
+   * Record why an atom was written instead of another (#2793 P5). A second link between the same
+   * two, in the same direction, replaces the first.
+   */
+  storeWrittenInsteadOf?(link: WrittenInsteadOf): Promise<void>;
+
+  /** Every such link a block is either side of. */
+  listWrittenInsteadOf?(blockRoot: string): Promise<readonly WrittenInsteadOf[]>;
 
   /**
    * Store a finding (#1693). Findings are added, never changed: a second store of an id keeps the
