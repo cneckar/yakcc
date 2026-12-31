@@ -249,3 +249,12 @@ const olderFormat = new WeakSet<DucGraph>();
 export function storedAtOlderFormat(graph: DucGraph): boolean {
   return olderFormat.has(graph);
 }
+
+/**
+ * `to`, a graph made from `from` (a slice of it, or it with parts left out), marked as read from an
+ * older format where `from` is (storedAtOlderFormat).
+ */
+export function sameFormatAs(to: DucGraph, from: DucGraph): DucGraph {
+  if (olderFormat.has(from)) olderFormat.add(to);
+  return to;
+}

@@ -29,8 +29,10 @@ import {
   knownHelper,
   liftAtom,
   requireSpecifiers,
+  sameFormatAs,
   staticKeys,
   staticsFromRecord,
+  storedAtOlderFormat,
   typeScriptHelperOf,
   unpackGraph,
 } from "@yakcc/duc";
@@ -2451,7 +2453,7 @@ export async function collectClosure(
           sliceExportWrites(impl.graph, new Set([...state.exportKeys, ...state.ownKeys])));
     if (sliced !== undefined) {
       state.sliced.add(i);
-      impl = { row: impl.row, graph: sliced };
+      impl = { row: impl.row, graph: sameFormatAs(sliced, impl.graph) };
     } else state.sliced.delete(i);
     refuseSloppy(impl.row);
     state.kept.set(i, impl);
@@ -2816,6 +2818,7 @@ export async function collectClosure(
     return {
       name: n,
       graph,
+      ...(storedAtOlderFormat(graph) ? { older: true as const } : {}),
       specHash: row.specHash,
       graphRoot: row.graphRoot,
       ...(exports.includes(n) ? signatureFor(contract) : {}),
@@ -3034,6 +3037,7 @@ export async function collectClosure(
         kind: st.kind,
         declares: st.declares,
         graph: impl.graph,
+        ...(storedAtOlderFormat(impl.graph) ? { older: true as const } : {}),
         ...(st.inert ? { inert: true } : {}),
         ...(names !== undefined ? { names } : {}),
         ...(meaning !== undefined ? { meaning } : {}),

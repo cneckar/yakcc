@@ -55,6 +55,8 @@ import type { DucGraph, DucNode, ValueId } from "./types.js";
 export interface ClosureAtom {
   readonly name: string;
   readonly graph: DucGraph;
+  /** Its graph was read from a graph format before the current one (as ModulePart's `older`). */
+  readonly older?: true;
   /** Its contract's types, when the closure knows them (the roots' boundary). */
   readonly signature?: EmitSignature;
   /**
@@ -155,6 +157,11 @@ export interface ModulePart {
    * (DEC-EMIT-EXPORTS-AS-BINDINGS-001, the steward's ruling item 4 of 12-23).
    */
   readonly kept?: boolean;
+  /**
+   * Its graph was read from a graph format before the current one (storedAtOlderFormat). Carried on
+   * the part, which every rewrite of the closure copies, since a rewritten graph is a new object.
+   */
+  readonly older?: true;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -414,6 +421,7 @@ export function storedFunctions(closure: GraphClosure): {
     meaning: Signature | undefined,
     own?: ClosureAtom["reads"],
     names?: ClosureAtom["names"],
+    older?: true,
   ): void => {
     if (name === undefined) return;
     const reads = importReads(closure, graph, own);
@@ -423,7 +431,7 @@ export function storedFunctions(closure: GraphClosure): {
       ...(meaning !== undefined ? { meaning } : {}),
       ...(Object.keys(reads).length > 0 ? { reads } : {}),
       ...(names !== undefined ? { names } : {}),
-      ...(storedAtOlderFormat(graph) ? { older: true as const } : {}),
+      ...(older || storedAtOlderFormat(graph) ? { older: true as const } : {}),
     });
   };
   for (const a of closure.atoms) {
@@ -431,11 +439,11 @@ export function storedFunctions(closure: GraphClosure): {
     if (a.parts !== undefined) {
       for (const p of a.parts)
         if (p.kind === "function" && p.declares.length === 1)
-          add(p.declares[0], p.graph, p.meaning, undefined, p.names);
+          add(p.declares[0], p.graph, p.meaning, undefined, p.names, p.older);
       continue;
     }
     if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
-    add(a.name, a.graph, a.meaning, a.reads, a.names);
+    add(a.name, a.graph, a.meaning, a.reads, a.names, a.older);
   }
   return out;
 }
