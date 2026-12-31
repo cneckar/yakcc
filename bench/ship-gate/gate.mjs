@@ -10622,13 +10622,19 @@ const STEPS = [
         "noExamplesAsked",
         "secondInFile",
         "laterUnrelated",
+        "laterUnrelatedTwo",
+        "laterUnrelatedThree",
         "impureSquares",
       ];
       const fn3 = (name, params, body) =>
         `export function ${name}(${params}): number {\n  const a = 1;\n  const b = 2;\n  return ${body};\n}\n`;
       const noExamples = fn3("noExamplesAsked", "x: number", "x * a + b");
       const second = fn3("secondInFile", "x: number", "x - a - b");
-      const unrelated = fn3("laterUnrelated", "x: number", "x * b - a");
+      const unrelated = [
+        fn3("laterUnrelated", "x: number", "x * b - a"),
+        fn3("laterUnrelatedTwo", "x: number", "x + a * b"),
+        fn3("laterUnrelatedThree", "x: number", "(x + a) * b"),
+      ].join("\n");
       const impure = `let hits = 0;
 export function impureSquares(values: readonly number[]): number {
   hits++;
@@ -10736,7 +10742,7 @@ export function impureSquares(values: readonly number[]): number {
         local.failed && `local: ${local.failed}`,
         air.failed && `airgapped: ${air.failed}`,
         !global.failed &&
-          !/when no existing atom fits a yakcc lookup with examples, the one pure function your agent writes that reproduces every example is sent to the public commons at the end of the session/.test(
+          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `yakcc init --local` sends nothing/.test(
             global.notice,
           ) &&
           "global: init's output does not say what a session's end sends",

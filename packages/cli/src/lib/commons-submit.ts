@@ -55,9 +55,9 @@ export function globalModeNotice(
     "This project is in global mode. yakcc will send:",
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
-    "  - when no existing atom fits a yakcc lookup with examples, the one pure function your agent writes that reproduces every example is sent to the public commons at the end of the session,",
-    "    with the atoms it was written instead of; at most one function per lookup, and nothing else the",
-    "    session writes or edits is sent;",
+    "  - a function your agent writes when no existing atom fits, and that passes the examples it searched with,",
+    "    is sent to the public commons at the end of the session, with the atoms it was written instead of;",
+    "    nothing else the session writes or edits is sent; `yakcc init --local` sends nothing;",
   ];
   const end = `To send nothing: ${selfCommand()} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the

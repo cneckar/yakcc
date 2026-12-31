@@ -49,6 +49,28 @@ describe("fittingFunction", () => {
     expect(src).not.toContain("other");
     expect(src).toContain("/** Sum of squares. */");
   });
+  it("a function that reads process.env or a file is not taken, even when it passes the examples", () => {
+    // The process read is guarded, so it returns 5 on [[1, 2]] in the lookup's sandbox and only
+    // the purity check stops it.
+    for (const code of [
+      `export function sq(xs: number[]): number {
+  const k = typeof process === "undefined" ? 1 : Number(process.env.SQ_SCALE ?? 1);
+  return xs.reduce((a, x) => a + x * x, 0) * k;
+}`,
+      `export function sq(xs: number[]): number {
+  let k = 1;
+  try {
+    k = Number(require("node:fs").readFileSync("/etc/scale", "utf8"));
+  } catch {}
+  return xs.reduce((a, x) => a + x * x, 0) * k;
+}`,
+    ]) {
+      expect("fits" in fittingFunction(code, EX), code).toBe(false);
+      // Refused as impure whatever the sandbox does with the host read.
+      expect(pureFunction(code, "sq").pure, code).toBe(false);
+    }
+  });
+
   it("nothing when no function reproduces them, when it is impure, or when the examples state nothing", () => {
     expect("fits" in fittingFunction(SQ, [{ args: [[1, 2]], returns: 6 }])).toBe(false);
     expect(
@@ -59,5 +81,17 @@ describe("fittingFunction", () => {
     ).toMatchObject({ why: expect.stringMatching(/not pure/) });
     expect(examplesStateResults([{ args: [1] }])).toBe(false);
     expect(examplesStateResults([])).toBe(false);
+  });
+});
+
+describe("the guarded process read passes the examples in the sandbox", () => {
+  it("so the purity check is what refuses it", () => {
+    const code = `export function sq(xs: number[]): number {
+  const k = typeof process === "undefined" ? 1 : Number(process.env.SQ_SCALE ?? 1);
+  return xs.reduce((a, x) => a + x * x, 0) * k;
+}`;
+    expect(fittingFunction(code, EX)).toMatchObject({
+      why: expect.stringMatching(/not pure.*process/),
+    });
   });
 });
