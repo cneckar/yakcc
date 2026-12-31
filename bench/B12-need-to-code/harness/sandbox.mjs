@@ -36,7 +36,7 @@ var __enc = function enc(v, depth) {
     if (Number.isNaN(v)) return { $type: "NaN" };
     if (v === Infinity) return { $type: "Infinity" };
     if (v === -Infinity) return { $type: "-Infinity" };
-    if (Object.is(v, -0)) return 0;
+    if (Object.is(v, -0)) return { $type: "-0" };
     return v;
   }
   if (typeof v === "bigint") return { $bigint: String(v) };
@@ -48,14 +48,28 @@ var __enc = function enc(v, depth) {
     return { $type: "promise" };
   }
   if (v instanceof Date) return { $date: Number.isNaN(v.getTime()) ? "Invalid" : v.toISOString() };
-  if (ArrayBuffer.isView(v)) return { $bytes: Array.from(v) };
+  if (v instanceof Uint8Array) return { $bytes: Array.from(v) };
+  if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) {
+    var kind = v instanceof ArrayBuffer ? "ArrayBuffer" : v instanceof DataView ? "DataView" : Object.prototype.toString.call(v).slice(8, -1);
+    var items = v instanceof ArrayBuffer ? new Uint8Array(v) : v instanceof DataView ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : v;
+    return { $typed: [kind, Array.from(items, function (e) { return enc(e, depth + 1); })] };
+  }
   if (v instanceof Map) return { $map: Array.from(v, function (e) { return [enc(e[0], depth + 1), enc(e[1], depth + 1)]; }) };
   if (v instanceof Set) return { $set: Array.from(v, function (e) { return enc(e, depth + 1); }) };
   if (v instanceof RegExp) return { $regexp: String(v) };
-  if (v instanceof Error) return { $error: v.name };
-  if (Array.isArray(v)) return v.map(function (e) { return enc(e, depth + 1); });
+  if (v instanceof Error) return { $error: v.message ? v.name + ": " + v.message : v.name };
+  if (Array.isArray(v)) {
+    var list = [];
+    for (var i = 0; i < v.length; i++) list.push(i in v ? enc(v[i], depth + 1) : { $type: "hole" });
+    return list;
+  }
   var out = {};
   Object.keys(v).sort().forEach(function (k) { out[k] = enc(v[k], depth + 1); });
+  var proto = Object.getPrototypeOf(v);
+  if (proto !== null && proto !== Object.prototype) {
+    var name = proto.constructor && typeof proto.constructor.name === "string" ? proto.constructor.name : "";
+    return { $class: [name, out] };
+  }
   return out;
 };
 var __dec = function dec(v) {
@@ -65,6 +79,7 @@ var __dec = function dec(v) {
   if (v.$type === "NaN") return NaN;
   if (v.$type === "Infinity") return Infinity;
   if (v.$type === "-Infinity") return -Infinity;
+  if (v.$type === "-0") return -0;
   if ("$date" in v) return new Date(v.$date);
   if ("$bytes" in v) return Uint8Array.from(v.$bytes);
   if ("$map" in v) return new Map(v.$map.map(function (e) { return [dec(e[0]), dec(e[1])]; }));
