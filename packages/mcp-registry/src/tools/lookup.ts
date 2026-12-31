@@ -109,6 +109,8 @@ interface Run {
   readonly reason?: string;
   readonly notRun?: true;
   readonly adapter?: string;
+  /** Keys the example writes as null where the result holds undefined (modules.ts). */
+  readonly undefinedAsNull?: readonly string[];
 }
 
 function runLabel(r: Run | undefined, fits: boolean | undefined): string | undefined {
@@ -120,7 +122,11 @@ function runLabel(r: Run | undefined, fits: boolean | undefined): string | undef
         : "does not fit your examples' types";
   if (r.notRun) return "not run (time budget)";
   if (!r.executable) return `could not run: ${(r.reason ?? "").slice(0, 100)}`;
-  return `passes ${r.passed}/${r.total} of your examples${r.adapter !== undefined ? ` behind ${r.adapter}` : ""}`;
+  const asNull =
+    r.undefinedAsNull !== undefined && r.undefinedAsNull.length > 0
+      ? `; passes all if ${r.undefinedAsNull.map((k) => `\`${k}\``).join(", ")} ${r.undefinedAsNull.length === 1 ? "is" : "are"} undefined, not null: write { "$type": "undefined" }`
+      : "";
+  return `passes ${r.passed}/${r.total} of your examples${r.adapter !== undefined ? ` behind ${r.adapter}` : ""}${asNull}`;
 }
 
 /**

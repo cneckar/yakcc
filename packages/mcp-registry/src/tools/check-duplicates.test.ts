@@ -72,7 +72,7 @@ const run = async (args: unknown) => {
 describe("loadFunction", () => {
   it("loads TypeScript with export, and picks the named or first function", () => {
     const f = loadFunction("export function twice(n: number): number { return n * 2; }");
-    expect(call(f, [3])).toEqual({ ok: true, key: "6", informative: true });
+    expect(call(f, [3])).toEqual({ ok: true, key: "6", informative: true, value: 6 });
   });
   it("refuses imports and has no host globals", () => {
     expect(() => loadFunction("import x from 'y';\nexport function f() { return x; }")).toThrow(
