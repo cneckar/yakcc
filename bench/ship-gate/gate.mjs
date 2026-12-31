@@ -4810,6 +4810,15 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["install"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/ship-gate/previous-seed.json",
+    ],
     what: "A project an earlier graph format's seed made (`bench/ship-gate/previous-seed.json`: the last pin of the format before this build's) is used by this build as it stands, with nothing re-seeded: every root it holds emits with `yakcc emit --target ts --strict`, no import (DEC-DUC-FORMAT-001: a graph stored at an older format is held to what the emitter's text of it lifts to under the current rules)",
     async run() {
       let previous;
