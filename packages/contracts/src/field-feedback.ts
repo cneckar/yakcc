@@ -139,6 +139,19 @@ export const EVENT_KINDS = {
     tool: { type: "string", required: true },
     code: { type: "string", required: true },
   },
+  /**
+   * What a global project's session end sent of what it wrote instead of reusing (the steward,
+   * #1667 14:50 UTC 12-31): counts only, never a name, a path or code.
+   */
+  contributed: {
+    writes: { type: "number" },
+    atoms: { type: "number" },
+    links: { type: "number" },
+    verified: { type: "number" },
+    sent: { type: "number" },
+    failed: { type: "number" },
+    refused: { type: "number" },
+  },
   /** A session ended. */
   "session.end": {
     writes: { type: "number" },

@@ -1452,6 +1452,31 @@ describe("into is written once per file (#1822)", () => {
   });
 });
 
+describe("a machine-shaped text says so in the written file's header (criterion 6b, the steward 14:26 UTC 12-31)", () => {
+  it("one line above the bundle for a machine-shaped text, nothing for a readable one", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-into-"));
+    try {
+      const shaped =
+        "let $a = 0;\nlet $b = 1;\nlet $c = 2;\nlet $d = 3;\nconst parse = () => $a + $b + $c + $d;";
+      const tool = makeGetModuleTool(
+        deps({ loadBundle: async () => shaped, projectRoot: () => root }),
+      );
+      await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
+      await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
+      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
+        `// verified; its text is machine-shaped: 4 generated names\n${shaped}\n`,
+      );
+      const plain = makeGetModuleTool(
+        deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
+      );
+      await plain.handler({ id: "csv/parse", into: "r.ts" }, http);
+      expect(readFileSync(join(root, "r.ts"), "utf8")).toBe("const parse = () => 1;\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the loader note is said only for a bundle that has a loader (#1667 item B)", () => {
   it("a bundle with require(...) is told its calls are its own loader, not imports", async () => {
     // B16 phase9f (#2347): sessions read the bundle's `require(...)` as imports and rewrote it.
@@ -2560,7 +2585,9 @@ describe("a fetch says which text it wrote (the fetch's ladder, #1667 12-26 17:4
       } finally {
         process.stderr.write = write;
       }
-      expect(said.join("")).toContain("YAKCC_READABLE_HEAP_MB=16 is under the floor; raised to 64 MB");
+      expect(said.join("")).toContain(
+        "YAKCC_READABLE_HEAP_MB=16 is under the floor; raised to 64 MB",
+      );
       for (const bad of ["", "0", "-5", "lots"]) {
         process.env.YAKCC_READABLE_HEAP_MB = bad;
         expect(readableHeapMb()).toBe(512);

@@ -24,6 +24,7 @@ export default defineConfig({
         "../hooks-base/src/import-classifier.ts",
       ),
       "@yakcc/hooks-base/telemetry.js": resolve(__dirname, "../hooks-base/src/telemetry.ts"),
+      "@yakcc/hooks-base/atomize.js": resolve(__dirname, "../hooks-base/src/atomize.ts"),
       "@yakcc/hooks-base": resolve(__dirname, "../hooks-base/src/index.ts"),
       "@yakcc/hooks-claude-code": resolve(__dirname, "../hooks-claude-code/src/index.ts"),
       "@yakcc/variance": resolve(__dirname, "../variance/src/index.ts"),
