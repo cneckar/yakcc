@@ -898,6 +898,19 @@ describe("a variable the source reassigns names each value it takes (#2348 12-24
     expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
   });
 
+  it("an arm's store into the variable is written onto it under its name (@allex/crc32's table)", () => {
+    // `table[i] = c` in an arm is an update of `table`: written as an assignment, it is the
+    // variable's, by the variable's name, never an emitter name nothing declares.
+    const src =
+      "function f() { var table = new Uint32Array(256); for (var i = 256; i--;) { var c = i; for (var k = 8; k--;) { c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; } table[i] = c; } return table; }";
+    const g = liftAtom(src);
+    const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
+    const declared = new Set([...code.matchAll(/(?:let|const) (\$[\w$]+)/g)].map((m) => m[1]));
+    for (const m of code.matchAll(/^\s*(\$[\w$]+) = /gm)) expect(declared).toContain(m[1]);
+    expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
+    expect(runSource(code, [])).toEqual(run(src, []));
+  });
+
   it("an arm's updates of a loop's variable are written onto it (is-ip's readNumber; #2348)", () => {
     // `result *= radix; result += digit;` in an arm: each value is from the one before, and the
     // arm reads only the last, so the variable keeps its name through them.

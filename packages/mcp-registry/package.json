@@ -36,6 +36,14 @@
     "./prompt-search": {
       "import": "./dist/tools/prompt-search.js",
       "types": "./dist/tools/prompt-search.d.ts"
+    },
+    "./written-instead": {
+      "import": "./dist/written-instead.js",
+      "types": "./dist/written-instead.d.ts"
+    },
+    "./written-fits": {
+      "import": "./dist/written-fits.js",
+      "types": "./dist/written-fits.d.ts"
     }
   },
   "scripts": {

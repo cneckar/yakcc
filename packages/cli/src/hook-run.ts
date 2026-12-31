@@ -69,7 +69,7 @@ async function loadHook(command: HookCommand): Promise<HookFn> {
     case "hook-end": {
       // The SessionEnd hook (#2029, DEC-FIELD-FEEDBACK-001): records session.end.
       const { hookEnd } = await import("./commands/hook-end.js");
-      return () => hookEnd();
+      return (args) => hookEnd({ args });
     }
   }
 }

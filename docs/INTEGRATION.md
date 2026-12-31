@@ -186,6 +186,25 @@ the same payload, where the embedding model has time to load:
    when on, carries hashes and counts, not code). Gate step `hook-contribute`.
 4. Appends one telemetry record.
 
+At the session's end (`hook-end`, the SessionEnd hook), in a `global` project that `init` set up,
+one function per lookup may be sent to the commons as written instead of the lookup's candidates
+(the steward, #1667 16:00 UTC 12-31). Only a lookup whose examples each state a result (`returns`, or
+`throws: true`) and that the session took no module from (it answered `none`, or showed candidates
+and none was fetched) opens a window; a fetch, or the next lookup, closes it. Of the code writes in
+the window, the first top-level function that reproduces every one of those examples, run in the
+lookup's own sandbox, and is pure is taken: not async, reading nothing outside itself but a fixed
+list of pure globals (no `Math.random`, no `Date`, no I/O) and pure top-level helpers of the same
+write, and changing nothing outside itself. It is stored as an atom (that function and the helpers
+it calls, nothing else of the file) and sent with its `written_instead_of` links, one to each
+candidate the lookup showed (DEC-REGISTRY-WRITTEN-INSTEAD-OF-001). A link is `verified` where both
+functions were run on the lookup's examples and answered differently, `unverified` otherwise, with
+why. Nothing else the session wrote is sent, whatever `hook.contribute` says. It runs in a detached
+`hook-end --contribute`, so the session's end does not wait, and records only counts
+(`contributed`). `local` and `airgapped` projects send nothing. The links ride in the atom's
+`POST /v1/blocks/submit` as an optional `writtenInsteadOf` field, which the commons stores as
+`unverified` until it runs both itself; a commons that refuses the field is sent the atom without
+it. Gate step `session-end-contribute`.
+
 ### Enforcement layers
 
 The hook library (`@yakcc/hooks-base`) checks each interaction against five layers that catch an

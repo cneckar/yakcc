@@ -18,8 +18,11 @@ JavaScript in it. Start with a clean `git status`, so you can see what yakcc add
 
 By default yakcc runs in `global` mode: it sends **hook telemetry** (hashes, scores and counts,
 never your source or your prompts), and any atom you choose to store with `shave` or `emit-atom`
-goes to a public commons as public-domain code. About one session in ten runs with yakcc silent, to
-measure what it saves. The agent does not store atoms on its own.
+goes to a public commons as public-domain code. And a function your agent writes when no existing
+atom fits, and that passes the examples it searched with, is sent to the public commons at the end
+of the session, as public-domain code, with the atoms it was written instead of: one pure function
+per lookup. Nothing else the session writes or edits is sent.
+About one session in ten runs with yakcc silent, to measure what it saves.
 
 - To send nothing, add `--local` to the `init` command below. Nothing leaves the machine, and no
   session is held out.
@@ -34,15 +37,15 @@ npx @yakcc/cli init
 ```
 
 It downloads the CLI, seeds `.yakcc/registry.sqlite` with the starter pack, and sets up Claude
-Code. It also builds the search index and makes the starter pack's 205 modules runnable, about
+Code. It also builds the search index and makes the starter pack's 252 modules runnable, about
 half a minute on a laptop, so that your agent's first lookup is fast. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
 use; it is harmless. It ends like this:
 
 ```text
-yakcc is set up in /path/to/your/repo: 521 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
+yakcc is set up in /path/to/your/repo: 566 small, tested pieces of code ready to reuse, in .yakcc/registry.sqlite.
 Your coding agent (claude-code) now looks there before it writes a generic function (parsing, formatting, hashing, dates), and uses one that fits instead of writing it.
 Hooks verified: the 3 commands in .claude/settings.json ran through the shell.
-MCP server verified: `npx -y --prefer-offline @yakcc/cli@<version> registry check` opened the registry (205 roots at /path/to/your/repo/.yakcc/registry.sqlite).
+MCP server verified: `npx -y --prefer-offline @yakcc/cli@<version> registry check` opened the registry (252 roots at /path/to/your/repo/.yakcc/registry.sqlite).
 Telemetry: counts and hashes of what the agent looked up, never your source or prompts, written to ~/.yakcc/telemetry.
 Outside this project yakcc keeps only ~/.yakcc (telemetry, the embedding model) and ~/.cache/yakcc (the starter pack's download), shared by every project on this machine; `npx @yakcc/cli@<version> uninstall --purge` in the last of them removes both.
 Commit .claude/settings.json, .mcp.json, .yakccrc.json, CLAUDE.md, .yakcc/ (with .yakcc/hook.mjs, which runs the hooks) so your team shares this setup (.yakcc/.gitignore keeps the registry and caches out). .yakcc/manifest.json lists the functions this project uses from yakcc; `yakcc build` writes them into .yakcc/atoms/.

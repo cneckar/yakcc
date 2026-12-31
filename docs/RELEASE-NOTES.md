@@ -12,14 +12,14 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - 55.6 s when it never answers;
   - with `--airgapped`, a lookup makes no connection.
 
-  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the 200 starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
+  On 12-22 these were 2.9 s and 17.8 s. Since cneckar/yakcc#2636 (12-25), every `init` also builds the search index and makes the starter roots runnable, so the first lookup does neither (locally, 6 s and 16 s of a 32 s `init`). Over 19 CI runs on 12-26, refused took 25.5 to 43.6 s, against `init`'s own bar of 60 s (the steward, 21:40 UTC 12-26, #1667).
 
 **Finding and fetching a module**
 - **Speed** (gate steps `lookup-latency` and `first-lookup`, CI run on 1fe4870b, 12-26):
   - The compact lookup's p95 is 11 ms (bar 300 ms, 200 calls).
   - A lookup that decides by running candidates on the agent's examples has a p95 of 0.8 s (bar 5 s, 120 calls).
   - The first lookup takes 1.2 s (bar 5 s, median of three).
-- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 200 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits", the last item).
+- **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 252 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits": fetching from a pack with no precomputed readable texts).
 - **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
 
   | | set 1 (on the pin, 12-27) | set 2 (12-25) | set 3 (12-25) |
@@ -58,7 +58,8 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
 `init` says this once, when it sets a project up. The wording here follows its notice and [INTERFACES.md](INTERFACES.md).
 
 **A new project is in `global` mode.** In it, yakcc sends:
-- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`. Gate steps `mode-global` (for `shave`) and `emit-atom-sends` (for `emit-atom`, and that in a `--local` project it makes no connection) check it; `seed` and `bootstrap`, this repository's own tooling, are not gated.
+- **Atoms:** each atom you store with `shave`, `emit-atom`, `seed` or `bootstrap` (its contract, implementation and tests) goes to the public commons, `https://registry.yakcc.com`, dedicated to the public domain (LICENSE-ATOMS). The edit hook sends atoms only when `.yakccrc.json` sets `hook.contribute`.
+- **What your agent writes instead of reusing:** a function your agent writes when no existing atom fits, and that passes the examples it searched with, is sent to the public commons at the end of the session, dedicated to the public domain, with the atoms it was written instead of and why (the lookup found nothing that does it, or the session turned its candidates down). Only a lookup whose examples each state a result counts; the function is run on them in the lookup's own sandbox and must reproduce every one; it must be pure (no I/O, no clock or randomness, no state outside it); at most one function per lookup is sent, as that function and the helpers it calls. Nothing else the session writes or edits is sent: not another function in the same file, not other files. Gate step `session-end-contribute` checks it in all three modes. Gate steps `mode-global` (for `shave`) and `emit-atom-sends` (for `emit-atom`, and that in a `--local` project it makes no connection) check it; `seed` and `bootstrap`, this repository's own tooling, are not gated.
 - **Session reports:** each session sends counts, its token usage and its model, never source or prompt text. These are the reuse funnel's events: searches, decisions, fetches, what was kept, and `session.end`. A root's id is sent only when it is a public package's; a root from your own code is sent as `own: true`.
 - **The holdout:** about one session in ten runs with yakcc silent, to measure what it saves. Its tools say yakcc is not in use that session.
 
@@ -125,9 +126,11 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 **Search vectors differ slightly from machine to machine.** The embedding model is quantized to int8, and a CPU's kernel path moves a vector a little, always the same way on the same kind of machine. A query on your machine can sit up to about 0.08 (L2) from the vector the seed stored for the same text; on some machines it is 6e-6. Rankings are not affected at that size: the ship gate's `embedder-matches-seed` holds each of twenty contracts first for its own text at 0.1 (cneckar/yakcc#2772).
 
+**54 of the 252 starter roots are machine-shaped: verified, but not written as a person would write them.** Every starter root's text type-checks under `--strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph, checked nightly; nothing unverified is served. 198 of the 252 (79%) also read as written. The other 54 are marked machine-shaped in [`readable.json`](../bench/starter-pack/readable.json), by the instrument of criterion 6 (#1667, the steward 12-31 14:26): more than three generated names (`$` locals) in the file, or a module replayed whole. The cause is control flow written as flags, and joins the source never named: the lift keeps a loop's exit form in the graph's identity, so a flag cannot be turned back into a `break` without a change of graph format. They are the large functions an agent would not write by hand, and they stay in the pack. The share is a floor, 75%, held by `bench/starter-pack/readable-mark.test.mjs`; the next release is held to raising it.
+
 ## The starter pack
 
-**200 functions from 58 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
+**252 functions from 80 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
 - a differential test against the published function;
 - a check that it reads nothing of the machine;
 - a check that it lifts back to its stored graph.
@@ -136,12 +139,12 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 | Category | Roots | Topics |
 |---|---:|---|
-| Validation and formats | 84 | email 17, UUID 29, IP and CIDR 16, semver 8, cron 7, slugs 7 |
-| Reliability and collections | 52 | backoff 7, token bucket 0, topological sort 19, LRU 0, diff 14, deep merge 2, glob 3, path matching 7 |
-| Hashing and encoding | 33 | CRC32 3, FNV 6, xxHash 21, base64url 3, hex 0, constant-time compare 0, UTF-8 0 |
-| Parsers and serializers | 31 | CSV 2, INI 6, query strings 0, canonical JSON 0, cookies 7, durations 6, byte sizes 10 |
+| Validation and formats | 113 | email 18, UUID 31, IP and CIDR 16, semver 15, cron 23, slugs 10 |
+| Reliability and collections | 67 | backoff 2, token bucket 0, topological sort 25, LRU 0, diff 19, deep merge 2, glob 3, path matching 16 |
+| Hashing and encoding | 36 | CRC32 3, FNV 6, xxHash 21, base64url 6, hex 0, constant-time compare 0, UTF-8 0 |
+| Parsers and serializers | 36 | CSV 2, INI 6, query strings 0, canonical JSON 1, cookies 7, durations 10, byte sizes 10 |
 
-**Seven of the 28 topics have none:** token bucket, LRU, hex, constant-time compare, UTF-8, query strings and canonical JSON. For work in those, the lookup answers `none` and the agent writes the code, at the cost stated above.
+**Six of the 28 topics have none:** token bucket, LRU, hex, constant-time compare, UTF-8 and query strings. For work in those, the lookup answers `none` and the agent writes the code, at the cost stated above.
 
 ## Upgrading from 0.8.0-alpha.0
 

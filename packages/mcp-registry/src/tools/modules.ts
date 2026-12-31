@@ -86,6 +86,7 @@ import {
   bindingCall,
   bindingsFromSource,
 } from "./bindings.js";
+import { machineShapedLine, textShape } from "./text-shape.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
 import { endedPastCap, forkCapped, unrefChild } from "./worker-cap.js";
@@ -4332,7 +4333,11 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // Once per file (#1822): a client that timed out and called again must not get a
         // second copy, which would declare the same const twice.
         const present = await readFile(target, "utf8").catch(() => "");
-        if (!present.includes(bundle)) await appendFile(target, `${bundle}\n`);
+        // A machine-shaped text says so in the file's header, in one line (criterion 6b, the
+        // steward, #1667 14:26 UTC 12-31); a readable one carries nothing.
+        const shaped = machineShapedLine(textShape(bundle));
+        if (!present.includes(bundle))
+          await appendFile(target, `${shaped !== undefined ? `// ${shaped}\n` : ""}${bundle}\n`);
         // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
         // file first, so adding a few lines after the tool wrote the bundle cost a read of the
         // whole bundle and an edit turn. Written once, as the bundle is.
