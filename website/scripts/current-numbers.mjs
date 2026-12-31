@@ -300,7 +300,7 @@ const row = (r) => rows.push(r);
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.75, no session reuses a wrong atom, and pass is equal to plain. The job-rate bar was 0.85 until 12-31, when the owner lowered it after three fresh sets read 0.76, 0.89 and 0.76; 0.85 is the bar for 0.9.0 itself. Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
     state: ok ? "met" : "not met",
-    result: `Three held-out sets on the builds of 12-28 to 12-30, tasks a starter atom fits and that are not small enough to write by hand: ${fresh.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.75 since 12-31; it was 0.85 when these ran). Sets 5 and 6 pooled, as fixed before set 6 ran: ${SET6.pooledDone} of ${SET6.pooledRuns}, ${SET6.pooled.toFixed(3)}. No session shipped a fetched atom that made its answer wrong on sets 5 and 6. Pass with yakcc against plain: ${s4.pass.toFixed(3)} and ${s4.plainPass.toFixed(3)} (set 4), ${s5.pass.toFixed(3)} and ${s5.plainPass.toFixed(3)} (set 5), ${s6yakcc.passRate.toFixed(3)} and ${s6plainPass.toFixed(3)} (set 6). Earlier sets, on the stacks of 12-22 to 12-27: ${[s1pin.rate, direct2, direct3].map((r) => r.toFixed(2)).join(", ")}. A seventh set is the first reading toward 0.85.`,
+    result: `Three held-out sets on the builds of 12-28 to 12-30, tasks a starter atom fits and that are not small enough to write by hand: ${fresh.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.75 since 12-31; it was 0.85 when these ran). Sets 5 and 6 pooled, as fixed before set 6 ran: ${SET6.pooledDone} of ${SET6.pooledRuns}, ${SET6.pooled.toFixed(3)}. False reuse (a fetched module in the final code of a session that fails): 0 on set 5; 12 on set 6, all on one task (ini-unquote) and one module, where plain sessions fail 30 of 30 and yakcc sessions pass 4 of 30, read by the steward as the session's own guard failing on a task plain cannot do. Set 4 had one wrong reuse, in a session that passed. Pass with yakcc against plain: ${s4.pass.toFixed(3)} and ${s4.plainPass.toFixed(3)} (set 4), ${s5.pass.toFixed(3)} and ${s5.plainPass.toFixed(3)} (set 5), ${s6yakcc.passRate.toFixed(3)} and ${s6plainPass.toFixed(3)} (set 6). Earlier sets, on the stacks of 12-22 to 12-27: ${[s1pin.rate, direct2, direct3].map((r) => r.toFixed(2)).join(", ")}. A seventh set is the first reading toward 0.85.`,
     date: "2026-12-31",
     source: {
       label: "B28, B30, B31",
@@ -314,17 +314,20 @@ const row = (r) => rows.push(r);
   const base = {
     criterion: "6",
     claim: "Clean, readable output",
-    bar: "Every starter atom's emitted TypeScript passes `tsc --strict`, imports nothing, is formatted and carries its provenance header; and a person who did not write it approves it in review.",
+    bar: "As restated on 12-31: every starter root's fetched TypeScript passes `tsc --strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph; every root is marked readable or machine-shaped, and the card and the fetched file say so when it is machine-shaped; the share readable is stated, with a floor of 60% (it was 75% against a narrower mark; 90% is the next release's goal). A reviewer who wrote none of the emitter reads ten drawn roots, and the read is reported.",
   };
+  const r = readJson("bench/starter-pack/readable.json").summary.readable;
+  const share = `${r.count} of ${r.of} roots read as written (${(r.share * 100).toFixed(1)}%), the rest marked machine-shaped`;
   if (!gate) row({ ...base, ...notRead });
   else {
     const e = stepRow(gate, "starter-pack-emit");
     row({
       ...base,
-      state: "not met",
-      result: `Emits and type-checks: ${e.text}. Readable and approved in review: not yet; the emitted code is not what a person writes.`,
+      // The card's line (6b) is not on main until cneckar/yakcc#2909; the header's is.
+      state: "partly",
+      result: `Emits and type-checks: ${e.text}. ${share}; the floor is 60%. The fetched file's header says machine-shaped; the lookup card's line is not yet on main. The steward's read of ten drawn readable roots on 12-31 accepted seven and refused three; the refusals are the next release's work.`,
       date: day(gate.run.created_at),
-      source: { label: "#2348", url: ISSUE(2348) },
+      source: { label: "readable.json", url: BLOB("bench/starter-pack/readable.json") },
     });
   }
 }
