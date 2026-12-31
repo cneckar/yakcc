@@ -108,8 +108,9 @@ fi
 # current, readable-version.test.ts keeps READABLE_VERSION current). When any of them differs from
 # main's, the description has the line
 #   Readable key changes
-# and the pull request merges before 20:00 UTC or after the 03:00 nightly, never between: from the
-# merge until the next pin, no pinned root's text is served.
+# and the pull request merges when it is green; whoever merges it opens the pin's pull request once
+# starter-seed has published that commit's seed: from the merge until the pin, no pinned root's
+# text is served.
 readable_key_inputs() {
   git show "$1:packages/duc/src/readable-version.ts" 2>/dev/null | grep -o 'READABLE_VERSION = "[0-9a-f]*"' || true
   git show "$1:packages/duc/src/store.ts" 2>/dev/null | grep -o 'LIFTER_VERSION = [0-9]*' || true
@@ -124,8 +125,8 @@ if [ "$(readable_key_inputs origin/main | sha256sum)" != "$(readable_key_inputs 
     diff <(readable_key_inputs origin/main) <(readable_key_inputs HEAD) | grep '^[<>]' | head -8 | sed 's/^/  /' >&2
     echo "The pull request's description says so on a line of its own:" >&2
     echo "  Readable key changes" >&2
-    echo "and it merges before 20:00 UTC or after the 03:00 nightly, never between (#1667 12-26 22:40)." >&2
+    echo "It merges when green; the pin follows as soon as starter-seed publishes (#1667 12-31)." >&2
     exit 1
   fi
-  echo "OK — the description says the readable key changes; it merges before 20:00 UTC or after the nightly."
+  echo "OK — the description says the readable key changes; the pin follows its merge."
 fi
