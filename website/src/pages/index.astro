@@ -55,7 +55,7 @@ import SiteNav from "../components/SiteNav.astro";
            This is the dogfood gate: every JS byte on this page originates as a yakcc atom. -->
       <div class="install-block">
         <div class="install-row">
-          <pre><code id="install-cmd">npm install -g @yakcc/cli</code></pre>
+          <pre><code id="install-cmd">npx @yakcc/cli init</code></pre>
           <button
             class="copy-btn"
             id="copy-install-btn"
@@ -180,27 +180,28 @@ import SiteNav from "../components/SiteNav.astro";
               fetch, compose and submit atoms, at function and module scale.
             </li>
             <li>
-              <strong>Native executables.</strong> A TypeScript program
-              builds through LLVM and a standard linker, and its output
-              matches Node's on four Linux architectures.
+              <strong>The editor hooks.</strong> In Claude Code, each request
+              is shown the atoms that fit it, and a write of generic code is
+              held until the agent has looked. Cursor and Windsurf are set
+              up but not yet run inside those agents.
             </li>
             <li>
               <strong>Runs offline.</strong> In airgapped mode the pipeline
               makes zero outbound connections.
             </li>
             <li>
-              <strong>Cheaper on a small model.</strong> On 42 tasks, a small
-              model that searches the library passes 93% at about a third of
-              the cost per correct answer of the same model writing from
-              scratch (74%).
+              <strong>Right more often, never wrong by reuse.</strong> On two
+              sets of tasks written after the build was frozen, a small model
+              with yakcc passed 1,053 of 1,080 sessions and the same model
+              without it 1,039. No session shipped a fetched atom that made
+              its answer wrong.
             </li>
             <li>
-              <strong>Matches a frontier model at 1–4% of the cost.</strong>
-              On the 12 tasks a small model cannot write, the small model made
-              to search the library first passes 93%. Opus writing from
-              scratch also passes 93%, at 74 times the cost per correct answer.
-              Left to decide for itself when to search, the small model
-              passes only 75%.
+              <strong>Every atom checked against its original.</strong> Each
+              of the 205 atoms a new project starts with answers as its
+              published package does on 200 generated calls, type-checks
+              under <code>tsc --strict</code> and imports nothing. Checked
+              nightly.
             </li>
           </ul>
         </div>
@@ -217,9 +218,16 @@ import SiteNav from "../components/SiteNav.astro";
               Backends exist; not yet in the command line.
             </li>
             <li>
-              <strong>The editor hook.</strong> It records what an agent does
-              but does not yet act on it. Reuse relies on the agent's tools
-              and prompt.
+              <strong>Reuse without being told.</strong> Where a starter atom
+              fits the task, a small model reuses it unprompted in 76% to 89%
+              of sessions on three fresh task sets, against a bar of 85%. On
+              small tasks a session with yakcc costs 1.3 to 1.6 times one
+              without.
+            </li>
+            <li>
+              <strong>Native executables.</strong> A TypeScript program
+              builds through LLVM and a standard linker on Linux;
+              experimental, and not part of the next release.
             </li>
             <li>
               <strong>Smaller code and smaller attack surface.</strong>
