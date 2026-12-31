@@ -2146,6 +2146,24 @@ describe("valuesWrittenIn (#2348, format-duration's parseMs)", () => {
     expect(out).toContain("hours: Math.trunc(ms / 3600000) % 24");
   });
 
+  it("where one value's move is refused, writes the others in one at a time (react-native-uuid's md5)", () => {
+    // `$v40` read before the store to the same element: written into its use after the store it
+    // would read the stored value, so the function taken whole does not lift back.
+    const stored40 = emitted
+      .replace(
+        "function parseMs(ms) {",
+        "function parseMs(ms, xs) {\n  const $v40 = xs[0];\n  xs[0] = 1;",
+      )
+      .replace("ms: $v12 });", "ms: $v12, first: $v40 });");
+    const m = { inputs: [{ k: "unknown" } as const, { k: "unknown" } as const] };
+    const s = [{ name: "parseMs", graph: byMeaning(liftAtom(stored40), m), meaning: m }];
+    const out = valuesWrittenIn(stored40, s);
+    expect(() => liftBack(out, s)).not.toThrow();
+    expect(out).toContain("const $v40 = xs[0];");
+    expect(out).toContain("hours: Math.trunc(ms / 3600000) % 24");
+    expect(out).toContain("seconds: Math.trunc(ms / 1000) % 60");
+  });
+
   it("writes nothing for a function with no contract, or where the result does not lift back", () => {
     expect(valuesWrittenIn(emitted, [{ name: "parseMs", graph: liftAtom(emitted) }])).toBe(emitted);
     const called = emitted.replace(
