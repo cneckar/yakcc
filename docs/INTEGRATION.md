@@ -186,6 +186,19 @@ the same payload, where the embedding model has time to load:
    when on, carries hashes and counts, not code). Gate step `hook-contribute`.
 4. Appends one telemetry record.
 
+At the session's end (`hook-end`, the SessionEnd hook), in a `global` project that `init` set up,
+each function the session wrote after a lookup it took no module from (the lookup answered `none`,
+or showed candidates and none was fetched) is stored as an atom and sent to the commons with its
+`written_instead_of` links, one to each candidate that lookup showed (DEC-REGISTRY-WRITTEN-INSTEAD-
+OF-001). A link is `verified` where both functions were run on the lookup's own examples and
+answered differently, `unverified` otherwise, with why. A fetch, or the next lookup, closes the
+window; nothing else the session wrote is sent, whatever `hook.contribute` says. It runs in a
+detached `hook-end --contribute`, so the session's end does not wait, and records only counts
+(`contributed`). `local` and `airgapped` projects send nothing. The links ride in the atom's
+`POST /v1/blocks/submit` as an optional `writtenInsteadOf` field, which the commons stores as
+`unverified` until it runs both itself; a commons that refuses the field is sent the atom without
+it. Gate step `session-end-contribute`.
+
 ### Enforcement layers
 
 The hook library (`@yakcc/hooks-base`) checks each interaction against five layers that catch an

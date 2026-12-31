@@ -141,6 +141,7 @@ defined by one registry, `EVENT_KINDS` in `@yakcc/contracts`, sent in envelope v
   (`yakcc hook-end`, installed as the SessionEnd hook: writes, writes and lines under a NONE,
   assistant turns, and `fetched`, the yakcc calls that handed a module or an atom over; a session
   that fetched nothing says 0).
+- **`contributed`, at the end of a `global` project's session**: how many writes made after a lookup the session took no module from were stored, linked and sent with their `writtenInsteadOf` links (`writes`, `atoms`, `links`, `verified`, `sent`, `failed`); counts only, never a name, a path or code ([INTEGRATION.md](INTEGRATION.md), gate step `session-end-contribute`).
 - **`kept`, at the end of the session** (#2031): one for each module `yakcc_get_module` handed over.
   The server notes each in the project's `.yakcc/fetched.jsonl` (the file it wrote, the name it
   defines, the text's first line, length and SHA-256; not the text). `yakcc hook-end` settles each:
