@@ -2285,3 +2285,63 @@ describe("a return inside a loop, written back from its loop's flags (#2348, loo
     for (const c of [true, false]) expect(run(out, [c, 1])).toEqual(run(t, [c, 1]));
   });
 });
+
+describe("an if with an empty then-arm, written on its negated test (#2348, empty blocks)", () => {
+  it("`if (c) {} else { B }` is `if (!c) { B }`, and computes the same", () => {
+    const t = [
+      "export function f(a, n, out) {",
+      "  for (const x of a) {",
+      "    if (x >= n) {",
+      "    } else {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).not.toMatch(/\{\s*\}/);
+    expect(out).toContain("if (!(x >= n)) {");
+    expect(run(out, [[1, 5, 2, 9], 3, []])).toEqual(run(t, [[1, 5, 2, 9], 3, []]));
+  });
+
+  it("`if (!x) {} else { B }` is `if (x) { B }`", () => {
+    const t = [
+      "export function f(a, s, out) {",
+      "  for (const x of a) {",
+      "    if (!s.has(x)) {",
+      "    } else {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("if (s.has(x)) {");
+    expect(out).not.toMatch(/\{\s*\}/);
+    expect(run(out, [[1, 2, 3], new Set([2]), []])).toEqual(run(t, [[1, 2, 3], new Set([2]), []]));
+  });
+
+  it("an empty arm in front of an `else if` stays, and computes the same", () => {
+    const t = [
+      "export function f(a, out) {",
+      "  for (const x of a) {",
+      "    if (x === 0) {",
+      "    } else if (x > 0) {",
+      "      out.push(x);",
+      "    }",
+      "    out.push(-x);",
+      "  }",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(run(out, [[0, 1, -1, 2], []])).toEqual(run(t, [[0, 1, -1, 2], []]));
+  });
+});

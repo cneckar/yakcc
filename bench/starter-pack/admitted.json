@@ -1780,7 +1780,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "81e78f03fa05fa3915cad3b382e4307ff21ffe53117fd8925b3b8f13854b9239",
+        "sha256": "a244325cc16c518e2cefc067f7397547600aba4a5424b62b60154642f9987238",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -4740,7 +4740,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "5342db255c3b7c899133c839db7797b511939b9b0c60cd1957ab38283940c511",
+        "sha256": "3691365873776c19be5ac789dfb05f6e17f779d67e4b5c9045f45c794f7643c2",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64",
@@ -4775,7 +4775,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "3df3400428c85105ac94e47779e9204044156476fc3d6e838344e4ee38a93a65",
+        "sha256": "3a26c750e69aee6ce6f47aac5e51fc5ae59c9a9d1d10f01cca8a0a42119ab3b7",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",

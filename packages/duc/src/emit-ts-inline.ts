@@ -761,6 +761,7 @@ export function inlineSingleUse(
   postfixLeft.left = POSTFIX_LIFTS;
   reassignedLeft.left = REASSIGNED_LIFTS;
   negatedLeft.left = NEGATED_LIFTS;
+  emptyLeft.left = EMPTY_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -839,6 +840,9 @@ const reassignedLeft = { left: REASSIGNED_LIFTS };
  */
 const NEGATED_LIFTS = 200_000;
 const negatedLeft = { left: NEGATED_LIFTS };
+/** emptyThenArms' own allowance, as doubleNegatedTests'. */
+const EMPTY_LIFTS = 200_000;
+const emptyLeft = { left: EMPTY_LIFTS };
 
 /** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
 let sourceNames = new Map<string, Readonly<Record<string, string>>>();
@@ -851,6 +855,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   elementUpdates,
   postfixUpdates,
   doubleNegatedTests,
+  emptyThenArms,
   cellLets,
   valueRuns,
   usesMovedUp,
@@ -1024,29 +1029,31 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   return p(namesReassigned)(
-    p(doubleNegatedTests)(
-      p(elseIfChains)(
-        r(true)(
-          p(valueRuns)(
-            p(usesMovedUp)(
-              p(doWhiles)(
-                p(selfAssignments)(
-                  p(joinCopies)(
-                    p(exhaustiveSwitches)(
-                      joins(
-                        r(true)(
-                          p(negatedBranches)(
-                            earlyJoins(
-                              p(elseIfChains)(
-                                p(literalJoins)(
-                                  p(armStarts)(
-                                    p(onceBindings)(
-                                      p(keyNamedFunctions)(
-                                        p(moduleBindings)(
-                                          p(liftedMoves)(
-                                            r(true)(
-                                              p(destructurings)(
-                                                r(true)(r()(p(nullishForms)(once))),
+    p(emptyThenArms)(
+      p(doubleNegatedTests)(
+        p(elseIfChains)(
+          r(true)(
+            p(valueRuns)(
+              p(usesMovedUp)(
+                p(doWhiles)(
+                  p(selfAssignments)(
+                    p(joinCopies)(
+                      p(exhaustiveSwitches)(
+                        joins(
+                          r(true)(
+                            p(negatedBranches)(
+                              earlyJoins(
+                                p(elseIfChains)(
+                                  p(literalJoins)(
+                                    p(armStarts)(
+                                      p(onceBindings)(
+                                        p(keyNamedFunctions)(
+                                          p(moduleBindings)(
+                                            p(liftedMoves)(
+                                              r(true)(
+                                                p(destructurings)(
+                                                  r(true)(r()(p(nullishForms)(once))),
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -2608,6 +2615,68 @@ function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined 
  * the function lifts to the same graph with N undone, two negations fewer each (keptByLift); a `!!x`
  * read as a value is not a test and stays.
  */
+/**
+ * An `if` whose then-arm is empty and whose `else` is a block, written on the negated test with the
+ * `else` as its arm: `if (c) {} else { B }` is `if (!c) { B }`, and `if (!x) {} else { B }` is
+ * `if (x) { B }` (#2348, empty blocks). With N undone (DEC-EMIT-NEGATED-BRANCH-001) a branch on a
+ * fresh negation is the branch with its arms swapped, one negation undone, so each test written on
+ * a negation is held to exactly one more undone, and each written on what a negation negates to
+ * exactly one fewer. Its own allowance, as doubleNegatedTests'.
+ */
+function emptyThenArms(project: Project, code: string): string {
+  const was = own;
+  own = emptyLeft;
+  try {
+    return emptyThenArmsIn(project, emptyThenArmsIn(project, code, false), true);
+  } finally {
+    own = was;
+  }
+}
+
+function emptyThenArmsIn(project: Project, code: string, onNegation: boolean): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const st of file.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+    const then = st.getThenStatement();
+    const els = st.getElseStatement();
+    if (!Node.isBlock(then) || then.getStatements().length > 0) continue;
+    if (els === undefined || !Node.isBlock(els) || els.getStatements().length === 0) continue;
+    // A comment in the empty arm is the source's: it stays where it is.
+    if (then.getText().replace(/\s/g, "") !== "{}") continue;
+    const test = bare(st.getExpression());
+    const operand =
+      Node.isPrefixUnaryExpression(test) &&
+      test.getOperatorToken() === ts.SyntaxKind.ExclamationToken
+        ? test.getOperand()
+        : undefined;
+    if ((operand !== undefined) !== onNegation) continue;
+    const fn = enclosingFunction(st);
+    if (fn === file || functionAtom(fn, "") === undefined) continue;
+    const cond =
+      operand !== undefined
+        ? bare(operand).getText()
+        : Node.isIdentifier(test) ||
+            Node.isCallExpression(test) ||
+            Node.isPropertyAccessExpression(test) ||
+            Node.isElementAccessExpression(test)
+          ? `!${test.getText()}`
+          : `!(${test.getText()})`;
+    byFn.set(fn, [
+      ...(byFn.get(fn) ?? []),
+      {
+        key: String(st.getStart()),
+        edits: [{ pos: st.getStart(), end: st.getEnd(), text: `if (${cond}) ${els.getText()}` }],
+      },
+    ]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(
+    code,
+    0,
+    keptByLift(code, file, byFn, new Set(), NEGATIONS_COUNTED, onNegation ? -1 : 1),
+  );
+}
+
 function doubleNegatedTests(project: Project, code: string): string {
   const was = own;
   own = negatedLeft;
