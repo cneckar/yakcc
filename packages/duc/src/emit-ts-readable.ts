@@ -192,8 +192,10 @@ function readableCode(
   try {
     const typed = readableChecked(text, path, [...free, ...agree], strict, withTypes, typedReport);
     // Both texts lift back; the typed one is taken only where it writes no more code lines
-    // (email-validator's editDistance keeps a `let` copy under the typed check).
-    if (codeLines(typed) > codeLines(base)) {
+    // (email-validator's editDistance keeps a `let` copy under the typed check), and no more of
+    // the emitter's names (@qixian.cs/path-to-regexp's parse: a `const key` written inside a loop
+    // took the source's name from the `let key` around it, 75 to 81).
+    if (codeLines(typed) > codeLines(base) || emitterNames(typed) > emitterNames(base)) {
       said(baseReport);
       return base;
     }
@@ -204,6 +206,11 @@ function readableCode(
     said(baseReport);
     return base;
   }
+}
+
+/** How many of the emitter's names (`$v3`, `$n1_v2`, `$v4$`) a text has, each counted once. */
+function emitterNames(text: string): number {
+  return new Set(text.match(/\$(?:n\d+_)*v\d+\$?/g) ?? []).size;
 }
 
 /** Lines that are neither blank nor only a comment. */
