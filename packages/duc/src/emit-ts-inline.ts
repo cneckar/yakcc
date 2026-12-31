@@ -2623,7 +2623,7 @@ function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined 
  * a negation is held to exactly one more undone, and each written on what a negation negates to
  * exactly one fewer. Its own allowance, as doubleNegatedTests'.
  */
-function emptyThenArms(project: Project, code: string): string {
+export function emptyThenArms(project: Project, code: string): string {
   const was = own;
   own = emptyLeft;
   try {
