@@ -2977,8 +2977,9 @@ was merged in:
 
 Measured on the 47 roots whose text moves; the other 205 emit the same bytes:
 - 3 roots move to readable: magic-bytes' `merge`, @qixian.cs/path-to-regexp's `tokensToRegexp`
-  and slugify-pl's `slugify`, **met**; none moves the other way. The pack reads 198 of 252
-  readable (78.6%), from 195;
+  and slugify-pl's `slugify`, **met**; none moves the other way. On the mark of 14:26 the pack reads
+  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), 162 (64.3%), from
+  159;
 - `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 47 locks move and none is refused (no graph or contract moves);
