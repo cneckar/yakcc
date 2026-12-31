@@ -3016,9 +3016,10 @@ was merged in:
 Measured on the 47 roots whose text moves; the other 205 emit the same bytes:
 - 3 roots move to readable: magic-bytes' `merge`, @qixian.cs/path-to-regexp's `tokensToRegexp`
   and slugify-pl's `slugify`, **met**; none moves the other way. On the mark of 14:26 the pack reads
-  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), 162 (64.3%), from
-  159;
-- `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978;
+  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), with cneckar/yakcc#2912
+  merged in, 163 (64.7%), from 160;
+- `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978 (with
+  cneckar/yakcc#2912: 1,982 to 1,792, the same 47 roots moving);
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 47 locks move and none is refused (no graph or contract moves);
 - the admission check passes on the 20 packages of the 47 roots: 120 of 120 pinned roots admitted
