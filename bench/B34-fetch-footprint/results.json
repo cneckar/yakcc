@@ -1,0 +1,6210 @@
+{
+  "meta": {
+    "pin": "starter-pack-2026-12-31-8037506a9653",
+    "commit": "a9f63013e6f164b761b3aabe376e35f008a8b40f",
+    "date": "2026-12-31"
+  },
+  "summary": {
+    "roots": 252,
+    "measured": 252,
+    "notMeasured": [],
+    "bars": {
+      "importsZero": {
+        "met": true,
+        "misses": []
+      },
+      "fetchBelowInstall": {
+        "met": true,
+        "misses": []
+      }
+    },
+    "fetch": {
+      "bytes": 938,
+      "lines": 29,
+      "functions": 2
+    },
+    "install": {
+      "bytes": 88366,
+      "files": 25,
+      "packages": {
+        "median": 1,
+        "max": 6
+      },
+      "fetchOverInstallBytes": 0.0136
+    },
+    "alone": {
+      "measured": 252,
+      "notMeasured": [],
+      "fetchOverAlone": {
+        "bytes": {
+          "median": 0.66,
+          "worst": [
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializePort",
+              "fetch": 1357,
+              "alone": 211,
+              "ratio": 6.43
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeProtocol",
+              "fetch": 1365,
+              "alone": 223,
+              "ratio": 6.12
+            },
+            {
+              "root": "exponential-backoff@3.1.3/src/options.ts#getSanitizedOptions",
+              "fetch": 2260,
+              "alone": 489,
+              "ratio": 4.62
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeSearch",
+              "fetch": 1678,
+              "alone": 518,
+              "ratio": 3.24
+            },
+            {
+              "root": "glob-to-regex.js@1.3.1/lib/index.js#toRegex",
+              "fetch": 36303,
+              "alone": 15021,
+              "ratio": 2.42
+            }
+          ]
+        },
+        "lines": {
+          "median": 0.63,
+          "worst": [
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeProtocol",
+              "fetch": 33,
+              "alone": 7,
+              "ratio": 4.71
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializePort",
+              "fetch": 33,
+              "alone": 7,
+              "ratio": 4.71
+            },
+            {
+              "root": "exponential-backoff@3.1.3/src/options.ts#getSanitizedOptions",
+              "fetch": 60,
+              "alone": 20,
+              "ratio": 3
+            },
+            {
+              "root": "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+              "fetch": 367,
+              "alone": 133,
+              "ratio": 2.76
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeSearch",
+              "fetch": 45,
+              "alone": 17,
+              "ratio": 2.65
+            }
+          ]
+        },
+        "functions": {
+          "median": 0.66,
+          "worst": [
+            {
+              "root": "@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#m",
+              "fetch": 2,
+              "alone": 1,
+              "ratio": 2
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/match/program.ts#decodePercentChunk",
+              "fetch": 2,
+              "alone": 1,
+              "ratio": 2
+            },
+            {
+              "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#uniqueNodes",
+              "fetch": 2,
+              "alone": 1,
+              "ratio": 2
+            },
+            {
+              "root": "@remix-run/route-pattern@1.1.0/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
+              "fetch": 3,
+              "alone": 2,
+              "ratio": 1.5
+            },
+            {
+              "root": "uuid@14.0.3/dist-node/v6ToV1.js#v6ToV1",
+              "fetch": 7,
+              "alone": 5,
+              "ratio": 1.4
+            }
+          ]
+        }
+      },
+      "fetchBigger": {
+        "bytes": 86
+      },
+      "byFormat": {
+        "esm": {
+          "roots": 125,
+          "fetchOverAloneBytes": 1.13
+        },
+        "cjs": {
+          "roots": 127,
+          "fetchOverAloneBytes": 0.17
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#stripPlusTag",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 143,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 28568,
+        "lines": 2054,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6538,
+        "lines": 52,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 28582,
+        "lines": 2054,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 305,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 28567,
+        "lines": 2054,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@ubuligan/email-validator@1.0.1/dist/index.js#isEmail",
+      "package": "@ubuligan/email-validator@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 292,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 4792,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2108,
+        "lines": 45,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/v35.js#stringToBytes",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 462,
+        "lines": 20,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 303,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/utils.js#stringToBytes",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 745,
+        "lines": 35,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3411,
+        "lines": 79,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/v6ToV1.js#v6ToV1",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2976,
+        "lines": 56,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 8690,
+        "lines": 189,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/stringify.js#unsafeStringify",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 824,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6351,
+        "lines": 131,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6Bytes",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 423,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 8796,
+        "lines": 191,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/v1ToV6.js#v1ToV6",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2968,
+        "lines": 55,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 8776,
+        "lines": 191,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/sha1.js#sha1",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3002,
+        "lines": 90,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4052,
+        "lines": 115,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/md5.js#md5",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2997,
+        "lines": 95,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4645,
+        "lines": 179,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/unparse.js#unparse",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 921,
+        "lines": 17,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6829,
+        "lines": 143,
+        "functions": 17,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/helpers.js#escapeHtml",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 176,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3085,
+        "lines": 71,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/helpers.js#spanAllZeroes",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 286,
+        "lines": 6,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3095,
+        "lines": 71,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/helpers.js#spanAll",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 535,
+        "lines": 12,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3070,
+        "lines": 71,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/helpers.js#spanLeadingZeroes",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 470,
+        "lines": 12,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3110,
+        "lines": 71,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/helpers.js#simpleGroup",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 615,
+        "lines": 15,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3086,
+        "lines": 71,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/common.js#numberToPaddedHex",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 109,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6121,
+        "lines": 152,
+        "functions": 19,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/regular-expressions.js#groupPossibilities",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 113,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9541,
+        "lines": 215,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/regular-expressions.js#padGroup",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 148,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9501,
+        "lines": 215,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ip-address@10.7.7/dist/v6/regular-expressions.js#simpleRegularExpression",
+      "package": "ip-address@10.7.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 2186,
+        "lines": 73,
+        "functions": 12,
+        "imports": 0
+      },
+      "install": {
+        "files": 31,
+        "bytes": 370507,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9558,
+        "lines": 215,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "compare-versions@6.1.1/lib/umd/index.js#validate",
+      "package": "compare-versions@6.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 314,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 30,
+        "bytes": 55888,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6719,
+        "lines": 157,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "compare-versions@6.1.1/lib/umd/index.js#validateStrict",
+      "package": "compare-versions@6.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 312,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 30,
+        "bytes": 55888,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6743,
+        "lines": 157,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@suchipi/femver@1.0.0/index.js#isValid",
+      "package": "@suchipi/femver@1.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 96,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 7692,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4132,
+        "lines": 118,
+        "functions": 14,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@suchipi/femver@1.0.0/index.js#parse",
+      "package": "@suchipi/femver@1.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 468,
+        "lines": 14,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 7692,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4131,
+        "lines": 118,
+        "functions": 14,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getUtcTime",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 527,
+        "lines": 18,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 492,
+        "lines": 13,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getWallTimeAtOffset",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 449,
+        "lines": 13,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 423,
+        "lines": 15,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getWallTime",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 1227,
+        "lines": 31,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 814,
+        "lines": 24,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getDaysInMonth",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 171,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 260,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getWeekday",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 177,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 254,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-schedule@8.0.1/dist/utils.js#getDaysBetweenWeekdays",
+      "package": "cron-schedule@8.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 195,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 126214,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 272,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@sizucen/slugify@1.0.7/dist/slugify.js#slugify",
+      "package": "@sizucen/slugify@1.0.7",
+      "fetch": {
+        "files": 1,
+        "bytes": 5981,
+        "lines": 40,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 5,
+        "bytes": 10077,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 10541,
+        "lines": 77,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@hiseven/demo@0.1.2/lib/index.js#slugify",
+      "package": "@hiseven/demo@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 192,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 7098,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 265,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@hiseven/demo@0.1.2/lib/index.js#wordCount",
+      "package": "@hiseven/demo@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 285,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 7098,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 310,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@hiseven/demo@0.1.2/lib/index.js#truncate",
+      "package": "@hiseven/demo@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 391,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 7098,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 453,
+        "lines": 15,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@justrelate/slugify@1.0.1/dist/index.cjs#slugify",
+      "package": "@justrelate/slugify@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 1759,
+        "lines": 44,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 10838,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3942,
+        "lines": 101,
+        "functions": 12,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@fast-csv/parse@6.2.3/build/src/parsePreview.js#formatParsePreview",
+      "package": "@fast-csv/parse@6.2.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 405,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 57,
+        "bytes": 91164,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2321,
+        "lines": 50,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@fast-csv/format@6.2.3/build/src/formatter/escapeFormulas.js#prefixFieldIfFormulaInjectionRisk",
+      "package": "@fast-csv/format@6.2.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 571,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 27,
+        "bytes": 43704,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2707,
+        "lines": 65,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ini-simple-parser@1.0.1/dist/utils.js#stripComments",
+      "package": "ini-simple-parser@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 678,
+        "lines": 22,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 9758,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 606,
+        "lines": 18,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "js-ini-parser@1.6.1/dist/index.cjs#addSection",
+      "package": "js-ini-parser@1.6.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 401,
+        "lines": 19,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 24130,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 10817,
+        "lines": 283,
+        "functions": 27,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@tinyhttp/cookie@2.1.2/dist/index.js#parse",
+      "package": "@tinyhttp/cookie@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 777,
+        "lines": 28,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 16842,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 712,
+        "lines": 30,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@tinyhttp/cookie@2.1.2/dist/index.js#serialize",
+      "package": "@tinyhttp/cookie@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2216,
+        "lines": 72,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 16842,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1902,
+        "lines": 58,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@justwant/cookie@0.1.0/dist/primitive.js#serializeCookie",
+      "package": "@justwant/cookie@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 900,
+        "lines": 35,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 51,
+        "bytes": 49560,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 737,
+        "lines": 22,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@justwant/cookie@0.1.0/dist/typed.js#defineCookie",
+      "package": "@justwant/cookie@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2792,
+        "lines": 81,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 51,
+        "bytes": 49560,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1499,
+        "lines": 49,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@justwant/cookie@0.1.0/dist/typed.js#setCookie",
+      "package": "@justwant/cookie@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1043,
+        "lines": 39,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 51,
+        "bytes": 49560,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 906,
+        "lines": 27,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@justwant/cookie@0.1.0/dist/typed.js#deleteCookie",
+      "package": "@justwant/cookie@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1071,
+        "lines": 39,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 51,
+        "bytes": 49560,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 920,
+        "lines": 27,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cookie-es@3.1.1/dist/index.mjs#splitSetCookieString",
+      "package": "cookie-es@3.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 2216,
+        "lines": 74,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 29136,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1519,
+        "lines": 45,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pretty-ms@10.0.0/index.js#prettyMilliseconds",
+      "package": "pretty-ms@10.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 13321,
+        "lines": 367,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 24905,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 5976,
+        "lines": 133,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@lukeed/ms@2.0.2/dist/index.js#format",
+      "package": "@lukeed/ms@2.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 937,
+        "lines": 37,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 9785,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3104,
+        "lines": 71,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "iso8601-duration@2.2.0/lib/index.js#parse",
+      "package": "iso8601-duration@2.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1761,
+        "lines": 48,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 12276,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 5393,
+        "lines": 134,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "bytes@3.1.2/index.js#bytes",
+      "package": "bytes@3.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 3106,
+        "lines": 96,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 12664,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4348,
+        "lines": 131,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "bytes@3.1.2/index.js#format",
+      "package": "bytes@3.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2176,
+        "lines": 62,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 12664,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4353,
+        "lines": 131,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "bytes@3.1.2/index.js#parse",
+      "package": "bytes@3.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 705,
+        "lines": 23,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 12664,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4349,
+        "lines": 131,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "magic-bytes.js@1.14.2/dist/index.js#filetypename",
+      "package": "magic-bytes.js@1.14.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 34210,
+        "lines": 970,
+        "functions": 23,
+        "imports": 0
+      },
+      "install": {
+        "files": 22,
+        "bytes": 77959,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 40575,
+        "lines": 1482,
+        "functions": 39,
+        "imports": 0
+      }
+    },
+    {
+      "root": "magic-bytes.js@1.14.2/dist/model/toHex.js#toHex",
+      "package": "magic-bytes.js@1.14.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 208,
+        "lines": 6,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 22,
+        "bytes": 77959,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2061,
+        "lines": 46,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "magic-bytes.js@1.14.2/dist/model/tree.js#createNode",
+      "package": "magic-bytes.js@1.14.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 380,
+        "lines": 16,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 22,
+        "bytes": 77959,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3626,
+        "lines": 96,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "magic-bytes.js@1.14.2/dist/model/tree.js#createComplexNode",
+      "package": "magic-bytes.js@1.14.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2153,
+        "lines": 67,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 22,
+        "bytes": 77959,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3654,
+        "lines": 96,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@tkh44/bytes@1.0.1/dist/index.js#parse",
+      "package": "@tkh44/bytes@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 773,
+        "lines": 33,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 9722,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3387,
+        "lines": 80,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@tkh44/bytes@1.0.1/dist/index.js#format",
+      "package": "@tkh44/bytes@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 948,
+        "lines": 34,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 9722,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3390,
+        "lines": 80,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@allex/crc32@1.0.4/lib/crc32.js#hex",
+      "package": "@allex/crc32@1.0.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 1408,
+        "lines": 51,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 7278,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3198,
+        "lines": 83,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@allex/crc32@1.0.4/lib/crc32.js#crc32",
+      "package": "@allex/crc32@1.0.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 1613,
+        "lines": 59,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 7278,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3205,
+        "lines": 83,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64",
+      "package": "fnv1a-64@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 723,
+        "lines": 36,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 13693,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 812,
+        "lines": 37,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64BigInt",
+      "package": "fnv1a-64@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 842,
+        "lines": 37,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 13693,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 932,
+        "lines": 41,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Hex",
+      "package": "fnv1a-64@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 1183,
+        "lines": 42,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 13693,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1098,
+        "lines": 41,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "fnv1a-64@0.1.2/dist/index.mjs#fnv1a64Base36",
+      "package": "fnv1a-64@0.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 939,
+        "lines": 41,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 13693,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1006,
+        "lines": 44,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@sindresorhus/fnv1a@4.0.0/index.js#fnv1a",
+      "package": "@sindresorhus/fnv1a@4.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3956,
+        "lines": 77,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 9695,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 2571,
+        "lines": 59,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "fnv1a@1.1.1/index.js#hash",
+      "package": "fnv1a@1.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 340,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 4678,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2025,
+        "lines": 51,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "base64-url@3.0.1/dist/index.cjs#unescape",
+      "package": "base64-url@3.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 140,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 33128,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4402,
+        "lines": 111,
+        "functions": 17,
+        "imports": 0
+      }
+    },
+    {
+      "root": "base64-url@3.0.1/dist/index.cjs#escape",
+      "package": "base64-url@3.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 120,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 33128,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4392,
+        "lines": 111,
+        "functions": 17,
+        "imports": 0
+      }
+    },
+    {
+      "root": "b2a@1.1.2/lib/index.js#btoau",
+      "package": "b2a@1.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 1796,
+        "lines": 55,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 10829,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4594,
+        "lines": 121,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#computeStronglyConnectedComponents",
+      "package": "@pnpm/deps.graph-sequencer@1101.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 2658,
+        "lines": 85,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 15888,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 2348,
+        "lines": 83,
+        "functions": 6,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#reverse",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 403,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 221,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/convert/xml.js#convertChangesToXML",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1411,
+        "lines": 42,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2540,
+        "lines": 67,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/diff/line.js#tokenize",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 15248,
+        "lines": 372,
+        "functions": 21,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 12996,
+        "lines": 329,
+        "functions": 33,
+        "imports": 0
+      }
+    },
+    {
+      "root": "rfc6902@6.0.0/diff.js#isDestructive",
+      "package": "rfc6902@6.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 697,
+        "lines": 34,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 16,
+        "bytes": 127925,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 12854,
+        "lines": 355,
+        "functions": 27,
+        "imports": 0
+      }
+    },
+    {
+      "root": "rfc6902@6.0.0/diff.js#subtract",
+      "package": "rfc6902@6.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 492,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 16,
+        "bytes": 127925,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 12836,
+        "lines": 355,
+        "functions": 27,
+        "imports": 0
+      }
+    },
+    {
+      "root": "rfc6902@6.0.0/pointer.js#unescapeToken",
+      "package": "rfc6902@6.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 113,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 16,
+        "bytes": 127925,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 7369,
+        "lines": 202,
+        "functions": 21,
+        "imports": 0
+      }
+    },
+    {
+      "root": "rfc6902@6.0.0/pointer.js#escapeToken",
+      "package": "rfc6902@6.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 112,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 16,
+        "bytes": 127925,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 7361,
+        "lines": 202,
+        "functions": 21,
+        "imports": 0
+      }
+    },
+    {
+      "root": "glob-to-regex.js@1.3.1/lib/index.js#expandBraces",
+      "package": "glob-to-regex.js@1.3.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 5462,
+        "lines": 188,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 119567,
+        "packages": 2
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 15041,
+        "lines": 455,
+        "functions": 26,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@humanwhocodes/gitignore-to-minimatch@1.0.2/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
+      "package": "@humanwhocodes/gitignore-to-minimatch@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 1367,
+        "lines": 49,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 19384,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3183,
+        "lines": 78,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "path-to-regexp@9.0.1/dist/index.js#parse",
+      "package": "path-to-regexp@9.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 4663,
+        "lines": 151,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 61638,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 2702,
+        "lines": 97,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "path-to-regexp@9.0.1/dist/index.js#compile",
+      "package": "path-to-regexp@9.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 8004,
+        "lines": 251,
+        "functions": 15,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 61638,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5123,
+        "lines": 173,
+        "functions": 15,
+        "imports": 0
+      }
+    },
+    {
+      "root": "node-match-path@0.6.3/lib/cjs.js#match",
+      "package": "node-match-path@0.6.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 957,
+        "lines": 25,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 6502,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2511,
+        "lines": 55,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#parseRegExpString",
+      "package": "@textlint/regexp-string-matcher@2.0.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 311,
+        "lines": 8,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 12,
+        "bytes": 21162,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2454,
+        "lines": 57,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@textlint/regexp-string-matcher@2.0.4/lib/regexp-parse.js#isRegExpString",
+      "package": "@textlint/regexp-string-matcher@2.0.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 167,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 12,
+        "bytes": 21162,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2442,
+        "lines": 57,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "email-tld-validator@1.0.8/dist/index.cjs#validateEmail",
+      "package": "email-tld-validator@1.0.8",
+      "fetch": {
+        "files": 1,
+        "bytes": 13402,
+        "lines": 65,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 85833,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 23262,
+        "lines": 1394,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/providers/kickbox/index.cjs#kickboxStatusOf",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1761,
+        "lines": 62,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9318,
+        "lines": 224,
+        "functions": 25,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/providers/kickbox/index.cjs#kickboxRawRecord",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2091,
+        "lines": 64,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9322,
+        "lines": 224,
+        "functions": 25,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/providers/kickbox/index.cjs#backoffMs",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 363,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 9295,
+        "lines": 224,
+        "functions": 25,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#editDistance",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6941,
+        "lines": 39,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51140,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#likelyTypoMessage",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6139,
+        "lines": 15,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51161,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#verdictOfFindings",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 8976,
+        "lines": 96,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51161,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#findingReasonCode",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 8867,
+        "lines": 92,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51159,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#validateEmailAddress",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 32664,
+        "lines": 438,
+        "functions": 34,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51172,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#gatePolicy",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6852,
+        "lines": 35,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51132,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#reviewPolicy",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6899,
+        "lines": 37,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51140,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#toHex",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6181,
+        "lines": 17,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51112,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@magikmaker/email-validator@0.1.0/dist/index.cjs#findingOfStatus",
+      "package": "@magikmaker/email-validator@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9745,
+        "lines": 95,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 60,
+        "bytes": 615605,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 51152,
+        "lines": 2658,
+        "functions": 92,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/version.js#version",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 470,
+        "lines": 11,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 712,
+        "lines": 20,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/validate.js#validate",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 331,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 473,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/v7.js#updateV7State",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 754,
+        "lines": 36,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 488,
+        "lines": 21,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/stringify.js#unsafeStringify",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 764,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 766,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/v6ToV1.js#v6ToV1",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 2566,
+        "lines": 38,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 2559,
+        "lines": 40,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/parse.js#parse",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 1067,
+        "lines": 18,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 1079,
+        "lines": 21,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/v1ToV6.js#v1ToV6",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 2649,
+        "lines": 40,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 2559,
+        "lines": 40,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid@14.0.3/dist-node/v1.js#updateV1State",
+      "package": "uuid@14.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 918,
+        "lines": 43,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 71,
+        "bytes": 66259,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 613,
+        "lines": 26,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/utils.js#writeBytes",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 499,
+        "lines": 16,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3399,
+        "lines": 79,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/validate.js#validate",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 288,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2690,
+        "lines": 59,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/parse.js#parse",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1508,
+        "lines": 31,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 5982,
+        "lines": 148,
+        "functions": 14,
+        "imports": 0
+      }
+    },
+    {
+      "root": "react-native-uuid@3.0.0/dist/cjs/version.js#version",
+      "package": "react-native-uuid@3.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 441,
+        "lines": 10,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 100,
+        "bytes": 113198,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3288,
+        "lines": 76,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "uuid4@2.0.3/index.js#valid",
+      "package": "uuid4@2.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 177,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 9,
+        "bytes": 4747,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2504,
+        "lines": 59,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cidr-regex@7.1.2/dist/index.js#v4",
+      "package": "cidr-regex@7.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2979,
+        "lines": 91,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 8521,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1868,
+        "lines": 44,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cidr-regex@7.1.2/dist/index.js#v6",
+      "package": "cidr-regex@7.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2979,
+        "lines": 91,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 8521,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1868,
+        "lines": 44,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cidr-regex@7.1.2/dist/index.js#cidrRegex",
+      "package": "cidr-regex@7.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2979,
+        "lines": 91,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 8521,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 1875,
+        "lines": 44,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@chainsafe/is-ip@2.1.0/lib/parse.js#parseIPv4",
+      "package": "@chainsafe/is-ip@2.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9432,
+        "lines": 289,
+        "functions": 24,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 40975,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5482,
+        "lines": 195,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@chainsafe/is-ip@2.1.0/lib/parse.js#parseIPv4Mapped",
+      "package": "@chainsafe/is-ip@2.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9598,
+        "lines": 293,
+        "functions": 24,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 40975,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5652,
+        "lines": 199,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@chainsafe/is-ip@2.1.0/lib/parse.js#parseIPv6",
+      "package": "@chainsafe/is-ip@2.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9498,
+        "lines": 292,
+        "functions": 24,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 40975,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5548,
+        "lines": 198,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@chainsafe/is-ip@2.1.0/lib/parse.js#parseIP",
+      "package": "@chainsafe/is-ip@2.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9750,
+        "lines": 299,
+        "functions": 24,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 40975,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5778,
+        "lines": 205,
+        "functions": 23,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@asifrazartu/cron-expression-parser@0.1.0/src/cron-date.ts#expand",
+      "package": "@asifrazartu/cron-expression-parser@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 840,
+        "lines": 25,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 7740,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 911,
+        "lines": 29,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#I",
+      "package": "@visulima/string@3.1.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 337,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 750268,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 390,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@visulima/string@3.1.4/dist/packem_shared/dedent-CDXp3nZQ.js#m",
+      "package": "@visulima/string@3.1.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 460,
+        "lines": 19,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 750268,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 395,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ini-simple-parser@1.0.1/dist/utils.js#inferBoolean",
+      "package": "ini-simple-parser@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 411,
+        "lines": 15,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 9758,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 412,
+        "lines": 16,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ini-simple-parser@1.0.1/dist/utils.js#inferNull",
+      "package": "ini-simple-parser@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 326,
+        "lines": 11,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 9758,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 342,
+        "lines": 14,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ini-simple-parser@1.0.1/dist/utils.js#inferNumber",
+      "package": "ini-simple-parser@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 555,
+        "lines": 18,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 9758,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 527,
+        "lines": 18,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "ini-simple-parser@1.0.1/dist/utils.js#inferString",
+      "package": "ini-simple-parser@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 525,
+        "lines": 19,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 9758,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 511,
+        "lines": 18,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "parse-ms@5.0.0/index.js#parseMilliseconds",
+      "package": "parse-ms@5.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1841,
+        "lines": 34,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 5879,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 1722,
+        "lines": 52,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@lukeed/ms@2.0.2/dist/index.js#parse",
+      "package": "@lukeed/ms@2.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 977,
+        "lines": 36,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 9785,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3100,
+        "lines": 71,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "magic-bytes.js@1.14.2/dist/model/tree.js#merge",
+      "package": "magic-bytes.js@1.14.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 4668,
+        "lines": 137,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 22,
+        "bytes": 77959,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3606,
+        "lines": 96,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@aegenet/belt-crc32@2.5.4/dist/index.cjs#l",
+      "package": "@aegenet/belt-crc32@2.5.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 3263,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 13041,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4998,
+        "lines": 49,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@js-fns/xxhash@0.1.1/xxh64.cjs#xxh64",
+      "package": "@js-fns/xxhash@0.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 3338,
+        "lines": 105,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 45,
+        "bytes": 35463,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 4773,
+        "lines": 127,
+        "functions": 12,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@js-fns/xxhash@0.1.1/xxh32.cjs#xxh32",
+      "package": "@js-fns/xxhash@0.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 2522,
+        "lines": 79,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 45,
+        "bytes": 35463,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3988,
+        "lines": 101,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/uint64.ts#carryOut",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 141,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 358,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/uint64.ts#borrowOut",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 159,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 375,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/uint64.ts#swap32",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 150,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 377,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/uint64.ts#seedHigh",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 215,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 414,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/uint64.ts#seedLow",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 167,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 367,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/words.ts#wordsOf",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 387,
+        "lines": 13,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 426,
+        "lines": 15,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/words.ts#readWord",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 179,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 316,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/input.ts#encodeToScratch",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2422,
+        "lines": 78,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1816,
+        "lines": 46,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/input.ts#encodeOwned",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 126,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 322,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/input.ts#bytesOf",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 581,
+        "lines": 14,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 585,
+        "lines": 17,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh64-stream.ts#xxh64Update",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 11222,
+        "lines": 256,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 9488,
+        "lines": 182,
+        "functions": 6,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh64-stream.ts#xxh64Digest",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9241,
+        "lines": 199,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 7549,
+        "lines": 152,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh64-stream.ts#xxh64DigestPair",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 9309,
+        "lines": 202,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 7600,
+        "lines": 152,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh64.ts#xxh64",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 25146,
+        "lines": 630,
+        "functions": 28,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 18492,
+        "lines": 362,
+        "functions": 28,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh64.ts#xxh64Pair",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 25214,
+        "lines": 633,
+        "functions": 28,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 18543,
+        "lines": 362,
+        "functions": 28,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh32-stream.ts#xxh32Update",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3857,
+        "lines": 100,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 3557,
+        "lines": 93,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh32-stream.ts#xxh32Digest",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1905,
+        "lines": 47,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1667,
+        "lines": 44,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh32.ts#checkSeed32",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 200,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 452,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "pure-xxhash@0.1.0/src/xxh32.ts#xxh32",
+      "package": "pure-xxhash@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 8404,
+        "lines": 232,
+        "functions": 17,
+        "imports": 0
+      },
+      "install": {
+        "files": 75,
+        "bytes": 331443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 6548,
+        "lines": 163,
+        "functions": 17,
+        "imports": 0
+      }
+    },
+    {
+      "root": "exponential-backoff@3.1.3/src/jitter/no/no.jitter.ts#noJitter",
+      "package": "exponential-backoff@3.1.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 68,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 48,
+        "bytes": 55573,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 168,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "exponential-backoff@3.1.3/src/options.ts#getSanitizedOptions",
+      "package": "exponential-backoff@3.1.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 2260,
+        "lines": 60,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 48,
+        "bytes": 55573,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 489,
+        "lines": 20,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@pnpm/deps.graph-sequencer@1101.0.1/lib/index.js#graphSequencer",
+      "package": "@pnpm/deps.graph-sequencer@1101.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 9401,
+        "lines": 305,
+        "functions": 29,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 15888,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 6786,
+        "lines": 231,
+        "functions": 29,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@statewalker/backbone.core@0.4.3/src/format-modules-map.ts#formatModulesMap",
+      "package": "@statewalker/backbone.core@0.4.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 1357,
+        "lines": 40,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 36,
+        "bytes": 56632,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1279,
+        "lines": 37,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#addNode",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 810,
+        "lines": 23,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 523,
+        "lines": 22,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#removeEdge",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1060,
+        "lines": 39,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 819,
+        "lines": 33,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#filterNodes",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 987,
+        "lines": 32,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 734,
+        "lines": 24,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#getNode",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 358,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 156,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#hasNode",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 352,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 156,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#hasEdge",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 381,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 180,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#inDegree",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 362,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 166,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#outDegree",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 364,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 169,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#roots",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 549,
+        "lines": 19,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 317,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#leaves",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 553,
+        "lines": 19,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 322,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#edges",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 548,
+        "lines": 20,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 262,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#topologicalSort",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 4874,
+        "lines": 186,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 4298,
+        "lines": 143,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#topologicalGenerations",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 4881,
+        "lines": 186,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 4305,
+        "lines": 143,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#isDAG",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1438,
+        "lines": 56,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1099,
+        "lines": 39,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@orcish/dag@1.2.0/dist/index.mjs#redundantEdges",
+      "package": "@orcish/dag@1.2.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 6040,
+        "lines": 230,
+        "functions": 18,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 88366,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 5284,
+        "lines": 169,
+        "functions": 18,
+        "imports": 0
+      }
+    },
+    {
+      "root": "deep-object-diff@1.1.9/cjs/detailed.js#detailedDiff",
+      "package": "deep-object-diff@1.1.9",
+      "fetch": {
+        "files": 1,
+        "bytes": 3250,
+        "lines": 114,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 25,
+        "bytes": 23668,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6722,
+        "lines": 164,
+        "functions": 24,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/patch/create.js#formatPatch",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 17819,
+        "lines": 488,
+        "functions": 26,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 24240,
+        "lines": 613,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/patch/reverse.js#reversePatch",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 4255,
+        "lines": 106,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3621,
+        "lines": 85,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/patch/apply.js#applyPatches",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 58202,
+        "lines": 1514,
+        "functions": 42,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 29658,
+        "lines": 793,
+        "functions": 65,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/patch/line-endings.js#unixToWin",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3225,
+        "lines": 87,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3481,
+        "lines": 74,
+        "functions": 25,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/patch/line-endings.js#winToUnix",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2950,
+        "lines": 78,
+        "functions": 7,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3481,
+        "lines": 74,
+        "functions": 25,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/util/string.js#leadingWs",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1473,
+        "lines": 46,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6575,
+        "lines": 185,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff@9.0.0/libcjs/util/string.js#leadingAndTrailingWs",
+      "package": "diff@9.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1476,
+        "lines": 46,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 137,
+        "bytes": 615998,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6620,
+        "lines": 185,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "glob-to-regex.js@1.3.1/lib/index.js#toRegex",
+      "package": "glob-to-regex.js@1.3.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 36303,
+        "lines": 1109,
+        "functions": 17,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 119567,
+        "packages": 2
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 15021,
+        "lines": 455,
+        "functions": 26,
+        "imports": 0
+      }
+    },
+    {
+      "root": "node-match-path@0.6.3/lib/cjs.js#pathToRegExp",
+      "package": "node-match-path@0.6.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 368,
+        "lines": 7,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 6502,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2540,
+        "lines": 55,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@textlint/regexp-string-matcher@2.0.4/lib/regexp-string-matcher.js#createRegExp",
+      "package": "@textlint/regexp-string-matcher@2.0.4",
+      "fetch": {
+        "files": 1,
+        "bytes": 1403,
+        "lines": 35,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 12,
+        "bytes": 21162,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 5388,
+        "lines": 134,
+        "functions": 16,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#v1",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 169,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2834,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#v2",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 169,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2834,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#v3",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 169,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2834,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#v4",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 169,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2834,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#v5",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 169,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2834,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#nil",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 138,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2839,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-uuid@1.0.2/lib/is-uuid.js#anyNonNil",
+      "package": "is-uuid@1.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 180,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 19,
+        "bytes": 130476,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 2869,
+        "lines": 76,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-parser@4.2.2/modules/semver.js#isValidSemVer",
+      "package": "semver-parser@4.2.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 995,
+        "lines": 25,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 53419,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1104,
+        "lines": 27,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-parser@4.2.2/modules/semver.js#parseVersionPart",
+      "package": "semver-parser@4.2.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 973,
+        "lines": 29,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 53419,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1431,
+        "lines": 39,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-parser@4.2.2/modules/common.js#getType",
+      "package": "semver-parser@4.2.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 162,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 53419,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 220,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-parser@4.2.2/modules/common.js#isString",
+      "package": "semver-parser@4.2.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 112,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 53419,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 170,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "format-duration@4.0.0/dist/index.js#formatDuration",
+      "package": "format-duration@4.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1483,
+        "lines": 45,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 7793,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1194,
+        "lines": 39,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@theholocron/object-utils@2.0.2/dist/index.mjs#isPlainObject",
+      "package": "@theholocron/object-utils@2.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 267,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 6894,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 352,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "is-it-email@1.0.1/index.js#removeComment",
+      "package": "is-it-email@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 127,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 8753,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 174,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@pnpm/semver-diff@2.0.0/lib/index.js#semverDiff",
+      "package": "@pnpm/semver-diff@2.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2294,
+        "lines": 63,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 5358,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1936,
+        "lines": 66,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "json-stringify-stable-replacer@0.0.1/index.js#replacer",
+      "package": "json-stringify-stable-replacer@0.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 448,
+        "lines": 12,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 5635,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 440,
+        "lines": 9,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "b64web@1.1.0/lib/b64web.js#encode",
+      "package": "b64web@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 675,
+        "lines": 22,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 14035,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 530,
+        "lines": 17,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "b64web@1.1.0/lib/b64web.js#stob",
+      "package": "b64web@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 239,
+        "lines": 9,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 14035,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 222,
+        "lines": 8,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/match/program.ts#decodePercentChunk",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1200,
+        "lines": 46,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 868,
+        "lines": 27,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3638,
+        "lines": 132,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1683,
+        "lines": 50,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeProtocol",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1365,
+        "lines": 33,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 223,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializePort",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1357,
+        "lines": 33,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 211,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/serialize.ts#serializeSearch",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1678,
+        "lines": 45,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 518,
+        "lines": 17,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@remix-run/route-pattern@1.1.0/src/lib/route-pattern/split.ts#split",
+      "package": "@remix-run/route-pattern@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 2696,
+        "lines": 81,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 104,
+        "bytes": 471679,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 2095,
+        "lines": 65,
+        "functions": 5,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@2ltech/deep-object-diff@1.1.10/dist/detailed.js#detailedDiff",
+      "package": "@2ltech/deep-object-diff@1.1.10",
+      "fetch": {
+        "files": 1,
+        "bytes": 3949,
+        "lines": 122,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 13,
+        "bytes": 576789,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 3189,
+        "lines": 69,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@airthium/deep-object-diff@1.0.71/dist/detailed.js#detailedDiff",
+      "package": "@airthium/deep-object-diff@1.0.71",
+      "fetch": {
+        "files": 1,
+        "bytes": 3949,
+        "lines": 122,
+        "functions": 13,
+        "imports": 0
+      },
+      "install": {
+        "files": 13,
+        "bytes": 8099,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 3209,
+        "lines": 69,
+        "functions": 13,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@deepseek-ai/dsh-util-crypto@0.1.2-alpha.2/lib/index.js#bytesToBase64",
+      "package": "@deepseek-ai/dsh-util-crypto@0.1.2-alpha.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 247,
+        "lines": 7,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 89,
+        "bytes": 531572,
+        "packages": 6
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 373,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@hsworks/deep-merge@0.1.0/dist/index.cjs#deepMerge",
+      "package": "@hsworks/deep-merge@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 4927,
+        "lines": 162,
+        "functions": 14,
+        "imports": 0
+      },
+      "install": {
+        "files": 8,
+        "bytes": 16931,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 6218,
+        "lines": 151,
+        "functions": 20,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@lp-labs/base64url-text-codec@0.1.0/dist/cjs/index.js#encodeBase64Url",
+      "package": "@lp-labs/base64url-text-codec@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 340,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 9,
+        "bytes": 8560,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3041,
+        "lines": 69,
+        "functions": 9,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp@6.1.0/dist/index.js#parse",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 11153,
+        "lines": 366,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 111094,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 14549,
+        "lines": 403,
+        "functions": 31,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp@6.1.0/dist/index.js#tokensToRegexp",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 3643,
+        "lines": 116,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 111094,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 14584,
+        "lines": 403,
+        "functions": 31,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp@6.1.0/dist/index.js#pathToRegexp",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 15486,
+        "lines": 499,
+        "functions": 14,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 111094,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 14577,
+        "lines": 403,
+        "functions": 31,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#makeOutgoingEdges",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 306,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 428,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#makeIncomingEdges",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 306,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 428,
+        "lines": 12,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#getStartNodes",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 562,
+        "lines": 20,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 645,
+        "lines": 20,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#makeNodesHash",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 141,
+        "lines": 5,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 216,
+        "lines": 7,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#uniqueNodes",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 277,
+        "lines": 11,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 346,
+        "lines": 13,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@seriouscoderone/toposort@2.1.2/src/main/helpers.ts#getAdjacencyMapOfIndirectedGraph",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 393,
+        "lines": 13,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 95,
+        "bytes": 1537803,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 564,
+        "lines": 20,
+        "functions": 3,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@sindresorhus/to-milliseconds@2.0.0/index.js#toMilliseconds",
+      "package": "@sindresorhus/to-milliseconds@2.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1882,
+        "lines": 57,
+        "functions": 9,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 4752,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 886,
+        "lines": 27,
+        "functions": 8,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/resolve.js#getField",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1106,
+        "lines": 34,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 13962,
+        "lines": 423,
+        "functions": 30,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/resolve.js#fieldSpan",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 538,
+        "lines": 14,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 13966,
+        "lines": 423,
+        "functions": 30,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/types.js#docsUrl",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 96,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 1883,
+        "lines": 44,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#finding",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1119,
+        "lines": 29,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 17986,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#hasInvalidStep",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1625,
+        "lines": 48,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 18014,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#ordinal",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 232,
+        "lines": 8,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 17990,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#listWords",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 230,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 17997,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#describeDays",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 927,
+        "lines": 28,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 18006,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#describeWeekdays",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 762,
+        "lines": 25,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 18022,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#describeMonths",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 528,
+        "lines": 16,
+        "functions": 3,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 18014,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/util.js#pad2",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 81,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 17974,
+        "lines": 564,
+        "functions": 49,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/nonportable-shortcut.js#nonportableShortcut",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1247,
+        "lines": 25,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 19499,
+        "lines": 589,
+        "functions": 52,
+        "imports": 0
+      }
+    },
+    {
+      "root": "@zbcdo/cronlint@0.1.0/dist/cjs/rules/dow-sunday-7.js#dowSunday7",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1844,
+        "lines": 71,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 109,
+        "bytes": 193304,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 19072,
+        "lines": 591,
+        "functions": 52,
+        "imports": 0
+      }
+    },
+    {
+      "root": "cron-expression-parser@0.1.0/src/cron-date.ts#expand",
+      "package": "cron-expression-parser@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 840,
+        "lines": 25,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 21,
+        "bytes": 7701,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 885,
+        "lines": 29,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff-match-patch-es@2.0.1/dist/index.mjs#diffLinesToChars",
+      "package": "diff-match-patch-es@2.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 1400,
+        "lines": 41,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 82447,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 1220,
+        "lines": 40,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff-match-patch-es@2.0.1/dist/index.mjs#matchAlphabet",
+      "package": "diff-match-patch-es@2.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 331,
+        "lines": 11,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 82447,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 345,
+        "lines": 10,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "diff-match-patch-es@2.0.1/dist/index.mjs#patchFromText",
+      "package": "diff-match-patch-es@2.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 4171,
+        "lines": 150,
+        "functions": 4,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 82447,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 2784,
+        "lines": 94,
+        "functions": 4,
+        "imports": 0
+      }
+    },
+    {
+      "root": "duration-fns@3.0.2/src/lib/cleanDurationObject.ts#cleanDurationObject",
+      "package": "duration-fns@3.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 2481,
+        "lines": 50,
+        "functions": 11,
+        "imports": 0
+      },
+      "install": {
+        "files": 133,
+        "bytes": 141443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 2466,
+        "lines": 101,
+        "functions": 11,
+        "imports": 0
+      }
+    },
+    {
+      "root": "duration-fns@3.0.2/src/lib/numberUtils.ts#isNegativelySigned",
+      "package": "duration-fns@3.0.2",
+      "fetch": {
+        "files": 1,
+        "bytes": 97,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 133,
+        "bytes": 141443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "named",
+        "bytes": 174,
+        "lines": 5,
+        "functions": 1,
+        "imports": 0
+      }
+    },
+    {
+      "root": "lil-uuid@0.1.1/uuid.js#isUUID",
+      "package": "lil-uuid@0.1.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 584,
+        "lines": 12,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 15,
+        "bytes": 12902,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 3185,
+        "lines": 80,
+        "functions": 10,
+        "imports": 0
+      }
+    },
+    {
+      "root": "parse-duration-ms@0.1.0/index.js#parseDuration",
+      "package": "parse-duration-ms@0.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 1963,
+        "lines": 41,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 8108,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 1845,
+        "lines": 43,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "posix-cron-parser@1.0.0/dist/index.js#parseCron",
+      "package": "posix-cron-parser@1.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 4418,
+        "lines": 122,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 27128,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 10767,
+        "lines": 282,
+        "functions": 16,
+        "imports": 0
+      }
+    },
+    {
+      "root": "posix-cron-parser@1.0.0/dist/index.js#describeCron",
+      "package": "posix-cron-parser@1.0.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 7019,
+        "lines": 180,
+        "functions": 8,
+        "imports": 0
+      },
+      "install": {
+        "files": 7,
+        "bytes": 27128,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 10776,
+        "lines": 282,
+        "functions": 16,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#parse",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 5544,
+        "lines": 168,
+        "functions": 5,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20532,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#clean",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 4801,
+        "lines": 144,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20532,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#compareIdentifiers",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 685,
+        "lines": 25,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20584,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#coerce",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 7444,
+        "lines": 210,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20536,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#prerelease",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 4847,
+        "lines": 144,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20568,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "semver-ts@1.0.3/dist/index.cjs#valid",
+      "package": "semver-ts@1.0.3",
+      "fetch": {
+        "files": 1,
+        "bytes": 4764,
+        "lines": 143,
+        "functions": 6,
+        "imports": 0
+      },
+      "install": {
+        "files": 11,
+        "bytes": 208443,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 20532,
+        "lines": 528,
+        "functions": 42,
+        "imports": 0
+      }
+    },
+    {
+      "root": "slugify-lib@1.1.0/dist/slugify.js#slugify",
+      "package": "slugify-lib@1.1.0",
+      "fetch": {
+        "files": 1,
+        "bytes": 221,
+        "lines": 3,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 9,
+        "bytes": 3655,
+        "packages": 1
+      },
+      "alone": {
+        "format": "cjs",
+        "via": "named",
+        "bytes": 1976,
+        "lines": 44,
+        "functions": 7,
+        "imports": 0
+      }
+    },
+    {
+      "root": "slugify-pl@1.0.1/index.ts#slugify",
+      "package": "slugify-pl@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 1164,
+        "lines": 25,
+        "functions": 2,
+        "imports": 0
+      },
+      "install": {
+        "files": 10,
+        "bytes": 7499,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 1102,
+        "lines": 45,
+        "functions": 2,
+        "imports": 0
+      }
+    },
+    {
+      "root": "typescript-slugify@1.0.1/index.ts#slugify",
+      "package": "typescript-slugify@1.0.1",
+      "fetch": {
+        "files": 1,
+        "bytes": 170,
+        "lines": 4,
+        "functions": 1,
+        "imports": 0
+      },
+      "install": {
+        "files": 6,
+        "bytes": 3428,
+        "packages": 1
+      },
+      "alone": {
+        "format": "esm",
+        "via": "default",
+        "bytes": 297,
+        "lines": 6,
+        "functions": 1,
+        "imports": 0
+      }
+    }
+  ]
+}

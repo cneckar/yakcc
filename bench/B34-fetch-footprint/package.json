@@ -1,0 +1,17 @@
+{
+  "name": "@yakcc-bench/b34-fetch-footprint",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "B34: what a fetch writes against installing the package it came from, for every pinned root (cneckar/yakcc#2876 item 5).",
+  "notes": [
+    "Not in the pnpm workspace. esbuild is a bench-local dependency and must not appear in the root package.json.",
+    "Install: pnpm --dir bench/B34-fetch-footprint install"
+  ],
+  "scripts": {
+    "run": "node run.mjs"
+  },
+  "dependencies": {
+    "esbuild": "^0.25.4"
+  }
+}

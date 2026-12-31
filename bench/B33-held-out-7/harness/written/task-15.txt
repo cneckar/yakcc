@@ -1,0 +1,114 @@
+// Medium: besides the label and length checks, a correct solution needs IDN-to-Punycode conversion (RFC 3492 encoding or knowing the platform's IDNA API), well past 15 lines by hand.
+{
+  "id": "email-domain-to-dns-ascii",
+  "class": "none",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "near": [
+    {
+      "id": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#toAsciiDomain",
+      "differs": "\"mail_server.example.com\" and \"192.168.0.1\" are returned unchanged (the URL host parser accepts the underscore and IPv4 addresses), and it also passes \"-bad.com\", \"a..b.com\" and labels over 63 characters instead of returning null"
+    }
+  ],
+  "spec": "Write `export function solve(domain: string): string | null` that turns a mail domain as a user typed it into its ASCII form for DNS, or returns null when the result is not a valid host name.\n\nSteps: trim surrounding whitespace, lowercase the whole string (JavaScript `toLowerCase`), and drop one trailing dot. Split on `.`. Every label that contains a non-ASCII character is replaced by `xn--` followed by the Punycode encoding (RFC 3492) of the label; other labels stay as they are. Then return null unless every label is 1 to 63 characters long, contains only `a`-`z`, `0`-`9` and `-`, and neither starts nor ends with `-`; the last label contains at least one letter (so an IPv4 address is rejected); and the joined result is at most 253 characters long. A single label such as `localhost` is allowed. Otherwise return the labels joined with `.`.\n\nExamples:\n- `solve(\"Bücher.Example\")` returns `\"xn--bcher-kva.example\"`\n- `solve(\" Example.COM. \")` returns `\"example.com\"`\n- `solve(\"mail_server.example.com\")` returns `null`\n- `solve(\"192.168.0.1\")` returns `null`",
+  "reference": "export function solve(domain: string): string | null {\n  let s = domain.trim().toLowerCase();\n  if (s.endsWith(\".\")) s = s.slice(0, -1);\n  if (s === \"\") return null;\n  const punycode = (input: string): string => {\n    const cps = Array.from(input, (c) => c.codePointAt(0) as number);\n    const base = 36, tMin = 1, tMax = 26, skew = 38, damp = 700;\n    const digit = (d: number): string => String.fromCharCode(d < 26 ? 97 + d : 22 + d);\n    const adapt = (delta: number, numPoints: number, first: boolean): number => {\n      delta = first ? Math.floor(delta / damp) : delta >> 1;\n      delta += Math.floor(delta / numPoints);\n      let k = 0;\n      while (delta > ((base - tMin) * tMax) >> 1) { delta = Math.floor(delta / (base - tMin)); k += base; }\n      return k + Math.floor(((base - tMin + 1) * delta) / (delta + skew));\n    };\n    let out = cps.filter((c) => c < 0x80).map((c) => String.fromCharCode(c)).join(\"\");\n    const b = out.length;\n    let h = b;\n    if (b > 0) out += \"-\";\n    let n = 128, delta = 0, bias = 72;\n    while (h < cps.length) {\n      let m = Infinity;\n      for (const c of cps) if (c >= n && c < m) m = c;\n      delta += (m - n) * (h + 1);\n      n = m;\n      for (const c of cps) {\n        if (c < n) delta++;\n        if (c === n) {\n          let q = delta;\n          for (let k = base; ; k += base) {\n            const t = k <= bias ? tMin : k >= bias + tMax ? tMax : k - bias;\n            if (q < t) break;\n            out += digit(t + ((q - t) % (base - t)));\n            q = Math.floor((q - t) / (base - t));\n          }\n          out += digit(q);\n          bias = adapt(delta, h + 1, h === b);\n          delta = 0;\n          h++;\n        }\n      }\n      delta++;\n      n++;\n    }\n    return out;\n  };\n  const labels = s.split(\".\").map((l) => (/[^\\x00-\\x7f]/.test(l) ? \"xn--\" + punycode(l) : l));\n  for (const l of labels) {\n    if (l.length < 1 || l.length > 63) return null;\n    if (!/^[a-z0-9-]+$/.test(l) || l.startsWith(\"-\") || l.endsWith(\"-\")) return null;\n  }\n  if (!/[a-z]/.test(labels[labels.length - 1])) return null;\n  const result = labels.join(\".\");\n  return result.length > 253 ? null : result;\n}",
+  "cases": [
+    {
+      "args": [
+        "Bücher.Example"
+      ],
+      "returns": "xn--bcher-kva.example"
+    },
+    {
+      "args": [
+        " Example.COM. "
+      ],
+      "returns": "example.com"
+    },
+    {
+      "args": [
+        "mail_server.example.com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "192.168.0.1"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "пример.рф"
+      ],
+      "returns": "xn--e1afmkfd.xn--p1ai"
+    },
+    {
+      "args": [
+        "-bad.com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "bad-.com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "a..b.com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+      ],
+      "returns": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+    },
+    {
+      "args": [
+        "例え.テスト"
+      ],
+      "returns": "xn--r8jz45g.xn--zckzah"
+    },
+    {
+      "args": [
+        "xn--mnchen-3ya.de"
+      ],
+      "returns": "xn--mnchen-3ya.de"
+    },
+    {
+      "args": [
+        "localhost"
+      ],
+      "returns": "localhost"
+    },
+    {
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        ".com"
+      ],
+      "returns": null
+    },
+    {
+      "args": [
+        "ÄRZTE.de"
+      ],
+      "returns": "xn--rzte-koa.de"
+    }
+  ]
+}
