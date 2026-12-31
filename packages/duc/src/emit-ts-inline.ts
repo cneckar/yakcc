@@ -6799,6 +6799,11 @@ export interface StoredFunction {
   readonly older?: true;
   /** The emitter's text the function is in, for one read from an older format (`older`). */
   readonly emitted?: string;
+  /**
+   * A definition its module binds (storedFunctions): checked where its module's statement writes
+   * it as a function, and passed over where it writes another value.
+   */
+  readonly bound?: true;
 }
 
 /**
@@ -6990,6 +6995,7 @@ export function liftBack(text: string, stored: readonly StoredFunction[]): void 
   for (const name of initializedAtStart(file)) assigned.delete(name);
   for (const s of stored) {
     const fns = declaredFunctions(file, s.name);
+    if (fns.length === 0 && s.bound === true) continue;
     if (fns.length === 0)
       throw new LiftBackError(s.name, "is not declared as a function in the text");
     // Where two modules' loaders each declare the name, one of them is this function.

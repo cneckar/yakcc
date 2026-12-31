@@ -166,6 +166,47 @@ function readableCode(
 ): string {
   // A function read from an older graph format is held to what the emitter's text of it lifts to.
   const stored = withEmitted(text, given);
+  // A definition its module binds (storedFunctions) is checked as stored only where that check
+  // agrees with the one its module's statements get (statementsLiftBack): where the text written
+  // without it already lifts back to its stored graph. There the typed check can only let more of
+  // its values be written in (react-native-uuid's md5, its operands typed by its contract); where
+  // it does not agree (the function read out of its module statement's context, magic-bytes'
+  // filetypename), the text is written as before. So it refuses nothing the text passed before.
+  const bound = stored.filter((s) => s.bound === true);
+  if (bound.length === 0) return readableChecked(text, path, stored, strict, withTypes, report);
+  const free = stored.filter((s) => s.bound !== true);
+  const baseReport: StrictReport = {};
+  const base = readableChecked(text, path, free, strict, withTypes, baseReport);
+  const said = (from: StrictReport): void => {
+    if (report === undefined) return;
+    if (from.fallback !== undefined) report.fallback = from.fallback;
+    if (from.budget !== undefined) report.budget = from.budget;
+  };
+  const agree = bound.filter((s) => liftsBack(base, [s]));
+  if (agree.length === 0) {
+    said(baseReport);
+    return base;
+  }
+  const typedReport: StrictReport = {};
+  try {
+    const typed = readableChecked(text, path, [...free, ...agree], strict, withTypes, typedReport);
+    said(typedReport);
+    return typed;
+  } catch (e) {
+    if (!(e instanceof LiftBackError) || !agree.some((s) => s.name === e.fn)) throw e;
+    said(baseReport);
+    return base;
+  }
+}
+
+function readableChecked(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+  strict: boolean,
+  withTypes: (text: string) => string,
+  report?: StrictReport,
+): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
