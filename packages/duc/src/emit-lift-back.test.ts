@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { byMeaning, contractSignature } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
+import { emitterFetchText } from "./emit-ts-fetch.js";
 import {
   LiftBackError,
   type StoredFunction,
@@ -741,6 +742,17 @@ describe("a graph stored at an older format is held to its emitter's text (DEC-D
     );
     expect(() => liftBack(text, withEmitted(text, [older]))).not.toThrow();
     expect(liftBack(emitted(older), withEmitted(emitted(older), [older]))).toBeUndefined();
+  });
+
+  it("writes a fetch of an older graph as the emitter's text, held to what that text lifts to", () => {
+    // A fetch writes through emitterFetchText (yakcc_get_module's last rung) with the same check.
+    const older: StoredFunction = { ...a, graph: other.graph, older: true };
+    const text = emitted(other);
+    expect(() => emitterFetchText(text, [older])).not.toThrow();
+    // Not marked older, the same text is held to `a`'s stored identity and refused.
+    expect(() =>
+      emitterFetchText(text, [{ ...a, graph: unpackGraph(packGraph(a.graph)) }]),
+    ).toThrow(LiftBackError);
   });
 
   it("refuses a text of an older graph that does not lift as the emitter's text of it does", () => {
