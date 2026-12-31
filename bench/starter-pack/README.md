@@ -3007,7 +3007,8 @@ The bar, stated beforehand on #1667 (14:32 UTC), over the 252 on top of the one-
 
 Measured on the 23 roots whose text moves:
 - 1 root moves to readable: cookie-es's `splitSetCookieString` (7 `$` locals to 3), **met**. The
-  pack reads 199 of 252 readable;
+  pack reads 199 of 252 readable on the mark of 14:26, and 163 (64.7%) on the widened mark of 17:40
+  (#2907);
 - `$` locals 1,895 to 1,820 (−75), **met**; lines 17,978 to 17,835;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 23 locks move and none is refused;
