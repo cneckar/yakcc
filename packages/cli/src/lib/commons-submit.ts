@@ -55,9 +55,8 @@ export function globalModeNotice(
     "This project is in global mode. yakcc will send:",
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
-    "  - at a session's end, each function the agent wrote after a yakcc lookup found no module for it",
-    "    or after it turned the lookup's candidates down: the function as an atom, and which candidates",
-    "    it was written instead of and why. Nothing else the session wrote or edited is sent;",
+    "  - functions your agent writes when no existing atom fits are sent to the public commons at the end of the session,",
+    "    with the atoms they were written instead of; nothing else the session writes or edits is sent;",
   ];
   const end = `To send nothing: ${selfCommand()} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
@@ -266,8 +265,11 @@ export function sendToCommons(
 /**
  * Send one atom with the written_instead_of links it carries (the steward, #1667 14:50 UTC 12-31):
  * the same `POST /v1/blocks/submit` as any atom, its wire triplet with one more field,
- * `writtenInsteadOf`. A receiver that does not read the field still stores the atom (the wire's
- * reader names the fields it takes and ignores the rest). Resolves to whether the commons took it.
+ * `writtenInsteadOf`, which is optional. Every receiver build so far reads only the fields it names
+ * (`deserializeWireBlockTriplet`, unchanged on that since 2026-05-01), so an older commons stores the
+ * atom and ignores the links. One that refuses the body (a 4xx) is sent the atom again without them,
+ * so a stricter receiver still gets the atom (the steward, 15:01). Resolves to whether the commons
+ * took the atom.
  */
 export async function sendWithLinks(
   row: BlockTripletRow,
@@ -275,11 +277,16 @@ export async function sendWithLinks(
   url: string = commonsUrl(),
   fetchImpl: typeof fetch = fetch,
 ): Promise<boolean> {
-  const body = { ...serializeWireBlockTriplet(row), writtenInsteadOf: links };
-  const res = await fetchImpl(`${url.replace(/\/+$/, "")}/v1/blocks/submit`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return res.ok;
+  const at = `${url.replace(/\/+$/, "")}/v1/blocks/submit`;
+  const post = (body: unknown) =>
+    fetchImpl(at, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const wire = serializeWireBlockTriplet(row);
+  const res = await post(links.length > 0 ? { ...wire, writtenInsteadOf: links } : wire);
+  if (res.ok) return true;
+  if (links.length === 0 || res.status < 400 || res.status >= 500) return false;
+  return (await post(wire)).ok;
 }

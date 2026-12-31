@@ -10701,7 +10701,7 @@ const STEPS = [
         local.failed && `local: ${local.failed}`,
         air.failed && `airgapped: ${air.failed}`,
         !global.failed &&
-          !/each function the agent wrote after a yakcc lookup found no module for it/.test(
+          !/functions your agent writes when no existing atom fits are sent to the public commons at the end of the session/.test(
             global.notice,
           ) &&
           "global: init's output does not say what a session's end sends",

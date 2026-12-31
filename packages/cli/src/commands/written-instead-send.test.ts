@@ -216,3 +216,59 @@ describe("which projects send: global set up by init, never local or airgapped",
     expect(await run(project(), [write("/p/src/sq.ts")])).toBe(0);
   });
 });
+
+describe("sendWithLinks: the links are optional; a receiver that refuses them still gets the atom", () => {
+  it("a listener that rejects unknown fields stores the atom sent again without them", async () => {
+    const { createServer } = await import("node:http");
+    const { sendWithLinks } = await import("../lib/commons-submit.js");
+    const known = new Set([
+      "blockMerkleRoot",
+      "specHash",
+      "specCanonicalBytes",
+      "implSource",
+      "proofManifestJson",
+      "artifactBytes",
+      "level",
+      "createdAt",
+      "canonicalAstHash",
+      "parentBlockRoot",
+      "graphRoot",
+    ]);
+    const got: { status: number; keys: string[] }[] = [];
+    const server = createServer((req, res) => {
+      let body = "";
+      req.on("data", (d) => (body += d));
+      req.on("end", () => {
+        const keys = Object.keys(JSON.parse(body) as object);
+        const status = keys.every((k) => known.has(k)) ? 200 : 400;
+        got.push({ status, keys });
+        res.writeHead(status, { "content-type": "application/json" }).end("{}");
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const { port } = server.address() as { port: number };
+    const d = project();
+    const registryPath = join(d, ".yakcc", "registry.sqlite");
+    let ok: boolean[] = [];
+    try {
+      await contributeWrittenInstead({
+        projectRoot: d,
+        registryPath,
+        writes: writtenInsteadWrites([...lookup(NONE), write(join(d, "src/sq.ts"))].join("\n")),
+        send: async (row, links) => {
+          const r = await sendWithLinks(row, links, `http://127.0.0.1:${port}`);
+          ok.push(r);
+          return r;
+        },
+      });
+    } finally {
+      server.close();
+    }
+    expect(ok).toEqual([true]);
+    expect(got.map((g) => [g.status, g.keys.includes("writtenInsteadOf")])).toEqual([
+      [400, true],
+      [200, false],
+    ]);
+    ok = [];
+  }, 120_000);
+});
