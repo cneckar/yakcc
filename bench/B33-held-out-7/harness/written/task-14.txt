@@ -1,0 +1,114 @@
+// medium: seven ordered shape rules with field classification, zero-padding and a fallback sentence take a competent programmer more than about 15 lines to get exactly right.
+{
+  "id": "uniform-cron-sentence",
+  "class": "none",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "near": [
+    {
+      "id": "posix-cron-parser/dist/index.js#describeCron",
+      "differs": "On \"0 0 * * *\" it returns \"Every day at midnight (00:00)\" instead of \"At 00:00, every day\"; on \"0 * * * *\" it returns \"Every hour, at minute 0\"; on \"0 */2 * * *\" it returns \"Every 2 hours, at minute 0\" instead of the fallback sentence; it also special-cases \"0 0 1 * *\", \"0 0 * * 0\", \"*/10 9 * * *\" and \"0 10 * * 0,6\"."
+    }
+  ],
+  "spec": "Write `export function solve(expr: string): string` that describes a five-field cron expression (minute, hour, day of month, month, day of week) in English, using one fixed sentence per shape. The expression is always valid, its five fields are separated by single spaces, and each field uses only digits and the characters `*`, `/`, `-` and `,` (no names, no `@` aliases, no leading zeros). Below, \"a number\" means a field made only of digits, and HH and MM are the hour and minute fields padded with a leading zero to two digits. Apply the first rule that matches, with no special wording for midnight, minute 0, Sundays or any other particular value:\n\n1. All five fields are `*`: return `Every minute`.\n2. Minute is `*/N` (N digits) and the other four are `*`: return `Every N minutes`.\n3. Minute is a number M and the other four are `*`: return `At minute M of every hour`.\n4. Minute and hour are numbers and the other three are `*`: return `At HH:MM, every day`.\n5. Minute, hour and day of month are numbers (day of month D), month and day of week are `*`: return `At HH:MM on day D of every month`.\n6. Minute and hour are numbers, day of month and month are `*`, and day of week is exactly `1-5`: return `At HH:MM, Monday through Friday`.\n7. Anything else: return `Runs at minute <minute>, hour <hour>, day <day of month>, month <month>, weekday <day of week>` with each field copied exactly as written.\n\nExamples:\n- `solve(\"0 0 * * *\")` returns `\"At 00:00, every day\"`\n- `solve(\"0 * * * *\")` returns `\"At minute 0 of every hour\"`\n- `solve(\"*/15 * * * *\")` returns `\"Every 15 minutes\"`\n- `solve(\"0 */2 * * *\")` returns `\"Runs at minute 0, hour */2, day *, month *, weekday *\"`",
+  "reference": "export function solve(expr: string): string {\n  const [m, h, dom, mon, dow] = expr.split(\" \");\n  const num = (s: string) => /^\\d+$/.test(s);\n  const pad = (s: string) => s.padStart(2, \"0\");\n  const rest = (a: string[]) => a.every((f) => f === \"*\");\n  if (rest([m, h, dom, mon, dow])) return \"Every minute\";\n  if (/^\\*\\/\\d+$/.test(m) && rest([h, dom, mon, dow])) return `Every ${m.slice(2)} minutes`;\n  if (num(m) && rest([h, dom, mon, dow])) return `At minute ${m} of every hour`;\n  if (num(m) && num(h) && mon === \"*\") {\n    const t = `At ${pad(h)}:${pad(m)}`;\n    if (dom === \"*\" && dow === \"*\") return `${t}, every day`;\n    if (num(dom) && dow === \"*\") return `${t} on day ${dom} of every month`;\n    if (dom === \"*\" && dow === \"1-5\") return `${t}, Monday through Friday`;\n  }\n  return `Runs at minute ${m}, hour ${h}, day ${dom}, month ${mon}, weekday ${dow}`;\n}",
+  "cases": [
+    {
+      "args": [
+        "0 0 * * *"
+      ],
+      "returns": "At 00:00, every day"
+    },
+    {
+      "args": [
+        "0 * * * *"
+      ],
+      "returns": "At minute 0 of every hour"
+    },
+    {
+      "args": [
+        "*/15 * * * *"
+      ],
+      "returns": "Every 15 minutes"
+    },
+    {
+      "args": [
+        "0 */2 * * *"
+      ],
+      "returns": "Runs at minute 0, hour */2, day *, month *, weekday *"
+    },
+    {
+      "args": [
+        "* * * * *"
+      ],
+      "returns": "Every minute"
+    },
+    {
+      "args": [
+        "5 9 * * *"
+      ],
+      "returns": "At 09:05, every day"
+    },
+    {
+      "args": [
+        "45 * * * *"
+      ],
+      "returns": "At minute 45 of every hour"
+    },
+    {
+      "args": [
+        "0 0 1 * *"
+      ],
+      "returns": "At 00:00 on day 1 of every month"
+    },
+    {
+      "args": [
+        "30 18 15 * *"
+      ],
+      "returns": "At 18:30 on day 15 of every month"
+    },
+    {
+      "args": [
+        "30 9 * * 1-5"
+      ],
+      "returns": "At 09:30, Monday through Friday"
+    },
+    {
+      "args": [
+        "0 0 * * 0"
+      ],
+      "returns": "Runs at minute 0, hour 0, day *, month *, weekday 0"
+    },
+    {
+      "args": [
+        "*/10 9 * * *"
+      ],
+      "returns": "Runs at minute */10, hour 9, day *, month *, weekday *"
+    },
+    {
+      "args": [
+        "0 10 * * 0,6"
+      ],
+      "returns": "Runs at minute 0, hour 10, day *, month *, weekday 0,6"
+    },
+    {
+      "args": [
+        "15 14 1 1 *"
+      ],
+      "returns": "Runs at minute 15, hour 14, day 1, month 1, weekday *"
+    },
+    {
+      "args": [
+        "0 8 * * 1-5"
+      ],
+      "returns": "At 08:00, Monday through Friday"
+    },
+    {
+      "args": [
+        "0,30 * * * *"
+      ],
+      "returns": "Runs at minute 0,30, hour *, day *, month *, weekday *"
+    }
+  ]
+}

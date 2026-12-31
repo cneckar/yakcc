@@ -10659,6 +10659,171 @@ const STEPS = [
     },
   },
   {
+    id: "session-end-contribute",
+    part: 2,
+    issue: 1667,
+    needs: ["init"],
+    what: "At a session's end, in a default (global) project, the one pure function the session wrote after a lookup with stated examples, which reproduces every one of them, is stored and sent with its `writtenInsteadOf` links, as `POST /v1/blocks/submit`; not a second function in the same file, a later unrelated file, a write after a lookup with no examples, or an impure function that reproduces its lookup's examples; a `local` and an `airgapped` project send nothing; `init` says in its output what will be sent (the steward, #1667 14:50 and 16:00 UTC 12-31)",
+    async run() {
+      // The transcript is a session's own record. Only `sumOfSquares` may be sent: it is pure and
+      // reproduces the examples of the lookup before it. Each other function is one of the steward's
+      // cases (16:00): a write before any lookup; a write after a lookup with no examples; a second
+      // function in the same file that does not reproduce them; a later unrelated file; and an
+      // impure function that does reproduce its own lookup's examples. hook-end starts the
+      // contributing process detached, so the step waits for what it sends.
+      const NOT_SENT = [
+        "notAfterALookup",
+        "noExamplesAsked",
+        "secondInFile",
+        "laterUnrelated",
+        "laterUnrelatedTwo",
+        "laterUnrelatedThree",
+        "impureSquares",
+      ];
+      const fn3 = (name, params, body) =>
+        `export function ${name}(${params}): number {\n  const a = 1;\n  const b = 2;\n  return ${body};\n}\n`;
+      const noExamples = fn3("noExamplesAsked", "x: number", "x * a + b");
+      const second = fn3("secondInFile", "x: number", "x - a - b");
+      const unrelated = [
+        fn3("laterUnrelated", "x: number", "x * b - a"),
+        fn3("laterUnrelatedTwo", "x: number", "x + a * b"),
+        fn3("laterUnrelatedThree", "x: number", "(x + a) * b"),
+      ].join("\n");
+      const impure = `let hits = 0;
+export function impureSquares(values: readonly number[]): number {
+  hits++;
+  let total = 0;
+  for (const v of values) total += v * v;
+  return total;
+}
+`;
+      const NONE_ANSWER =
+        "Decision — none: no candidate reproduces every example: write it yourself.\n1. pure-math@1 › sumOf\n   id: pure-math@1.0.0/index.js#sumOf";
+      const other = `export function notAfterALookup(a: number, b: number): number {
+  const s = a + b;
+  const d = a - b;
+  return s * d;
+}
+`;
+      const tool = (id, name, input) =>
+        JSON.stringify({
+          type: "assistant",
+          message: { content: [{ type: "tool_use", id, name, input }] },
+        });
+      const answer = (id, text) =>
+        JSON.stringify({
+          type: "user",
+          message: {
+            content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text }] }],
+          },
+        });
+      const once = (name, initArgs) =>
+        withListener(`end-${name}`, async ({ url, seen, bodies }) => {
+          const dir = join(scratch, `session-end-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks", ...initArgs], {
+            cwd: dir,
+            env,
+          });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          const transcript = join(dir, "session.jsonl");
+          writeFileSync(
+            transcript,
+            [
+              tool("w0", "Write", { file_path: join(dir, "src", "other.ts"), content: other }),
+              tool("l0", "mcp__yakcc__yakcc_lookup", { need: "scale and shift a number" }),
+              answer("l0", NONE_ANSWER),
+              tool("w0b", "Write", {
+                file_path: join(dir, "src", "scale.ts"),
+                content: noExamples,
+              }),
+              tool("l1", "mcp__yakcc__yakcc_lookup", {
+                need: "the sum of the squares of a list of numbers",
+                examples: [{ args: [[1, 2]], returns: 5 }],
+              }),
+              answer("l1", NONE_ANSWER),
+              tool("w1", "Write", {
+                file_path: join(dir, "src", "squares.ts"),
+                content: `${second}\n${SOURCE_HOOK_WRITE}`,
+              }),
+              tool("w2", "Write", { file_path: join(dir, "src", "later.ts"), content: unrelated }),
+              tool("l2", "mcp__yakcc__yakcc_lookup", {
+                need: "the sum of the squares, counted",
+                examples: [{ args: [[2, 3]], returns: 13 }],
+              }),
+              answer("l2", NONE_ANSWER),
+              tool("w3", "Write", { file_path: join(dir, "src", "impure.ts"), content: impure }),
+            ].join("\n"),
+          );
+          const h = run(bin(), ["hook-end"], {
+            cwd: dir,
+            env,
+            input: JSON.stringify({
+              session_id: `ship-gate-end-${name}`,
+              cwd: dir,
+              transcript_path: transcript,
+            }),
+          });
+          if (h.code !== 0) return { failed: `hook-end exited ${h.code}: ${tail(h.out, 2)}` };
+          for (let until = Date.now() + 60_000; Date.now() < until; ) {
+            if (seen().some((q) => q === "POST /v1/blocks/submit")) break;
+            await new Promise((r) => setTimeout(r, 1_000));
+          }
+          // A local or airgapped project waits the whole minute: nothing may arrive in it.
+          await new Promise((r) => setTimeout(r, 3_000));
+          const sent = bodies();
+          return {
+            notice: i.out,
+            posts: seen().filter((q) => q.startsWith("POST ")),
+            submits: sent.filter((b) => b.includes('"blockMerkleRoot"')),
+            withLinks: sent.filter(
+              (b) => /"writtenInsteadOf":\[\{/.test(b) && b.includes("sumOfSquares"),
+            ),
+            withOther: sent.filter((b) => NOT_SENT.some((n) => b.includes(n))),
+          };
+        });
+      const global = await once("global", []);
+      const local = await once("local", ["--local"]);
+      const air = await once("airgapped", ["--airgapped"]);
+      const problems = [
+        global.failed && `global: ${global.failed}`,
+        local.failed && `local: ${local.failed}`,
+        air.failed && `airgapped: ${air.failed}`,
+        !global.failed &&
+          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `yakcc init --local` sends nothing/.test(
+            global.notice,
+          ) &&
+          "global: init's output does not say what a session's end sends",
+        !global.failed &&
+          global.withLinks.length !== 1 &&
+          `global: ${global.withLinks.length} submissions carried the function written after the lookup with its links (${global.posts.join(", ") || "no posts"})`,
+        !global.failed &&
+          global.submits.length !== 1 &&
+          `global: ${global.submits.length} atom submissions, not 1`,
+        !global.failed &&
+          global.withOther.length > 0 &&
+          `global: a function that must not be sent was (${NOT_SENT.filter((n) => global.withOther.some((b) => b.includes(n))).join(", ")})`,
+        !global.failed &&
+          global.posts.some((q) => q !== "POST /v1/blocks/submit") &&
+          `global: also sent ${global.posts.filter((q) => q !== "POST /v1/blocks/submit").join(", ")}`,
+        !local.failed && local.posts.length > 0 && `local: sent ${local.posts.join(", ")}`,
+        !air.failed && air.posts.length > 0 && `airgapped: sent ${air.posts.join(", ")}`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `global: init said what is sent; \`sumOfSquares\` sent once with its link; not sent: ${NOT_SENT.join(", ")}; nothing else posted; local and airgapped: nothing posted`,
+      };
+    },
+  },
+  {
     id: "commons-flush",
     part: 2,
     issue: 2306,

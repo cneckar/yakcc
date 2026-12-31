@@ -363,6 +363,40 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+/** The links a submitted atom carries, stored unverified (handleSubmitBlock). */
+export async function storeSentLinks(
+  local: Registry,
+  newRoot: string,
+  sent: unknown,
+): Promise<number> {
+  if (!Array.isArray(sent) || local.storeWrittenInsteadOf === undefined) return 0;
+  let stored = 0;
+  for (const l of sent.slice(0, 32) as Record<string, unknown>[]) {
+    if (l === null || typeof l !== "object") continue;
+    if (l.newRoot !== newRoot || typeof l.declinedRoot !== "string" || typeof l.reason !== "string")
+      continue;
+    const detail =
+      l.detail !== null && typeof l.detail === "object"
+        ? (l.detail as Record<string, unknown>)
+        : {};
+    try {
+      await local.storeWrittenInsteadOf({
+        newRoot,
+        declinedRoot: l.declinedRoot.slice(0, 512),
+        reason: l.reason.slice(0, 64),
+        status: "unverified",
+        ...(Array.isArray(l.example) ? { example: l.example } : {}),
+        detail: { ...detail, sender: { status: l.status, observedBy: l.observedBy } },
+        observedBy: "commons-receiver@1 (as sent)",
+      });
+      stored++;
+    } catch {
+      // A link that does not store is dropped; the atom stands.
+    }
+  }
+  return stored;
+}
+
 /**
  * POST /v1/blocks/submit handler.
  *
@@ -421,6 +455,15 @@ async function handleSubmitBlock(
     sendJson(res, 500, { error: "internal_error", reason });
     return;
   }
+
+  // The written_instead_of links the atom came with (the steward, #1667 14:50 UTC 12-31): kept
+  // as the sender's claim, `unverified` here whatever the sender's check said, until this receiver
+  // runs both itself. Only links from this atom; a malformed one is dropped, never the atom.
+  await storeSentLinks(
+    local,
+    row.blockMerkleRoot,
+    (parsed as { writtenInsteadOf?: unknown }).writtenInsteadOf,
+  );
 
   // 200 OK on accept (or no-op via BlockMerkleRoot dedupe). The wire response
   // is deliberately minimal — no per-atom metadata, no novelty flag — to

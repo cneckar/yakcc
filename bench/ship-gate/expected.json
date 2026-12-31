@@ -188,6 +188,7 @@
     "hook-entry-identical": "pass",
     "model-one-cache": "pass",
     "hook-contribute": "pass",
+    "session-end-contribute": "pass",
     "commons-flush": "pass"
   }
 }
