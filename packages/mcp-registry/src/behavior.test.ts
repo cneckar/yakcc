@@ -366,3 +366,52 @@ describe("a key the example leaves out matches one the result holds as undefined
     expect(undefinedWrittenAsNull(run.value, valueTagged(stated))).toBeNull();
   });
 });
+
+describe("two different values never compare equal (#1667, the steward 12-30 20:25)", () => {
+  const key = (expr: string): string => {
+    const r = call(loadFunction(`function g() { return ${expr}; }`, "g"), []);
+    if (!r.ok) throw new Error(r.error);
+    return r.key;
+  };
+  it.each([
+    ["-0", "0"],
+    ["new Int16Array([1])", "new Uint8Array([1])"],
+    ["new Uint8Array([1]).buffer", "new Uint8Array([9, 9]).buffer"],
+    ["new Uint8Array([1]).buffer", "({})"],
+    ["new DataView(new Uint8Array([1]).buffer)", "new DataView(new Uint8Array([2]).buffer)"],
+    ["new TypeError('a')", "new TypeError('b')"],
+    [
+      "new (class A { constructor() { this.x = 1; } })()",
+      "new (class B { constructor() { this.x = 1; } })()",
+    ],
+    ["new (class A { constructor() { this.x = 1; } })()", "({ x: 1 })"],
+    ["[1, , 3]", "[1, null, 3]"],
+  ])("%s differs from %s", (a, b) => {
+    expect(key(a)).not.toBe(key(b));
+  });
+  it("keeps what was already equal equal, and bytes and errors without a message as they were written", () => {
+    expect(key("({ a: 1, b: 2 })")).toBe(key("({ b: 2, a: 1 })"));
+    expect(key("new Uint8Array([1, 2])")).toBe(valueKey({ $bytes: [1, 2] }));
+    expect(key("new TypeError()")).toBe(valueKey({ $error: "TypeError" }));
+    expect(key("Object.create(null)")).toBe(key("({})"));
+    expect(key("-0")).toBe(valueKey({ $type: "-0" }));
+  });
+  it("passes -0 in as written", () => {
+    const r = call(loadFunction("function g(x) { return Object.is(x, -0); }", "g"), [
+      { $type: "-0" },
+    ]);
+    expect(r.ok && r.key).toBe("true");
+  });
+  it("refuses by name a form it cannot read as an argument, and a date it cannot read", () => {
+    for (const v of [
+      { $regexp: "/a/" },
+      { $error: "TypeError" },
+      { $typed: ["Int16Array", [1]] },
+      { $date: "x" },
+    ])
+      expect(unreadValue(v, "args[0]")).toMatch(/not a form the runner reads/);
+    expect(unreadValue({ $regexp: "/a/" }, "returns", true)).toBeNull();
+    expect(unreadValue({ $date: "Invalid" }, "returns", true)).toBeNull();
+    expect(unreadValue({ $date: "2024-01-31T00:00:00.000Z" }, "args[0]")).toBeNull();
+  });
+});

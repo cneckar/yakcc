@@ -69,14 +69,14 @@ npm packages for the install, the seed registry, and the local embedding model o
 | `--shard <i>/<n>` | Run the i-th of n parts of the steps and report only those (below) |
 | `--plan` | Print the steps a run would report and those it would run for them, and stop |
 
-## In CI: five shards, joined
+## In CI: nine shards, joined
 
-CI runs the gate as five jobs side by side ([ship-gate.yml](../../.github/workflows/ship-gate.yml),
-#2171). Each packs and installs once and runs `gate.mjs --shard i/5`: a slice of the steps, in their
+CI runs the gate as nine jobs side by side ([ship-gate.yml](../../.github/workflows/ship-gate.yml),
+#2171). Each packs and installs once and runs `gate.mjs --shard i/9`: a slice of the steps, in their
 order, with the steps the slice `needs` run again before it but reported by their own shard. The
 slices are those whose slowest shard is shortest, by each step's seconds in
 [`durations.json`](durations.json); a step not there counts a minute. Then the `gate` job runs
-[`join.mjs`](join.mjs) over the five results: the one table, every step once, against
+[`join.mjs`](join.mjs) over the nine results: the one table, every step once, against
 `expected.json`. It fails as a whole run does, and also when a shard has no results or a step was
 reported by no shard or by two.
 

@@ -6,11 +6,12 @@
 // scripts/spend-report.mjs gives a benchmark's rows.
 //
 //   node scripts/field-spend-report.mjs <dir-or-file>... [--since YYYY-MM-DD] [--until YYYY-MM-DD]
-//     [--json] [--resamples N]
+//     [--json] [--resamples N] [--atoms N]
 //
 // A directory is read to any depth. A `.json` file is one envelope; a `.jsonl` file is one a line.
 // --since and --until keep envelopes emitted on or after, and before, that UTC day. An object
-// that is not a valid version-3 envelope is counted and skipped.
+// that is not a valid version-3 envelope is counted and skipped. --atoms N (default 25, 0 for
+// none) lists the registry roots sessions kept most (DEC-FIELD-ATOM-USE-001).
 //
 // Needs packages/contracts built (pnpm -s build).
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -18,12 +19,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
-const { fieldSpendReport, validateFunnelEnvelope } = await import(
+const { atomUseReport, fieldSpendReport, validateFunnelEnvelope } = await import(
   join(repo, "packages/contracts/dist/index.js")
 );
 
 const argv = process.argv.slice(2);
-const VALUED = ["--since", "--until", "--resamples"];
+const VALUED = ["--since", "--until", "--resamples", "--atoms"];
 const opt = (k) => {
   const i = argv.indexOf(k);
   return i >= 0 ? argv[i + 1] : undefined;
@@ -31,7 +32,7 @@ const opt = (k) => {
 const paths = argv.filter((a, i) => !a.startsWith("--") && !VALUED.includes(argv[i - 1] ?? ""));
 if (paths.length === 0) {
   console.error(
-    "usage: field-spend-report.mjs <dir-or-file>... [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--resamples N]",
+    "usage: field-spend-report.mjs <dir-or-file>... [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--json] [--resamples N] [--atoms N]",
   );
   process.exit(2);
 }
@@ -89,8 +90,11 @@ const resamples = opt("--resamples");
 const report = fieldSpendReport(envelopes, resamples ? { resamples: Number(resamples) } : {});
 const read = { files: files.length, envelopes: envelopes.length, skipped, outside };
 
+const atoms = atomUseReport(envelopes);
+const atomRows = opt("--atoms") === undefined ? 25 : Number(opt("--atoms"));
+
 if (argv.includes("--json")) {
-  console.log(JSON.stringify({ read, report }, null, 2));
+  console.log(JSON.stringify({ read, report, atoms }, null, 2));
   process.exit(0);
 }
 
@@ -147,5 +151,28 @@ for (const [title, slices] of [
     out.push(
       `| ${s.key} | ${s.ratio.sessions[0]} | ${s.ratio.sessions[1]} | ${ratioText(s.ratio)} |`,
     );
+}
+if (atomRows > 0) {
+  out.push("");
+  out.push("## Atoms kept most");
+  out.push("");
+  out.push(
+    `${atoms.atoms.length} registry roots appear in ${atoms.sessions} sessions (the holdout left out). Each count is of sessions; a root is ranked by the sessions that ended with it in the code and called.`,
+  );
+  out.push("");
+  out.push(
+    "| Root | Kept | Unchanged | Projects | Fetched | Removed | Decided by a search | Project types |",
+  );
+  out.push("|---|---:|---:|---:|---:|---:|---:|---|");
+  for (const a of atoms.atoms.slice(0, atomRows))
+    out.push(
+      `| \`${a.root}\` | ${a.kept} | ${a.keptUnchanged} | ${a.projects} | ${a.fetched} | ${a.removed} | ${a.decided} | ${a.projectTypes.join(", ") || "–"} |`,
+    );
+  if (atoms.atoms.length > atomRows)
+    out.push(`| … ${atoms.atoms.length - atomRows} more | | | | | | | |`);
+  out.push("");
+  out.push(
+    `Roots shaved from the user's own code (counted, never named): fetched in ${atoms.own.fetched} sessions, kept in ${atoms.own.kept}.`,
+  );
 }
 console.log(out.join("\n"));
