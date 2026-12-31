@@ -10,14 +10,14 @@
     ".": "./dist/index.js",
     "./src/import-classifier.js": "./dist/import-classifier.js",
     "./telemetry.js": { "import": "./dist/telemetry.js", "types": "./dist/telemetry.d.ts" },
-    "./telemetry-wire.js": { "import": "./dist/telemetry-wire.js", "types": "./dist/telemetry-wire.d.ts" }
+    "./telemetry-wire.js": {
+      "import": "./dist/telemetry-wire.js",
+      "types": "./dist/telemetry-wire.d.ts"
+    },
+    "./atomize.js": { "import": "./dist/atomize.js", "types": "./dist/atomize.d.ts" }
   },
   "private": true,
-  "files": [
-    "dist",
-    "README.md",
-    "LICENSE"
-  ],
+  "files": ["dist", "README.md", "LICENSE"],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cneckar/yakcc.git",
@@ -27,13 +27,7 @@
   "bugs": {
     "url": "https://github.com/cneckar/yakcc/issues"
   },
-  "keywords": [
-    "yakcc",
-    "hooks",
-    "ide",
-    "telemetry",
-    "typescript"
-  ],
+  "keywords": ["yakcc", "hooks", "ide", "telemetry", "typescript"],
   "scripts": {
     "build": "rm -f tsconfig.tsbuildinfo && tsc -p .",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",

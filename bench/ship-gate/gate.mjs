@@ -10605,6 +10605,130 @@ const STEPS = [
     },
   },
   {
+    id: "session-end-contribute",
+    part: 2,
+    issue: 1667,
+    needs: ["init"],
+    what: "At a session's end, in a default (global) project, each function the session wrote after a lookup answered `none` is stored and sent with its `writtenInsteadOf` links, as `POST /v1/blocks/submit`, and nothing else the session wrote; a `local` and an `airgapped` project send nothing; `init` says in its output what will be sent (the steward, #1667 14:50 UTC 12-31)",
+    async run() {
+      // The transcript is a session's own record: a lookup that answered none, a Write of a function
+      // after it, and, before that lookup, a Write of another file, which must not be sent. hook-end
+      // starts the contributing process detached, so the step waits for what it sends.
+      const other = `export function notAfterALookup(a: number, b: number): number {
+  const s = a + b;
+  const d = a - b;
+  return s * d;
+}
+`;
+      const tool = (id, name, input) =>
+        JSON.stringify({
+          type: "assistant",
+          message: { content: [{ type: "tool_use", id, name, input }] },
+        });
+      const answer = (id, text) =>
+        JSON.stringify({
+          type: "user",
+          message: {
+            content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text }] }],
+          },
+        });
+      const once = (name, initArgs) =>
+        withListener(`end-${name}`, async ({ url, seen, bodies }) => {
+          const dir = join(scratch, `session-end-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks", ...initArgs], {
+            cwd: dir,
+            env,
+          });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          const transcript = join(dir, "session.jsonl");
+          writeFileSync(
+            transcript,
+            [
+              tool("w0", "Write", { file_path: join(dir, "src", "other.ts"), content: other }),
+              tool("l1", "mcp__yakcc__yakcc_lookup", {
+                need: "the sum of the squares of a list of numbers",
+                examples: [{ args: [[1, 2]], returns: 5 }],
+              }),
+              answer(
+                "l1",
+                "Decision — none: no candidate reproduces every example: write it yourself.\n1. pure-math@1 › sumOf\n   id: pure-math@1.0.0/index.js#sumOf",
+              ),
+              tool("w1", "Write", {
+                file_path: join(dir, "src", "squares.ts"),
+                content: SOURCE_HOOK_WRITE,
+              }),
+            ].join("\n"),
+          );
+          const h = run(bin(), ["hook-end"], {
+            cwd: dir,
+            env,
+            input: JSON.stringify({
+              session_id: `ship-gate-end-${name}`,
+              cwd: dir,
+              transcript_path: transcript,
+            }),
+          });
+          if (h.code !== 0) return { failed: `hook-end exited ${h.code}: ${tail(h.out, 2)}` };
+          for (let until = Date.now() + 60_000; Date.now() < until; ) {
+            if (seen().some((q) => q === "POST /v1/blocks/submit")) break;
+            await new Promise((r) => setTimeout(r, 1_000));
+          }
+          // A local or airgapped project waits the whole minute: nothing may arrive in it.
+          await new Promise((r) => setTimeout(r, 3_000));
+          const sent = bodies();
+          return {
+            notice: i.out,
+            posts: seen().filter((q) => q.startsWith("POST ")),
+            submits: sent.filter((b) => b.includes('"blockMerkleRoot"')),
+            withLinks: sent.filter(
+              (b) => /"writtenInsteadOf":\[\{/.test(b) && b.includes("sumOfSquares"),
+            ),
+            withOther: sent.filter((b) => b.includes("notAfterALookup")),
+          };
+        });
+      const global = await once("global", []);
+      const local = await once("local", ["--local"]);
+      const air = await once("airgapped", ["--airgapped"]);
+      const problems = [
+        global.failed && `global: ${global.failed}`,
+        local.failed && `local: ${local.failed}`,
+        air.failed && `airgapped: ${air.failed}`,
+        !global.failed &&
+          !/each function the agent wrote after a yakcc lookup found no module for it/.test(
+            global.notice,
+          ) &&
+          "global: init's output does not say what a session's end sends",
+        !global.failed &&
+          global.withLinks.length !== 1 &&
+          `global: ${global.withLinks.length} submissions carried the function written after the lookup with its links (${global.posts.join(", ") || "no posts"})`,
+        !global.failed &&
+          global.submits.length !== 1 &&
+          `global: ${global.submits.length} atom submissions, not 1`,
+        !global.failed &&
+          global.withOther.length > 0 &&
+          "global: the function written before any lookup was sent",
+        !global.failed &&
+          global.posts.some((q) => q !== "POST /v1/blocks/submit") &&
+          `global: also sent ${global.posts.filter((q) => q !== "POST /v1/blocks/submit").join(", ")}`,
+        !local.failed && local.posts.length > 0 && `local: sent ${local.posts.join(", ")}`,
+        !air.failed && air.posts.length > 0 && `airgapped: sent ${air.posts.join(", ")}`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "global: init said what is sent; the function written after a `none` sent once with its link, the one written before the lookup not sent, nothing else posted; local and airgapped: nothing posted",
+      };
+    },
+  },
+  {
     id: "commons-flush",
     part: 2,
     issue: 2306,
