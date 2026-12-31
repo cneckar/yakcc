@@ -33,6 +33,7 @@
   "emit-multi-root": 20,
   "registry-rebuild": 30,
   "starter-pack-emit": 1114,
+  "upgrade-over-existing-project": 600,
   "starter-pack-readable": 613,
   "emit-ts-one-scope": 4,
   "emit-exports-by-key": 5,

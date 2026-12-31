@@ -233,5 +233,19 @@ export function unpackGraph(
     packed.annotations !== undefined
       ? (JSON.parse(decompress(packed.annotations)) as Annotations)
       : undefined;
-  return attach(structure, links, notes);
+  const graph = attach(structure, links, notes);
+  if (packed.formatVersion !== GRAPH_FORMAT_VERSION) olderFormat.add(graph);
+  return graph;
+}
+
+/** The graphs unpackGraph read from a format before the current one. */
+const olderFormat = new WeakSet<DucGraph>();
+
+/**
+ * Whether a graph was read from a format before the current one (DEC-DUC-FORMAT-001, version 8): an
+ * emit holds the text it writes of such a graph to what the emitter's own text of it lifts to under
+ * the current rules, not to its stored identity, which the current lift need not give.
+ */
+export function storedAtOlderFormat(graph: DucGraph): boolean {
+  return olderFormat.has(graph);
 }

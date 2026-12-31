@@ -6579,6 +6579,24 @@ export interface StoredFunction {
    * atom's `names`): what namesReassigned writes a name the emitter left split as.
    */
   readonly names?: Readonly<Record<string, string>>;
+  /**
+   * Read from a graph format before the current one (storedAtOlderFormat): the current lift need
+   * not give its stored identity, so a text of it is held to what `emitted`, the emitter's own text
+   * of it, lifts to under the current rules (DEC-DUC-FORMAT-001, version 8).
+   */
+  readonly older?: true;
+  /** The emitter's text the function is in, for one read from an older format (`older`). */
+  readonly emitted?: string;
+}
+
+/**
+ * An older-format stored function (`older`) with the emitter's text it is held to; the others as
+ * they are.
+ */
+export function withEmitted(text: string, stored: StoredFunction[]): StoredFunction[] {
+  return stored.some((s) => s.older === true)
+    ? stored.map((s) => (s.older === true ? { ...s, emitted: text } : s))
+    : stored;
 }
 
 /**
@@ -6816,38 +6834,80 @@ function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): v
           ),
         ),
       );
+    // A graph read from an older format: what the emitter's text of it lifts to, the same way.
+    const emittedAs = (u: Undo, key: string): Set<string> | undefined =>
+      s.emitted === undefined ? undefined : emittedIdentities(s, u, key);
     const want = graphIdentity(
       undoNegatedBranches(literalTokensDropped(importsFree(unlinked(s.graph)))).graph,
     );
     const text = withStoredParameters(moduleNamesRead(atom), s.name, s.graph);
-    const got = liftedAs(
-      text,
-      undo,
-      `stored ${JSON.stringify(meaning ?? null)} imports free`,
-      false,
-    );
-    if (got?.id === want) return;
+    const key = `stored ${JSON.stringify(meaning ?? null)} imports free`;
+    const got = liftedAs(text, undo, key, false);
+    const wanted = emittedAs(undo, key);
+    if (wanted !== undefined ? got !== undefined && wanted.has(got.id) : got?.id === want) return;
     // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
     // registry from before the shave applied them): the text lifted the same way.
     if (meaning !== undefined) {
-      const plain = liftedAs(
-        text,
-        (g) =>
-          undoNegatedBranches(
-            literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
-          ),
-        "stored null imports free",
-        false,
-      );
-      if (plain?.id === want) return;
+      const plainUndo: Undo = (g) =>
+        undoNegatedBranches(
+          literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
+        );
+      const plain = liftedAs(text, plainUndo, "stored null imports free", false);
+      const plainWanted = emittedAs(plainUndo, "stored null imports free");
+      if (
+        plainWanted !== undefined
+          ? plain !== undefined && plainWanted.has(plain.id)
+          : plain?.id === want
+      )
+        return;
     }
     if (got === undefined) throw new LiftBackError(s.name, "does not lift");
+    if (wanted !== undefined)
+      throw new LiftBackError(
+        s.name,
+        `lifts to graph ${got.id.slice(0, 12)}, not the graph the emitter's text of it lifts to (stored at an older format)`,
+      );
     throw new LiftBackError(
       s.name,
       `lifts to graph ${got.id.slice(0, 12)}, not its stored graph ${want.slice(0, 12)}`,
     );
   }
 }
+
+/**
+ * What the emitter's text (`emitted`) of an older-format stored function lifts to, each declaration
+ * of its name read both ways liftsBack reads one (with the file's cells and alone), as liftsBackWith
+ * lifts the text it checks. Kept per text, function and reading.
+ */
+function emittedIdentities(s: StoredFunction, undo: Undo, key: string): Set<string> {
+  const text = s.emitted as string;
+  const cacheKey = `${s.name}\u0000${key}\u0000${text}`;
+  const hit = emittedCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const out = new Set<string>();
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+  const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
+  for (const fn of declaredFunctions(file, s.name)) {
+    const cells = fileCells(fn, assigned);
+    for (const read of cells.length === 0 ? [cells] : [cells, []]) {
+      const atom = declarationAtom(fn, s.name, read);
+      if (atom === undefined) continue;
+      const lifted = liftedAs(
+        withStoredParameters(moduleNamesRead(atom), s.name, s.graph),
+        undo,
+        key,
+        false,
+      );
+      if (lifted !== undefined) out.add(lifted.id);
+    }
+  }
+  if (emittedCache.size > 256) emittedCache.delete(emittedCache.keys().next().value as string);
+  emittedCache.set(cacheKey, out);
+  return out;
+}
+const emittedCache = new Map<string, Set<string>>();
 
 /** The stored functions a text does not lift back to (liftBack), by name. */
 function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<string> {

@@ -43,6 +43,7 @@ import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
+import { storedAtOlderFormat } from "./store.js";
 import type { DucGraph, DucNode, ValueId } from "./types.js";
 
 /**
@@ -397,6 +398,7 @@ export function storedFunctions(closure: GraphClosure): {
   meaning?: Signature;
   reads?: Record<string, string>;
   names?: Readonly<Record<string, string>>;
+  older?: true;
 }[] {
   const out: {
     name: string;
@@ -404,6 +406,7 @@ export function storedFunctions(closure: GraphClosure): {
     meaning?: Signature;
     reads?: Record<string, string>;
     names?: Readonly<Record<string, string>>;
+    older?: true;
   }[] = [];
   const add = (
     name: string | undefined,
@@ -420,6 +423,7 @@ export function storedFunctions(closure: GraphClosure): {
       ...(meaning !== undefined ? { meaning } : {}),
       ...(Object.keys(reads).length > 0 ? { reads } : {}),
       ...(names !== undefined ? { names } : {}),
+      ...(storedAtOlderFormat(graph) ? { older: true as const } : {}),
     });
   };
   for (const a of closure.atoms) {

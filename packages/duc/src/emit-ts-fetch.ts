@@ -7,7 +7,13 @@
 // texts (keyed by READABLE_VERSION) still serve. This file is not one of READABLE_SOURCES: it makes
 // no readable text of its own.
 
-import { type StoredFunction, liftBack, statementsLiftBack, tryReturns } from "./emit-ts-inline.js";
+import {
+  type StoredFunction,
+  liftBack,
+  statementsLiftBack,
+  tryReturns,
+  withEmitted,
+} from "./emit-ts-inline.js";
 import { type StrictReport, readableText } from "./emit-ts-readable.js";
 import { StrictTypeScriptError } from "./emit-ts-strict.js";
 
@@ -70,7 +76,8 @@ function fetchText(
  * they were lifted from (tryReturns), as readableText's own fallback writes them. Throws
  * LiftBackError where it does not lift back.
  */
-export function emitterFetchText(text: string, stored: StoredFunction[]): string {
+export function emitterFetchText(text: string, given: StoredFunction[]): string {
+  const stored = withEmitted(text, given);
   const raw = tryReturns(text, stored);
   liftBack(raw, stored);
   statementsLiftBack(raw, raw, stored);

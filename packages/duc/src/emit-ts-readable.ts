@@ -24,6 +24,7 @@ import {
   unbudgeted,
   undoDrift,
   valuesWrittenIn,
+  withEmitted,
 } from "./emit-ts-inline.js";
 import { StrictTypeScriptError, strictTypeScript } from "./emit-ts-strict.js";
 import { namedValues } from "./value-names.js";
@@ -158,11 +159,13 @@ function withDeclarations(text: string, declarations: string): string {
 function readableCode(
   text: string,
   path: string,
-  stored: StoredFunction[],
+  given: StoredFunction[],
   strict: boolean,
   withTypes: (text: string) => string,
   report?: StrictReport,
 ): string {
+  // A function read from an older graph format is held to what the emitter's text of it lifts to.
+  const stored = withEmitted(text, given);
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
