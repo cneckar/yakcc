@@ -2884,7 +2884,8 @@ statement defines (`const md5 = (bytes) => {…}`, react-native-uuid's `md5`) is
 too. Where its statement writes it as a function, it is checked typed against its stored graph, and
 its contract's types let more of its values be written where they are used. The typed text is taken
 only where the text written without that check already lifts back to the function's stored graph,
-and only where it writes no more code lines; otherwise the text is written as before. So it refuses
+and only where it writes no more code lines and no more of the emitter's names; otherwise the text
+is written as before. So it refuses
 nothing that passes today. The values a contract leaves unordered (`valuesWrittenIn`) are written
 in all at once where the function then lifts back. Otherwise they go in all but one (the first one
 whose leaving out lets it lift back), and then one at a time, at most 8 tries each way: every try
@@ -2900,6 +2901,21 @@ times); both are said on #2348. The third, measured:
   `editDistance` the same 38 with one `let` placed later;
 - all 205 strict-ok, none refused; the 14 locks re-recorded, by emitted bytes only;
 - the longest shard 1,519 s against main's 1,285 s, 1.18 times.
+
+On the 252, after the refill: @qixian.cs/path-to-regexp's `parse` took the typed text with the
+same 359 lines, but a `const key` written inside its loop took the source's name from the `let key`
+around it, and its `$` locals rose from 75 to 81. So the typed text must also write no more of the
+emitter's names. In the same row, **edits in a constructor are lift-checked**: a constructor lifts
+in a class of its own with the same base, and `const $v = super(..)` is written `super(..);` with
+`this` where `$v` was read. Before, no edit inside a constructor was ever made, and route-pattern's
+`MatcherResourceError` kept three values read once before `super`. Measured over the 252 (the lock
+check, then `readable.mjs` on the roots that moved):
+- 25 roots move, and none writes more lines or more `$` locals;
+- **`decodePercentChunk` goes from machine-shaped to readable** (5 `$` locals to 1), and none goes
+  the other way: 196 of 252 readable, from 195;
+- `md5` 20 `$` locals to 4, `sha1` 19 to 7, pure-xxhash's `xxh64` 165 to 151, `@orcish/dag`'s four
+  2 fewer each (`addNode` 2 to 0);
+- the 25 locks and their rows in `readable.json` re-recorded.
 
 **A parameter written as its pattern (12-31, #2348).** The table's `$` parameters were 4 over the
 205, against a bar of 0. Each one was a pattern in the source. In @justrelate/slugify there were
