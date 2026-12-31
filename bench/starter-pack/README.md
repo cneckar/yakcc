@@ -3030,6 +3030,31 @@ What is left: a loop's done flag (99 of the instrument's `$` locals) lifts to an
 written as `break`, `for (; t;)` or `while (t)`. Only a canonical loop exit in the lift removes it,
 which is a format change, after the tag (cneckar/yakcc#2896).
 
+**The shave's markers out of the text (12-31, #1667).** The widened mark (17:40) counts a statement
+that does nothing; the pack had 56, in 38 roots, every one `void 0;`. Each is the marker the shave
+stores with a module's statement (#2128), which `markersOmitted` took out only directly before a
+function-bound const. The 56 stood after a root written where its statement was (cidr-regex's
+`v4`), two in a row, or before a binding the lifter writes `let X; { … }` and the text `const X = …`
+(react-native-uuid's `REGEX`). Now a run of markers is keyed by the binding it stands next to, and
+each run the emitter's text writes the same way is omitted, kept only where the undo gives the text
+back byte for byte. No graph changes.
+
+The bar, stated beforehand on #1667 (19:00 UTC), over the 252 on top of the one-variable row:
+- `noopStatements` from 56 to 0;
+- the 19 roots whose only mark it is move to readable;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, every moved package passes the admission check;
+- `csCzCheck` within 1.25 times main's.
+
+Measured on the 38 roots whose text moves, with cneckar/yakcc#2912 on main:
+- `noopStatements` 56 to 0, **met**;
+- the 19 move to readable, **met**: 163 to 182 of 252 (72.2%);
+- no column is worse on any root; lines 17,885 to 17,829; strict fallbacks 0;
+- 38 locks move and none is refused;
+- the admission check passes on the 21 packages of the 38 roots (ADMISSION);
+- `csCzCheck` takes 48.49, 50.72 and 50.17 s against main's 51.12, 50.90 and 46.07 s, 1.00 times
+  (measured on the stack of four rows; this change touches only the module's markers).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
