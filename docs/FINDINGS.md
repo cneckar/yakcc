@@ -304,6 +304,36 @@ probe over zlib 1.3.1, where the same claim is refused: the probe returns `Z_OK`
 - Roots depend on the format: when the graph format's version changes, the committed finding's
   roots change with the fixture's, and the finding is written again against the new roots.
 
+**A finding follows its source shaved again (#2882).** A shave that gives a catalogued root a new
+graph records the old root as replaced by the new one (`superseded_roots`), on every route
+(TypeScript, C and the other raised languages, Python). Right after, in the same command, each
+finding about a replaced implementation is carried: every implementation the record names that was
+replaced is named by its successor, and the record is checked again as `yakcc finding submit`
+checks it. It is stored on the new roots only where it reproduces there; nothing is copied
+unchecked, and the finding on the old roots stays where it is. The shave prints one line,
+`findings: <n> of <m> on replaced roots carried`, and why each one not carried was not.
+
+A finding's subject is often not a catalogued root but a function one calls (zlib's `inflate`,
+under the probe). Its successor is found from the closures of the roots the shave replaced, two
+ways, and none where they disagree or either names several:
+
+- **by name:** the function a replaced root's old closure reached under the subject's name, and its
+  new closure reaches under that name, one in each. An edit to the callee gives it a new graph and,
+  since a shaved contract is named after its source, a new contract, and so its callers new roots.
+- **by contract:** a call is linked to a contract, so after a re-shave the old and the new roots'
+  closures alike resolve the subject's contract to its newest implementation. Where the new
+  closures resolve it to one other graph, that one. A format change keeps the contract and changes
+  the graph.
+
+Which graph only chooses what the finding is checked against. The ship gate's
+`audit-finding-zlib-carries` step shaves zlib 1.2.12, submits CVE-2022-37434, edits one error
+message in `inflate.c` and shaves again (carried to the new `inflate`, and `yakcc audit` of the new
+probe reports it), then applies 1.2.13's fix and shaves again (does not reproduce: reported, not
+stored, and the probe audits clean). From 0.8.0-alpha.0's format 7 to format 8, the same finding
+submitted on a version-7 shave is carried by the version-8 shave of the same source and is the
+finding a version-8 submit stores: the same id. Equivalence links, test history and L2 verdicts do
+not carry yet: a re-shave writes the new root's test history and L2 verdicts fresh.
+
 ## Open questions
 
 These need a decision before the phase that meets them.

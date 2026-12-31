@@ -740,6 +740,8 @@ export async function carryFindings(
   if (superseded.length === 0 || registry.findingsAbout === undefined) return [];
   const next = new Map<string, string>();
   for (const s of superseded) if (s.oldRoot !== s.newRoot) next.set(s.oldRoot, s.newRoot);
+  for (const [from, to] of await calleeSuccessors(registry, next))
+    if (!next.has(from)) next.set(from, to);
   const later = (await registry.successorsOf?.([...next.values()])) ?? new Map<string, string>();
   const successor = (root: string): string | undefined => {
     const n = next.get(root);
@@ -775,6 +777,89 @@ export async function carryFindings(
     });
   }
   return out;
+}
+
+/**
+ * The successors of the functions replaced roots call, where a finding is about one (#2882): a
+ * finding's subject is often not a catalogued root but a function one calls (zlib's inflate, under
+ * the probe that calls it). Two ways to name its successor, from the closures of the roots this
+ * shave replaced:
+ * - by name: the function a replaced root's old closure reached under the subject's name, and its
+ *   new closure reaches under that name, one in each (an edit to the callee gives it a new graph
+ *   and often a new contract, and so its callers new roots);
+ * - by contract: a call is linked to a contract, so after a re-shave the old and the new roots'
+ *   closures alike resolve the subject's contract to its newest implementation (a format change
+ *   keeps the contract and changes the graph); where the new closures resolve it to one other
+ *   graph, that one.
+ * None where the two disagree or either names several. Which graph only chooses what the finding
+ * is checked against: it is stored only where it reproduces there. Closures are collected only
+ * where the registry holds a finding.
+ */
+async function calleeSuccessors(
+  registry: Registry,
+  replaced: ReadonlyMap<string, string>,
+): Promise<ReadonlyMap<string, string>> {
+  const subjects = ((await registry.findingSubjects?.()) ?? []).filter(
+    (s) => !replaced.has(s.graphRoot),
+  );
+  if (subjects.length === 0) return new Map();
+  const subjectRoots = new Set(subjects.map((s) => s.graphRoot));
+  type Atom = { readonly name: string; readonly specHash: string; readonly graphRoot: string };
+  const closures = new Map<string, readonly Atom[]>();
+  const closureOf = async (graphRoot: string): Promise<readonly Atom[]> => {
+    const had = closures.get(graphRoot);
+    if (had !== undefined) return had;
+    let atoms: Atom[] = [];
+    const specHash = (await registry.findDucImplementationsByRoot(graphRoot))[0]?.specHash;
+    if (specHash !== undefined)
+      try {
+        atoms = (await collectClosure(registry, [{ specHash, graphRoot }])).atoms.flatMap((a) =>
+          a.specHash !== undefined && a.graphRoot !== undefined && a.graphRoot !== graphRoot
+            ? [{ name: a.name, specHash: a.specHash, graphRoot: a.graphRoot }]
+            : [],
+        );
+      } catch {
+        // (A closure that does not collect names no successor.)
+      }
+    closures.set(graphRoot, atoms);
+    return atoms;
+  };
+  const found = new Map<string, string | null>();
+  const offer = (from: string, to: string | undefined): void => {
+    if (to === undefined || to === from) return;
+    const had = found.get(from);
+    found.set(from, had === undefined || had === to ? to : null);
+  };
+  const only = (atoms: readonly Atom[], keep: (a: Atom) => boolean): string | undefined => {
+    const roots = new Set(atoms.filter(keep).map((a) => a.graphRoot));
+    const [one] = roots;
+    return roots.size === 1 ? one : undefined;
+  };
+  for (const [oldRoot, newRoot] of replaced) {
+    const before = await closureOf(oldRoot);
+    for (const a of before)
+      if (subjectRoots.has(a.graphRoot) && only(before, (b) => b.name === a.name) === a.graphRoot)
+        offer(
+          a.graphRoot,
+          only(await closureOf(newRoot), (b) => b.name === a.name),
+        );
+  }
+  const open = new Map<string, Set<string>>();
+  for (const s of subjects)
+    if ((await registry.listDucImplementations(s.specHash)).length > 1)
+      open.set(s.specHash, (open.get(s.specHash) ?? new Set()).add(s.graphRoot));
+  if (open.size > 0) {
+    const after = (
+      await Promise.all([...new Set(replaced.values())].map((r) => closureOf(r)))
+    ).flat();
+    for (const [spec, froms] of open) {
+      const to = only(after, (a) => a.specHash === spec);
+      for (const from of froms) offer(from, to);
+    }
+  }
+  return new Map(
+    [...found].flatMap(([from, to]) => (to === null ? [] : [[from, to] as [string, string]])),
+  );
 }
 
 /**
