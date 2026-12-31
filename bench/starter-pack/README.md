@@ -2709,6 +2709,28 @@ lines rise, all strict-ok, no lock refused; `csCzCheck` within 1.25 times main's
 - `csCzCheck` takes 42.5 and 44.1 s against main's 40.4 and 40.2 s, 1.07 times. Both refuse it at
   the same point.
 
+**A definition its module binds, checked as a function (12-31, #2348).** A function a module
+statement defines (`const md5 = (bytes) => {…}`, react-native-uuid's `md5`) is a stored function
+too. Where its statement writes it as a function, it is checked typed against its stored graph, and
+its contract's types let more of its values be written where they are used. The typed text is taken
+only where the text written without that check already lifts back to the function's stored graph,
+and only where it writes no more code lines; otherwise the text is written as before. So it refuses
+nothing that passes today. The values a contract leaves unordered (`valuesWrittenIn`) are written
+in all at once where the function then lifts back. Otherwise they go in all but one (the first one
+whose leaving out lets it lift back), and then one at a time, at most 8 tries each way: every try
+lifts the whole function, and 96 tries took pure-xxhash's `xxh64` from 50 s to 267 s.
+
+The bar, stated beforehand on #2348: `md5` down by at least 5 lines from main's; no row's lines
+rise; all strict-ok, none refused; the lock check's longest shard within 1.25 times main's. The first
+run missed two of these (`md5` unchanged, `editDistance` 38 to 40) and the second missed cost (1.39
+times); both are said on #2348. The third, measured:
+- `md5` 95 to 79, `sha1` 90 to 78 (code lines, neither blank nor only a comment);
+- 14 rows change, none longer: pure-xxhash's seven 4 to 14 lines each (`xxh64` 629 to 615),
+  `@js-fns/xxhash`'s two, `prettyMilliseconds` 301 to 300, `inferNumber` 17 to 16, and
+  `editDistance` the same 38 with one `let` placed later;
+- all 205 strict-ok, none refused; the 14 locks re-recorded, by emitted bytes only;
+- the longest shard 1,519 s against main's 1,285 s, 1.18 times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
