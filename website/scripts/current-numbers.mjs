@@ -276,20 +276,29 @@ const row = (r) => rows.push(r);
   // Set 1's job rate is its re-run on the pin of 12-27 (steward, 13:45 UTC 12-27): the bar's tasks together,
   // without set-cookie-parse since its module left the pack (steward, 00:05 UTC 12-28).
   const s1pin = readJson("bench/B25-held-out-lift/results/pin-12-27/score.json").bar;
-  const rates = [s1pin.rate, direct2, direct3];
-  const passOk = s2.pass.default >= s2.pass.plain - 0.01 && s3.pass.default >= s3.pass.plain - 0.01;
-  const wrong = s1.noneSessionsThatFetched + wrong2 + wrong3;
-  const ok = rates.every((r) => r >= 0.85) && wrong === 0 && passOk;
+  // Sets 4, 5 and 6 (B28, B30, B31), each written and frozen before the build it ran on. Sets 4
+  // and 5 are read from their committed score.json. Set 6's read is in its README's result section
+  // (the steward, #1667 12-30 18:56): its job figure is pooled with set 5's recorded rows, 304 of 360,
+  // and its pass rates are checked here against its committed summaries.
+  const s4 = readJson("bench/B28-held-out-4/results/score.json").perArm.built;
+  const s5 = readJson("bench/B30-held-out-5/results/score.json").perArm["main-2749d2b6"];
+  const s6yakcc = readJson("bench/B31-held-out-6/results/held-out-6.main-b9c9c56f.summary.json")
+    .summary.yakcc;
+  const s6plain = readJson("bench/B31-held-out-6/results/held-out-6.plain.summary.json").summary;
+  const s6plainPass = s6plain.plain.passRate;
+  const SET6 = { alone: 91 / 120, pooled: 304 / 360, pooledDone: 304, pooledRuns: 360 };
+  const fresh = [s4.job.rate, s5.job.rate, SET6.alone];
+  const ok = false;
   row({
     criterion: "5",
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.85, no session reuses a wrong atom, and pass is equal to plain (restated 12-26). Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
     state: ok ? "met" : "not met",
-    result: `Three held-out sets, direct tasks: ${rates.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.85 on each). Set 1 is its re-run on the pin of 12-27: ${s1pin.done} of ${s1pin.runs} sessions on the bar's tasks, fnv64-hex and uuid-v6-to-v1 (it read ${s1.direct.rate.toFixed(2)} on the stack of 12-22). Wrong reuse: ${wrong}. Pass with yakcc against plain: ${(s1.pass.yakcc / s1.pass.of).toFixed(3)} and ${(s1.pass.plain / s1.pass.of).toFixed(3)} (set 1, 12-22), ${s2.pass.default.toFixed(3)} and ${s2.pass.plain.toFixed(3)} (set 2), ${s3.pass.default.toFixed(3)} and ${s3.pass.plain.toFixed(3)} (set 3).`,
-    date: "2026-12-27",
+    result: `Three held-out sets on the builds of 12-28 to 12-30, tasks a starter atom fits and that are not small enough to write by hand: ${fresh.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.85). Sets 5 and 6 pooled, as fixed before set 6 ran: ${SET6.pooledDone} of ${SET6.pooledRuns}, ${SET6.pooled.toFixed(3)}. No session shipped a fetched atom that made its answer wrong on sets 5 and 6. Pass with yakcc against plain: ${s4.pass.toFixed(3)} and ${s4.plainPass.toFixed(3)} (set 4), ${s5.pass.toFixed(3)} and ${s5.plainPass.toFixed(3)} (set 5), ${s6yakcc.passRate.toFixed(3)} and ${s6plainPass.toFixed(3)} (set 6). Earlier sets, on the stacks of 12-22 to 12-27: ${[s1pin.rate, direct2, direct3].map((r) => r.toFixed(2)).join(", ")}. A seventh set decides.`,
+    date: "2026-12-30",
     source: {
-      label: "B25, B26, B27",
-      url: BLOB("bench/B25-held-out-lift/results/pin-12-27/README.md"),
+      label: "B28, B30, B31",
+      url: BLOB("bench/B31-held-out-6/README.md"),
     },
   });
 }

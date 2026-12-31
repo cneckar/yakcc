@@ -172,7 +172,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r build
       - name: Say the job is on trial
-        run: echo "On trial, night 1 to 3 of 3 (12-31 to 01-02, the steward's ruling of 04:26 UTC 12-30 on #1667) — a red here is read and reported the same morning and does not count against the night." >> "$GITHUB_STEP_SUMMARY"
+        # A block scalar: in a plain one, " #1667" starts a YAML comment and cuts the quote off.
+        run: |
+          echo "On trial, night 1 to 3 of 3 (12-31 to 01-02, the steward's ruling of 04:26 UTC 12-30 on #1667) — a red here is read and reported the same morning and does not count against the night." >> "$GITHUB_STEP_SUMMARY"
       - name: Admit every pinned root of this shard again
         env:
           NODE_OPTIONS: "--max-old-space-size=12288"

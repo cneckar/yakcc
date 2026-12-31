@@ -163,4 +163,4 @@ Both arms ran once, 540 sessions each: `main-b9c9c56f`, then `plain`. Each arm's
 - wrong reuse (set 5's bar 2): 3, all on the near variant `email-comments-anywhere`, all removed, and all 3 sessions pass;
 - spend: 1.39× plain ($4.33 against $3.12 over 540 sessions each).
 
-The set 5 re-run on `main-b9c9c56f` (a reading, not a bar) is reported on #1667 when it lands.
+**The set 5 re-run on `main-b9c9c56f` (a reading, not a bar; `set5Rerun`):** 239 of 240 sessions fetched a module that does the job (0.996), against 213 of 240 (0.888) as recorded on `main-2749d2b6`; all 240 pass. It moved on `sha1-digest` (6 → 29 of 30), where the fix it carries was found, and `object-detailed-diff` (28 → 30). It measures the build on the tasks its fix came from, not held-out evidence ([#1667](https://github.com/cneckar/yakcc/issues/1667#issuecomment-8235818075)). Its rows are in `bench/B30-held-out-5/results/held-out-5.main-b9c9c56f.*`.

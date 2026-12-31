@@ -65,12 +65,12 @@ export interface SeedAsset {
 
 /** The pinned seed: the starter pack (DEC-BOOTSTRAP-SEED-ASSET-001, DEC-STARTER-SEED-001). */
 export const SEED_ASSET: SeedAsset = {
-  tag: "starter-pack-2026-12-30-3d0f83a86fb9",
-  url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-30-3d0f83a86fb9/yakcc.registry.sqlite.br",
-  compressedSha256: "8ca088498b2a40e3dc731ab062a1979220f2b34f896d67cf4baf26a90d3f9474",
-  sqliteSha256: "e1b64fefa5443720c4b2b7eb828b9dd64937684d9a4f6c6f63b93bd6762c5f91",
-  seededSha256: "d8423785f1685472bc01469454b642dd40eeb4502577a101e88326e786f63222",
-  readableVersion: "97b4fa31eb71d23ee44524f412a608efe2aea18827a945d04dbe922d8d64cf62",
+  tag: "starter-pack-2026-12-31-72f1ea13dd4f",
+  url: "https://github.com/cneckar/yakcc/releases/download/starter-pack-2026-12-31-72f1ea13dd4f/yakcc.registry.sqlite.br",
+  compressedSha256: "6725e0f1d45cbf9e62234a823e6e6b96ab47818fc4e28d16ec16d1515e3ed17e",
+  sqliteSha256: "091ecd1bb9f6f65d9afd4ade278d387a36269fe809d74160c150cd20ecf1289b",
+  seededSha256: "04d6a2a29bb0b6bb88888447725ba4389eebb551b092cda718ac17c9cc6cc803",
+  readableVersion: "950c61ccd355c636246285b15b2918f9b977b3c74829baf46fdb8ed5670a37b4",
 };
 
 /** The directory downloaded seeds are kept in: `$XDG_CACHE_HOME/yakcc/seed`, else `~/.cache/yakcc/seed`. */

@@ -190,6 +190,21 @@ The other one is a fetch on xxh32-text of a module that is neither the job nor a
 
 `score.json` is `score.mjs`'s output as run.
 
+## Re-run on `main-b9c9c56f` (12-30, a reading, not a bar)
+
+The 8 fit tasks not by hand were re-run once more, 30 seeds each, on set 6's build (`main-b9c9c56f`, which carries the `$bytes` fix found here on `sha1-digest`, #2793 P3), as set 6's README says. Rows: `results/held-out-5.main-b9c9c56f.{jsonl,commit,seed,summary.json}`. Scored by set 6's `score.mjs` as `set5Rerun`:
+
+| | as recorded on `main-2749d2b6` | re-run on `main-b9c9c56f` |
+|---|---|---|
+| job rate | 213/240 = 0.888 | 239/240 = 0.996 |
+| sessions passing | 240/240 | 240/240 |
+
+- `sha1-digest`: 6 → 29 of 30 (seed 11 made no fetch and wrote its own, which passed);
+- `object-detailed-diff`: 28 → 30 of 30;
+- the other 6: 30 of 30 in both.
+
+This measures the build on the tasks its fix came from. It is not held-out evidence and counts toward no bar ([#1667](https://github.com/cneckar/yakcc/issues/1667#issuecomment-8235818075)).
+
 ## Missed reuses (#2793 P3, 12-29)
 
 The missed-reuse scan (`scripts/missed-reuse-scan.mjs`, DEC-MCP-MISSED-REUSE-001) was run over all three arms' rows after the set was read, as the bar for using the scan. It takes every function a session wrote whose closure in the file is over the 15-line rule and checks it against this registry with `yakcc_check_duplicates`. A function that an atom reproduces (verdict `equivalent`), and that the session did not fetch, counts as a missed reuse. No model is called.
