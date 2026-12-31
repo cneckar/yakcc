@@ -44,7 +44,7 @@ var __enc = function enc(v, depth) {
     if (Number.isNaN(v)) return { $type: "NaN" };
     if (v === Infinity) return { $type: "Infinity" };
     if (v === -Infinity) return { $type: "-Infinity" };
-    if (Object.is(v, -0)) return 0;
+    if (Object.is(v, -0)) return { $type: "-0" };
     return v;
   }
   if (typeof v === "bigint") return { $bigint: String(v) };
@@ -56,14 +56,28 @@ var __enc = function enc(v, depth) {
     return { $type: "promise" };
   }
   if (v instanceof Date) return { $date: Number.isNaN(v.getTime()) ? "Invalid" : v.toISOString() };
-  if (ArrayBuffer.isView(v)) return { $bytes: Array.from(v) };
+  if (v instanceof Uint8Array) return { $bytes: Array.from(v) };
+  if (ArrayBuffer.isView(v) || v instanceof ArrayBuffer) {
+    var kind = v instanceof ArrayBuffer ? "ArrayBuffer" : v instanceof DataView ? "DataView" : Object.prototype.toString.call(v).slice(8, -1);
+    var items = v instanceof ArrayBuffer ? new Uint8Array(v) : v instanceof DataView ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : v;
+    return { $typed: [kind, Array.from(items, function (e) { return enc(e, depth + 1); })] };
+  }
   if (v instanceof Map) return { $map: Array.from(v, function (e) { return [enc(e[0], depth + 1), enc(e[1], depth + 1)]; }) };
   if (v instanceof Set) return { $set: Array.from(v, function (e) { return enc(e, depth + 1); }) };
   if (v instanceof RegExp) return { $regexp: String(v) };
-  if (v instanceof Error) return { $error: v.name };
-  if (Array.isArray(v)) return v.map(function (e) { return enc(e, depth + 1); });
+  if (v instanceof Error) return { $error: v.message ? v.name + ": " + v.message : v.name };
+  if (Array.isArray(v)) {
+    var list = [];
+    for (var i = 0; i < v.length; i++) list.push(i in v ? enc(v[i], depth + 1) : { $type: "hole" });
+    return list;
+  }
   var out = {};
   Object.keys(v).sort().forEach(function (k) { out[k] = enc(v[k], depth + 1); });
+  var proto = Object.getPrototypeOf(v);
+  if (proto !== null && proto !== Object.prototype) {
+    var name = proto.constructor && typeof proto.constructor.name === "string" ? proto.constructor.name : "";
+    return { $class: [name, out] };
+  }
   return out;
 };
 var __dec = function dec(v) {
@@ -73,6 +87,7 @@ var __dec = function dec(v) {
   if (v.$type === "NaN") return NaN;
   if (v.$type === "Infinity") return Infinity;
   if (v.$type === "-Infinity") return -Infinity;
+  if (v.$type === "-0") return -0;
   if ("$date" in v) return new Date(v.$date);
   if ("$bytes" in v) return Uint8Array.from(v.$bytes);
   if ("$map" in v) return new Map(v.$map.map(function (e) { return [dec(e[0]), dec(e[1])]; }));
@@ -85,13 +100,13 @@ var __dec = function dec(v) {
 `;
 
 /** The `$type` values `__dec` reads in an argument. */
-const READ_TYPES = new Set(["undefined", "NaN", "Infinity", "-Infinity"]);
+const READ_TYPES = new Set(["undefined", "NaN", "Infinity", "-Infinity", "-0"]);
 /** And those an expected result may also name, since `__enc` writes them for an output. */
-const OUTPUT_TYPES = new Set([...READ_TYPES, "deep", "function", "symbol", "promise"]);
+const OUTPUT_TYPES = new Set([...READ_TYPES, "deep", "function", "symbol", "promise", "hole"]);
 
 /** The tagged forms the runner reads, as the refusal names them. */
 export const TAGGED_FORMS =
-  'bytes (a Uint8Array or Buffer) as { "$bytes": [97, 98, 99] }, a BigInt as { "$bigint": "123" }, a Date as { "$date": "2024-01-31T00:00:00.000Z" }, a Map as { "$map": [[key, value], ...] }, a Set as { "$set": [...] }, and undefined, NaN, Infinity or -Infinity as { "$type": "undefined" } and so on';
+  'bytes (a Uint8Array or Buffer) as { "$bytes": [97, 98, 99] }, a BigInt as { "$bigint": "123" }, a Date as { "$date": "2024-01-31T00:00:00.000Z" }, a Map as { "$map": [[key, value], ...] } and a Set as { "$set": [...] } (entries in insertion order, which is part of the value), and undefined, NaN, Infinity, -Infinity or -0 as { "$type": "undefined" } and so on';
 
 const isByte = (x: unknown): boolean =>
   typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 255;
@@ -133,6 +148,20 @@ export function unreadValue(v: unknown, at: string, output = false): string | nu
   if ("$bigint" in o && !(typeof o.$bigint === "string" && /^-?\d+$/.test(o.$bigint)))
     return refuse(`"$bigint" not a string of digits`);
   if ("$date" in o && typeof o.$date !== "string") return refuse(`"$date" not a string`);
+  if (
+    "$date" in o &&
+    Number.isNaN(Date.parse(o.$date as string)) &&
+    !(output && o.$date === "Invalid")
+  )
+    return refuse(`"$date" not a date the runner can read; write an ISO time`);
+  // Forms the runner writes for a result but cannot rebuild as an argument (the steward, #1667
+  // 12-30 20:25): refused by name, not passed on as a plain object.
+  if (!output)
+    for (const k of ["$regexp", "$error", "$typed", "$class"])
+      if (k in o)
+        return refuse(
+          `"${k}" in an argument: the runner writes it for a result and cannot pass one in`,
+        );
   if (
     "$map" in o &&
     !(Array.isArray(o.$map) && o.$map.every((e) => Array.isArray(e) && e.length === 2))
@@ -421,6 +450,8 @@ export function degenerate(v: Tagged): boolean {
       );
     if ("$date" in o) return o.$date === "Invalid";
     if (["$bytes", "$bigint", "$regexp", "$error"].some((k) => k in o)) return false;
+    if ("$typed" in o) return ((o.$typed as Tagged[])[1] as Tagged[]).some(degenerate);
+    if ("$class" in o) return degenerate((o.$class as Tagged[])[1] as Tagged);
     return Object.values(o).some(degenerate);
   }
   return typeof v === "string" && /NaN|undefined|\[object /.test(v);
@@ -537,6 +568,8 @@ const TAG_KEYS = new Set([
   "$set",
   "$regexp",
   "$error",
+  "$typed",
+  "$class",
 ]);
 
 /** A plain object as the codec writes one: not an array, not one of its tagged forms. */

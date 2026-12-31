@@ -3626,12 +3626,15 @@ const STEPS = [
       };
     },
   },
-  {
-    id: "server-no-crash",
+  // In three steps of 10 servers, so that three shards run them side by side: as one step of 30 it
+  // was a shard by itself and the longest, 57 minutes of a run's 59 (#1667, the steward 12-31).
+  // The 30 servers, the three at a time and the bar (none exits) are as before.
+  ...[1, 2, 3].map((third) => ({
+    id: `server-no-crash-${third}`,
     part: 2,
     issue: 1667,
     needs: ["install"],
-    what: "The server-memory sequence 30 times, three servers at a time, each on a fresh copy of one project (a seeded `init`, then `yakcc shave` of semver and of validator): start the server from `.mcp.json`, fetch semver's `maxSatisfying` and validator's `csCzCheck` 5 s in, during the warm-up, wait for the passes and the warm-up to end (the cache's three writes), stop it. No server exits before it is stopped",
+    what: `Third ${third} of 3 (the three steps together are 30 servers). The server-memory sequence 10 times, three servers at a time, each on a fresh copy of one project (a seeded \`init\`, then \`yakcc shave\` of semver and of validator): start the server from \`.mcp.json\`, fetch semver's \`maxSatisfying\` and validator's \`csCzCheck\` 5 s in, during the warm-up, wait for the passes and the warm-up to end (the cache's three writes), stop it. No server exits before it is stopped`,
     async run() {
       // The steward, #1667 12-29 08:45, step 5: "a gate step that loops the sequence 30 times stays
       // afterwards, whatever the cause was". The server crashed natively (`corrupted double-linked
@@ -3644,7 +3647,7 @@ const STEPS = [
         "semver@7.8.0/ranges/max-satisfying.js#maxSatisfying",
         "validator@13.15.35/lib/isTaxID.js#csCzCheck",
       ];
-      const base = join(scratch, "server-no-crash");
+      const base = join(scratch, `server-no-crash-${third}`);
       mkdirSync(base, { recursive: true });
       writeFileSync(join(base, "package.json"), '{"name":"app","version":"1.0.0"}');
       const go = (args) => yakcc(args, { cwd: base, timeout: 900_000 });
@@ -3659,7 +3662,7 @@ const STEPS = [
       if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
       const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
       const once = async (n) => {
-        const dir = join(scratch, `server-no-crash-${n}`);
+        const dir = join(scratch, `server-no-crash-${third}-run-${n}`);
         rmSync(dir, { recursive: true, force: true });
         cpSync(base, dir, { recursive: true });
         // The packed CLI the gate installed, not the published one `.mcp.json`'s `npx` would fetch.
@@ -3707,7 +3710,7 @@ const STEPS = [
       let next = 0;
       await Promise.all(
         [0, 1, 2].map(async () => {
-          while (next < 30) runs.push(await once(next++));
+          while (next < 10) runs.push(await once(next++));
         }),
       );
       const crashed = runs.filter((r) => !r.alive);
@@ -3716,8 +3719,8 @@ const STEPS = [
         ok: crashed.length === 0,
         detail:
           crashed.length === 0
-            ? `30 of 30 servers ran to their stop (${30 - unfinished.length} with the passes and the warm-up over, ${unfinished.length} still in them at 600 s)`
-            : `${crashed.length} of 30 servers exited before they were stopped: ${crashed
+            ? `10 of 10 servers ran to their stop (${10 - unfinished.length} with the passes and the warm-up over, ${unfinished.length} still in them at 600 s)`
+            : `${crashed.length} of 10 servers exited before they were stopped: ${crashed
                 .slice(0, 3)
                 .map(
                   (r) =>
@@ -3726,7 +3729,7 @@ const STEPS = [
                 .join("; ")}`,
       };
     },
-  },
+  })),
   {
     id: "card-size-bounds-fetch",
     part: 2,

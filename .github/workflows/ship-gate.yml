@@ -39,18 +39,18 @@ permissions:
   contents: read
 
 jobs:
-  # The steps in 5 shards side by side (#2171): each packs and installs once and runs its slice of
+  # The steps in 9 shards side by side (#2171; 5 until 12-31, when the longest took 59 minutes): each packs and installs once and runs its slice of
   # the steps, in their order, with the steps they need (gate.mjs --shard). `gate` joins them.
   shard:
-    name: gate shard ${{ matrix.shard }}/5
+    name: gate shard ${{ matrix.shard }}/9
     runs-on: ubuntu-latest
-    # The slowest shard is the one that emits every root of the pinned pack twice
-    # (`starter-pack-emit`, about 38 minutes for 200 roots: durations.json), with room to spare.
-    timeout-minutes: 90
+    # By durations.json the slowest shard is about 23 minutes; a step's time has varied by half
+    # again between runs, so there is room to spare.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
     steps:
       - uses: actions/checkout@v4
 
@@ -89,7 +89,7 @@ jobs:
         # runs where up to every step had failed.
         run: |
           set -o pipefail
-          node bench/ship-gate/gate.mjs --shard ${{ matrix.shard }}/5 --json ship-gate-${{ matrix.shard }}.json | tee ship-gate-${{ matrix.shard }}.md
+          node bench/ship-gate/gate.mjs --shard ${{ matrix.shard }}/9 --json ship-gate-${{ matrix.shard }}.json | tee ship-gate-${{ matrix.shard }}.md
 
       - name: Keep the shard's results
         if: always()
@@ -125,7 +125,7 @@ jobs:
       - name: Join the shards
         run: |
           set -o pipefail
-          node bench/ship-gate/join.mjs --shards 5 --json ship-gate.json shards/*.json | tee ship-gate.md
+          node bench/ship-gate/join.mjs --shards 9 --json ship-gate.json shards/*.json | tee ship-gate.md
 
       - name: Summary
         if: always()
