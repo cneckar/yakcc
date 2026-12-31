@@ -1208,10 +1208,10 @@ one package. Not counted, with the reason:
   fields; its 49 emitted lines are the list of units), `isNegativelySigned`, `matchAlphabet`, the
   three slug roots, `bytesToBase64`, cronlint's 13 helpers, toposort's 6, `isUUID`;
 - an earlier set's job: `@qixian.cs/path-to-regexp`'s three (set 1's `fill-route`, set 2's
-  `route-match`, set 3's `route-params`, path-to-regexp's own); `expand` (set 4's
+  `route-match`, set 3's `route-params`, path-to-regexp's own); `expand` (set 5's
   `cron-field-values`, the same function under the scoped name); `parseCron` (each field's list is
   that same task); the two forks' `detailedDiff` (`object-detailed-diff`); `toMilliseconds` and
-  `parseDuration` (set 5's `duration-to-ms`); `encodeBase64Url` (`base64url-utf8`).
+  `parseDuration` (set 4's `duration-to-ms`); `encodeBase64Url` (`base64url-utf8`).
 
 6 from 4 is under the 8 from five the rule asks for, and the written list is used up. The steward's
 ruling of 09:25: the draw is from what the pack holds if that is at least 6 from 4, and bar 1 is then
