@@ -323,9 +323,10 @@ const row = (r) => rows.push(r);
     const e = stepRow(gate, "starter-pack-emit");
     row({
       ...base,
-      // The card's line (6b) is not on main until cneckar/yakcc#2909; the header's is.
-      state: "partly",
-      result: `Emits and type-checks: ${e.text}. ${share}; the floor is 60%. The fetched file's header says machine-shaped; the lookup card's line is not yet on main. The steward's read of ten drawn readable roots on 12-31 accepted seven and refused three; the refusals are the next release's work.`,
+      // (a) from the gate step, (b) the card's and the header's line (cneckar/yakcc#2909, #2907),
+      // (c) the share against its floor.
+      state: e.pass && r.share >= 0.6 ? "met" : "not met",
+      result: `Emits and type-checks: ${e.text}. ${share}; the floor is 60%. The lookup card and the fetched file's header say so in one line when a root is machine-shaped. The steward's read of ten drawn readable roots on 12-31 accepted seven and refused three; the refusals are the next release's work.`,
       date: day(gate.run.created_at),
       source: { label: "readable.json", url: BLOB("bench/starter-pack/readable.json") },
     });
