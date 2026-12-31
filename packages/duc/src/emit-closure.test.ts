@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { ts } from "ts-morph";
 import { afterAll, describe, expect, it } from "vitest";
 import { canRun, decode, encode, has } from "./__fixtures__/native-harness.js";
 import { graphIdentity } from "./canonical.js";
@@ -19,6 +20,7 @@ import {
   EMIT_TARGETS,
   type EmittedFile,
   type GraphClosure,
+  REQUIRE_TEXT,
   cValueLeavesFor,
   emitClosure,
   functionTypeOf,
@@ -910,5 +912,16 @@ describe("a record's overloads and defaults (#1667)", () => {
       "ts",
     );
     expect(String(file?.contents)).toMatch(/function pick\(o: O \| undefined = \{\}\): O/);
+  });
+});
+
+describe("the emitted require (lane:c's plain-object audit, #1667 12-30)", () => {
+  it("finds only the table's own modules: require('toString') is not found", () => {
+    const js = ts.transpile(REQUIRE_TEXT, { target: ts.ScriptTarget.ES2022 });
+    const make = new Function(`${js}\nreturn __yk_require;`)();
+    const req = make({ a: () => ({ exports: 7 }) });
+    expect(req("a")).toBe(7);
+    for (const s of ["toString", "constructor", "hasOwnProperty", "__proto__"])
+      expect(() => req(s)).toThrow(`Cannot find module '${s}'`);
   });
 });

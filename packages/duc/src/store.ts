@@ -37,7 +37,7 @@ export {
  * same source (a new construct lifted, a canonical rule) changes identities, so it bumps this: a
  * stored graph from an older lifter is still valid, but relifting its source may give another.
  */
-export const LIFTER_VERSION = 89;
+export const LIFTER_VERSION = 90;
 
 export interface PackedGraph {
   /** The graph's root (#1306): its identity, its links and its format version, committed to. */
@@ -221,7 +221,8 @@ export function unpackGraph(
     packed.formatVersion !== 3 &&
     packed.formatVersion !== 4 &&
     packed.formatVersion !== 5 &&
-    packed.formatVersion !== 6
+    packed.formatVersion !== 6 &&
+    packed.formatVersion !== 7
   )
     throw new Error(
       `graph format ${packed.formatVersion} is not one this reads (${GRAPH_FORMAT_VERSION})`,
@@ -232,5 +233,28 @@ export function unpackGraph(
     packed.annotations !== undefined
       ? (JSON.parse(decompress(packed.annotations)) as Annotations)
       : undefined;
-  return attach(structure, links, notes);
+  const graph = attach(structure, links, notes);
+  if (packed.formatVersion !== GRAPH_FORMAT_VERSION) olderFormat.add(graph);
+  return graph;
+}
+
+/** The graphs unpackGraph read from a format before the current one. */
+const olderFormat = new WeakSet<DucGraph>();
+
+/**
+ * Whether a graph was read from a format before the current one (DEC-DUC-FORMAT-001, version 8): an
+ * emit holds the text it writes of such a graph to what the emitter's own text of it lifts to under
+ * the current rules, not to its stored identity, which the current lift need not give.
+ */
+export function storedAtOlderFormat(graph: DucGraph): boolean {
+  return olderFormat.has(graph);
+}
+
+/**
+ * `to`, a graph made from `from` (a slice of it, or it with parts left out), marked as read from an
+ * older format where `from` is (storedAtOlderFormat).
+ */
+export function sameFormatAs(to: DucGraph, from: DucGraph): DucGraph {
+  if (olderFormat.has(from)) olderFormat.add(to);
+  return to;
 }

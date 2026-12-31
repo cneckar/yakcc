@@ -1876,7 +1876,31 @@ function updatesOnName(project: Project, code: string): string {
       // b$;`): the copy is then the join's last use, and the join goes on in its name.
       // Read after the copy only up to the copy's first write (whose value reads `n` as the copy),
       // and written nowhere after it.
-      const firstWrite = identifiersNamed(fn, temp)
+      // The copy's own reads and writes: those its declaration binds, in its block, not those of
+      // another block's copy of the same name (version 8 writes each member store of a module's
+      // binding as a block of its own, each with its `let $v1$`: cidr-regex's `.v4` and `.v6`).
+      // A use is the declaration's whose scope (the block or function it is declared in) is the
+      // nearest of those enclosing it.
+      const scopeOf = (z: Node): Node | undefined =>
+        z.getAncestors().find((a) => Node.isBlock(a) || Node.isSourceFile(a) || isFunctionNode(a));
+      const decls = declarationsNamed(fn, temp).map((z) => ({
+        z,
+        scope: scopeOf(z),
+      }));
+      const ownTemps = identifiersNamed(fn, temp).filter((r) => {
+        let best: Node | undefined;
+        let depth = -1;
+        const up = r.getAncestors();
+        for (const { z, scope } of decls) {
+          const at = scope === undefined ? -1 : up.indexOf(scope);
+          if (at !== -1 && (depth === -1 || at < depth)) {
+            best = z;
+            depth = at;
+          }
+        }
+        return best === d;
+      });
+      const firstWrite = ownTemps
         .filter((r) => r !== d.getNameNode() && written(r))
         .map((r) => r.getParentOrThrow())[0];
       const deadAfter = identifiersNamed(fn, n).every(
@@ -1916,7 +1940,7 @@ function updatesOnName(project: Project, code: string): string {
       };
       const all = identifiersNamed(fn, n).filter((r) => !shadowed(r));
       if (all.some((r) => enclosingFunction(r) !== fn && r.getParent() !== fn)) continue;
-      const temps = identifiersNamed(fn, temp).filter((r) => r !== d.getNameNode());
+      const temps = ownTemps.filter((r) => r !== d.getNameNode());
       if (temps.some((r) => enclosingFunction(r) !== fn)) continue;
       // `n = t$;`, the copy written back: `n = n;`, which goes.
       const backs = temps
@@ -2024,7 +2048,9 @@ function updatesOnName(project: Project, code: string): string {
           key: String(st.getStart()),
           edits: [
             removal(text, st),
-            ...(constList === undefined
+            // A copy only read and stored through (cidr-regex's `$v1$.v4 = v4`) leaves the name
+            // `const`: nothing assigns it.
+            ...(constList === undefined || firstWrite === undefined
               ? []
               : [{ pos: constList.getStart(), end: constList.getStart() + 5, text: "let" }]),
             ...backs.map((b) => removal(text, b)),
@@ -4354,12 +4380,20 @@ function writesThrough(project: Project, code: string): string {
             Node.isDoStatement(p)
           )
             looped = true;
-        if (looped) continue;
+        // (A write in a loop is written on the name too: a store rebinds no name, so the loop carries
+        // no copy of it, format version 8, #2348.)
+        void looped;
         const named = (name: string) => identifiersNamed(fn, name);
         // The copy is read only in the three statements.
         if (named(temp.getText()).length !== 3) continue;
         const end = s2.getEnd();
-        const afterUses = named(after.getText()).filter((x) => x !== after);
+        // The reads of the const after it: in the block that declares it. A module's statements are
+        // blocks of one file, each numbering its own values, so another block's `$v15` is another
+        // value (react-native-uuid's `utils.js`, format 8).
+        const block = s2.getParentOrThrow();
+        const afterUses = named(after.getText()).filter(
+          (x) => x !== after && x.getStart() >= block.getStart() && x.getEnd() <= block.getEnd(),
+        );
         let ok: boolean;
         let written = base.getText();
         // A copy of a const that holds `this`, read nowhere after: the write is to `this`, which a
@@ -4372,12 +4406,12 @@ function writesThrough(project: Project, code: string): string {
           const b = base.getText();
           const own = new Set(base.getSymbol()?.getDeclarations() ?? []);
           // Nothing reads the name after the write, and nothing in the function declares it again.
+          // (A read of the name after the write reads the written object: a store rebinds no name,
+          // format version 8, #2348.)
           ok =
-            !named(b).some((x) => x.getStart() > s0.getStart() && x !== base) &&
             !declarationsNamed(fn, b).some(
               (x) => !Node.isFunctionExpression(x) && !Node.isClassExpression(x) && !own.has(x),
-            ) &&
-            !named(after.getText()).some((x) => x.getStart() < s2.getStart());
+            ) && !named(after.getText()).some((x) => x.getStart() < s2.getStart());
         } else {
           const own = thisScope(s0);
           ok =
@@ -4569,7 +4603,7 @@ function forLoopsOnce(project: Project, code: string): string {
       // assigns it either way.
       const at = st.findIndex(
         (n, k) =>
-          k + 2 < st.length - 1 &&
+          k + 1 < st.length - 1 &&
           Node.isVariableStatement(n) &&
           n.getDeclarationKind() === "let" &&
           n.getDeclarations().length === 1 &&
@@ -4608,11 +4642,18 @@ function forLoopsOnce(project: Project, code: string): string {
           continue;
         upd = `${v.getText()} ${step.getOperatorToken().getText()} ${step.getRight().getText()}`;
       } else continue;
-      if (!Node.isVariableStatement(b2) || b2.getDeclarationKind() !== "const") continue;
-      const [t1] = b2.getDeclarations();
-      if (b2.getDeclarations().length !== 1 || t1 === undefined) continue;
-      const after = t1.getNameNode();
-      if (!Node.isIdentifier(after) || t1.getInitializer()?.getText() !== tmp.getText()) continue;
+      // `const t = t$;` after the step, or none: the rounds may have written `i = t$` already, where
+      // nothing stood between the step and the write back (an outer loop whose inner loop was
+      // written first, format 8).
+      const [t1] = Node.isVariableStatement(b2) ? b2.getDeclarations() : [];
+      const held =
+        Node.isVariableStatement(b2) &&
+        b2.getDeclarationKind() === "const" &&
+        b2.getDeclarations().length === 1 &&
+        t1 !== undefined &&
+        Node.isIdentifier(t1.getNameNode()) &&
+        t1.getInitializer()?.getText() === tmp.getText();
+      const after = held && t1 !== undefined ? t1.getNameNode() : tmp;
       if (!Node.isExpressionStatement(last)) continue;
       const back = last.getExpression();
       if (
@@ -4624,9 +4665,10 @@ function forLoopsOnce(project: Project, code: string): string {
         continue;
       const fn = enclosingFunction(s0);
       const named = (n: string) => identifiersNamed(fn, n);
-      if (named(tmp.getText()).length !== 3 || named(after.getText()).length !== 2) continue;
+      if (held ? named(after.getText()).length !== 2 : false) continue;
+      if (named(tmp.getText()).length !== 3) continue;
       // Nothing in the body continues this loop, and nothing else in it assigns `i`.
-      const inner = [...st.slice(0, at), ...st.slice(at + 3, -1)];
+      const inner = [...st.slice(0, at), ...st.slice(at + (held ? 3 : 2), -1)];
       let ok = true;
       for (const n of inner)
         n.forEachDescendant((x, t) => {
@@ -6749,6 +6791,24 @@ export interface StoredFunction {
    * atom's `names`): what namesReassigned writes a name the emitter left split as.
    */
   readonly names?: Readonly<Record<string, string>>;
+  /**
+   * Read from a graph format before the current one (storedAtOlderFormat): the current lift need
+   * not give its stored identity, so a text of it is held to what `emitted`, the emitter's own text
+   * of it, lifts to under the current rules (DEC-DUC-FORMAT-001, version 8).
+   */
+  readonly older?: true;
+  /** The emitter's text the function is in, for one read from an older format (`older`). */
+  readonly emitted?: string;
+}
+
+/**
+ * An older-format stored function (`older`) with the emitter's text it is held to; the others as
+ * they are.
+ */
+export function withEmitted(text: string, stored: StoredFunction[]): StoredFunction[] {
+  return stored.some((s) => s.older === true)
+    ? stored.map((s) => (s.older === true ? { ...s, emitted: text } : s))
+    : stored;
 }
 
 /**
@@ -6986,38 +7046,80 @@ function liftsBackWith(fn: Node, s: StoredFunction, cells: readonly string[]): v
           ),
         ),
       );
+    // A graph read from an older format: what the emitter's text of it lifts to, the same way.
+    const emittedAs = (u: Undo, key: string): Set<string> | undefined =>
+      s.emitted === undefined ? undefined : emittedIdentities(s, u, key);
     const want = graphIdentity(
       undoNegatedBranches(literalTokensDropped(importsFree(unlinked(s.graph)))).graph,
     );
     const text = withStoredParameters(moduleNamesRead(atom), s.name, s.graph);
-    const got = liftedAs(
-      text,
-      undo,
-      `stored ${JSON.stringify(meaning ?? null)} imports free`,
-      false,
-    );
-    if (got?.id === want) return;
+    const key = `stored ${JSON.stringify(meaning ?? null)} imports free`;
+    const got = liftedAs(text, undo, key, false);
+    const wanted = emittedAs(undo, key);
+    if (wanted !== undefined ? got !== undefined && wanted.has(got.id) : got?.id === want) return;
     // A graph stored as lifted, not with its contract's types applied (`yakcc emit-atom`, a
     // registry from before the shave applied them): the text lifted the same way.
     if (meaning !== undefined) {
-      const plain = liftedAs(
-        text,
-        (g) =>
-          undoNegatedBranches(
-            literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
-          ),
-        "stored null imports free",
-        false,
-      );
-      if (plain?.id === want) return;
+      const plainUndo: Undo = (g) =>
+        undoNegatedBranches(
+          literalTokensDropped(importsFree(moduleNamesFree(g, s.graph, s.reads))),
+        );
+      const plain = liftedAs(text, plainUndo, "stored null imports free", false);
+      const plainWanted = emittedAs(plainUndo, "stored null imports free");
+      if (
+        plainWanted !== undefined
+          ? plain !== undefined && plainWanted.has(plain.id)
+          : plain?.id === want
+      )
+        return;
     }
     if (got === undefined) throw new LiftBackError(s.name, "does not lift");
+    if (wanted !== undefined)
+      throw new LiftBackError(
+        s.name,
+        `lifts to graph ${got.id.slice(0, 12)}, not the graph the emitter's text of it lifts to (stored at an older format)`,
+      );
     throw new LiftBackError(
       s.name,
       `lifts to graph ${got.id.slice(0, 12)}, not its stored graph ${want.slice(0, 12)}`,
     );
   }
 }
+
+/**
+ * What the emitter's text (`emitted`) of an older-format stored function lifts to, each declaration
+ * of its name read both ways liftsBack reads one (with the file's cells and alone), as liftsBackWith
+ * lifts the text it checks. Kept per text, function and reading.
+ */
+function emittedIdentities(s: StoredFunction, undo: Undo, key: string): Set<string> {
+  const text = s.emitted as string;
+  const cacheKey = `${s.name}\u0000${key}\u0000${text}`;
+  const hit = emittedCache.get(cacheKey);
+  if (hit !== undefined) return hit;
+  const out = new Set<string>();
+  const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
+  const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
+  const assigned = assignedNames(file);
+  for (const name of initializedAtStart(file)) assigned.delete(name);
+  for (const fn of declaredFunctions(file, s.name)) {
+    const cells = fileCells(fn, assigned);
+    for (const read of cells.length === 0 ? [cells] : [cells, []]) {
+      const atom = declarationAtom(fn, s.name, read);
+      if (atom === undefined) continue;
+      const lifted = liftedAs(
+        withStoredParameters(moduleNamesRead(atom), s.name, s.graph),
+        undo,
+        key,
+        false,
+      );
+      if (lifted !== undefined) out.add(lifted.id);
+    }
+  }
+  if (emittedCache.size > 256) emittedCache.delete(emittedCache.keys().next().value as string);
+  emittedCache.set(cacheKey, out);
+  return out;
+}
+const emittedCache = new Map<string, Set<string>>();
 
 /** The stored functions a text does not lift back to (liftBack), by name. */
 function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<string> {

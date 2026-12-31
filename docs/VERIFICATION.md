@@ -50,7 +50,9 @@ that fails its own evidence is refused; a disagreement at 9 is recorded against 
 **Capabilities (check 6)** work from the [base set's](LEAVES.md#the-platform-base-set) labels. A
 primitive labeled with capability `c` is admitted only by a contract effect that is `c` or starts
 with `c:` (for example `network:api.example.com`). A nondeterministic result is admitted only by
-the effect `nondeterministic`. A contract with no effects is pure and admits neither. This is what
+the effect `nondeterministic`, and from graph format version 8 so is a nondeterministic value that
+reaches an operation kept for its effect (a store into state, a call whose result nothing reads):
+the effect says that a result or an effect can differ between runs. A contract with no effects is pure and admits neither. This is what
 makes "minimal attack surface" checkable: an atom's reach is in its graph, and its contract has to
 account for it.
 

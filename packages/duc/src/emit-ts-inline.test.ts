@@ -253,6 +253,34 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(inlineSingleUse(code)).toContain('P = [{ k: "z" }, { k: "x", n: 1 }, { k: "y" }];');
   });
 
+  it("writes a store in a loop on the name, and leaves another block's value of the same emitter name (format 8, react-native-uuid's utils.js)", () => {
+    const code = [
+      "const a = [];",
+      "const b = {};",
+      "{",
+      "  let i = 0;",
+      "  for (; i < 3; i++) {",
+      "    let $v15$ = a;",
+      "    $v15$[i] = i;",
+      "    const $v15 = $v15$;",
+      "  }",
+      "}",
+      "{",
+      "  let i = 0;",
+      "  while (i < 3) {",
+      "    const $v15 = a[i];",
+      "    b[$v15] = i;",
+      "    i++;",
+      "  }",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out).toContain("    a[i] = i;");
+    expect(out).not.toContain("const a = a[i]");
+    expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(liftAtom(code)));
+  });
+
   it("writes an element's key and the left of its own level's operator without parentheses (item 8)", () => {
     const source =
       'function f(arr, offset, t) { return arr[offset + 0] + arr[offset + 1] + "-" + (t - 1 - 2) * 2 * 3; }';
@@ -309,6 +337,38 @@ describe("single-use values written where they are used (#2348)", () => {
 });
 
 describe("joins written as returns and as updates to a name (#2348, the steward's 03:45 order, item 1)", () => {
+  it("writes each block's copy of a name on the name, not the other block's copy (cidr-regex, format 8)", () => {
+    // Version 8 writes each member store of a module's binding as a block of its own, each with
+    // its own `let $v1$`. A copy's reads are those its declaration binds: renaming the first block's
+    // must not rename the second block's declaration, which made `let cidrRegex = cidrRegex;`.
+    const code = [
+      "const regexFor = (a, o) => [a, o];",
+      "const V46 = 1;",
+      "const v4 = 2;",
+      "const v6 = 3;",
+      "const cidrRegex = (opts = {}) => {",
+      "  return regexFor(V46, opts);",
+      "};",
+      "{",
+      "  let $v1$ = cidrRegex;",
+      "  $v1$.v4 = v4;",
+      "}",
+      "{",
+      "  let $v1$ = cidrRegex;",
+      "  $v1$.v6 = v6;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(code);
+    expect(out, out).not.toMatch(/let cidrRegex = cidrRegex/);
+    expect(out, out).toContain("cidrRegex.v4 = v4;");
+    expect(out, out).toContain("cidrRegex.v6 = v6;");
+    // Nothing assigns the name: it stays `const`.
+    expect(out, out).toContain("const cidrRegex = ");
+    const tail = "\nreturn [cidrRegex.v4, cidrRegex.v6, cidrRegex()];";
+    expect(new Function(`${out}${tail}`)()).toEqual(new Function(`${code}${tail}`)());
+  });
+
   it("writes a returned join, and a copy into one, as the returns it joins", () => {
     const code = [
       "function f(result) {",
@@ -487,27 +547,29 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     ].join("\n");
     const out = inlineSingleUse(code);
     expect(out, out).not.toContain("$v5$");
-    expect(out, out).toContain("$v16--;");
+    // Format 8: the update, written back, is the loop's step (as the source's `for (…; i--)`).
+    expect(out, out).toContain("for (; $v16 >= 0; $v16--) {");
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     for (const a of [["ab  "], ["  "], ["x"], [""]]) expect(run(out, a)).toEqual(run(code, a));
   });
 
   it("writes an array copied each turn, stored to in one arm, as the array, and its element's update as one (diff's segment)", () => {
     const code = [
       "function f(items) {",
-      "  let parts = [];",
+      // As the emitter writes it under format 8: a store rebinds no name, so the loop carries no
+      // copy of the array (#2348).
+      "  const parts = [];",
       "  for (const s of items) {",
-      "    let $v34$ = parts;",
       "    if (parts.length && /\\s/.test(parts[(parts.length - 1)]) && /\\s/.test(s)) {",
       "      const $v38 = parts.length - 1;",
       "      let $v8$ = parts[$v38];",
       "      $v8$ += s;",
       "      let $v14$ = parts;",
       "      $v14$[$v38] = $v8$;",
-      "      $v34$ = $v14$;",
+      "      const $v14 = $v14$;",
       "    } else {",
       "      parts.push(s);",
       "    }",
-      "    parts = $v34$;",
       "  }",
       "  return parts;",
       "}",
@@ -516,6 +578,7 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     const out = inlineSingleUse(code);
     expect(out, out).not.toMatch(/\$v(34|8|14)\$/);
     expect(out, out).toMatch(/parts\[[^\]]+\] \+= s;/);
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     const a = [["a", " ", " ", "b", " "]];
     expect(run(out, a)).toEqual(run(code, a));
   });
@@ -847,19 +910,18 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
   it("writes copies of one object as the object, under the source's name (@tinyhttp/cookie's parse)", () => {
     const code = [
       "function f(pairs) {",
-      "  let $v14 = ({});",
+      // As the emitter writes it under format 8: a store rebinds no name, so the loop carries no
+      // copy of the object, and the object is the source's `obj` (#2348).
+      "  const obj = ({});",
       "  for (const pair of pairs) {",
       "    const key = pair[0];",
-      "    let obj$ = $v14;",
-      "    if ($v14[key] == null) {",
-      "      let $v48$ = $v14;",
+      "    if (obj[key] == null) {",
+      "      let $v48$ = obj;",
       "      $v48$[key] = pair[1];",
-      "      obj$ = $v48$;",
+      "      const $v48 = $v48$;",
       "    }",
-      "    const obj = obj$;",
-      "    $v14 = obj;",
       "  }",
-      "  return $v14;",
+      "  return obj;",
       "}",
       "",
     ].join("\n");
@@ -867,6 +929,7 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
     expect(out, out).toMatch(/const obj = \(\{\}\);/);
     expect(out, out).toMatch(/obj\[key\] = pair\[1\];/);
     expect(out, out).not.toMatch(/\$v(14|48)|obj\$/);
+    expect(graphIdentity(liftAtom(out)), out).toBe(graphIdentity(liftAtom(code)));
     const pairs = [
       ["a", 1],
       ["b", 2],
@@ -1248,10 +1311,12 @@ describe("joins written as returns and as updates to a name (#2348, the steward'
       "    $v52$--;",
       "    let $v13$ = c;",
       "    if ($v52$ % 2) {",
+      // (Format 8: a store rebinds no name, so the emitter writes the copy stored through as a
+      // const, not back to the name.)
       "      let $v20$ = table;",
       "      $v20$[$v52$] = $v52$ * 3;",
+      "      const $v20 = $v20$;",
       "      $v13$ = $v52$ * 3;",
-      "      table = $v20$;",
       "    }",
       "    c = $v13$;",
       "    i = $v52$;",
@@ -1438,8 +1503,8 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const code = inlined(
       "function f(W, n) { for (let k = 0; k < n; k++) { W[k] = k; } return W; }",
     );
-    expect(code).toContain("for (let $v8 = 0; $v8 < $v1; $v8++) {");
-    expect(code).toContain("$v0[$v8] = $v8;");
+    expect(code).toContain("for (let $v12 = 0; $v12 < $v1; $v12++) {");
+    expect(code).toContain("$v0[$v12] = $v12;");
   });
   it("writes a loop that steps by a compound assignment, the step anywhere in it, as a for", () => {
     const code = inlined(
