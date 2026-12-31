@@ -374,6 +374,18 @@ test("a change to duc's lifter or emitters selects the CLI emit tests that shave
   }
 });
 
+test("a change to the pack's readable rows, their script or the admitted roots runs the readable mark's test (#1667 12-31 14:26)", () => {
+  for (const f of [
+    "bench/starter-pack/readable.json",
+    "bench/starter-pack/readable.mjs",
+    "bench/starter-pack/admitted.json",
+  ]) {
+    const { selected } = selectTests(new Set([f]), { testsOf: () => [], exists: () => true });
+    const got = [...selected.values()].flatMap((s) => [...s]);
+    assert.deepEqual(got, ["bench/starter-pack/readable-mark.test.mjs"], f);
+  }
+});
+
 test("importedPaths resolves a test's relative imports to repository paths without extension", () => {
   assert.deepEqual(
     [
