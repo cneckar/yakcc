@@ -396,18 +396,21 @@ export function storedFunctions(closure: GraphClosure): {
   graph: DucGraph;
   meaning?: Signature;
   reads?: Record<string, string>;
+  names?: Readonly<Record<string, string>>;
 }[] {
   const out: {
     name: string;
     graph: DucGraph;
     meaning?: Signature;
     reads?: Record<string, string>;
+    names?: Readonly<Record<string, string>>;
   }[] = [];
   const add = (
     name: string | undefined,
     graph: DucGraph,
     meaning: Signature | undefined,
     own?: ClosureAtom["reads"],
+    names?: ClosureAtom["names"],
   ): void => {
     if (name === undefined) return;
     const reads = importReads(closure, graph, own);
@@ -416,6 +419,7 @@ export function storedFunctions(closure: GraphClosure): {
       graph,
       ...(meaning !== undefined ? { meaning } : {}),
       ...(Object.keys(reads).length > 0 ? { reads } : {}),
+      ...(names !== undefined ? { names } : {}),
     });
   };
   for (const a of closure.atoms) {
@@ -423,11 +427,11 @@ export function storedFunctions(closure: GraphClosure): {
     if (a.parts !== undefined) {
       for (const p of a.parts)
         if (p.kind === "function" && p.declares.length === 1)
-          add(p.declares[0], p.graph, p.meaning);
+          add(p.declares[0], p.graph, p.meaning, undefined, p.names);
       continue;
     }
     if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
-    add(a.name, a.graph, a.meaning, a.reads);
+    add(a.name, a.graph, a.meaning, a.reads, a.names);
   }
   return out;
 }
