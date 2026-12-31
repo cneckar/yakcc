@@ -33,9 +33,9 @@
   },
   "dollarParams": 2,
   "params": 1712,
-  "filesOverDollarLocalShare": 89,
-  "dollarLocals": 1895,
-  "locals": 4965,
+  "filesOverDollarLocalShare": 86,
+  "dollarLocals": 1820,
+  "locals": 4889,
   "emptyBlocks": 17,
   "zeroAsAny": 6,
   "parenLiterals": 0,
@@ -53,14 +53,14 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 17978,
+  "lines": 17835,
   "sourceLines": 35066,
-  "sizeMedian": 1.19,
+  "sizeMedian": 1.18,
   "strictFallbacks": 0,
   "readable": {
-   "count": 198,
+   "count": 199,
    "of": 252,
-   "share": 0.7857
+   "share": 0.7897
   },
   "worst": [
    {
@@ -281,8 +281,8 @@
    "surface": "declared",
    "params": 1,
    "dollarParams": 0,
-   "locals": 11,
-   "dollarLocals": 3,
+   "locals": 10,
+   "dollarLocals": 2,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -299,10 +299,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 35,
+   "lines": 33,
    "sourceLines": 16,
    "readable": true,
-   "generatedNames": 3
+   "generatedNames": 2
   },
   {
    "root": "react-native-uuid/dist/cjs/v6ToV1.js#v6ToV1",
@@ -1457,8 +1457,8 @@
    "surface": "declared",
    "params": 2,
    "dollarParams": 0,
-   "locals": 15,
-   "dollarLocals": 7,
+   "locals": 11,
+   "dollarLocals": 3,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1475,10 +1475,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 73,
+   "lines": 65,
    "sourceLines": 41,
-   "readable": false,
-   "generatedNames": 7
+   "readable": true,
+   "generatedNames": 3
   },
   {
    "root": "pretty-ms/index.js#prettyMilliseconds",
@@ -1653,8 +1653,8 @@
    "surface": "declared",
    "params": 36,
    "dollarParams": 0,
-   "locals": 115,
-   "dollarLocals": 41,
+   "locals": 112,
+   "dollarLocals": 38,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -1671,10 +1671,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 968,
+   "lines": 962,
    "sourceLines": 226,
    "readable": false,
-   "generatedNames": 41
+   "generatedNames": 38
   },
   {
    "root": "magic-bytes.js/dist/model/toHex.js#toHex",
@@ -2129,8 +2129,8 @@
    "surface": "declared",
    "params": 12,
    "dollarParams": 0,
-   "locals": 18,
-   "dollarLocals": 6,
+   "locals": 16,
+   "dollarLocals": 4,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2147,10 +2147,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 83,
+   "lines": 79,
    "sourceLines": 81,
    "readable": false,
-   "generatedNames": 6
+   "generatedNames": 4
   },
   {
    "root": "@orcish/dag/dist/index.mjs#reverse",
@@ -2213,8 +2213,8 @@
    "surface": "declared",
    "params": 41,
    "dollarParams": 0,
-   "locals": 69,
-   "dollarLocals": 21,
+   "locals": 65,
+   "dollarLocals": 17,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2231,10 +2231,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 311,
+   "lines": 303,
    "sourceLines": 256,
    "readable": false,
-   "generatedNames": 21
+   "generatedNames": 17
   },
   {
    "root": "rfc6902/diff.js#isDestructive",
@@ -2353,8 +2353,8 @@
    "surface": "declared",
    "params": 10,
    "dollarParams": 0,
-   "locals": 75,
-   "dollarLocals": 26,
+   "locals": 74,
+   "dollarLocals": 25,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2371,10 +2371,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 188,
+   "lines": 186,
    "sourceLines": 97,
    "readable": false,
-   "generatedNames": 26
+   "generatedNames": 25
   },
   {
    "root": "@humanwhocodes/gitignore-to-minimatch/dist/gitignore-to-minimatch.cjs#gitignoreToMinimatch",
@@ -2409,8 +2409,8 @@
    "surface": "declared",
    "params": 7,
    "dollarParams": 0,
-   "locals": 29,
-   "dollarLocals": 18,
+   "locals": 25,
+   "dollarLocals": 14,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2427,18 +2427,18 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 147,
+   "lines": 139,
    "sourceLines": 96,
    "readable": false,
-   "generatedNames": 18
+   "generatedNames": 14
   },
   {
    "root": "path-to-regexp/dist/index.js#compile",
    "surface": "declared",
    "params": 26,
    "dollarParams": 0,
-   "locals": 52,
-   "dollarLocals": 21,
+   "locals": 48,
+   "dollarLocals": 17,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2455,10 +2455,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 241,
+   "lines": 233,
    "sourceLines": 172,
    "readable": false,
-   "generatedNames": 21
+   "generatedNames": 17
   },
   {
    "root": "node-match-path/lib/cjs.js#match",
@@ -2969,8 +2969,8 @@
    "surface": "declared",
    "params": 4,
    "dollarParams": 0,
-   "locals": 3,
-   "dollarLocals": 1,
+   "locals": 2,
+   "dollarLocals": 0,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -2987,10 +2987,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 35,
+   "lines": 33,
    "sourceLines": 19,
    "readable": true,
-   "generatedNames": 1
+   "generatedNames": 0
   },
   {
    "root": "uuid/dist-node/stringify.js#unsafeStringify",
@@ -3109,8 +3109,8 @@
    "surface": "declared",
    "params": 3,
    "dollarParams": 0,
-   "locals": 3,
-   "dollarLocals": 1,
+   "locals": 2,
+   "dollarLocals": 0,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3127,10 +3127,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 42,
+   "lines": 40,
    "sourceLines": 25,
    "readable": true,
-   "generatedNames": 1
+   "generatedNames": 0
   },
   {
    "root": "react-native-uuid/dist/cjs/utils.js#writeBytes",
@@ -3781,8 +3781,8 @@
    "surface": "declared",
    "params": 10,
    "dollarParams": 0,
-   "locals": 35,
-   "dollarLocals": 15,
+   "locals": 32,
+   "dollarLocals": 12,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3799,18 +3799,18 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 102,
+   "lines": 96,
    "sourceLines": 90,
    "readable": false,
-   "generatedNames": 15
+   "generatedNames": 12
   },
   {
    "root": "@js-fns/xxhash/xxh32.cjs#xxh32",
    "surface": "declared",
    "params": 7,
    "dollarParams": 0,
-   "locals": 37,
-   "dollarLocals": 21,
+   "locals": 36,
+   "dollarLocals": 20,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -3827,10 +3827,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 79,
+   "lines": 77,
    "sourceLines": 66,
    "readable": false,
-   "generatedNames": 21
+   "generatedNames": 20
   },
   {
    "root": "pure-xxhash/src/uint64.ts#carryOut",
@@ -4145,8 +4145,8 @@
    "surface": "declared",
    "params": 24,
    "dollarParams": 0,
-   "locals": 95,
-   "dollarLocals": 44,
+   "locals": 93,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4163,18 +4163,18 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 191,
+   "lines": 187,
    "sourceLines": 139,
    "readable": false,
-   "generatedNames": 44
+   "generatedNames": 42
   },
   {
    "root": "pure-xxhash/src/xxh64-stream.ts#xxh64DigestPair",
    "surface": "declared",
    "params": 24,
    "dollarParams": 0,
-   "locals": 94,
-   "dollarLocals": 44,
+   "locals": 92,
+   "dollarLocals": 42,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4191,18 +4191,18 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 194,
+   "lines": 190,
    "sourceLines": 138,
    "readable": false,
-   "generatedNames": 44
+   "generatedNames": 42
   },
   {
    "root": "pure-xxhash/src/xxh64.ts#xxh64",
    "surface": "declared",
    "params": 52,
    "dollarParams": 0,
-   "locals": 260,
-   "dollarLocals": 159,
+   "locals": 258,
+   "dollarLocals": 157,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4219,18 +4219,18 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 621,
+   "lines": 617,
    "sourceLines": 361,
    "readable": false,
-   "generatedNames": 159
+   "generatedNames": 157
   },
   {
    "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",
    "surface": "declared",
    "params": 52,
    "dollarParams": 0,
-   "locals": 259,
-   "dollarLocals": 159,
+   "locals": 257,
+   "dollarLocals": 157,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4247,10 +4247,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 624,
+   "lines": 620,
    "sourceLines": 360,
    "readable": false,
-   "generatedNames": 159
+   "generatedNames": 157
   },
   {
    "root": "pure-xxhash/src/xxh32-stream.ts#xxh32Update",
@@ -4341,8 +4341,8 @@
    "surface": "declared",
    "params": 30,
    "dollarParams": 0,
-   "locals": 65,
-   "dollarLocals": 26,
+   "locals": 59,
+   "dollarLocals": 20,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4359,10 +4359,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 228,
+   "lines": 224,
    "sourceLines": 154,
    "readable": false,
-   "generatedNames": 26
+   "generatedNames": 20
   },
   {
    "root": "exponential-backoff/src/jitter/no/no.jitter.ts#noJitter",
@@ -4425,8 +4425,8 @@
    "surface": "declared",
    "params": 48,
    "dollarParams": 0,
-   "locals": 75,
-   "dollarLocals": 11,
+   "locals": 69,
+   "dollarLocals": 6,
    "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4443,10 +4443,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 303,
+   "lines": 292,
    "sourceLines": 231,
    "readable": false,
-   "generatedNames": 11
+   "generatedNames": 6
   },
   {
    "root": "@statewalker/backbone.core/src/format-modules-map.ts#formatModulesMap",
@@ -4929,8 +4929,8 @@
    "surface": "declared",
    "params": 45,
    "dollarParams": 0,
-   "locals": 94,
-   "dollarLocals": 23,
+   "locals": 90,
+   "dollarLocals": 19,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -4947,10 +4947,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 447,
+   "lines": 439,
    "sourceLines": 389,
    "readable": false,
-   "generatedNames": 23
+   "generatedNames": 19
   },
   {
    "root": "diff/libcjs/patch/reverse.js#reversePatch",
@@ -4985,8 +4985,8 @@
    "surface": "declared",
    "params": 70,
    "dollarParams": 0,
-   "locals": 442,
-   "dollarLocals": 349,
+   "locals": 432,
+   "dollarLocals": 339,
    "emptyBlocks": 1,
    "zeroAsAny": 1,
    "parenLiterals": 0,
@@ -5003,10 +5003,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 1416,
+   "lines": 1396,
    "sourceLines": 593,
    "readable": false,
-   "generatedNames": 349
+   "generatedNames": 339
   },
   {
    "root": "diff/libcjs/patch/line-endings.js#unixToWin",
@@ -5125,8 +5125,8 @@
    "surface": "declared",
    "params": 43,
    "dollarParams": 0,
-   "locals": 431,
-   "dollarLocals": 293,
+   "locals": 423,
+   "dollarLocals": 285,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5143,10 +5143,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 1105,
+   "lines": 1089,
    "sourceLines": 400,
    "readable": false,
-   "generatedNames": 293
+   "generatedNames": 285
   },
   {
    "root": "node-match-path/lib/cjs.js#pathToRegExp",
@@ -5601,8 +5601,8 @@
    "surface": "declared",
    "params": 4,
    "dollarParams": 0,
-   "locals": 17,
-   "dollarLocals": 6,
+   "locals": 16,
+   "dollarLocals": 5,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -5619,10 +5619,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 60,
+   "lines": 58,
    "sourceLines": 63,
    "readable": false,
-   "generatedNames": 6
+   "generatedNames": 5
   },
   {
    "root": "json-stringify-stable-replacer/index.js#replacer",
@@ -6749,8 +6749,8 @@
    "surface": "declared",
    "params": 3,
    "dollarParams": 0,
-   "locals": 32,
-   "dollarLocals": 15,
+   "locals": 28,
+   "dollarLocals": 11,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6767,10 +6767,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 147,
+   "lines": 139,
    "sourceLines": 87,
    "readable": false,
-   "generatedNames": 15
+   "generatedNames": 11
   },
   {
    "root": "duration-fns/src/lib/cleanDurationObject.ts#cleanDurationObject",

@@ -2980,6 +2980,31 @@ What is left: a loop's done flag (99 of the instrument's `$` locals) lifts to an
 written as `break`, `for (; t;)` or `while (t)`. Only a canonical loop exit in the lift removes it,
 which is a format change, after the tag (cneckar/yakcc#2896).
 
+**An update through a copy, written on what it updates (12-31, #1667).** The lift writes
+`i++` in a loop as a copy, an update of the copy, and the copy written back:
+`let $v66$ = i; $v66$++; same.push(…); i = $v66$;` (semver-diff). `copiedUpdates` drops the copy
+and writes the updates where it was written back: `same.push(…); i++;`. A member or element
+written back (`walk.nextDiscovery`, `frame[1]`) must follow the updates directly. Each rewrite is
+kept only where the function and the whole text lift to the same graph.
+
+The bar, stated beforehand on #1667 (14:32 UTC), over the 252 on top of the one-variable row:
+- at least 1 root moves from machine-shaped to readable;
+- `$` locals fall by at least 15;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, every moved package passes the admission check;
+- `csCzCheck` within 1.25 times main's.
+
+Measured on the 23 roots whose text moves:
+- 1 root moves to readable: cookie-es's `splitSetCookieString` (7 `$` locals to 3), **met**. The
+  pack reads 199 of 252 readable;
+- `$` locals 1,895 to 1,820 (−75), **met**; lines 17,978 to 17,835;
+- no column is worse on any root, surface unchanged, strict fallbacks 0;
+- 23 locks move and none is refused;
+- the admission check passes on the 12 packages of the 23 roots: 67 of 67 pinned roots admitted
+  again;
+- `csCzCheck` takes 52.90, 59.50 and 51.91 s against main's 50.20, 49.91 and 48.82 s, 1.10
+  times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
