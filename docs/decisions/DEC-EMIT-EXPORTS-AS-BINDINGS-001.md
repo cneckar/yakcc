@@ -140,6 +140,23 @@ typed (its stored graph's identity differs); it is recognised by the graph its o
    A name is counted read where any module reads it. TypeScript's helpers that R writes as
    statements are kept whatever reads them (item 7, the steward's ruling).
 
+9. **Where R refuses, and values that run nothing as they are made (12-31, #2348).**
+   - **Where R refuses.** `withoutUnread` also runs where R refuses, for an ES module: pure-xxhash
+     keeps `const encoder = new TextEncoder();`, which its roots never read. There, every name a
+     module's import or export record names counts as read (`esModuleNames`). A closure with an
+     `export *`, a namespace read, a module stored whole, or a name read from outside its module is
+     left as it is, since a name could then be read that no record names.
+   - **What `makesOnly` also takes:**
+     - `typeof` of a value;
+     - a strict comparison (`js.strict_eq`, `js.strict_ne`, and `byMeaning`'s `str`, `f64` and
+       `bool` `eq`/`ne`), and a select (b2a's `typeof atob !== "undefined" ? f : g`);
+     - `new` with no argument of `TextEncoder`, `Map`, `Set`, `WeakMap` or `WeakSet`;
+     - a typed array or `ArrayBuffer` with no argument or a non-negative integer literal under
+       2^24.
+
+     None of these runs code of the program or throws on what it is given. A constructor given
+     anything else (`new Map(pairs)` iterates its argument) still keeps the statement.
+
 ### Found while making the helpers' closures flat
 
 Four faults in the strict R showed only once these closures got past the `this` refusal. Each is
