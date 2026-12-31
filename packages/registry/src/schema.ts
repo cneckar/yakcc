@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 37;
+export const SCHEMA_VERSION = 38;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1949,6 +1949,33 @@ export function applyMigrations(db: MigrationsDb): void {
       created_at INTEGER NOT NULL
     )`);
     db.prepare("UPDATE schema_version SET version = ?").run(37);
+  }
+
+  // Migration 37 → 38: why an atom was written instead of an existing one (#2793 P5,
+  // DEC-REGISTRY-WRITTEN-INSTEAD-OF-001). A directed link from the atom written (`new_root`) to each
+  // atom it was written instead of (`declined_root`), with the reason code given, and for a reason
+  // about behaviour the example on which the two differ and what each returns there. `verified`
+  // only when both were run on that example and differed; otherwise `unverified` (sets 4 and 5:
+  // a stated reason was false in about one decline in four). Metadata only, outside every block,
+  // graph root and contract hash, like equivalence_links. Pure DDL, no backfill.
+  if (currentVersion < 38) {
+    db.exec(`CREATE TABLE IF NOT EXISTS written_instead_of (
+      new_root      TEXT    NOT NULL,
+      declined_root TEXT    NOT NULL,
+      reason        TEXT    NOT NULL,
+      status        TEXT    NOT NULL CHECK (status IN ('verified', 'unverified')),
+      example       TEXT    NULL,
+      new_out       TEXT    NULL,
+      declined_out  TEXT    NULL,
+      detail        TEXT    NULL,
+      observed_by   TEXT    NOT NULL,
+      created_at    INTEGER NOT NULL,
+      PRIMARY KEY (new_root, declined_root)
+    )`);
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS written_instead_of_declined ON written_instead_of(declined_root)",
+    );
+    db.prepare("UPDATE schema_version SET version = ?").run(38);
   }
 }
 
