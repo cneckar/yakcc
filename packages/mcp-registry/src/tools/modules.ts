@@ -4059,7 +4059,7 @@ export function makeFindModulesTool(
                 : await deps.loadBundle?.(h.entry, http, "ts").catch(() => null);
             if (typeof bundle === "string") {
               writes.set(h.entry.id, bundle.split("\n").length);
-              const line = machineShapedLine(textShape(bundle));
+              const line = machineShapedLine(textShape(bundle, h.entry.name));
               if (line !== undefined) shapes.set(h.entry.id, line);
             } else {
               const raw = deps.emittedIfReady?.(h.entry);
@@ -4170,7 +4170,7 @@ export function makeFindModulesTool(
           const bundle = deps.bundleIfReady?.(h.entry);
           if (typeof bundle === "string") {
             written.set(h.entry.id, bundle.split("\n").length);
-            const line = machineShapedLine(textShape(bundle));
+            const line = machineShapedLine(textShape(bundle, h.entry.name));
             if (line !== undefined) shapes.set(h.entry.id, line);
           } else {
             const raw = deps.emittedIfReady?.(h.entry);

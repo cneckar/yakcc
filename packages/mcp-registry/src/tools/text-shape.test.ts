@@ -133,3 +133,12 @@ describe("the one line, on the card and nowhere for a readable text", () => {
     expect(plain.split("\n").length).toBe(shaped.split("\n").length - 1);
   });
 });
+
+describe("the card loops pass the root's name (lane:c, #1667 18:15 UTC 12-31)", () => {
+  it("a root that is a const of an arrow, not exported in its text, is not called machine-shaped", () => {
+    const bundle = "const sumOf = (xs: number[]): number => xs.reduce((a, x) => a + x, 0);\n";
+    // Without its name the root reads as a value nothing reads; with it, as the root it is.
+    expect(machineShapedLine(textShape(bundle))).toBeDefined();
+    expect(machineShapedLine(textShape(bundle, "sumOf"))).toBeUndefined();
+  });
+});
