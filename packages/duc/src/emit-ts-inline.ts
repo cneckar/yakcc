@@ -5314,6 +5314,17 @@ function functionAtom(fn: Node, text: string): string | undefined {
   if (Node.isArrowFunction(fn) || Node.isFunctionExpression(fn))
     return `const __yakccFn = ${text};\nvoid 0;`;
   if (Node.isMethodDeclaration(fn)) return `const __yakccFn = { ${text} };\nvoid 0;`;
+  // A constructor in a class of its own with the same base, both sides alike: its `super(..)` and
+  // `this` mean what they meant (#2348: route-pattern's error class, whose reads before `super`
+  // were never written in, as no edit in a constructor could be checked).
+  if (Node.isConstructorDeclaration(fn)) {
+    const cls = fn.getParent();
+    const base =
+      Node.isClassDeclaration(cls) || Node.isClassExpression(cls)
+        ? cls.getExtends()?.getExpression().getText()
+        : undefined;
+    return `const __yakccFn = class${base === undefined ? "" : ` extends (${base})`} { ${text} };\nvoid 0;`;
+  }
   return undefined;
 }
 
@@ -7041,6 +7052,11 @@ export interface StoredFunction {
   readonly older?: true;
   /** The emitter's text the function is in, for one read from an older format (`older`). */
   readonly emitted?: string;
+  /**
+   * A definition its module binds (storedFunctions): checked where its module's statement writes
+   * it as a function, and passed over where it writes another value.
+   */
+  readonly bound?: true;
 }
 
 /**
@@ -7062,7 +7078,7 @@ export function withEmitted(text: string, stored: StoredFunction[]): StoredFunct
  * types leave unordered stays as the emitter wrote it. liftBack reads the function as the shave
  * stored it, with its contract applied (byMeaning), so the source's order holds there: format-duration's
  * `parseMs` is its one object literal again (lane:core's read of 12-29 09:22). Each function is
- * taken whole or not at all.
+ * taken whole where it can be, then whole but for one value, then one value at a time.
  */
 export function valuesWrittenIn(text: string, stored: readonly StoredFunction[]): string {
   let out = text;
@@ -7090,10 +7106,51 @@ export function valuesWrittenIn(text: string, stored: readonly StoredFunction[])
     };
     // All at once, which keeps the values' order among themselves: one check a function.
     const all = writtenIn(project, fn.getText(), new Set(), false);
-    if (all.moved.length > 0 && lifts(all.text)) out = `${before}${all.text}${after}`;
+    if (all.moved.length === 0) continue;
+    if (lifts(all.text)) {
+      out = `${before}${all.text}${after}`;
+      continue;
+    }
+    // Where the function is not taken whole: all of its values but one, which keeps the others'
+    // order among themselves, for the first one whose leaving out lets the function lift back.
+    let found: string | undefined;
+    for (const name of all.moved.slice(0, ONE_AT_A_TIME)) {
+      const rest = writtenIn(project, fn.getText(), new Set([name]), false);
+      if (rest.moved.length > 0 && lifts(rest.text)) {
+        found = rest.text;
+        break;
+      }
+    }
+    if (found !== undefined) {
+      out = `${before}${found}${after}`;
+      continue;
+    }
+    // Otherwise its values one at a time, each kept only where the function still lifts back: one
+    // value that cannot be written in no longer keeps all the others out (react-native-uuid's md5,
+    // version 8).
+    let body = fn.getText();
+    let changed = false;
+    const skip = new Set<string>();
+    for (let tries = 0; tries < ONE_AT_A_TIME; tries++) {
+      const one = writtenIn(project, body, skip, true);
+      const name = one.moved[0];
+      if (name === undefined) break;
+      if (lifts(one.text)) {
+        body = one.text;
+        changed = true;
+      } else skip.add(name);
+    }
+    if (changed) out = `${before}${body}${after}`;
   }
   return out;
 }
+
+/**
+ * The most values of one function valuesWrittenIn tries leaving out, and then writing in one at a
+ * time: each try lifts the whole function back, so more costs more than it gives (pure-xxhash's
+ * xxh64, 50 s to 267 s at 96 tries; 64 s at 8, md5 the same).
+ */
+const ONE_AT_A_TIME = 8;
 
 /** Whether `n`, read where it stands, is evaluated once each time its statement list `list` runs. */
 function evaluatedOnceThere(n: Node, list: Node | undefined): boolean {
@@ -7232,6 +7289,7 @@ export function liftBack(text: string, stored: readonly StoredFunction[]): void 
   for (const name of initializedAtStart(file)) assigned.delete(name);
   for (const s of stored) {
     const fns = declaredFunctions(file, s.name);
+    if (fns.length === 0 && s.bound === true) continue;
     if (fns.length === 0)
       throw new LiftBackError(s.name, "is not declared as a function in the text");
     // Where two modules' loaders each declare the name, one of them is this function.
@@ -8611,6 +8669,56 @@ function nestedFunctions(file: SourceFile, top: ReadonlyMap<string, Node[]>): Ma
  * stored graph decides: taken for each function only where no function then fails to lift back that
  * did before.
  */
+/**
+ * `const $v = super(..);` in a constructor, `$v` read only where `this` is the constructor's: the
+ * call's value is `this`, so it is written `super(..);`, and `this` where `$v` was (#2348:
+ * route-pattern's `MatcherResourceError`, `$v.name = …` for the source's `this.name = …`). Each
+ * rewrite keeps the constructor's graph, or it is not made.
+ */
+export function superAsThis(text: string): string {
+  if (!/\bconst \$[\w$]* = super\(/.test(text)) return text;
+  let current = text;
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const project = new Project({
+      useInMemoryFileSystem: true,
+      compilerOptions: { allowJs: true },
+    });
+    const file = project.createSourceFile("written.ts", current, { overwrite: true });
+    let next: string | undefined;
+    for (const d of file.getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)) {
+      const name = d.getNameNode();
+      const init = d.getInitializer();
+      if (
+        !Node.isIdentifier(name) ||
+        !EMITTER_NAME.test(name.getText()) ||
+        !Node.isCallExpression(init) ||
+        init.getExpression().getKind() !== ts.SyntaxKind.SuperKeyword
+      )
+        continue;
+      const st = d.getVariableStatement();
+      if (st === undefined || st.getDeclarations().length !== 1) continue;
+      const ctor = enclosingFunction(st);
+      if (!Node.isConstructorDeclaration(ctor)) continue;
+      const uses = identifiersNamed(ctor, name.getText()).filter((id) => id !== name);
+      // `this` only where it is the constructor's, and never a shorthand property (`{ $v }`).
+      if (
+        uses.some((u) => thisScope(u) !== ctor || Node.isShorthandPropertyAssignment(u.getParent()))
+      )
+        continue;
+      const edits: TextEdit[] = [
+        { pos: st.getStart(), end: st.getEnd(), text: `${init.getText()};` },
+        ...uses.map((u) => ({ pos: u.getStart(), end: u.getEnd(), text: "this" })),
+      ];
+      if (!keepsGraph(st, current, edits)) continue;
+      next = edited(current, 0, edits);
+      break;
+    }
+    if (next === undefined) return current;
+    current = next;
+  }
+  return current;
+}
+
 export function destructuredParameters(text: string, stored: readonly StoredFunction[]): string {
   const candidates = destructuringCandidates(text);
   if (candidates.length === 0) return text;

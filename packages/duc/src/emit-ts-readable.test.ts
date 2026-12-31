@@ -448,3 +448,51 @@ describe("declarationsIndented (#2348, lane:c's edge 8 of 12-29)", () => {
     );
   });
 });
+
+describe("readableText in a constructor (#2348: route-pattern's MatcherResourceError)", () => {
+  const source = `function f(details: { limit: string; actual: number; maximum: number }) {
+  class E extends Error {
+    details: unknown;
+    constructor(d: { limit: string; actual: number; maximum: number }) {
+      super(\`\${d.limit} exceeded: \${d.actual} > \${d.maximum}\`);
+      this.name = "E";
+      this.details = d;
+    }
+  }
+  return new E(details);
+}`;
+  const graph = liftAtom(source);
+  const raw = emitTypeScript(graph);
+
+  it("writes the reads before super(..) into it, and `this` for super(..)'s value", () => {
+    // The emitter's text holds each read, and `this` as super(..)'s value, in a name.
+    expect(raw).toMatch(/const \$n\d+_v\d+ = super\(/);
+    const text = readableText(raw, "f.ts", [{ name: "f", graph }], false);
+    // (The parameter keeps the emitter's name: no source names are given here.)
+    expect(text).not.toMatch(/const \$n\d+_v\d+|let \$n\d+_v\d+/);
+    expect(text).toMatch(
+      /super\(`\$\{(\$n\d+_v\d+)\.limit\} exceeded: \$\{\1\.actual\} > \$\{\1\.maximum\}`\);/,
+    );
+    expect(text).toContain('this.name = "E";');
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(graph));
+  });
+
+  it("keeps the name where `this` would not be the constructor's", () => {
+    const inner = `function f(d: { n: string }) {
+  class E extends Error {
+    g: () => unknown;
+    constructor(e: { n: string }) {
+      super(e.n);
+      const self = this;
+      this.g = function () { return self; };
+    }
+  }
+  return new E(d).g();
+}`;
+    const g = liftAtom(inner);
+    const text = readableText(emitTypeScript(g), "f.ts", [{ name: "f", graph: g }], false);
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(g));
+    // The function's `this` is not the constructor's: the value it reads is never written `this`.
+    expect(text).not.toMatch(/function \(\) \{\s*return this;/);
+  });
+});

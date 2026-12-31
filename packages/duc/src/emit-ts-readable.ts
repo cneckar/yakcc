@@ -20,6 +20,7 @@ import {
   passesToEnd,
   readableBudgetSpent,
   statementsLiftBack,
+  superAsThis,
   tryReturns,
   unbudgeted,
   undoDrift,
@@ -166,6 +167,65 @@ function readableCode(
 ): string {
   // A function read from an older graph format is held to what the emitter's text of it lifts to.
   const stored = withEmitted(text, given);
+  // A definition its module binds (storedFunctions) is checked as stored only where that check
+  // agrees with the one its module's statements get (statementsLiftBack): where the text written
+  // without it already lifts back to its stored graph. There the typed check can only let more of
+  // its values be written in (react-native-uuid's md5, its operands typed by its contract); where
+  // it does not agree (the function read out of its module statement's context, magic-bytes'
+  // filetypename), the text is written as before. So it refuses nothing the text passed before.
+  const bound = stored.filter((s) => s.bound === true);
+  if (bound.length === 0) return readableChecked(text, path, stored, strict, withTypes, report);
+  const free = stored.filter((s) => s.bound !== true);
+  const baseReport: StrictReport = {};
+  const base = readableChecked(text, path, free, strict, withTypes, baseReport);
+  const said = (from: StrictReport): void => {
+    if (report === undefined) return;
+    if (from.fallback !== undefined) report.fallback = from.fallback;
+    if (from.budget !== undefined) report.budget = from.budget;
+  };
+  const agree = bound.filter((s) => liftsBack(base, [s]));
+  if (agree.length === 0) {
+    said(baseReport);
+    return base;
+  }
+  const typedReport: StrictReport = {};
+  try {
+    const typed = readableChecked(text, path, [...free, ...agree], strict, withTypes, typedReport);
+    // Both texts lift back; the typed one is taken only where it writes no more code lines
+    // (email-validator's editDistance keeps a `let` copy under the typed check), and no more of
+    // the emitter's names (@qixian.cs/path-to-regexp's parse: a `const key` written inside a loop
+    // took the source's name from the `let key` around it, 75 to 81).
+    if (codeLines(typed) > codeLines(base) || emitterNames(typed) > emitterNames(base)) {
+      said(baseReport);
+      return base;
+    }
+    said(typedReport);
+    return typed;
+  } catch (e) {
+    if (!(e instanceof LiftBackError) || !agree.some((s) => s.name === e.fn)) throw e;
+    said(baseReport);
+    return base;
+  }
+}
+
+/** How many of the emitter's names (`$v3`, `$n1_v2`, `$v4$`) a text has, each counted once. */
+function emitterNames(text: string): number {
+  return new Set(text.match(/\$(?:n\d+_)*v\d+\$?/g) ?? []).size;
+}
+
+/** Lines that are neither blank nor only a comment. */
+function codeLines(text: string): number {
+  return text.split("\n").filter((l) => l.trim() !== "" && !/^\s*(\/\/|\/\*|\*)/.test(l)).length;
+}
+
+function readableChecked(
+  text: string,
+  path: string,
+  stored: StoredFunction[],
+  strict: boolean,
+  withTypes: (text: string) => string,
+  report?: StrictReport,
+): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
@@ -174,8 +234,11 @@ function readableCode(
       namedValues(
         constAtLoad(
           keepStatements(
-            undoDrift(tryReturns(inlineSingleUse(text, { joins, stored }), stored), raw, stored)
-              .text,
+            undoDrift(
+              tryReturns(inlineSingleUse(superAsThis(text), { joins, stored }), stored),
+              raw,
+              stored,
+            ).text,
             raw,
             stored,
           ),
