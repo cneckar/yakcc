@@ -20,6 +20,12 @@ import {
   settleFetches,
 } from "@yakcc/hooks-base";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
+import {
+  type ContributeOptions,
+  projectSends,
+  spawnContribute,
+  writtenInsteadWrites,
+} from "./written-instead-send.js";
 
 /**
  * At most this much of the transcript's end is read. A longer one is counted from its end and the
@@ -30,6 +36,12 @@ const TRANSCRIPT_TAIL_BYTES = 64 * 1024 * 1024;
 export interface HookEndOptions {
   readonly stdin?: NodeJS.ReadableStream;
   readonly funnel?: FunnelRecorder;
+  /** `--contribute`: the detached process that sends what the session wrote instead of reusing. */
+  readonly args?: readonly string[];
+  /** Starts that process; by default `hook-end --contribute`, detached (spawnContribute). */
+  readonly spawnContribute?: (payload: string) => void;
+  /** Sends one atom with its links (the contributing process); by default sendWithLinks. */
+  readonly send?: ContributeOptions["send"];
 }
 
 function tail(path: string): { text: string; partial: boolean } {
@@ -176,13 +188,18 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     const chunks: Buffer[] = [];
     for await (const chunk of options?.stdin ?? process.stdin)
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-    const payload = JSON.parse(Buffer.concat(chunks).toString("utf-8") || "{}") as {
+    const payloadText = Buffer.concat(chunks).toString("utf-8");
+    const payload = JSON.parse(payloadText || "{}") as {
       transcript_path?: unknown;
       cwd?: unknown;
       session_id?: unknown;
     };
     const record =
       typeof payload.transcript_path === "string" ? tail(payload.transcript_path) : undefined;
+    if (options?.args?.includes("--contribute") === true) {
+      await contribute(payload, record?.text ?? "", options);
+      return 0;
+    }
     const read = record !== undefined ? sessionRead(record.text) : undefined;
     // Spend and work (#2457): the same function the collector's and the lab's analyses use.
     const spend = record !== undefined ? transcriptSpend(record.text) : undefined;
@@ -224,8 +241,49 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
       ...(record?.partial ? { partial: true } : {}),
     });
     await recorder.flush(FUNNEL_FLUSH_MS);
+    // What the session wrote instead of reusing goes to the commons from a global project (the
+    // steward, #1667 14:50 UTC 12-31), from a process of its own: the session's end does not wait
+    // for the shave and the sends.
+    if (
+      record !== undefined &&
+      projectSends(projectRoot) &&
+      writtenInsteadWrites(record.text).length > 0
+    )
+      (options?.spawnContribute ?? spawnContribute)(payloadText);
   } catch {
     // Never in the way of the session ending.
   }
   return 0;
+}
+
+/**
+ * The contributing process: store, link and send what the session wrote after a lookup it took no
+ * module from (written-instead-send.ts). Global projects only, checked again here; it records how
+ * many, never what.
+ */
+async function contribute(
+  payload: { cwd?: unknown; session_id?: unknown },
+  transcript: string,
+  options: HookEndOptions,
+): Promise<void> {
+  const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
+  if (!projectSends(projectRoot)) return;
+  const writes = writtenInsteadWrites(transcript);
+  if (writes.length === 0) return;
+  const { contributeWrittenInstead, fittingWrites } = await import("./written-instead-send.js");
+  const { projectRegistryPath } = await import("@yakcc/registry");
+  const send =
+    options.send ?? (await import("../lib/commons-submit.js")).sendWithLinks.bind(undefined);
+  const counts = { refused: 0 };
+  const fitting = await fittingWrites(writes, counts);
+  const done = await contributeWrittenInstead({
+    projectRoot,
+    registryPath: projectRegistryPath(projectRoot),
+    writes: fitting,
+    send: (row, links) => send(row, links),
+  });
+  const recorder =
+    options.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
+  recorder.record("contributed", { ...done, refused: counts.refused });
+  await recorder.flush(FUNNEL_FLUSH_MS);
 }
