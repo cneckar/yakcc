@@ -265,6 +265,8 @@ export function card(
     closureTokens?: number;
     writesLines?: number;
     writesUpToLines?: number;
+    /** The one line of a machine-shaped text (text-shape.ts); absent for a readable one. */
+    textShape?: string;
     examples?: Run;
   },
   entry: ModuleEntry | undefined,
@@ -282,6 +284,8 @@ export function card(
         : "size not made yet";
   const out = [`${n}. ${head}   [${reachLabel(entry)}]   ${testsLabel(entry)}   ${size}`];
   if (says) out.push(`   ${says}`);
+  // Criterion 6b (the steward, #1667 14:26 UTC 12-31): said of a machine-shaped text only.
+  if (c.textShape !== undefined) out.push(`   ${c.textShape}`);
   const ran = runLabel(c.examples, fits);
   if (ran !== undefined) out.push(`   ${ran}`);
   const instead = writtenInsteadLine(entry);
@@ -502,6 +506,7 @@ export function makeLookupTool(
         closureTokens: number;
         writesLines?: number;
         writesUpToLines?: number;
+        textShape?: string;
         examples?: Run;
         got?: {
           args: string;
