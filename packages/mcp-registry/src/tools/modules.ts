@@ -2220,9 +2220,42 @@ export async function emitRootsToDisk(
 ): Promise<number> {
   let emitted = 0;
   let done = 0;
-  for (const entry of entries) {
-    if ((await emittedRoot(entry, registryPath)) !== null) emitted++;
-    onProgress?.(++done, entries.length);
+  // One registry for every root, and its catalog read once (#2346): opening it again and reading
+  // the whole catalog and module records for each root was about a quarter of this loop on the 252 (#1667 12-31
+  // 20:14), on the path every fresh `init` runs. Nothing here writes the catalog.
+  const { openRegistry } = await import("@yakcc/registry");
+  const registry = await openRegistry(registryPath);
+  const list = registry.listRootNames?.bind(registry);
+  const modules = registry.listDucModules?.bind(registry);
+  let names: ReturnType<NonNullable<typeof list>> | undefined;
+  let mods: ReturnType<NonNullable<typeof modules>> | undefined;
+  const view: typeof registry = Object.create(registry, {
+    listRootNames: {
+      value:
+        list === undefined
+          ? undefined
+          : () => {
+              names ??= list();
+              return names;
+            },
+    },
+    listDucModules: {
+      value:
+        modules === undefined
+          ? undefined
+          : () => {
+              mods ??= modules();
+              return mods;
+            },
+    },
+  });
+  try {
+    for (const entry of entries) {
+      if ((await emittedRoot(entry, registryPath, false, view)) !== null) emitted++;
+      onProgress?.(++done, entries.length);
+    }
+  } finally {
+    await registry.close();
   }
   await saveEmittedRoots();
   return emitted;
@@ -2793,6 +2826,7 @@ export async function emittedRoot(
   entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
   registryPath?: string,
   readable = false,
+  shared?: Awaited<ReturnType<typeof import("@yakcc/registry").openRegistry>>,
 ): Promise<string | null> {
   if (indexFromServer && registryPath === undefined) return null;
   // A fetch's budget counts from here, not from its wait (the steward, #1667 12-27 02:45).
@@ -2828,7 +2862,8 @@ export async function emittedRoot(
         lastWritten.set(memo, writtenByKey.get(known) ?? { written: "readable" });
       return knownHit;
     }
-    const registry = await openRegistry(path);
+    // emitRootsToDisk passes one registry for all of its roots, and closes it itself (#2346).
+    const registry = shared ?? (await openRegistry(path));
     try {
       const root = await resolveGraphRoot(registry, id);
       const closure = await collectClosure(registry, [root]);
@@ -2957,7 +2992,7 @@ export async function emittedRoot(
       if (emittedDisk !== undefined) emittedDisk.dirty = true;
       return out;
     } finally {
-      await registry.close();
+      if (shared === undefined) await registry.close();
     }
   } catch (e) {
     // Where `yakcc emit` refuses (the text would not lift back to the stored graphs, or the checker

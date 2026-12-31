@@ -947,6 +947,13 @@ interface StoredRecord {
 }
 
 /** A stored module record, parsed: undefined where it is not one. */
+/**
+ * A closure's module records by the rows they were made from (#2346). A registry lists its rows
+ * afresh on each call, so only a caller that hands every closure the same rows (emitRootsToDisk,
+ * over one registry it does not write) shares them.
+ */
+const recordsByRows = new WeakMap<object, unknown>();
+
 function parseRecord(text: string): StoredRecord | undefined {
   let rec: { id?: unknown; statements?: unknown };
   try {
@@ -1456,9 +1463,18 @@ export async function collectClosure(
     | undefined;
   const recordsOf = async (): Promise<NonNullable<typeof records>> => {
     if (records === undefined) {
+      const rows = (await registry.listDucModules?.()) ?? [];
+      // Worked out once for the same rows (#2346): a caller that collects many closures over one
+      // unchanging registry hands each the same rows, and the records are made from them alone.
+      const known = recordsByRows.get(rows);
+      if (known !== undefined) {
+        records = known as NonNullable<typeof records>;
+        return records;
+      }
       records = { byAtom: new Map(), byId: new Map(), split: new Map(), bySpec: new Map() };
+      recordsByRows.set(rows, records);
       const parsed: { moduleRoot: string; rec: StoredRecord; facts: ModuleFacts }[] = [];
-      for (const r of (await registry.listDucModules?.()) ?? []) {
+      for (const r of rows) {
         const rec = parseRecord(r.record);
         if (rec === undefined) continue;
         const requires: Record<string, string> = {};
