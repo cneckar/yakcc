@@ -1056,6 +1056,167 @@ land on 200 would choose roots, which the rule does not.
   surfaceDeclared 203 of 205 (b64web's `encode` and `stob` read `any or unknown`), wrappers 8,
   lines 17,569, `$` locals 3,546, strict fallbacks 0.
 
+### The refill for set 7 (12-31): ranks 11 to 16, 252
+
+The steward's ruling (#1667, 12-30 18:56): sets 4 to 6 used every pinned root that is not
+by-hand-sized, so the refill goes on by the same written draw, whole packages in order, until the
+pack holds at least 8 unused roots that are not by-hand-sized, each through admission. Set 7 is drawn
+from those.
+
+**The order:** ranks 11 to 16, in `list.json`'s topic order, after rank 10's last package
+(`@remix-run/route-pattern`), through the same stages (`yield.mjs`, then `emit-check.mjs`, one package
+at a time with a 30-minute cap). That is the whole written list: 77 packages. Every admitted package
+was then put through both stages again on main 4fb6b66f, graph format 8, so the 47 locks here are
+version 8's and none is carried from an earlier build. On version 8 `semver-ts` admits one root more
+than it did on 72f1ea13, `compareIdentifiers`.
+
+**Not measured:** a package past its cap gives no result and is not admitted (the steward, 12-31
+08:25 and 11:26: the refill ends with the written list, and the retries are named, not waited for).
+`@visulima/cron-parser` emitted 21 of its 59 roots in 2 hours (a minified bundle, each root emitting
+the whole of it); `@h8io/psi` did not finish in 2 hours; `ip-toolkit`, `@cjser/csv-parse` and
+`@depup/csv-parse` did not finish in 30 minutes and their 2-hour retries were stopped by that ruling.
+`@zbcdo/cronlint` and `@se-oss/ip-address` also passed 30 minutes on their first run, under load, and
+finished on retry (25 minutes and 13 admitted, and 0).
+
+**Rank 11**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| korean-email-validator@1.0.6 | 0 |  |
+| uuid-parse@1.1.0 | 0 (no function) |  |
+| neoip@3.1.0 | 0 |  |
+| semver-ts@1.0.3 | 6 | `parse` 167, `clean` 143, `compareIdentifiers` 25, `coerce` 209, `prerelease` 143, `valid` 142 |
+| @visulima/cron-parser@2.0.1 | not measured: past 2 hours (21 of 59 roots emitted) |  |
+| slugify-lib@1.1.0 | 1 | `slugify` 3 |
+| @firecrawl/anydoc@0.2.5 | 0 |  |
+| duration-fns@3.0.2 | 2 | `cleanDurationObject` 49, `isNegativelySigned` 3 |
+| minixxh@0.4.0 | 0 |  |
+| from-base64@0.1.0 | 0 |  |
+| @codessy/fetch-shield@0.1.1 | 0 |  |
+| graphql-rate-limit-directive@2.0.6 | 0 |  |
+| @billdaddy/graphkit@0.1.0 | 0 |  |
+| diff-match-patch-es@2.0.1 | 3 | `diffLinesToChars` 41, `matchAlphabet` 11, `patchFromText` 148 |
+| deep-fusion@2.0.0 | 0 |  |
+| path-to-regexp-typed@8.0.0 | 0 (no function) |  |
+
+**Rank 12**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @deepseek-ai/dsh-util-crypto@0.1.2-alpha.2 | 1 | `bytesToBase64` 7 |
+| cidr-calc@1.0.4 | 0 |  |
+| comver-to-semver@2.0.0 | 0 (no function) |  |
+| @zbcdo/cronlint@0.1.0 | 13 | `getField` 33, `fieldSpan` 13, `docsUrl` 3, `finding` 28, `hasInvalidStep` 47, `ordinal` 8, `listWords` 6, `describeDays` 28, `describeWeekdays` 25, `describeMonths` 16, `pad2` 3, `nonportableShortcut` 25, `dowSunday7` 71 |
+| slugify-pl@1.0.1 | 1 | `slugify` 25 |
+| @vanillaes/csv@4.1.3 | 0 |  |
+| parse-iso-duration@1.1.0 | 0 |  |
+| react-native-xxhash@0.1.10 | 0 (no function) |  |
+| @giakki/base64url@0.1.1 | 0 |  |
+| @cryptoteep/llm-retry@1.0.0 | 0 |  |
+| rate-limit-threshold@0.2.1 | 0 (no function) |  |
+| @centient/dag@0.1.0 | 0 |  |
+| @jest/diff-sequences@30.5.0 | 0 (no function) |  |
+| @h8io/psi@0.10.2 | not measured: past 2 hours |  |
+| @qixian.cs/path-to-regexp@6.1.0 | 3 | `parse` 365, `tokensToRegexp` 115, `pathToRegexp` 498 |
+
+**Rank 13**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| random-uuid-v4@0.0.9 | 0 (no function) |  |
+| @se-oss/ip-address@1.1.2 | 0 |  |
+| cron-expression-parser@0.1.0 | 1 | `expand` 25 |
+| typescript-slugify@1.0.1 | 1 | `slugify` 4 |
+| csv-walker@0.2.1 | 0 |  |
+| enhanced-ms@5.0.0 | 0 |  |
+| @hazae41/alocer@1.0.9 | 0 |  |
+| @ekaone/retry@0.0.4 | 0 |  |
+| simple-token-bucket@3.0.0 | 0 |  |
+| @robinpath/graph@0.3.0 | 0 |  |
+| deep-object-diff-array@1.2.3 | 0 (no function) |  |
+| @henry781/deep-merge@0.4.0 | 0 |  |
+| @msw/url@0.1.3 | 0 |  |
+
+**Rank 14**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| graphql-type-uuid@0.2.0 | 0 |  |
+| ip-toolkit@1.0.20 | not measured: past 30 minutes |  |
+| cron-fast@3.17.0 | 0 |  |
+| @cjser/csv-parse@7.0.3-cjser.2 | not measured: past 30 minutes |  |
+| @sindresorhus/to-milliseconds@2.0.0 | 1 | `toMilliseconds` 54 |
+| @lp-labs/base64url-text-codec@0.1.0 | 1 | `encodeBase64Url` 10 |
+| @ferrow/websocket-client@2.0.0 | 0 (no function) |  |
+| @ws-kit/rate-limit@0.10.0 | 0 |  |
+| @seriouscoderone/toposort@2.1.2 | 6 | `makeOutgoingEdges` 12, `makeIncomingEdges` 12, `getStartNodes` 20, `makeNodesHash` 5, `uniqueNodes` 10, `getAdjacencyMapOfIndirectedGraph` 13 |
+| @2ltech/deep-object-diff@1.1.10 | 1 | `detailedDiff` 122 |
+| @hsworks/deep-merge@0.1.0 | 1 | `deepMerge` 161 |
+| type-level-regexp@0.1.17 | 0 |  |
+
+**Rank 15**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| lil-uuid@0.1.1 | 1 | `isUUID` 12 |
+| cidr-block@2.3.0 | 0 |  |
+| cron-parser-lite@0.1.0 | 0 |  |
+| @depup/csv-parse@7.0.3-depup.0 | not measured: past 30 minutes |  |
+| @sapphire/duration@2.0.0 | 0 |  |
+| arraybuffer-base64url@1.0.1 | 0 |  |
+| @nds-stack/bun-retry@0.1.0-alpha.0 | 0 |  |
+| @haatlabs-core/rate-limit@0.35.0 | 0 |  |
+| graph-data-structure-tmp@3.4.0 | 0 |  |
+| @airthium/deep-object-diff@1.0.71 | 1 | `detailedDiff` 122 |
+| @hypernym/merge@0.10.0 | 0 |  |
+
+**Rank 16**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @braintree/uuid@2.0.0 | 0 (no function) |  |
+| posix-cron-parser@1.0.0 | 2 | `parseCron` 121, `describeCron` 179 |
+| @postman/csv-parse@4.0.2 | 0 |  |
+| parse-duration-ms@0.1.0 | 1 | `parseDuration` 41 |
+| @nodezor/smart-retry-ts@0.0.1 | 0 |  |
+| @hono-rate-limiter/redis@0.1.4 | 0 |  |
+| layered-topological-sort@0.0.4 | 0 (no function) |  |
+| @dreamworld/deep-object-diff@1.1.1 | 0 |  |
+| @jayjaybeeuk/deep-merge@1.0.0 | 0 |  |
+
+**47 roots admitted,** 205 to 252. "Emitted lines" is the text's size, not the size class.
+
+**Set 7's candidates.** The size class is set 6's reading of AGENTS.md's routing rule: whether the
+*task* can be written correctly in about 15 lines (the steward, 12-31 06:56). At most two roots of
+one package count, and the 8 come from at least five packages (06:56). A root whose job an earlier
+set (B25 to B31) did does not count, checked against both their task ids and their modules (11:26).
+Read that way, **6 from 4 packages count:**
+
+| Root | Why it is not by-hand-sized |
+|---|---|
+| `semver-ts` `parse` | a strict semver 2.0 parse into its parts, prerelease and build included |
+| `semver-ts` `coerce` | finding the first version-like run in arbitrary text and completing it |
+| `diff-match-patch-es` `patchFromText` | parsing the patch text format, its hunk headers and percent-encoded lines |
+| `diff-match-patch-es` `diffLinesToChars` | the line-hashing step of a line diff, with its shared line array |
+| `@hsworks/deep-merge` `deepMerge` | a recursive merge of plain objects with three array strategies, skipping `undefined` and prototype keys |
+| `posix-cron-parser` `describeCron` | a 5-field cron expression, aliases and ranges included, written as an English sentence |
+
+`semver-ts`'s `clean`, `valid` and `prerelease` are not by-hand-sized either but are past the two of
+one package. Not counted, with the reason:
+
+- by-hand-sized: `compareIdentifiers`, `cleanDurationObject` (it turns `-0` into `0` in a duration's
+  fields; its 49 emitted lines are the list of units), `isNegativelySigned`, `matchAlphabet`, the
+  three slug roots, `bytesToBase64`, cronlint's 13 helpers, toposort's 6, `isUUID`;
+- an earlier set's job: `@qixian.cs/path-to-regexp`'s three (set 1's `fill-route`, set 2's
+  `route-match`, set 3's `route-params`, path-to-regexp's own); `expand` (set 5's
+  `cron-field-values`, the same function under the scoped name); `parseCron` (each field's list is
+  that same task); the two forks' `detailedDiff` (`object-detailed-diff`); `toMilliseconds` and
+  `parseDuration` (set 4's `duration-to-ms`); `encodeBase64Url` (`base64url-utf8`).
+
+6 from 4 is under the 8 from five the rule asks for, and the written list is used up. The steward's
+ruling of 09:25: the draw is from what the pack holds if that is at least 6 from 4, and bar 1 is then
+read on those at 30 seeds each.
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
