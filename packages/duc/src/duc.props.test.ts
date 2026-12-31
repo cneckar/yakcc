@@ -82,8 +82,12 @@ describe("graph invariants (generated well-formed graphs)", () => {
         for (const value of graph.values) reach.set(value, influenceCone(graph, value));
         for (const [target, cone] of reach) {
           for (const mid of cone) {
-            // everything that influences `mid` also influences `target`
+            // everything that influences `mid` also influences `target`: every value other than
+            // `target`, since may-influence relates distinct values (E ≠ F). From format 8 an
+            // effect's output flows to the observations, so an effect that reads an observed value
+            // closes a cycle through it (#2348), and `target` is then in its own `mid`'s cone.
             for (const deep of reach.get(mid) ?? []) {
+              if (deep === target) continue;
               expect(cone.has(deep)).toBe(true);
             }
           }

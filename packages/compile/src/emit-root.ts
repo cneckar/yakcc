@@ -29,8 +29,10 @@ import {
   knownHelper,
   liftAtom,
   requireSpecifiers,
+  sameFormatAs,
   staticKeys,
   staticsFromRecord,
+  storedAtOlderFormat,
   typeScriptHelperOf,
   unpackGraph,
 } from "@yakcc/duc";
@@ -376,6 +378,20 @@ function setsMembersOf(g: DucGraph, name: string): boolean {
   // A function never rebound is declared as the value its members were last set on (buffer-crc32's
   // `crc32.signed = function …`): the declared value is a member write's result.
   if (read?.kind === "op" && read.label !== ".value=" && /^\.[^=]+=$/.test(read.label ?? ""))
+    return true;
+  // From graph format 8 a store rebinds no name: the declared value is the function itself, and the
+  // member write takes it as its object (its first input).
+  const declared = at < 0 ? undefined : declares.inputs[at];
+  if (
+    declared !== undefined &&
+    g.nodes.some(
+      (n) =>
+        n.kind === "op" &&
+        n.label !== ".value=" &&
+        /^\.[^=]+=$/.test(n.label ?? "") &&
+        n.inputs[0] === declared,
+    )
+  )
     return true;
   // The binding's cell: what its declared value is read from (`.value` of the cell).
   if (read?.kind !== "op" || read.label !== ".value") return false;
@@ -2437,7 +2453,7 @@ export async function collectClosure(
           sliceExportWrites(impl.graph, new Set([...state.exportKeys, ...state.ownKeys])));
     if (sliced !== undefined) {
       state.sliced.add(i);
-      impl = { row: impl.row, graph: sliced };
+      impl = { row: impl.row, graph: sameFormatAs(sliced, impl.graph) };
     } else state.sliced.delete(i);
     refuseSloppy(impl.row);
     state.kept.set(i, impl);
@@ -2802,6 +2818,7 @@ export async function collectClosure(
     return {
       name: n,
       graph,
+      ...(storedAtOlderFormat(graph) ? { older: true as const } : {}),
       specHash: row.specHash,
       graphRoot: row.graphRoot,
       ...(exports.includes(n) ? signatureFor(contract) : {}),
@@ -3020,6 +3037,7 @@ export async function collectClosure(
         kind: st.kind,
         declares: st.declares,
         graph: impl.graph,
+        ...(storedAtOlderFormat(impl.graph) ? { older: true as const } : {}),
         ...(st.inert ? { inert: true } : {}),
         ...(names !== undefined ? { names } : {}),
         ...(meaning !== undefined ? { meaning } : {}),

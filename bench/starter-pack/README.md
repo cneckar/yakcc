@@ -2732,10 +2732,11 @@ The bar, stated beforehand on #2348:
 
 Measured:
 - `$` parameters: 4 to 0, **met**;
-- locals 4,578 to 4,576, lines 15,359 to 15,354; 2 rows change, none worse; `$` locals unchanged;
-  all 205 strict-ok, no fallback; 2 locks move, none refused;
-- `csCzCheck` takes 51.97, 51.35 and 46.31 s against main's 49.86, 50.42 and 45.22 s, 1.03 times.
-  Both refuse it at the same point.
+- measured again on version 8 (#2877) against main's own build over the same shave: locals 4,320
+  to 4,318, lines 14,992 to 14,987; 2 rows change, none worse; `$` locals unchanged; all 205
+  strict-ok, no fallback; 2 locks move, none refused (on version 7: locals 4,578 to 4,576);
+- `csCzCheck` takes 54.21, 56.49 and 47.56 s against main's 56.32, 56.23 and 49.28 s, 0.98 times.
+  Both emit it on version 8.
 
 **A value nothing reads, made by running nothing (12-31, #2348).** The table's unread bindings were
 15 over the 205, against a bar of 0. Each is a top-level value its root never reads.
@@ -2761,10 +2762,11 @@ Measured:
 - unread bindings: 15 to 11, **met** (the 4 pure-xxhash roots);
 - b2a's `btoau` still counts 1. `_atob` goes (88 to 55 lines), and that leaves
   `E$1 = error(…)` unread, a call into the module;
-- `$` locals 2,048 to 2,042, locals 4,576 to 4,559, lines 15,354 to 15,317; 5 rows change, none
-  worse; all 205 strict-ok, no fallback; 5 locks move, none refused;
-- `csCzCheck` takes 38.90, 40.33 and 40.47 s against main's 38.73, 37.18 and 36.48 s, 1.07 times.
-  Both refuse it at the same point.
+- measured again on version 8 (#2877), over the same shave as main's build: `$` locals 1,798 to
+  1,792, locals 4,318 to 4,301, lines 14,987 to 14,950; 5 rows change, none worse; all 205
+  strict-ok, no fallback; 5 locks move, none refused (on version 7: `$` locals 2,048 to 2,042);
+- `csCzCheck` takes 53.63, 60.76 and 63.96 s against main's 51.62, 60.37 and 65.42 s, 1.01 times.
+  Both emit it on version 8.
 
 What is left:
 - email-validator's `COMMON_EMAIL_DOMAINS` ×8, a spread of a `.filter` with a callback;

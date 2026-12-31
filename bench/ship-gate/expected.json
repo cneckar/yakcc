@@ -52,6 +52,7 @@
     "emit-multi-root": "pass",
     "registry-rebuild": "pass",
     "starter-pack-emit": "pass",
+    "upgrade-over-existing-project": "pass",
     "starter-pack-readable": "fail",
     "emit-ts-one-scope": "pass",
     "emit-exports-by-key": "pass",

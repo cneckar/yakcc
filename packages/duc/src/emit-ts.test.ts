@@ -966,10 +966,10 @@ describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () =>
     expect(graphIdentity(liftAtom(protoCode))).toBe(graphIdentity(proto));
   });
 
-  it("writes the pass's assignment of a named carry no pass changes (glob's `_finish`)", () => {
-    // `set` is carried through the `for…in` (a `try` reads it) and never reassigned: with its
-    // source name kept (`out[0]` reads its first value too), it is still assigned at the end of
-    // each pass, so it lifts again as a carry.
+  it("writes a name a loop only stores through once, a const (glob's `_finish`, format 8)", () => {
+    // `set` is never reassigned, only stored through: from format 8 a store rebinds no name, so
+    // the `for…in` carries no `set` (version 7 carried it, a `try` reading it) and it is written
+    // once, a const under its source name (`out[0]` reads the same object).
     for (const name of ["set", "sett"]) {
       const source = [
         "export function f(matchset, abs) {",
@@ -983,7 +983,8 @@ describe("`get`, `set` and `of` are names; `async` is not (#2348, 12-26)", () =>
       ].join("\n");
       const g = liftAtom(source);
       const code = emitTypeScript(g, { inputs: [], values: sourceNamesOf(g) });
-      expect(code).toContain(`let ${name} = `);
+      expect(code).toContain(`const ${name} = `);
+      expect(code).not.toContain(`let ${name} = `);
       expect(graphIdentity(liftAtom(code))).toBe(graphIdentity(g));
       expect(run(code, [{ a: 1, bad: 1 }, (p: string) => `/${p}`])).toBe(
         '[{"/a":true,"/bad!":true}]',

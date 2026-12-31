@@ -40,7 +40,13 @@
  *   (`collectClosure`'s `sliceMembers`, `yakcc emit --slice-members`) until a recorded benchmark run
  *   shows a task it moves; that run's record says what the default becomes then.
  */
-import { type DucGraph, type DucNode, type GraphClosure, declaredNamesOf } from "@yakcc/duc";
+import {
+  type DucGraph,
+  type DucNode,
+  type GraphClosure,
+  declaredNamesOf,
+  sameFormatAs,
+} from "@yakcc/duc";
 
 type ClosureAtom = GraphClosure["atoms"][number];
 
@@ -1363,9 +1369,11 @@ function slice(closure: GraphClosure): MemberSlice {
     [...replacements.keys()].some((k) => k === key || k.startsWith(`${key}/`));
   const atoms = closure.atoms.map((a, i) => {
     const parts = a.parts?.map((p, j) =>
-      touched(`a${i}.p${j}`) ? { ...p, graph: rewrite(p.graph, `a${i}.p${j}`) } : p,
+      touched(`a${i}.p${j}`)
+        ? { ...p, graph: sameFormatAs(rewrite(p.graph, `a${i}.p${j}`), p.graph) }
+        : p,
     );
-    const graph = touched(`a${i}`) ? rewrite(a.graph, `a${i}`) : a.graph;
+    const graph = touched(`a${i}`) ? sameFormatAs(rewrite(a.graph, `a${i}`), a.graph) : a.graph;
     return graph === a.graph && (parts === undefined || parts.every((p, j) => p === a.parts?.[j]))
       ? a
       : { ...a, graph, ...(parts !== undefined ? { parts } : {}) };

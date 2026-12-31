@@ -325,3 +325,43 @@ describe.skipIf(!python)("one identity across languages (#1310)", () => {
     expect(graphIdentity(py)).not.toBe(graphIdentity(js));
   });
 });
+
+describe("the heap chain's first read, unordered by the types (format 8, #2793)", () => {
+  const strings: Signature = {
+    inputs: [parseType("string"), parseType("string")],
+    output: parseType("number"),
+  };
+  const id = (src: string) => graphIdentity(byMeaning(liftAtom(src), strings));
+
+  it("two string reads give one graph in either order, with a write after them", () => {
+    const aFirst =
+      "export function f(a, b) { const p = []; const c = a.length < b.length; p[0] = 1; return c ? p[0] : 0; }";
+    const bFirst =
+      "export function f(a, b) { const p = []; const n = b.length; const c = a.length < n; p[0] = 1; return c ? p[0] : 0; }";
+    expect(id(aFirst)).toBe(id(bFirst));
+  });
+
+  it("an operation after the start takes no token and is not marked ordered", () => {
+    const g = byMeaning(
+      liftAtom(
+        "export function f(a, b) { const p = []; const c = a.length < b.length; p[0] = 1; return c ? p[0] : 0; }",
+      ),
+      strings,
+    );
+    const write = g.nodes.find((n) => n.label === "[]=");
+    expect(write?.order).toBeUndefined();
+    expect(write?.inputs).toHaveLength(3);
+  });
+
+  it("a first read the types leave ordered keeps the chain: an untyped `.length` still orders the write", () => {
+    const untyped: Signature = { inputs: [parseType("unknown"), parseType("unknown")] };
+    const g = byMeaning(
+      liftAtom(
+        "export function f(a, b) { const p = []; const c = a.length < b.length; p[0] = 1; return c ? p[0] : 0; }",
+      ),
+      untyped,
+    );
+    const write = g.nodes.find((n) => n.label === "[]=");
+    expect(write?.order).toBe(1);
+  });
+});

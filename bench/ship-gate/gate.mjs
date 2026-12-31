@@ -12,7 +12,7 @@
 //
 // Usage:
 //   node bench/ship-gate/gate.mjs [--tarball <path>] [--keep] [--json <out>] [--only <step,step>]
-//     [--shard <i>/<n>] [--plan]
+//     [--shard <i>/<n>] [--plan] [--changed <file of changed paths>]
 //
 // With --shard, one of n parts of the run, for CI to run side by side; join.mjs joins them.
 //
@@ -49,7 +49,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { createBrotliDecompress } from "node:zlib";
+import { brotliDecompressSync, createBrotliDecompress } from "node:zlib";
 import { fails, report, verdictOf } from "./report.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -61,6 +61,36 @@ const flag = (name) => {
 };
 const KEEP = argv.includes("--keep");
 const ONLY = flag("--only")?.split(",");
+// --changed <file>: the paths a pull request changes, one a line (ship-gate.yml passes it on a
+// pull request only). A step that names the paths it reads (`reads`) is reported `skipped` when
+// none of them, and none of ALWAYS, is among those: the three heaviest steps are 85 of a run's 150
+// step-minutes and most pull requests cannot change what they measure (#1667, the steward 12-31).
+// Without the flag (main, the schedule, a release, a run by hand) every step runs.
+const CHANGED_FILE = flag("--changed");
+const CHANGED =
+  CHANGED_FILE === undefined
+    ? undefined
+    : readFileSync(resolve(CHANGED_FILE), "utf8")
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l !== "");
+/** Paths that can change any step: the gate itself, the workflows, the workspace's manifests. */
+const ALWAYS = [
+  "bench/ship-gate/",
+  ".github/",
+  "package.json",
+  "pnpm-lock.yaml",
+  "pnpm-workspace.yaml",
+  "tsconfig",
+  "scripts/",
+];
+/** Why a step with `reads` is not run on this pull request, or undefined when it runs. */
+function unread(step) {
+  if (CHANGED === undefined || step.reads === undefined) return undefined;
+  const prefixes = [...ALWAYS, ...step.reads];
+  if (CHANGED.some((path) => prefixes.some((p) => path.startsWith(p)))) return undefined;
+  return `not run on this pull request: it changes nothing under ${step.reads.join(", ")}; the step runs on main`;
+}
 const SHARD = flag("--shard");
 const EXPECTED = JSON.parse(readFileSync(join(HERE, "expected.json"), "utf8")).steps;
 
@@ -1303,13 +1333,13 @@ function yakccAsync(args, options = {}) {
  * strict emits each with the lift-back refusal, took 38 minutes in a row on CI (12-25); four at a
  * time, 18.6 minutes, and the readable step 10.2 (12-26).
  */
-async function emitEach(count, args) {
+async function emitEach(count, args, cwd = project) {
   const results = new Array(count);
   let next = 0;
   const worker = async () => {
     while (next < count) {
       const i = next++;
-      results[i] = await yakccAsync(args(i), { timeout: 600_000 });
+      results[i] = await yakccAsync(args(i), { timeout: 600_000, cwd });
     }
   };
   await Promise.all(
@@ -3085,8 +3115,7 @@ const STEPS = [
       const admitted = JSON.parse(
         readFileSync(join(REPO, "bench", "starter-pack", "seeded.json"), "utf8"),
       ).roots.find((r) => r.root === "pure-xxhash/src/xxh64.ts#xxh64");
-      if (admitted === undefined)
-        return { ok: false, detail: "seeded.json has no xxh64 root" };
+      if (admitted === undefined) return { ok: false, detail: "seeded.json has no xxh64 root" };
       const name = admitted.package.slice(0, admitted.package.lastIndexOf("@"));
       const id = `${admitted.package}/${admitted.root.slice(name.length + 1)}`;
       const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers?.yakcc;
@@ -3635,6 +3664,14 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["install"],
+    // The server, its store, the children it starts and its native modules.
+    reads: [
+      "packages/mcp-registry/",
+      "packages/registry/",
+      "packages/cli/",
+      "packages/discovery-search/",
+      "packages/node-platform/",
+    ],
     what: `Third ${third} of 3 (the three steps together are 30 servers). The server-memory sequence 10 times, three servers at a time, each on a fresh copy of one project (a seeded \`init\`, then \`yakcc shave\` of semver and of validator): start the server from \`.mcp.json\`, fetch semver's \`maxSatisfying\` and validator's \`csCzCheck\` 5 s in, during the warm-up, wait for the passes and the warm-up to end (the cache's three writes), stop it. No server exits before it is stopped`,
     async run() {
       // The steward, #1667 12-29 08:45, step 5: "a gate step that loops the sequence 30 times stays
@@ -4679,6 +4716,15 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/starter-pack/",
+    ],
     what: "Every atom of the pack the pinned seed holds (`bench/starter-pack/seeded.json`, which `seed-has-catalog` holds to the pin) emits from the seeded registry with `yakcc emit --target ts --strict`: no import, `tsc --strict` accepts it in a Node project (Node's own types), and a second emit gives the same bytes",
     async run() {
       let roots;
@@ -4760,10 +4806,103 @@ const STEPS = [
     },
   },
   {
+    id: "upgrade-over-existing-project",
+    part: 2,
+    issue: 2348,
+    needs: ["install"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/ship-gate/previous-seed.json",
+    ],
+    what: "A project an earlier graph format's seed made (`bench/ship-gate/previous-seed.json`: the last pin of the format before this build's) is used by this build as it stands, with nothing re-seeded: every root it holds emits with `yakcc emit --target ts --strict`, no import (DEC-DUC-FORMAT-001: a graph stored at an older format is held to what the emitter's text of it lifts to under the current rules)",
+    async run() {
+      let previous;
+      try {
+        previous = JSON.parse(readFileSync(join(HERE, "previous-seed.json"), "utf8"));
+      } catch {
+        return { ok: false, detail: "bench/ship-gate/previous-seed.json is missing or not JSON" };
+      }
+      // The earlier seed, as an install of that version downloaded it, checked by its pin's hashes.
+      const dir = join(scratch, "upgrade");
+      mkdirSync(dir, { recursive: true });
+      const seedFile = join(scratch, "previous-seed.sqlite");
+      let compressed;
+      try {
+        const got = await fetch(previous.url);
+        if (!got.ok) return { ok: false, detail: `${previous.url}: HTTP ${got.status}` };
+        compressed = Buffer.from(await got.arrayBuffer());
+      } catch (e) {
+        return { ok: false, detail: `${previous.url}: ${e.message}` };
+      }
+      const sha = (b) => createHash("sha256").update(b).digest("hex");
+      if (sha(compressed) !== previous.compressedSha256)
+        return {
+          ok: false,
+          detail: `the earlier seed is ${sha(compressed).slice(0, 12)}, not its pin's`,
+        };
+      const raw = brotliDecompressSync(compressed);
+      if (sha(raw) !== previous.sqliteSha256)
+        return { ok: false, detail: "the earlier seed decompresses to other bytes than its pin's" };
+      writeFileSync(seedFile, raw);
+      writeFileSync(join(dir, "package.json"), "{}\n");
+      symlinkSync(join(project, "node_modules"), join(dir, "node_modules"), "junction");
+      const made = yakcc(["init", "--local", "--skip-hooks", "--seed-file", seedFile], {
+        cwd: dir,
+        timeout: 900_000,
+        input: "",
+      });
+      if (made.code !== 0) return { ok: false, detail: `init ${failedWith(made, 3)}` };
+      const listed = yakcc(["roots", "--all", "--json"], { cwd: dir, timeout: 300_000 });
+      let roots;
+      try {
+        roots = JSON.parse(listed.stdout).map((r) => {
+          const name = r.pkg.slice(0, r.pkg.lastIndexOf("@"));
+          return `${name}/${r.id}`;
+        });
+      } catch {
+        return { ok: false, detail: `yakcc roots --all --json: ${tail(listed.out, 2)}` };
+      }
+      if (roots.length === 0) return { ok: false, detail: "the earlier seed holds no roots" };
+      const emits = await emitEach(
+        roots.length,
+        (i) => ["emit", roots[i], "--target", "ts", "--strict", "-o", join(dir, "out", String(i))],
+        dir,
+      );
+      const failed = [];
+      for (const [i, root] of roots.entries()) {
+        const e = emits[i];
+        if (e.code !== 0) failed.push(`${root}: ${tail(e.out, 1)}`);
+        else if (/^import\s/m.test(readFileSync(join(dir, "out", String(i), "closure.ts"), "utf8")))
+          failed.push(`${root}: imports`);
+      }
+      return {
+        ok: failed.length === 0,
+        detail:
+          failed.length === 0
+            ? `${roots.length} of ${roots.length} roots of the format-${previous.graphFormat} seed emit clean`
+            : `${failed.length} of ${roots.length} refused; first ${failed[0]}`,
+      };
+    },
+  },
+  {
     id: "starter-pack-readable",
     part: 2,
     issue: 2348,
     needs: ["init"],
+    reads: [
+      "packages/duc/",
+      "packages/compile/",
+      "packages/cli/",
+      "packages/registry/",
+      "packages/shave/",
+      "packages/ir/",
+      "bench/starter-pack/",
+    ],
     what: "Every atom of the pack the pinned seed holds (`seeded.json`), emitted as a user gets it (`yakcc emit <root> --target ts --strict`), meets the readability bars (the steward, #2348 12-22 16:36; `bench/starter-pack/readable.mjs`): its exported function is the declared signature with no `any` or `unknown`, no `$`-prefixed parameter and at most 10% `$`-prefixed locals, no empty block, `(0 as any, …)`, parenthesised literal, `new RegExp` of literals or `else { if }`, no module-replay wrapper or issue number, no `require(` in a pure root's file, and a median of at most 1.5 emitted lines per source line",
     async run() {
       let admitted;
@@ -12362,7 +12501,10 @@ function shardOf(spec) {
   if (!(n >= 1 && i >= 1 && i <= n && n <= STEPS.length))
     throw new Error(`--shard ${spec}: expected <i>/<n>, 1 <= i <= n`);
   const seconds = JSON.parse(readFileSync(join(HERE, "durations.json"), "utf8"));
-  const weight = (id) => seconds[id] ?? 60;
+  // A step not run on this pull request (`unread`) takes no time, so the slices are cut again
+  // without it: every shard reads the same list of changed paths and makes the same cut.
+  const byId = new Map(STEPS.map((s) => [s.id, s]));
+  const weight = (id) => (unread(byId.get(id)) !== undefined ? 0 : (seconds[id] ?? 60));
   const ids = STEPS.map((s) => s.id);
   const cost = (from, to) => {
     let t = 0;
@@ -12403,7 +12545,11 @@ if (argv.includes("--plan")) {
   const runs = STEPS.filter((s) => !WANTED || WANTED.has(s.id)).map((s) => s.id);
   console.log(
     JSON.stringify(
-      { owned: shard?.owned ?? runs, needed: runs.filter((id) => OWNED && !OWNED.has(id)) },
+      {
+        owned: shard?.owned ?? runs,
+        needed: runs.filter((id) => OWNED && !OWNED.has(id)),
+        notRun: STEPS.filter((s) => unread(s) !== undefined).map((s) => s.id),
+      },
       null,
       2,
     ),
@@ -12432,7 +12578,11 @@ try {
     let detail;
     const began = Date.now();
     const blockedBy = (step.needs ?? []).filter((n) => !passed.has(n));
-    if (blockedBy.length > 0) {
+    const notRead = unread(step);
+    if (notRead !== undefined) {
+      outcome = "skipped";
+      detail = notRead;
+    } else if (blockedBy.length > 0) {
       outcome = "fail";
       detail = `not run: needs ${blockedBy.join(", ")}`;
     } else {
