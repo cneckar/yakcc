@@ -167,6 +167,13 @@ class Scopes {
     return out;
   }
 
+  /** The nearest scope above `at` that binds the name, or null. */
+  bindingScope(at: ts.Node, name: string): ts.Node | null {
+    for (let s = this.scopeAbove(at); s !== null; s = this.scopeAbove(s))
+      if (this.bindings(s).has(name)) return s;
+    return null;
+  }
+
   /** The binding a name written at `at` refers to: the nearest scope that binds it. */
   bindingOf(at: ts.Node, name: string): Binding {
     for (let s = this.scopeAbove(at); s !== null; s = this.scopeAbove(s)) {
@@ -238,5 +245,136 @@ export function constAssigned(root: Node): string | undefined {
   const scopes = new Scopes();
   for (const id of targets)
     if (constNames.has(id.text) && scopes.bindingOf(id, id.text) === "const") return id.text;
+  return undefined;
+}
+
+/**
+ * Where a name stands as a reference to a binding (read or written) in an expression. The list
+ * names positions only (an allow-list): a declaration's name, a property's name, a type or a label
+ * is never one, so a declaration is never taken for a read.
+ */
+function isReference(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (p === undefined) return false;
+  if (ts.isPropertyAccessExpression(p)) return p.expression === id;
+  if (ts.isVariableDeclaration(p)) return p.initializer === id;
+  if (ts.isPropertyAssignment(p)) return p.initializer === id;
+  if (ts.isShorthandPropertyAssignment(p)) return p.name === id;
+  if (ts.isBindingElement(p)) return p.initializer === id;
+  if (ts.isParameter(p)) return p.initializer === id;
+  return (
+    ts.isBinaryExpression(p) ||
+    ts.isCallExpression(p) ||
+    ts.isNewExpression(p) ||
+    ts.isElementAccessExpression(p) ||
+    ts.isPrefixUnaryExpression(p) ||
+    ts.isPostfixUnaryExpression(p) ||
+    ts.isParenthesizedExpression(p) ||
+    ts.isConditionalExpression(p) ||
+    ts.isReturnStatement(p) ||
+    ts.isExpressionStatement(p) ||
+    ts.isArrayLiteralExpression(p) ||
+    ts.isSpreadElement(p) ||
+    ts.isSpreadAssignment(p) ||
+    ts.isTemplateSpan(p) ||
+    ts.isTypeOfExpression(p) ||
+    ts.isVoidExpression(p) ||
+    ts.isAwaitExpression(p) ||
+    ts.isIfStatement(p) ||
+    ts.isWhileStatement(p) ||
+    ts.isDoStatement(p) ||
+    ts.isThrowStatement(p) ||
+    ts.isSwitchStatement(p) ||
+    ts.isCaseClause(p) ||
+    ts.isAsExpression(p) ||
+    ts.isNonNullExpression(p) ||
+    ts.isComputedPropertyName(p)
+  );
+}
+
+/** The `let`, `const` or class declaration a scope makes of a name, if it makes one. */
+function lexicalDeclaration(scope: ts.Node, name: string): ts.Node | undefined {
+  const statements =
+    ts.isSourceFile(scope) || ts.isBlock(scope) || ts.isModuleBlock(scope)
+      ? scope.statements
+      : ts.isCaseBlock(scope)
+        ? scope.clauses.flatMap((c) => [...c.statements])
+        : undefined;
+  const ofList = (l: ts.VariableDeclarationList): ts.Node | undefined =>
+    declarationKind(l) === "var"
+      ? undefined
+      : l.declarations.find((d) => ts.isIdentifier(d.name) && d.name.text === name);
+  if (statements !== undefined) {
+    for (const st of statements) {
+      if (ts.isVariableStatement(st)) {
+        const d = ofList(st.declarationList);
+        if (d !== undefined) return d;
+      } else if (ts.isClassDeclaration(st) && st.name?.text === name) return st;
+    }
+    return undefined;
+  }
+  if (ts.isForStatement(scope) || ts.isForInStatement(scope) || ts.isForOfStatement(scope)) {
+    const init = scope.initializer;
+    if (init !== undefined && ts.isVariableDeclarationList(init)) return ofList(init);
+  }
+  return undefined;
+}
+
+/**
+ * The first name the source reads or writes in its temporal dead zone, or undefined: a `let`,
+ * `const` or class binding referred to before its declaration has run, outside any function or
+ * class that would run later (`let x = 1; { const x = x + 1; }`, `{ f(y); let y; }`). JavaScript
+ * throws there; the lift refuses rather than reading the name as the outer binding of the same
+ * name, which gave a graph that answers where the source throws (#2895). A read before its
+ * declaration inside a function, which runs when it is called, is left as it is.
+ */
+export function deadZoneReference(root: Node): string | undefined {
+  // The end of the last `let`, `const` or class declaration of each name: a name past every
+  // declaration of it cannot be in a dead zone, which is nearly every name.
+  const lastEnd = new Map<string, number>();
+  const ids: ts.Identifier[] = [];
+  const stack: ts.Node[] = [root.compilerNode as ts.Node];
+  while (stack.length > 0) {
+    const n = stack.pop() as ts.Node;
+    if (ts.isIdentifier(n)) ids.push(n);
+    else if (ts.isVariableDeclarationList(n) && declarationKind(n) !== "var") {
+      for (const d of n.declarations)
+        for (const x of boundNames(d.name)) lastEnd.set(x, Math.max(lastEnd.get(x) ?? 0, d.end));
+    } else if (ts.isClassDeclaration(n) && n.name !== undefined)
+      lastEnd.set(n.name.text, Math.max(lastEnd.get(n.name.text) ?? 0, n.end));
+    ts.forEachChild(n, (c) => {
+      stack.push(c);
+    });
+  }
+  if (lastEnd.size === 0) return undefined;
+  const scopes = new Scopes();
+  for (const id of ids) {
+    const end = lastEnd.get(id.text);
+    if (end === undefined || id.pos >= end || !isReference(id)) continue;
+    const scope = scopes.bindingScope(id, id.text);
+    if (scope === null) continue;
+    const decl = lexicalDeclaration(scope, id.text);
+    if (decl === undefined) continue;
+    // A function or a class between the name and its scope runs later, or has its own binding.
+    let later = false;
+    for (let p = id.parent as ts.Node | undefined; p !== undefined && p !== scope; p = p.parent)
+      if (isFunctionLike(p) || ts.isArrowFunction(p) || ts.isClassLike(p)) {
+        later = true;
+        break;
+      }
+    if (later) continue;
+    const start = id.getStart();
+    if (ts.isClassDeclaration(decl)) {
+      if (start < decl.getStart()) return id.text;
+      continue;
+    }
+    const d = decl as ts.VariableDeclaration;
+    const init = d.initializer;
+    if (
+      start < d.name.getStart() ||
+      (init !== undefined && start >= init.getStart() && id.end <= init.end)
+    )
+      return id.text;
+  }
   return undefined;
 }

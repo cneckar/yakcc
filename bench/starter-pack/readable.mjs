@@ -16,9 +16,11 @@
 //                23:35 UTC 12-22 on #1667)
 //   size         emitted code lines at most 1.5× the source lines of the same closure, median over
 //                the pack; the ten worst listed
-//   readable     each row marked `readable` (criterion 6b, #1667 12-31 14:26): false where its file
-//                has more than three `$` locals or a module-replay wrapper (machine-shaped); at
-//                least 75% of the pinned roots readable (6d). readable-mark.test.mjs holds both.
+//   readable     each row marked `readable` (criterion 6b, #1667 12-31 14:26 and 17:29): false where
+//                its file has more than three `$` locals, a module-replay wrapper, a top-level
+//                binding nothing reads, a statement that does nothing or a let-void module value
+//                (machine-shaped); at least 60% of the pinned roots readable (6d, 17:42).
+//                readable-mark.test.mjs holds both.
 //
 // Usage: node bench/starter-pack/readable.mjs --project <dir> [--pkgs <dir>] [--out readable.json]
 //          [--fetched <fetch-is-emit result.json>]
@@ -66,26 +68,74 @@ export const BARS = {
   requiresInPure: 0, // `require(` calls in the files of pure roots
   sizeMedian: 1.5,
   strictFallbacks: 0, // roots whose `--strict` text is a fallback (strict-fallback.mjs)
-  // Criterion 6d (#1667, the steward 12-31 14:26): at least this share of the pinned roots marked
-  // readable (`isReadable`). A floor the next release is held to, not a target.
-  readableShare: 0.75,
+  // Criterion 6d (#1667, the steward 12-31 14:26 and 17:42): at least this share of the pinned roots
+  // marked readable (`isReadable`). A floor, not a target: it was 75% on the morning of 12-31, against a mark that counted only generated names; the mark now also counts unread bindings, statements that do nothing and the let-void module form, and on that mark 159 of 252 read as written (63.1%); 60% is the floor from the steward's ruling of 17:42 UTC 12-31 on #1667, and 90% is the next release's goal (#2896).
+  readableShare: 0.6,
 };
 
 /** More `$` locals in a file than this, and its text is machine-shaped (criterion 6b). */
 export const MACHINE_SHAPED_DOLLAR_LOCALS = 3;
 
 /**
- * Criterion 6b's mark (#1667, the steward 12-31 14:26): a root's text reads as written unless its
- * file has more than three emitter names (`$` locals) or replays a module whole (a wrapper), in which
- * case it is machine-shaped. Read from the row's own columns, so the mark can be checked against them.
+ * Criterion 6b's mark (#1667, the steward 12-31 14:26 and 17:29): a root's text reads as written
+ * unless its file has more than three emitter names (`$` locals), replays a module whole (a
+ * wrapper), has a top-level binding nothing reads, a statement that does nothing (`void 0;`), or a
+ * module value written as `let X; X = void 0; { X = … }`; then it is machine-shaped. Read from the
+ * row's own columns, so the mark can be checked against them.
  */
 export function isReadable(row) {
-  return row.dollarLocals <= MACHINE_SHAPED_DOLLAR_LOCALS && row.wrapper !== true;
+  return (
+    row.dollarLocals <= MACHINE_SHAPED_DOLLAR_LOCALS &&
+    row.wrapper !== true &&
+    (row.unreadBindings ?? 0) === 0 &&
+    (row.noopStatements ?? 0) === 0 &&
+    (row.voidThenSet ?? 0) === 0
+  );
 }
 
 /** A measured row with its mark: `readable`, and `generatedNames` for the card's line. */
 export function marked(row) {
   return { ...row, readable: isReadable(row), generatedNames: row.dollarLocals };
+}
+
+/**
+ * Whether an expression statement's expression does nothing: `void` of a literal or a name, or a
+ * bare literal or name. A string literal is left out: in a prologue it is a directive.
+ */
+export function isNoop(ts, expression) {
+  let e = expression;
+  while (ts.isParenthesizedExpression(e)) e = e.expression;
+  if (ts.isVoidExpression(e)) {
+    let o = e.expression;
+    while (ts.isParenthesizedExpression(o)) o = o.expression;
+    return ts.isNumericLiteral(o) || ts.isIdentifier(o);
+  }
+  return ts.isNumericLiteral(e) || ts.isIdentifier(e);
+}
+
+/** Top-level `let X` declared without a value that a top-level `X = void 0;` then sets. */
+export function voidThenSet(ts, sf) {
+  const bare = new Set();
+  for (const st of sf.statements)
+    if (ts.isVariableStatement(st) && (st.declarationList.flags & ts.NodeFlags.Let) !== 0)
+      for (const d of st.declarationList.declarations)
+        if (ts.isIdentifier(d.name) && d.initializer === undefined) bare.add(d.name.text);
+  let n = 0;
+  for (const st of sf.statements) {
+    if (!ts.isExpressionStatement(st)) continue;
+    const e = st.expression;
+    if (
+      ts.isBinaryExpression(e) &&
+      e.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isIdentifier(e.left) &&
+      bare.has(e.left.text) &&
+      ts.isVoidExpression(e.right)
+    ) {
+      n++;
+      bare.delete(e.left.text);
+    }
+  }
+  return n;
 }
 
 /** The language's and the host's global names (`URL`, `Map`, `Buffer`), as Node has them. */
@@ -286,6 +336,8 @@ export function measure(ts, text, name, declaredSignature) {
     parenOperands: 0,
     quotedKeys: 0,
     doubleNegations: 0,
+    noopStatements: 0,
+    voidThenSet: 0,
     wrapper: false,
     issueNumbers: 0,
     requires: 0,
@@ -374,6 +426,9 @@ export function measure(ts, text, name, declaredSignature) {
       node.expression.text === "require"
     )
       m.requires++;
+    // A statement that does nothing: `void 0;`, or a bare name or literal other than a directive
+    // (the steward's third read, node-match-path's `match`, #1667 12-31 17:29).
+    if (ts.isExpressionStatement(node) && isNoop(ts, node.expression)) m.noopStatements++;
     if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
       let e = node.operand;
       while (ts.isParenthesizedExpression(e)) e = e.expression;
@@ -449,6 +504,10 @@ export function measure(ts, text, name, declaredSignature) {
     if (id.text !== name && (reads.get(id.text) ?? 0) === 0) m.unreadBindings++;
     if (STANDARD_GLOBALS.has(id.text)) m.globalNames++;
   }
+  // A module value written as `let X; X = void 0; { X = … }` (the steward's third read, cronlint's
+  // `describeMonths`, #1667 12-31 17:29): a top-level `let` declared without a value, then set to
+  // `void 0` by a top-level statement.
+  m.voidThenSet = voidThenSet(ts, sf);
   // A top-level `let` given its value where it is declared that nothing assigns again.
   const assigned = new Set();
   const assigns = (node) => {
@@ -624,6 +683,8 @@ export function summarize(rows) {
     parenOperands: sum("parenOperands"),
     quotedKeys: sum("quotedKeys"),
     doubleNegations: sum("doubleNegations"),
+    noopStatements: sum("noopStatements"),
+    voidThenSet: sum("voidThenSet"),
     wrappers: rows.filter((r) => r.wrapper).length,
     issueNumbers: sum("issueNumbers"),
     requires: sum("requires"),

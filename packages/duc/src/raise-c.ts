@@ -9528,7 +9528,31 @@ function raiseBody(
         .map((a) => `__ykFree(${a});`)
         .join(" ")} } throw __ykLeaving; }`,
     ];
-  return `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${raised.join("\n")}\n}`;
+  return unhideCalls(
+    `export function f(${sig}): ${tsType(result)} {\n${first.join("\n")}\n${second.join("\n")}\n${raised.join("\n")}\n}`,
+    new Set(names.values()),
+  );
+}
+
+/**
+ * A local that hides a function the text calls, renamed (#2895). A member function called
+ * (`X.msd()`) is written as the function `msd(X)`, and its key is chosen as the call is written,
+ * after the local is named: V8's `BasePowerOfTwo` was written `let msd = msd(__this);`, which
+ * throws where it runs. Such a local is `msd_v`, as one named like a function the body names is
+ * from the start; no other text changes.
+ */
+function unhideCalls(text: string, locals: ReadonlySet<string>): string {
+  let out = text;
+  for (const name of locals) {
+    if (!/^[A-Za-z_]\w*$/.test(name)) continue;
+    if (!new RegExp(`(?:^|\\n)(?:let|const) ${name} =`).test(out)) continue;
+    if (!new RegExp(`(?<![\\w$.])${name}\\(`).test(out)) continue;
+    let renamed = `${name}_v`;
+    for (let n = 2; new RegExp(`(?<![\\w$])${renamed}(?![\\w$])`).test(out); n++)
+      renamed = `${name}_v${n}`;
+    out = out.replace(new RegExp(`(?<![\\w$.])${name}(?![\\w$])(?!\\()`, "g"), renamed);
+  }
+  return out;
 }
 
 const tsType = (t: CType): string =>

@@ -1,6 +1,6 @@
 # Release notes: 0.9.0-rc.1 (draft)
 
-A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26). It claims only what is measured, and each number links to where it was measured. The release criteria and where each stands are in cneckar/yakcc#2345. This draft calls none of them met that is not.
+A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26), and checked against main by lane:c before the tag (the steward, 14:57 UTC 12-31). It claims only what is measured, and each number links to where it was measured. The release criteria and where each stands are in cneckar/yakcc#2345. This draft calls none of them met that is not.
 
 ## What works
 
@@ -20,7 +20,21 @@ A draft, kept by lane:reuse as cneckar/yakcc#2345 asks (steward, 13:00 UTC 12-26
   - A lookup that decides by running candidates on the agent's examples has a p95 of 0.8 s (bar 5 s, 120 calls).
   - The first lookup takes 1.2 s (bar 5 s, median of three).
 - **A fetch writes the module into the agent's file as `yakcc emit` writes it** (cneckar/yakcc#2655): plain TypeScript, no imports, with its provenance. A fetch refuses a module that does not lift back to its stored graph. Otherwise it writes the module, or says when it will, and it answers within 30 s (gate step `fetch-within-budget`; ten runs answered in 19.6 to 19.9 s on a root whose readable text takes about two minutes), including the first fetch after a shave of a large package (validator's `csCzCheck`, a 4,207-line closure, on a fresh registry of 18 packages: 63.8 s before the fix of 12-27, 15.1 s after). Where `tsc --strict` refuses the typed text, it writes the text without the types it could not check (gate step `fetch-types-unchecked`). Where the readable text is not ready within 15 s, it writes the emitter's own text, or, where that text does not lift back either, writes nothing and answers that the module is being prepared and when to fetch again; a second such answer says how long it has run and is left, and that writing it by hand is reasonable when that is more than a minute (a lookup that picks a module starts preparing it at once); either way the readable text is ready for the next fetch. The answer says which (`written`). Every fetched module is checked nightly over all 252 starter roots. This applies to your own shaved packages too, where until the fix (steward, 17:45 UTC 12-26, #1667) a fetch could write nothing. It now writes a module in as many sessions as the raw lowering did, but at a higher cost (see "Stated limits": fetching from a pack with no precomputed readable texts).
-- **Reuse where a module can be called as the task asks.** On three task sets written after the stack was frozen (Haiku, no forced prompting):
+- **Reuse where a module can be called as the task asks: job rate 0.76, 0.89 and 0.76 on three fresh sets; the bar was lowered from 0.85 to 0.75 for this release.** The bar was 0.85. Three task sets written and frozen before their runs (sets 4 to 6, Haiku, no forced prompting) read 0.76, 0.89 and 0.76, and the owner lowered it to 0.75 for this release on 12-31. 0.85 is the bar for 0.9.0 (cneckar/yakcc#2345). The other two bars did not move.
+
+  | | set 4 (12-28) | set 5 (12-29) | set 6 (12-30) |
+  |---|---:|---:|---:|
+  | Sessions that fetched a module doing the job, fit tasks not by-hand-sized | 0.762 (160/210) | 0.888 (213/240) | 0.758 (91/120) |
+  | Pass with yakcc / plain | 327/330 / 328/330 | 540/540 / 530/540 | 513/540 / 509/540 |
+  | A fetched module in the final code of a failing session (false reuse, counted from set 6's rule on) | not counted | 0 | 12 |
+
+  - **Set 4:** one session fetched a module that was not the job (uuid's `validate`, beside the `v1ToV6` it needed), and it passed. Under that set's bar this counted as wrong reuse, a miss.
+  - **Set 5:** 16 fetches were wrong reuse under that set's bar, all but one of a near module. Counted by set 6's rule on the recorded rows, none was in the final code of a failing session.
+  - **Set 6:** all 12 are one task, `ini-unquote`, and one module, `ini-simple-parser`'s `inferString`, kept in sessions that fail. Plain sessions fail that task 30 of 30; the yakcc sessions pass 4 of 30. The steward read these as the session's own guard failing, on a task plain cannot do (cneckar/yakcc#2345), and called the criterion met on that reading. On set 6's other 17 tasks no fetched module was in a failing session.
+  - **Sources:** [B28](../bench/B28-held-out-4/README.md), [B30](../bench/B30-held-out-5/README.md), [B31](../bench/B31-held-out-6/README.md).
+  - **Set 7** is frozen on this release's pack (`bench/B33-held-out-7`), as the first reading toward 0.85 and with a frontier-model comparison. It does not hold this release.
+
+  On the three sets before them, written after the stack was frozen (Haiku, no forced prompting), against the bar of 12-26:
 
   | | set 1 (on the pin, 12-27) | set 2 (12-25) | set 3 (12-25) |
   |---|---:|---:|---:|
@@ -126,7 +140,14 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 **Search vectors differ slightly from machine to machine.** The embedding model is quantized to int8, and a CPU's kernel path moves a vector a little, always the same way on the same kind of machine. A query on your machine can sit up to about 0.08 (L2) from the vector the seed stored for the same text; on some machines it is 6e-6. Rankings are not affected at that size: the ship gate's `embedder-matches-seed` holds each of twenty contracts first for its own text at 0.1 (cneckar/yakcc#2772).
 
-**53 of the 252 starter roots are machine-shaped: verified, but not written as a person would write them.** Every starter root's text type-checks under `--strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph, checked nightly; nothing unverified is served. 199 of the 252 (79%) also read as written. The other 53 are marked machine-shaped in [`readable.json`](../bench/starter-pack/readable.json), by the instrument of criterion 6 (#1667, the steward 12-31 14:26): more than three generated names (`$` locals) in the file, or a module replayed whole. The cause is control flow written as flags, and joins the source never named: the lift keeps a loop's exit form in the graph's identity, so a flag cannot be turned back into a `break` without a change of graph format. They are the large functions an agent would not write by hand, and they stay in the pack. The share is a floor, 75%, held by `bench/starter-pack/readable-mark.test.mjs`; the next release is held to raising it.
+**90 of the 252 starter roots are machine-shaped: verified, but not written as a person would write them.** Every starter root's text type-checks under `--strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph, checked nightly; nothing unverified is served. 162 of the 252 (64.3%) also read as written. The other 90 are marked machine-shaped in [`readable.json`](../bench/starter-pack/readable.json), and the lookup card and the fetched file's header say so in one line, naming what makes them so. A root is machine-shaped by the instrument of criterion 6 (#1667, the steward 12-31 14:26 and 17:29) when its file has:
+- more than three generated names (`$` locals): 53 roots;
+- a module replayed whole: 1 root;
+- a statement that does nothing (`void 0;`): 38 roots, 56 statements;
+- a top-level value it never reads: 13 roots;
+- a module value written as `let X; X = void 0; { X = … }`: 8 roots.
+
+A root is counted under each cause it has. The causes are how the lowering writes control flow (flags, and joins the source never named) and module values. A loop's exit form is kept in the graph's identity, so a flag cannot be turned back into a `break` without a change of graph format. They stay in the pack. **The share is a floor, 60%, held by `bench/starter-pack/readable-mark.test.mjs`.** The floor was 75% on the morning of 12-31, against a mark that counted only generated names and module replays, which read 195 of 252 (77.4%). After the steward's read of ten readable roots refused three for the other shapes, the mark counts them too, and the steward set the floor at 60% (17:42 UTC 12-31). The next release is held to 90% (cneckar/yakcc#2896).
 
 ## The starter pack
 
@@ -174,9 +195,11 @@ Its coverage is uneven. By the plan's four categories and 28 topics, counting ro
 
 ## Not yet in this draft
 
-- **The readability of fetched code** (criterion 6): the steward read ten fetched modules, drawn by a seed stated beforehand, on 12-27 (#2348). Five were accepted and five refused:
-  - two for load-time data the function never reads (17 KB of constants above an 11-line function);
-  - three for an exported function typed `any`, and for early returns written back as flags.
-  - The work on both is under way. A second read, of ten new roots, follows once it is on main and pinned.
+- **The steward's read of ten readable roots** (criterion 6), on this release's pack: ten roots drawn from the 195 then marked readable by a seed stated beforehand (20270101), each emitted by `yakcc emit --target ts --strict` on a fresh install (12-31, #1667). **Seven accepted, three refused:**
+  - node-match-path's `match`: a stray `void 0;` statement, a generated name read six times where the source has `match`, and `!(!x)` twice;
+  - cronlint's `describeMonths`: a table written as `let MONTH_NAMES_EN: any; MONTH_NAMES_EN = void 0; { MONTH_NAMES_EN = [...] }` where the source has one `const`;
+  - email-validator's `reviewPolicy`: a five-line function shipped under five module values it never reads, about 8 KB.
+
+  Under criterion 6 as restated for this release (the mark and the stated share; see "Stated limits"), the read is reported here and its refusals are the next release's work. Two of them showed the mark missing shapes a reader trips on: the mark now counts them (see "Stated limits"). The first read, on 12-27 (#2348), accepted five of ten.
 - **The fetch on the pinned pack** (criterion 5's clause): on set 3's four direct-call tasks, the build of 12-26's pin did the job in 38 of 40 sessions against 36 of 40 for the one before the fetch change, with no fetch refused or timed out (`bench/B27-held-out-3/results/regression-12-26`). That registry lacked the seed's readable texts (a harness gap, fixed in cneckar/yakcc#2714), so every first fetch computed its text where a fresh install reads it: a harder path than the release's. The check was run again on 12-27 with the texts carried, on the release's own path: 35 of 40 against 34 of 40, again with no fetch refused or timed out, and 36 of the new build's 41 fetches were read from the seed's texts (`bench/B27-held-out-3/results/regression-12-27-seeded`). The clause stands. Off the pinned pack, the fetch's cost is a stated limit above, with the paired run made after the changes of 12-27 (1.10× [1.01, 1.21]).
 - **Kept unchanged of fetched** (one of the two things criterion 6 is decided by, steward 01:40 UTC 12-27, #1667): in the thirty first-ten-minutes sessions on 12-26's last pin (`starter-pack-2026-12-26-ae3161b2f038`), 12 of 14 fetched modules were kept exactly as written. One more only gained a doc comment above it; one was renamed with its body unchanged. On 12-27's pin (`starter-pack-2026-12-27-2fb50d96a6f4`), 10 of 15 were kept exactly as written and the other 5 only gained a doc comment above the function; none was renamed or had its body changed (`bench/first-ten-minutes/pin-12-27`). On 12-26's first pin, before cneckar/yakcc#2680, 9 of 14 were kept unchanged (control 9 of 15); the five changed then made the same two edits (a dead line and a missing `export`), which #2680 removed. The other thing, the steward's read of ten drawn roots, is the first item above.
