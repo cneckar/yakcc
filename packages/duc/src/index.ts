@@ -99,6 +99,8 @@ export {
   graphRoot,
   packGraph,
   packGraphAsync,
+  sameFormatAs,
+  storedAtOlderFormat,
   unpackGraph,
 } from "./store.js";
 export { canonicalizeGraph, graphIdentity } from "./canonical.js";

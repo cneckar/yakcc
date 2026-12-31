@@ -24,10 +24,14 @@ import type { DiamondLabel, DucGraph } from "./types.js";
  * `list.length` and `list.get` in the heap's order: an array is mutable. Version 6 (#1825) puts a
  * function's and a class's name in the graph, as `name` on its node: the name is observable. Version 7
  * (#2006) lifts the rest of a function after an if whose sides both go on, and one of which may return,
- * once, under the return state, not copied onto each side. A change to anything
+ * once, under the return state, not copied onto each side. Version 8 (DEC-DUC-FORMAT-001's version
+ * 8 entry) orders a token read of a chain's first heap operation, where the types left it unordered,
+ * from the heap's start; rebinds no name at a member store, so a loop carries no object it only stores
+ * into, and the output of an operation nothing reads flows to every observation; and types a typed
+ * array's, an ArrayBuffer's and a DataView's sizes as integers. A change to anything
  * DEC-DUC-FORMAT-001 lists is a new version with a migration.
  */
-export const GRAPH_FORMAT_VERSION = 7;
+export const GRAPH_FORMAT_VERSION = 8;
 
 /**
  * One reference's link: the reference, by reason, symbol and module, and what it links to: a

@@ -43,6 +43,7 @@ import { NATIVE_TARGETS, compileObject, compileRuntime } from "./native.js";
 import { C_LEAVES_JS, C_MEMORY_LEAVES, type StaticDef } from "./raise-c.js";
 import * as duc_runtime from "./runtime.js";
 import { RUST_PRELUDE } from "./rust-prelude.js";
+import { storedAtOlderFormat } from "./store.js";
 import type { DucGraph, DucNode, ValueId } from "./types.js";
 
 /**
@@ -54,6 +55,8 @@ import type { DucGraph, DucNode, ValueId } from "./types.js";
 export interface ClosureAtom {
   readonly name: string;
   readonly graph: DucGraph;
+  /** Its graph was read from a graph format before the current one (as ModulePart's `older`). */
+  readonly older?: true;
   /** Its contract's types, when the closure knows them (the roots' boundary). */
   readonly signature?: EmitSignature;
   /**
@@ -154,6 +157,11 @@ export interface ModulePart {
    * (DEC-EMIT-EXPORTS-AS-BINDINGS-001, the steward's ruling item 4 of 12-23).
    */
   readonly kept?: boolean;
+  /**
+   * Its graph was read from a graph format before the current one (storedAtOlderFormat). Carried on
+   * the part, which every rewrite of the closure copies, since a rewritten graph is a new object.
+   */
+  readonly older?: true;
 }
 
 /** A signature with the source's names for values added (#2348). */
@@ -397,6 +405,7 @@ export function storedFunctions(closure: GraphClosure): {
   meaning?: Signature;
   reads?: Record<string, string>;
   names?: Readonly<Record<string, string>>;
+  older?: true;
 }[] {
   const out: {
     name: string;
@@ -404,6 +413,7 @@ export function storedFunctions(closure: GraphClosure): {
     meaning?: Signature;
     reads?: Record<string, string>;
     names?: Readonly<Record<string, string>>;
+    older?: true;
   }[] = [];
   const add = (
     name: string | undefined,
@@ -411,6 +421,7 @@ export function storedFunctions(closure: GraphClosure): {
     meaning: Signature | undefined,
     own?: ClosureAtom["reads"],
     names?: ClosureAtom["names"],
+    older?: true,
   ): void => {
     if (name === undefined) return;
     const reads = importReads(closure, graph, own);
@@ -420,6 +431,7 @@ export function storedFunctions(closure: GraphClosure): {
       ...(meaning !== undefined ? { meaning } : {}),
       ...(Object.keys(reads).length > 0 ? { reads } : {}),
       ...(names !== undefined ? { names } : {}),
+      ...(older || storedAtOlderFormat(graph) ? { older: true as const } : {}),
     });
   };
   for (const a of closure.atoms) {
@@ -427,11 +439,11 @@ export function storedFunctions(closure: GraphClosure): {
     if (a.parts !== undefined) {
       for (const p of a.parts)
         if (p.kind === "function" && p.declares.length === 1)
-          add(p.declares[0], p.graph, p.meaning, undefined, p.names);
+          add(p.declares[0], p.graph, p.meaning, undefined, p.names, p.older);
       continue;
     }
     if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
-    add(a.name, a.graph, a.meaning, a.reads, a.names);
+    add(a.name, a.graph, a.meaning, a.reads, a.names, a.older);
   }
   return out;
 }
@@ -2379,11 +2391,15 @@ const hostModules = (r: ModuleRead): string[] =>
       ? Object.values(r.namespace).flatMap(hostModules)
       : [];
 
-/** A module's `require` over its table (#1958): one function for every module. */
-const REQUIRE_TEXT = [
+/**
+ * A module's `require` over its table (#1958): one function for every module. Only the table's own
+ * keys are modules: `require("toString")` is not found, not the prototype's function (lane:c's
+ * plain-object audit, #1667 12-30).
+ */
+export const REQUIRE_TEXT = [
   "function __yk_require(table: Record<string, () => { exports: any }>): (s: string) => any {",
   "  return (s: string) => {",
-  "    const r = table[s];",
+  "    const r = Object.hasOwn(table, s) ? table[s] : undefined;",
   "    if (r === undefined) throw new Error(`Cannot find module '${s}'`);",
   "    return r().exports;",
   "  };",

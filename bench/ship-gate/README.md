@@ -68,6 +68,7 @@ npm packages for the install, the seed registry, and the local embedding model o
 | `--keep` | Keep the scratch directory, to look at what a step left |
 | `--shard <i>/<n>` | Run the i-th of n parts of the steps and report only those (below) |
 | `--plan` | Print the steps a run would report and those it would run for them, and stop |
+| `--changed <file>` | The paths a pull request changes, one a line: a step that names the paths it reads is not run when none changed (below) |
 
 ## In CI: nine shards, joined
 
@@ -79,6 +80,20 @@ slices are those whose slowest shard is shortest, by each step's seconds in
 [`join.mjs`](join.mjs) over the nine results: the one table, every step once, against
 `expected.json`. It fails as a whole run does, and also when a shard has no results or a step was
 reported by no shard or by two.
+
+## On a pull request: a step that names what it reads
+
+Three steps are 85 of a run's 150 step-minutes: `server-no-crash-1` to `-3`, `starter-pack-emit` and
+`starter-pack-readable`. Each names the paths it reads (`reads`). On a pull request, CI gives the
+gate the paths the pull request changes (`--changed`), and a step none of whose paths changed is
+reported `skipped`, with that reason, and takes no part in how the shards are cut. A change under
+`bench/ship-gate/`, `.github/`, `scripts/` or to the workspace's manifests runs every step.
+
+On main, on the schedule and at a release there is no `--changed` and every step runs; `join.mjs`
+refuses a step skipped this way unless it is told the run is a pull request's (`--pull-request`).
+So a crash that a lifter change causes, or an emit a server change breaks, is found on main after
+the merge and not on the pull request. A step gets `reads` only when it is long and the packages it
+cannot be changed by are plain.
 
 A step that reads what an earlier step left must name that step in `needs`: in another shard, the
 earlier step has not run. Each result records its `seconds`; refresh `durations.json` from a run

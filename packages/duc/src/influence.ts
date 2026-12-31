@@ -42,6 +42,18 @@ export function influenceIndex(graph: DucGraph): InfluenceIndex {
       }
     }
   }
+  // An operation nothing reads is kept only for its effect (canonical form removes only unread
+  // literals and selections), and the caller observes its effect with the result: its output flows
+  // to every observation (format version 8, #2348). Without it, a store that rebinds no name, or a
+  // store through a copy of a name, would not reach the result it changes.
+  const obs = new Set(graph.obs);
+  for (const e of effectOutputs(graph)) {
+    if (obs.has(e)) continue;
+    for (const o of obs) {
+      (forward.get(e) ?? setDefault(forward, e)).push(o);
+      (backward.get(o) ?? setDefault(backward, o)).push(e);
+    }
+  }
   return { forward, backward };
 }
 
@@ -256,4 +268,25 @@ export function renderWitness(term: WitnessTerm): string {
     return term.source?.kind ?? term.kind;
   }
   return `${term.kind}(${term.children.map(renderWitness).join(", ")})`;
+}
+
+/**
+ * The outputs of a graph's computing operations that nothing reads, returns, carries or branches
+ * on: what the lifter keeps only for an operation's effect (format version 8, #2348).
+ */
+export function effectOutputs(graph: DucGraph): ValueId[] {
+  const read = new Set<ValueId>(graph.nodes.flatMap((n) => n.inputs));
+  for (const b of graph.branches ?? []) read.add(b.cond);
+  for (const n of graph.nodes) {
+    if (n.loop === undefined) continue;
+    for (const v of n.loop.next) read.add(v);
+    if (n.loop.cond !== undefined) read.add(n.loop.cond);
+  }
+  for (const o of graph.obs) read.add(o);
+  const out: ValueId[] = [];
+  for (const node of graph.nodes) {
+    if (node.kind !== "op" && node.kind !== "sel" && node.kind !== "loop") continue;
+    for (const e of node.outputs) if (!read.has(e)) out.push(e);
+  }
+  return out;
 }

@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { byMeaning, contractSignature } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
+import { emitterFetchText } from "./emit-ts-fetch.js";
 import {
   LiftBackError,
   type StoredFunction,
@@ -13,11 +14,13 @@ import {
   statementsLiftBack,
   tryReturns,
   undoDrift,
+  withEmitted,
 } from "./emit-ts-inline.js";
 import { strictTypeScript } from "./emit-ts-strict.js";
 import { tryReturnsWritten, tryValuesInlined } from "./emit-ts-try.js";
 import { emitTypeScript } from "./emit-ts.js";
 import { liftAtom } from "./lift.js";
+import { packGraph, storedAtOlderFormat, unpackGraph } from "./store.js";
 
 /** A function lifted from its source, as the shave stores it. */
 const stored = (name: string, source: string): StoredFunction => ({
@@ -62,7 +65,38 @@ describe("the emitted text lifted back to the stored graph (#2348, the steward 1
       meaning,
     };
     const raw = emitted(s);
-    expect(raw.indexOf("$v0.length")).toBeLessThan(raw.indexOf("$v1.length"));
+    expect(() => liftBack(raw, [s])).not.toThrow();
+    // Format 8: the token no longer names either read, so the source lifts back with either first.
+    const bFirst = source.replace(
+      "  if (a.length < b.length) {",
+      "  const m = b.length;\n  if (a.length < m) {",
+    );
+    expect(bFirst).not.toBe(source);
+    expect(() => liftBack(source, [s])).not.toThrow();
+    expect(() => liftBack(bFirst, [s])).not.toThrow();
+    expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
+  });
+
+  it("writes a method read that is the chain's first after a string's length it takes (format 8, diff's parseGitDiffHeader)", () => {
+    // The literal's `.length` was the lifter's first heap operation; its type makes it unordered,
+    // so `line.substring` is first now and takes no token. The length is still the call's argument.
+    const source = [
+      "function header(line) {",
+      '  const rest = line.substring("diff --git ".length);',
+      '  return rest.startsWith("x");',
+      "}",
+    ].join("\n");
+    const meaning = contractSignature({
+      inputs: [{ type: "unknown" }],
+      outputs: [{ type: "boolean" }],
+    });
+    const s: StoredFunction = {
+      name: "header",
+      graph: byMeaning(liftAtom(source), meaning),
+      meaning,
+    };
+    const raw = emitted(s);
+    expect(raw).toContain('"diff --git ".length');
     expect(() => liftBack(raw, [s])).not.toThrow();
     expect(() => liftBack(inlineSingleUse(raw), [s])).not.toThrow();
   });
@@ -681,5 +715,50 @@ describe("a parameter typed as a primitive, its types erased (primitivesMarked)"
     expect(() =>
       statementsLiftBack(written("(arr, offset = 0)"), emitted("(arr, offset = 0)"), []),
     ).toThrow(LiftBackError);
+  });
+});
+
+describe("a graph stored at an older format is held to its emitter's text (DEC-DUC-FORMAT-001, version 8)", () => {
+  // Version 8 lifts some functions to another graph than version 7 stored for them; a version-8
+  // emit over a registry a version-7 install wrote holds the text to what the emitter's own text of
+  // the stored graph lifts to under the current rules, not to the stored identity.
+  const a = stored("f", "function f(x) { return x + 1; }");
+  // Another graph under the same name, standing in for the version-7 graph the current lift does
+  // not give: its own emitter text is what the written text must match.
+  const other = stored("f", "function f(x) { return x * 2; }");
+
+  it("marks a graph read from an older format, and only such a graph", () => {
+    const packed = packGraph(a.graph);
+    expect(storedAtOlderFormat(unpackGraph(packed))).toBe(false);
+    expect(storedAtOlderFormat(unpackGraph({ ...packed, formatVersion: 7 }))).toBe(true);
+  });
+
+  it("passes a text of an older graph that lifts as the emitter's text of it does", () => {
+    const text = emitted(other);
+    const older: StoredFunction = { ...a, graph: other.graph, older: true };
+    // As stored at the current format, the text must lift to the stored identity.
+    expect(() => liftBack(text, [{ ...a, graph: unpackGraph(packGraph(a.graph)) }])).toThrow(
+      LiftBackError,
+    );
+    expect(() => liftBack(text, withEmitted(text, [older]))).not.toThrow();
+    expect(liftBack(emitted(older), withEmitted(emitted(older), [older]))).toBeUndefined();
+  });
+
+  it("writes a fetch of an older graph as the emitter's text, held to what that text lifts to", () => {
+    // A fetch writes through emitterFetchText (yakcc_get_module's last rung) with the same check.
+    const older: StoredFunction = { ...a, graph: other.graph, older: true };
+    const text = emitted(other);
+    expect(() => emitterFetchText(text, [older])).not.toThrow();
+    // Not marked older, the same text is held to `a`'s stored identity and refused.
+    expect(() =>
+      emitterFetchText(text, [{ ...a, graph: unpackGraph(packGraph(a.graph)) }]),
+    ).toThrow(LiftBackError);
+  });
+
+  it("refuses a text of an older graph that does not lift as the emitter's text of it does", () => {
+    const older: StoredFunction = { ...other, older: true };
+    expect(() => liftBack(emitted(a), withEmitted(emitted(other), [older]))).toThrow(
+      /not the graph the emitter's text of it lifts to/,
+    );
   });
 });

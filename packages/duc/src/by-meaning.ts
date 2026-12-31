@@ -14,7 +14,7 @@ import { canonicalizeGraph, keepCanonical } from "./canonical.js";
 import { type DucType, type Signature, inferTypes, parseType, union } from "./infer-types.js";
 import { ecmaScriptLabel, ecmaScriptView, jsOperation } from "./ops.js";
 import { isRestParam } from "./params.js";
-import type { DucGraph, DucNode, ValueId } from "./types.js";
+import type { DucGraph, DucNode, NodeId, ValueId } from "./types.js";
 
 type Kind = "num" | "string" | "boolean" | "array";
 
@@ -80,6 +80,11 @@ export function byMeaning(input: DucGraph, sig: Signature): DucGraph {
     ),
   ]);
   const keepsOrder = tokenAsInvariant(input);
+  const asToken = tokensRead(input);
+  // The first heap operation of a chain has no token and no `order`; what follows reads its value
+  // as the token. Where the types make it generic, it is no longer ordered either: what read it as
+  // the token reads the heap's start (format version 8, #2793).
+  const firstUnordered = new Set<string>();
   const nodes = input.nodes.map((n): DucNode => {
     if (n.closure !== undefined) {
       // A closure is chosen under the types it is made and called with (#1310).
@@ -101,6 +106,16 @@ export function byMeaning(input: DucGraph, sig: Signature): DucGraph {
     // write), so a read of them stays in the heap's order, after the writes before it (format
     // version 5, #1953). A string, a number and a boolean do not change.
     const readsMutable = operands.some((v) => kind(v) === "array");
+    if (
+      generic !== undefined &&
+      n.order !== 1 &&
+      !keepsOrder.has(n.id) &&
+      !readsMutable &&
+      n.outputs.some((o) => asToken.has(o))
+    ) {
+      firstUnordered.add(n.id);
+      changed = true;
+    }
     if (generic !== undefined && n.order === 1 && !keepsOrder.has(n.id) && !readsMutable) {
       changed = true;
       const { order: _order, ...rest } = n;
@@ -112,7 +127,7 @@ export function byMeaning(input: DucGraph, sig: Signature): DucGraph {
   });
   if (!changed) return input;
   const graph = canonicalizeGraph(
-    unorder(nodes, input.nodes, keepsOrder),
+    unorder(nodes, input.nodes, keepsOrder, firstUnordered),
     input.obs,
     input.branches ?? [],
   );
@@ -131,7 +146,7 @@ function tokenAsInvariant(g: DucGraph): Set<string> {
         invariantInputs.add(v);
   return new Set(
     g.nodes
-      .filter((n) => n.order === 1 && n.outputs.some((o) => invariantInputs.has(o)))
+      .filter((n) => n.kind === "op" && n.outputs.some((o) => invariantInputs.has(o)))
       .map((n) => n.id),
   );
 }
@@ -146,6 +161,7 @@ function unorder(
   nodes: readonly DucNode[],
   before: readonly DucNode[],
   keep: ReadonlySet<string>,
+  first: ReadonlySet<string>,
 ): DucNode[] {
   const was = new Map(before.map((n) => [n.id, n] as const));
   const previous = new Map<ValueId, ValueId>();
@@ -156,8 +172,32 @@ function unorder(
       const out = old.outputs[0];
       if (token !== undefined && out !== undefined) previous.set(out, token);
     }
+    const out = n.outputs[0];
+    if (first.has(n.id) && out !== undefined) previous.set(out, START);
   }
   if (previous.size === 0) return [...nodes];
+  // The heap's start, read where a select or a loop's carry takes the token: `undefined`, as the
+  // lifter writes it (`heapStart`). Made only where one reads it.
+  const used = new Set(nodes.flatMap((n) => [...n.inputs, ...n.outputs]));
+  let startValue: ValueId | undefined;
+  let startNode: DucNode | undefined;
+  const start = (): ValueId => {
+    if (startValue === undefined) {
+      let i = 0;
+      while (used.has(`v_start${i}` as ValueId)) i++;
+      startValue = `v_start${i}` as ValueId;
+      startNode = {
+        id: `n_start${i}` as NodeId,
+        inputs: [],
+        outputs: [startValue],
+        kind: "literal-source",
+        label: "undefined",
+        origin: { kind: "Uninitialized" },
+      };
+    }
+    return startValue;
+  };
+  const atStart = (v: ValueId): ValueId => (v === START ? start() : v);
   const resolve = (v: ValueId): ValueId => {
     let x = v;
     for (let p = previous.get(x); p !== undefined; p = previous.get(x)) x = p;
@@ -169,26 +209,63 @@ function unorder(
       .filter((n) => n.kind === "carry-source" && /^carry:\d+:heap$/.test(n.label ?? ""))
       .flatMap((n) => n.outputs),
   );
-  return nodes.map((n): DucNode => {
+  const out = nodes.map((n): DucNode => {
     let inputs = n.inputs;
     let loop = n.loop;
     if (n.order === 1 && inputs.length > 0) {
       const last = inputs[inputs.length - 1] as ValueId;
       const r = resolve(last);
+      // After the start an operation takes no token and is not marked, as the lifter writes it.
+      if (r === START) {
+        const { order: _order, ...rest } = n;
+        return { ...rest, inputs: inputs.slice(0, -1) };
+      }
       if (r !== last) inputs = [...inputs.slice(0, -1), r];
     }
     if (n.kind === "sel" && n.label === "heap")
-      inputs = inputs.map((v, i) => (i === 0 ? v : resolve(v)));
+      inputs = inputs.map((v, i) => (i === 0 ? v : atStart(resolve(v))));
     if (n.loop !== undefined) {
       const l = n.loop;
       const heap = l.carry.map((c) => heapCarry.has(c));
-      inputs = inputs.map((v, i) => (i < l.carry.length && heap[i] ? resolve(v) : v));
-      const next = l.next.map((v, i) => (heap[i] ? resolve(v) : v));
+      inputs = inputs.map((v, i) => (i < l.carry.length && heap[i] ? atStart(resolve(v)) : v));
+      const next = l.next.map((v, i) => (heap[i] ? atStart(resolve(v)) : v));
       if (next.some((v, i) => v !== l.next[i])) loop = { ...l, next };
     }
     if (inputs === n.inputs && loop === n.loop) return n;
     return { ...n, inputs, ...(loop !== undefined ? { loop } : {}) };
   });
+  return startNode !== undefined ? [startNode, ...out] : out;
+}
+
+/** The token a chain starts from, before any heap operation. */
+const START = "\u0000heap-start" as ValueId;
+
+/**
+ * The values read as the heap token: an ordered node's last input, a `heap` select's sides, and a
+ * loop's heap carry (its first value and its next).
+ */
+function tokensRead(g: DucGraph): Set<ValueId> {
+  const heapCarry = new Set<ValueId>(
+    g.nodes
+      .filter((n) => n.kind === "carry-source" && /^carry:\d+:heap$/.test(n.label ?? ""))
+      .flatMap((n) => n.outputs),
+  );
+  const read = new Set<ValueId>();
+  for (const n of g.nodes) {
+    if (n.order === 1 && n.inputs.length > 0) read.add(n.inputs[n.inputs.length - 1] as ValueId);
+    if (n.kind === "sel" && n.label === "heap") for (const v of n.inputs.slice(1)) read.add(v);
+    if (n.loop !== undefined) {
+      const l = n.loop;
+      l.carry.forEach((c, i) => {
+        if (!heapCarry.has(c)) return;
+        const v = n.inputs[i];
+        if (v !== undefined) read.add(v);
+        const nx = l.next[i];
+        if (nx !== undefined) read.add(nx);
+      });
+    }
+  }
+  return read;
 }
 
 /** A contract's interface as the inference reads it: its input types, and its output's when it has one. */
