@@ -106,6 +106,42 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # fetch-footprint: B34 (cneckar/yakcc#2876 item 5) over every root of the pinned pack. What a fetch
+  # writes against `npm install` of the package and against the root alone, tree-shaken; fails when a
+  # fetch has an import or writes as many bytes as the install does (the two bars, stated before the first
+  # run). About 10 minutes on 4 cores: init, the 80 package installs, the 252 fetches and bundles.
+  fetch-footprint:
+    name: a fetch writes one file, no imports, and fewer bytes than installing its package, for every pinned root
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r build
+      - run: pnpm --dir bench/B34-fetch-footprint install --frozen-lockfile --ignore-workspace
+      - name: A project seeded with the pinned pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/fp"
+          cd "$RUNNER_TEMP/fp"
+          echo '{"mode":"local"}' > .yakccrc.json
+          node "$GITHUB_WORKSPACE/packages/cli/dist/bin.js" init --local --skip-hooks
+      - run: >-
+          YAKCC_REGISTRY_PATH="$RUNNER_TEMP/fp/.yakcc/registry.sqlite"
+          node bench/B34-fetch-footprint/run.mjs --work "$RUNNER_TEMP/fp-work" --out "$RUNNER_TEMP/fp-results.json"
+      - name: Keep the measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-fetch-footprint
+          path: ${{ runner.temp }}/fp-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
   # none-replay: every none task of held-out sets 1-4 looked up against the pinned pack, each `reuse`
   # judged on the task's cases; fails on a wrong reuse not in its known list, and prints that list's
   # length in the summary so it can only be seen to grow (the steward, #2347 12-28 01:45 and 03:40).
@@ -593,7 +629,7 @@ jobs:
   notify-failure:
     name: notify on failure
     runs-on: ubuntu-latest
-    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, none-replay, starter-pack-admission, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
+    needs: [starter-pack-seeded, seed-keys, fetch-is-emit, fetch-footprint, none-replay, starter-pack-admission, full-test, duc-tests, duc-alone, duc-v8, duc-native-shaved, bootstrap-shave, bootstrap-verify]
     if: ${{ always() && contains(needs.*.result, 'failure') }}
     permissions:
       issues: write
