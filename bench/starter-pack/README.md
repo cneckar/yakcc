@@ -2626,6 +2626,33 @@ Met. On the 205, on main with the 205 pinned (#2869), react-native-uuid from its
 The values read twice with no word in them fall from 115 to 55: pure-xxhash 73 to 18, dag 8 to 4,
 diff 17 to 16.
 
+**A test that negates a negation (12-31, #2348).** The readable table's double negations were 19
+over the 205, against a bar of 0. Where they come from:
+- 5 are a test the lift made of a source's `if (!c) continue;`: the rest of the loop under
+  `if (!!c)` (dag's `cycleWithin` ×3, diff's `applyPatches` ×2);
+- 10 are a loop's exit test on the flag the emitter keeps for a `return` in the loop,
+  `if (!(!$v66)) break;` (dag ×6, email-validator's `validateEmailAddress` ×4);
+- 4 are the sources' own, read as values (node-match-path's `!!match` ×2, diff's
+  `!!options.ignoreCase` ×2).
+
+A test reads its value as a boolean, so `if (!!c)` and `if (c)` do the same. The lift gives them
+two graphs, but with N undone (DEC-EMIT-NEGATED-BRANCH-001) a branch on `!!c` is the branch on `c`,
+with two negations undone. The pass (`doubleNegatedTests`) writes such a test as `if (c)` where the
+function lifts to the same graph with N undone and exactly two negations fewer undone for each test
+so written. It runs last, with its own allowance of 200,000 characters lifted a root; the most one
+root used was 156,796 (`applyPatches`), a margin of 1.28 times.
+
+No bar was stated beforehand: the pass was measured first. Against the table's own bar of 0 it is a
+miss. On the 205, on main at 72f1ea13:
+- double negations fall from 19 to 14; 4 locks move (dag's `topologicalSort`,
+  `topologicalGenerations` and `redundantEdges`, and `applyPatches`) and only those rows change;
+- the loop exits stay, because the lift reads `if (!(!$v66)) break;` as the loop's test, not as a
+  branch the undo can read; they go when a `return` in a loop is written back, which is a change of
+  its own; the sources' own `!!` read as values stay;
+- `$` locals, locals and lines do not change (2,092, 4,622 and 15,434); all 205 are strict-ok;
+- `csCzCheck` takes 46.9 and 47.9 s against main's 44.3 and 42.0 s, 1.10 times. Both refuse it at
+  the same point.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

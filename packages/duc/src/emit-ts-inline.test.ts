@@ -2194,3 +2194,31 @@ describe("a name the source gives several values of one function, written as one
     expect(inlineSingleUse(t)).not.toContain("limb");
   });
 });
+
+describe("a test that negates a negation, written as what it negates (#2348, double negations)", () => {
+  it("`if (!!c)` on a branch with an effect is `if (c)`, and computes the same", () => {
+    const t = [
+      "export function f(a, s, y) {",
+      "  for (const x of a) {",
+      "    if (!!s.has(x)) {",
+      "      y.push(x);",
+      "    }",
+      "  }",
+      "  return y;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("if (s.has(x)) {");
+    expect(out).not.toMatch(/!!|!\(!/);
+    expect(run(out, [[1, 2, 3], new Set([2, 3]), []])).toEqual(
+      run(t, [[1, 2, 3], new Set([2, 3]), []]),
+    );
+  });
+
+  it("a double negation read as a value is not a test and stays", () => {
+    const t = ["export function f(m) {", "  const ok = !!m;", "  return ok;", "}", ""].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toMatch(/!!m|!\(!m\)/);
+  });
+});

@@ -760,6 +760,7 @@ export function inlineSingleUse(
   budgetSpent = false;
   postfixLeft.left = POSTFIX_LIFTS;
   reassignedLeft.left = REASSIGNED_LIFTS;
+  negatedLeft.left = NEGATED_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -832,6 +833,12 @@ let own: { left: number } | undefined;
  */
 const REASSIGNED_LIFTS = 400_000;
 const reassignedLeft = { left: REASSIGNED_LIFTS };
+/**
+ * doubleNegatedTests' own allowance, as namesReassigned's: it runs last, where the readable budget
+ * is often spent, and lifts only functions with a test that negates a negation.
+ */
+const NEGATED_LIFTS = 200_000;
+const negatedLeft = { left: NEGATED_LIFTS };
 
 /** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
 let sourceNames = new Map<string, Readonly<Record<string, string>>>();
@@ -843,6 +850,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   storesThrough,
   elementUpdates,
   postfixUpdates,
+  doubleNegatedTests,
   cellLets,
   valueRuns,
   usesMovedUp,
@@ -1016,27 +1024,31 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   return p(namesReassigned)(
-    p(elseIfChains)(
-      r(true)(
-        p(valueRuns)(
-          p(usesMovedUp)(
-            p(doWhiles)(
-              p(selfAssignments)(
-                p(joinCopies)(
-                  p(exhaustiveSwitches)(
-                    joins(
-                      r(true)(
-                        p(negatedBranches)(
-                          earlyJoins(
-                            p(elseIfChains)(
-                              p(literalJoins)(
-                                p(armStarts)(
-                                  p(onceBindings)(
-                                    p(keyNamedFunctions)(
-                                      p(moduleBindings)(
-                                        p(liftedMoves)(
-                                          r(true)(
-                                            p(destructurings)(r(true)(r()(p(nullishForms)(once)))),
+    p(doubleNegatedTests)(
+      p(elseIfChains)(
+        r(true)(
+          p(valueRuns)(
+            p(usesMovedUp)(
+              p(doWhiles)(
+                p(selfAssignments)(
+                  p(joinCopies)(
+                    p(exhaustiveSwitches)(
+                      joins(
+                        r(true)(
+                          p(negatedBranches)(
+                            earlyJoins(
+                              p(elseIfChains)(
+                                p(literalJoins)(
+                                  p(armStarts)(
+                                    p(onceBindings)(
+                                      p(keyNamedFunctions)(
+                                        p(moduleBindings)(
+                                          p(liftedMoves)(
+                                            r(true)(
+                                              p(destructurings)(
+                                                r(true)(r()(p(nullishForms)(once))),
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -2519,6 +2531,69 @@ function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined 
   if (up.getOperand().getText() !== t.getName()) return undefined;
   return { s0, s1, s2, m, i, t, a, up, op };
 }
+
+/**
+ * A test that negates a negation, written as what it negates (#2348, the readable bar's double
+ * negations): `if (!(!E))`, `if (!!E)`, `while (!!E)`, is `if (E)`. A test reads its value as a
+ * boolean, so the two negations change nothing it does; the emitter writes them where the source
+ * wrote `if (!c) continue;` or `return` in a loop (@orcish/dag's `if (!(!$v66)) break;`). Kept where
+ * the function lifts to the same graph with N undone, two negations fewer each (keptByLift); a `!!x`
+ * read as a value is not a test and stays.
+ */
+function doubleNegatedTests(project: Project, code: string): string {
+  const was = own;
+  own = negatedLeft;
+  try {
+    return doubleNegatedTestsIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+function doubleNegatedTestsIn(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const bare = (e: Node): Node => {
+    let x = e;
+    while (Node.isParenthesizedExpression(x)) x = x.getExpression();
+    return x;
+  };
+  const negated = (e: Node): Node | undefined =>
+    Node.isPrefixUnaryExpression(e) && e.getOperatorToken() === ts.SyntaxKind.ExclamationToken
+      ? e.getOperand()
+      : undefined;
+  const tests = [
+    ...file.getDescendantsOfKind(ts.SyntaxKind.IfStatement),
+    ...file.getDescendantsOfKind(ts.SyntaxKind.WhileStatement),
+    ...file.getDescendantsOfKind(ts.SyntaxKind.DoStatement),
+  ];
+  for (const st of tests) {
+    const test = st.getExpression();
+    const once = negated(bare(test));
+    const twice = once === undefined ? undefined : negated(bare(once));
+    if (twice === undefined) continue;
+    const fn = enclosingFunction(st);
+    if (fn === file || functionAtom(fn, "") === undefined) continue;
+    byFn.set(fn, [
+      ...(byFn.get(fn) ?? []),
+      {
+        key: String(test.getStart()),
+        edits: [{ pos: test.getStart(), end: test.getEnd(), text: bare(twice).getText() }],
+      },
+    ]);
+  }
+  if (byFn.size === 0) return code;
+  // Both texts are read with N undone (DEC-EMIT-NEGATED-BRANCH-001): a branch on `!(!E)` undoes to
+  // the branch on `E`, two negations undone, so each test written so is held to exactly two fewer.
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), NEGATIONS_COUNTED, -2));
+}
+
+/** The graph with its negated branches undone, counting each: two fewer for each test written. */
+const NEGATIONS_COUNTED: Undo = Object.defineProperty(
+  (g: DucGraph) => undoNegatedBranches(g),
+  "name",
+  { value: "negationsCounted" },
+);
 
 /**
  * A postfix update the lift wrote out, written as one (#2348, the steward's 01:40 on 12-29, item

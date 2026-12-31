@@ -5427,7 +5427,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "2b5ea612c23aeb3f5a3f5257ea66fe693c9eea8bb1c7d02187ed7d8dcaa19ad1",
+        "sha256": "bb6318f8c06c5ecbced6bb7d2ea39349f42220e94becc29d96d925ec41d58d68",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#topologicalSort",
@@ -5459,7 +5459,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "d8fcc034632415748c0ae0db3865031434fad4f03270d088dee657f57c7c49da",
+        "sha256": "1abf92b512740305059dd9e1c6ea9934ffbe063c6fe7b156d71442c400736465",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#topologicalGenerations",
@@ -5523,7 +5523,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "f0fe1f6c136cca24a72d1aa8a6d0349c2f9685295a49a31960497000edd17d89",
+        "sha256": "7d7bff974c694933d9df9fef1f1698814275b72821158ba46cff2fdec8966c48",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#redundantEdges",
@@ -5662,7 +5662,7 @@
       "licence": "BSD-3-Clause",
       "integrity": "sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==",
       "lock": {
-        "sha256": "0da7748b1778113dab4d1097370acfdee98adebfd03c9b9732c5901335f5eb28",
+        "sha256": "f4380761b013ec876e2842cebafdfd3d51c217b1bfa9e3819720176bd33242dc",
         "roots": [
           {
             "root": "diff/libcjs/patch/apply.js#applyPatches",
