@@ -762,6 +762,7 @@ export function inlineSingleUse(
   reassignedLeft.left = REASSIGNED_LIFTS;
   negatedLeft.left = NEGATED_LIFTS;
   emptyLeft.left = EMPTY_LIFTS;
+  patternsLeft.left = PATTERNS_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -843,6 +844,9 @@ const negatedLeft = { left: NEGATED_LIFTS };
 /** emptyThenArms' own allowance, as doubleNegatedTests'. */
 const EMPTY_LIFTS = 200_000;
 const emptyLeft = { left: EMPTY_LIFTS };
+/** parameterPatterns' own allowance, as emptyThenArms'. */
+const PATTERNS_LIFTS = 200_000;
+const patternsLeft = { left: PATTERNS_LIFTS };
 
 /** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
 let sourceNames = new Map<string, Readonly<Record<string, string>>>();
@@ -856,6 +860,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   postfixUpdates,
   doubleNegatedTests,
   emptyThenArms,
+  parameterPatterns,
   cellLets,
   valueRuns,
   usesMovedUp,
@@ -1029,30 +1034,32 @@ function inlineStages(
   // place, leaves that arm one `if`: written `else if`.
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   return p(namesReassigned)(
-    p(emptyThenArms)(
-      p(doubleNegatedTests)(
-        p(elseIfChains)(
-          r(true)(
-            p(valueRuns)(
-              p(usesMovedUp)(
-                p(doWhiles)(
-                  p(selfAssignments)(
-                    p(joinCopies)(
-                      p(exhaustiveSwitches)(
-                        joins(
-                          r(true)(
-                            p(negatedBranches)(
-                              earlyJoins(
-                                p(elseIfChains)(
-                                  p(literalJoins)(
-                                    p(armStarts)(
-                                      p(onceBindings)(
-                                        p(keyNamedFunctions)(
-                                          p(moduleBindings)(
-                                            p(liftedMoves)(
-                                              r(true)(
-                                                p(destructurings)(
-                                                  r(true)(r()(p(nullishForms)(once))),
+    p(parameterPatterns)(
+      p(emptyThenArms)(
+        p(doubleNegatedTests)(
+          p(elseIfChains)(
+            r(true)(
+              p(valueRuns)(
+                p(usesMovedUp)(
+                  p(doWhiles)(
+                    p(selfAssignments)(
+                      p(joinCopies)(
+                        p(exhaustiveSwitches)(
+                          joins(
+                            r(true)(
+                              p(negatedBranches)(
+                                earlyJoins(
+                                  p(elseIfChains)(
+                                    p(literalJoins)(
+                                      p(armStarts)(
+                                        p(onceBindings)(
+                                          p(keyNamedFunctions)(
+                                            p(moduleBindings)(
+                                              p(liftedMoves)(
+                                                r(true)(
+                                                  p(destructurings)(
+                                                    r(true)(r()(p(nullishForms)(once))),
+                                                  ),
                                                 ),
                                               ),
                                             ),
@@ -2615,6 +2622,127 @@ function postfixLink(list: readonly Node[], k: number): PostfixLink | undefined 
  * the function lifts to the same graph with N undone, two negations fewer each (keptByLift); a `!!x`
  * read as a value is not a test and stays.
  */
+/**
+ * A parameter the source wrote as a pattern, which the lifter reads as a `$` parameter and
+ * statements at the top of the body that take it apart, written as the pattern (#2348, `$`
+ * parameters): `($p) => { const [a, b] = $p; … }` is `([a, b]) => { … }`, and
+ * `($p) => { const from = $p.from; const t = $p.to; … }` is `({ from, to: t }) => { … }`, where
+ * nothing else reads the parameter, in an arrow function or a function expression (a declared
+ * function's parameters are its signature's). Kept where the function lifts to the same graph.
+ * Its own allowance, as emptyThenArms'.
+ */
+export function parameterPatterns(project: Project, code: string): string {
+  const was = own;
+  own = patternsLeft;
+  try {
+    return parameterPatternsIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+function parameterPatternsIn(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  const fns = file.getDescendants().filter(
+    // A callback's: a declared function's parameter is its signature's, named by its contract,
+    // and a destructuring its source wrote as a statement stays one.
+    (n) => Node.isArrowFunction(n) || Node.isFunctionExpression(n),
+  ) as (import("ts-morph").ArrowFunction | import("ts-morph").FunctionExpression)[];
+  for (const fn of fns) {
+    const body = fn.getBody();
+    if (body === undefined || !Node.isBlock(body)) continue;
+    const params = fn.getParameters();
+    const names = new Set(
+      params
+        .map((p) => p.getNameNode())
+        .filter((n) => Node.isIdentifier(n) && machineNamed(n.getText()))
+        .map((n) => n.getText()),
+    );
+    if (names.size === 0) continue;
+    // The statements at the top of the body that take a `$` parameter apart.
+    interface Part {
+      st: Node;
+      param: string;
+      array?: string;
+      key?: string;
+      local?: string;
+    }
+    const parts: Part[] = [];
+    for (const st of body.getStatements()) {
+      if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "const") break;
+      const decls = st.getDeclarations();
+      if (decls.length !== 1) break;
+      const d = decls[0];
+      if (d === undefined) break;
+      const init = d.getInitializer();
+      if (init === undefined || d.getTypeNode() !== undefined) break;
+      const nameNode = d.getNameNode();
+      if (
+        Node.isArrayBindingPattern(nameNode) &&
+        Node.isIdentifier(init) &&
+        names.has(init.getText())
+      ) {
+        parts.push({ st, param: init.getText(), array: nameNode.getText() });
+        continue;
+      }
+      if (
+        Node.isIdentifier(nameNode) &&
+        Node.isPropertyAccessExpression(init) &&
+        !init.hasQuestionDotToken() &&
+        Node.isIdentifier(init.getExpression()) &&
+        names.has(init.getExpression().getText()) &&
+        Node.isIdentifier(init.getNameNode())
+      ) {
+        parts.push({
+          st,
+          param: init.getExpression().getText(),
+          key: init.getName(),
+          local: nameNode.getText(),
+        });
+        continue;
+      }
+      break;
+    }
+    if (parts.length === 0) continue;
+    const edits: TextEdit[] = [];
+    for (const p of params) {
+      const n = p.getNameNode();
+      const name = n.getText();
+      if (!names.has(name) || p.getInitializer() !== undefined || p.isRestParameter()) continue;
+      const mine = parts.filter((x) => x.param === name);
+      if (mine.length === 0) continue;
+      // One array pattern, or only property reads, each key once.
+      const arrays = mine.filter((x) => x.array !== undefined);
+      if (arrays.length > 0 && (arrays.length > 1 || mine.length > 1)) continue;
+      const keys = mine.map((x) => x.key);
+      if (arrays.length === 0 && new Set(keys).size !== keys.length) continue;
+      // Nothing else reads the parameter.
+      const inParts = (id: Node) =>
+        mine.some((x) => id.getStart() >= x.st.getStart() && id.getEnd() <= x.st.getEnd());
+      const reads = fn
+        .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+        .filter((id) => id.getText() === name && id !== n);
+      if (reads.some((id) => !inParts(id))) continue;
+      const pattern =
+        arrays.length === 1
+          ? (arrays[0]?.array as string)
+          : `{ ${mine.map((x) => (x.key === x.local ? x.key : `${x.key}: ${x.local}`)).join(", ")} }`;
+      edits.push({ pos: n.getStart(), end: n.getEnd(), text: pattern });
+      for (const x of mine) edits.push(removal(code, x.st));
+    }
+    if (edits.length === 0) continue;
+    // Checked as the function whose lift can be taken alone: this one, or the one around it.
+    let at: Node = fn;
+    while (at !== file && functionAtom(at, "") === undefined)
+      at = enclosingFunction(at.getParent() as Node);
+    if (at === file) continue;
+    byFn.set(at, [...(byFn.get(at) ?? []), { key: String(fn.getStart()), edits }]);
+  }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
 /**
  * An `if` whose then-arm is empty and whose `else` is a block, written on the negated test with the
  * `else` as its arm: `if (c) {} else { B }` is `if (!c) { B }`, and `if (!x) {} else { B }` is

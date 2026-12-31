@@ -1185,7 +1185,7 @@
       "licence": "MIT",
       "integrity": "sha512-dDumFGut2mqxI/A50cpoDQ509HEETF+Zj6l4LqJHNiUYsiT6mZeXsZlOFvh9m5gk29QfvO0YSpqUYhaBzSiGcw==",
       "lock": {
-        "sha256": "a2c46579fe455c339c2bc08c96f1a622c217711262f03a76c4876c0bf23ccecc",
+        "sha256": "482abee18c8905c928412acb411c7a9132da27b7a1a0d529bd9c0a72c467023e",
         "roots": [
           {
             "root": "@justrelate/slugify/dist/index.cjs#slugify",
@@ -5523,7 +5523,7 @@
       "licence": "MIT",
       "integrity": "sha512-tDVUl8fs7y+InNeI8+IcvQfElS6oWi7IwNBYwzWIr5xT04aMQYt8jImcRHCCjX9DUb+IVRUc8vVybtWrsNH+3g==",
       "lock": {
-        "sha256": "85edfd884dade46e1122c15c2d4b43d5dee18ef8f18989a7588387649200a952",
+        "sha256": "8546fb65616edaf7a8d694a33a8b07d86dbbbc6a7aff33847b56f211807e9e62",
         "roots": [
           {
             "root": "@orcish/dag/dist/index.mjs#redundantEdges",

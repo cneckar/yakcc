@@ -112,6 +112,16 @@ describe("strictTypeScript (#2348)", () => {
     expect(out).toContain("const [c, t]: any = x;");
   });
 
+  it("types a parameter's array pattern any where a name it binds is read as what its union is not", () => {
+    // The same, once the pattern is written back in the parameter (#2348, `$` parameters).
+    const text =
+      "export function f(xs: (string | number)[][]): number { let n = 0; xs.forEach(([c, t]) => { n += c + t.match(/a/g).length; }); return n; }";
+    expect(errors(text)).toContain("TS2339");
+    const out = strictTypeScript(text);
+    expect(errors(out)).toEqual([]);
+    expect(out).toContain("xs.forEach(([c, t]: any) => {");
+  });
+
   it("types a parameter's object pattern any where a name it binds has no type", () => {
     // @pnpm/deps.graph-sequencer's `internNodes`, its `interned` read as `{ indexOf }` (#1667).
     const text = "export function f({ indexOf }) { return indexOf.get(1); }";

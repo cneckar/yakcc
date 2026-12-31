@@ -2709,6 +2709,34 @@ lines rise, all strict-ok, no lock refused; `csCzCheck` within 1.25 times main's
 - `csCzCheck` takes 42.5 and 44.1 s against main's 40.4 and 40.2 s, 1.07 times. Both refuse it at
   the same point.
 
+**A parameter written as its pattern (12-31, #2348).** The table's `$` parameters were 4 over the
+205, against a bar of 0. Each one was a pattern in the source. In @justrelate/slugify there were
+3: `transforms.forEach(([charCode, targets]) => …)` and `mapping.sort(([a], [b]) => …)`. In
+@orcish/dag's `redundantEdges` there was 1: `.filter(({ from, to }) => …)`. The lift reads such a
+pattern as a parameter, plus statements at the top of the body that take it apart:
+`const [a, b] = $p;`, or `const from = $p.from;` for each key.
+
+`parameterPatterns` writes the pattern back into the parameter and drops those statements. It does
+so only in an arrow function or a function expression, only where nothing else reads the
+parameter, and only where the function lifts to the same graph. A declared function's parameters
+belong to its signature, so they stay as they are. A destructuring the source wrote as a statement,
+`function f(xs) { const [a, ...r] = xs; … }`, also stays.
+
+With `--strict`, a parameter's array pattern whose names the checker cannot type is now written
+`([a, b]: any) =>`, as a declaration's already was. Slugify's `targets.match(…)` needs that.
+
+The bar, stated beforehand on #2348:
+- `$` parameters fall from 4 by at least 3;
+- no row's `$` locals or lines rise, all strict-ok, no lock refused;
+- `csCzCheck` within 1.25 times main's.
+
+Measured:
+- `$` parameters: 4 to 0, **met**;
+- locals 4,578 to 4,576, lines 15,359 to 15,354; 2 rows change, none worse; `$` locals unchanged;
+  all 205 strict-ok, no fallback; 2 locks move, none refused;
+- `csCzCheck` takes 51.97, 51.35 and 46.31 s against main's 49.86, 50.42 and 45.22 s, 1.03 times.
+  Both refuse it at the same point.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
