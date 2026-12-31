@@ -190,6 +190,12 @@ function readableCode(
   const typedReport: StrictReport = {};
   try {
     const typed = readableChecked(text, path, [...free, ...agree], strict, withTypes, typedReport);
+    // Both texts lift back; the typed one is taken only where it writes no more code lines
+    // (email-validator's editDistance keeps a `let` copy under the typed check).
+    if (codeLines(typed) > codeLines(base)) {
+      said(baseReport);
+      return base;
+    }
     said(typedReport);
     return typed;
   } catch (e) {
@@ -197,6 +203,11 @@ function readableCode(
     said(baseReport);
     return base;
   }
+}
+
+/** Lines that are neither blank nor only a comment. */
+function codeLines(text: string): number {
+  return text.split("\n").filter((l) => l.trim() !== "" && !/^\s*(\/\/|\/\*|\*)/.test(l)).length;
 }
 
 function readableChecked(

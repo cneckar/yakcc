@@ -6825,7 +6825,7 @@ export function withEmitted(text: string, stored: StoredFunction[]): StoredFunct
  * types leave unordered stays as the emitter wrote it. liftBack reads the function as the shave
  * stored it, with its contract applied (byMeaning), so the source's order holds there: format-duration's
  * `parseMs` is its one object literal again (lane:core's read of 12-29 09:22). Each function is
- * taken whole or not at all.
+ * taken whole where it can be, then whole but for one value, then one value at a time.
  */
 export function valuesWrittenIn(text: string, stored: readonly StoredFunction[]): string {
   let out = text;
@@ -6853,10 +6853,47 @@ export function valuesWrittenIn(text: string, stored: readonly StoredFunction[])
     };
     // All at once, which keeps the values' order among themselves: one check a function.
     const all = writtenIn(project, fn.getText(), new Set(), false);
-    if (all.moved.length > 0 && lifts(all.text)) out = `${before}${all.text}${after}`;
+    if (all.moved.length === 0) continue;
+    if (lifts(all.text)) {
+      out = `${before}${all.text}${after}`;
+      continue;
+    }
+    // Where the function is not taken whole: all of its values but one, which keeps the others'
+    // order among themselves, for the first one whose leaving out lets the function lift back.
+    let found: string | undefined;
+    for (const name of all.moved.slice(0, ONE_AT_A_TIME)) {
+      const rest = writtenIn(project, fn.getText(), new Set([name]), false);
+      if (rest.moved.length > 0 && lifts(rest.text)) {
+        found = rest.text;
+        break;
+      }
+    }
+    if (found !== undefined) {
+      out = `${before}${found}${after}`;
+      continue;
+    }
+    // Otherwise its values one at a time, each kept only where the function still lifts back: one
+    // value that cannot be written in no longer keeps all the others out (react-native-uuid's md5,
+    // version 8).
+    let body = fn.getText();
+    let changed = false;
+    const skip = new Set<string>();
+    for (let tries = 0; tries < ONE_AT_A_TIME; tries++) {
+      const one = writtenIn(project, body, skip, true);
+      const name = one.moved[0];
+      if (name === undefined) break;
+      if (lifts(one.text)) {
+        body = one.text;
+        changed = true;
+      } else skip.add(name);
+    }
+    if (changed) out = `${before}${body}${after}`;
   }
   return out;
 }
+
+/** The most values of one function valuesWrittenIn tries leaving out, or writing in one at a time. */
+const ONE_AT_A_TIME = 96;
 
 /** Whether `n`, read where it stands, is evaluated once each time its statement list `list` runs. */
 function evaluatedOnceThere(n: Node, list: Node | undefined): boolean {
