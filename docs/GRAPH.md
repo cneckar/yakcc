@@ -184,6 +184,10 @@ something whose meaning differs by mode carries a mark (`duc_sloppy`), which the
 A source that assigns a name bound `const` (or imported), by `=`, a compound or logical assignment,
 `++`/`--`, a destructuring assignment or a `for (x of …)` head, is refused by the lift: the
 assignment throws where it runs, and read as a cell it would lift to the graph of a `let` (#1667).
+So is a source that refers to a `let`, `const` or class before its declaration has run, outside any
+function or class that would run later (`let x = 1; { const x = x + 1; }`, `{ g(y); let y; }`):
+JavaScript throws there, and the lift read the name as the outer binding of the same name, or as a
+free name (#2895).
 
 ## What can be proved from the graph alone
 
