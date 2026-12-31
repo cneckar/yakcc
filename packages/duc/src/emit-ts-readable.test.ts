@@ -403,9 +403,10 @@ describe("a value a short circuit narrows is read where the test narrows it (#23
   return (undefined !== s) && $v2;
 }
 `;
-    expect(readableText(calls, "f.ts", [{ name: "f", graph: liftAtom(calls) }], false)).toContain(
-      "const $v2 = g(s);",
-    );
+    // Named once the passes leave it (#1667), and still made before the test.
+    const out = readableText(calls, "f.ts", [{ name: "f", graph: liftAtom(calls) }], false);
+    expect(out).toContain("const gResult = g(s);");
+    expect(out).toContain("return (undefined !== s) && gResult;");
   });
 });
 
