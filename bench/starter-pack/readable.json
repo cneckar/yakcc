@@ -34,7 +34,7 @@
   "filesOverDollarLocalShare": 68,
   "dollarLocals": 2048,
   "locals": 4578,
-  "emptyBlocks": 16,
+  "emptyBlocks": 10,
   "zeroAsAny": 3,
   "parenLiterals": 0,
   "regexpCalls": 0,
@@ -51,7 +51,7 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 15365,
+  "lines": 15359,
   "sourceLines": 33080,
   "sizeMedian": 1.13,
   "strictFallbacks": 0,
@@ -111,10 +111,10 @@
     "ratio": 4.5
    },
    {
-    "root": "magic-bytes.js/dist/index.js#filetypename",
-    "lines": 976,
-    "sourceLines": 226,
-    "ratio": 4.32
+    "root": "@sizucen/slugify/dist/slugify.js#slugify",
+    "lines": 43,
+    "sourceLines": 10,
+    "ratio": 4.3
    }
   ],
   "bars": {
@@ -1539,7 +1539,7 @@
    "dollarParams": 0,
    "locals": 119,
    "dollarLocals": 45,
-   "emptyBlocks": 5,
+   "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
@@ -1555,7 +1555,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 976,
+   "lines": 972,
    "sourceLines": 226
   },
   {
@@ -3905,7 +3905,7 @@
    "dollarParams": 0,
    "locals": 286,
    "dollarLocals": 184,
-   "emptyBlocks": 2,
+   "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
@@ -3921,7 +3921,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 646,
+   "lines": 645,
    "sourceLines": 361
   },
   {
@@ -3931,7 +3931,7 @@
    "dollarParams": 0,
    "locals": 285,
    "dollarLocals": 184,
-   "emptyBlocks": 2,
+   "emptyBlocks": 1,
    "zeroAsAny": 0,
    "parenLiterals": 0,
    "regexpCalls": 0,
@@ -3947,7 +3947,7 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": false,
-   "lines": 649,
+   "lines": 648,
    "sourceLines": 360
   },
   {
