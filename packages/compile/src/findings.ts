@@ -27,6 +27,7 @@ import {
   findingId,
   flowWitness,
   liftAtom,
+  parseFinding,
   runCClosure,
   runMatches,
   triggerableIn,
@@ -711,6 +712,122 @@ export async function fileDisagreementFindings(
     }
   }
   return { filed, kept };
+}
+
+/** A finding carried to the roots a re-shave replaced its roots with, or why it was not. */
+export type Carried =
+  | {
+      readonly from: string;
+      readonly id: string;
+      readonly status: FindingStatus;
+      readonly checkedBy: string;
+      readonly kept: boolean;
+    }
+  | { readonly from: string; readonly refused: string };
+
+/**
+ * The findings on roots a re-shave replaced (`superseded`, old root to new), carried to the new
+ * roots (#2882): every implementation the record names (its subject, a probe, a flow's root) that
+ * was replaced is named by its successor, with the successor's contract, and the record is checked
+ * again as `yakcc finding submit` checks it. Stored only where it reproduces; nothing is copied
+ * unchecked, and the finding on the old root stays where it is.
+ */
+export async function carryFindings(
+  registry: Registry,
+  superseded: readonly { readonly oldRoot: string; readonly newRoot: string }[],
+  options: CheckOptions = {},
+): Promise<readonly Carried[]> {
+  if (superseded.length === 0 || registry.findingsAbout === undefined) return [];
+  const next = new Map<string, string>();
+  for (const s of superseded) if (s.oldRoot !== s.newRoot) next.set(s.oldRoot, s.newRoot);
+  const later = (await registry.successorsOf?.([...next.values()])) ?? new Map<string, string>();
+  const successor = (root: string): string | undefined => {
+    const n = next.get(root);
+    return n === undefined ? undefined : (later.get(n) ?? n);
+  };
+  const out: Carried[] = [];
+  for (const row of await registry.findingsAbout([...next.keys()])) {
+    let record: FindingRecord;
+    try {
+      record = parseFinding(JSON.parse(row.record));
+    } catch (e) {
+      out.push({ from: row.id, refused: `its record does not parse: ${(e as Error).message}` });
+      continue;
+    }
+    const carried = await withSuccessors(registry, record, successor);
+    if ("refused" in carried) {
+      out.push({ from: row.id, refused: carried.refused });
+      continue;
+    }
+    const check = await checkFinding(registry, carried.record, options);
+    if ("refused" in check) {
+      out.push({ from: row.id, refused: `does not reproduce on the new roots: ${check.refused}` });
+      continue;
+    }
+    const had = (await registry.getFinding?.(check.id)) ?? null;
+    if (had === null) await registry.storeFinding?.(findingRow(carried.record, check));
+    out.push({
+      from: row.id,
+      id: check.id,
+      status: check.status,
+      checkedBy: check.checkedBy,
+      kept: had !== null,
+    });
+  }
+  return out;
+}
+
+/**
+ * A finding record with every implementation it names that has a successor named by that
+ * successor: the same contract where the successor implements it, otherwise the successor's one
+ * contract. Refused where the successor implements several and none is the old one.
+ */
+async function withSuccessors(
+  registry: Registry,
+  record: FindingRecord,
+  successor: (root: string) => string | undefined,
+): Promise<{ readonly record: FindingRecord } | { readonly refused: string }> {
+  const refs = new Map<string, FindingRef>();
+  const visit = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) visit(x);
+    else if (v !== null && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (typeof o.specHash === "string" && typeof o.graphRoot === "string") {
+        refs.set(`${o.specHash}:${o.graphRoot}`, { specHash: o.specHash, graphRoot: o.graphRoot });
+        return;
+      }
+      for (const x of Object.values(o)) visit(x);
+    }
+  };
+  visit(record);
+  const to = new Map<string, FindingRef>();
+  for (const [key, ref] of refs) {
+    const root = successor(ref.graphRoot);
+    if (root === undefined) continue;
+    const specs = (await registry.findDucImplementationsByRoot(root)).map((r) => r.specHash);
+    const spec = specs.includes(ref.specHash)
+      ? ref.specHash
+      : new Set(specs).size === 1
+        ? specs[0]
+        : undefined;
+    if (spec === undefined)
+      return {
+        refused: `${short(root)}, which replaced ${short(ref.graphRoot)}, implements ${new Set(specs).size === 0 ? "no stored contract" : "several contracts, none of them the old one"}`,
+      };
+    to.set(key, { specHash: spec, graphRoot: root });
+  }
+  if (to.size === 0) return { refused: "it names no replaced root" };
+  const rewrite = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(rewrite);
+    if (v !== null && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      if (typeof o.specHash === "string" && typeof o.graphRoot === "string")
+        return to.get(`${o.specHash}:${o.graphRoot}`) ?? o;
+      return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, rewrite(x)]));
+    }
+    return v;
+  };
+  return { record: parseFinding(rewrite(record)) };
 }
 
 /** A checked finding as the registry stores it. */

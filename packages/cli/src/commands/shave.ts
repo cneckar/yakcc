@@ -41,7 +41,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { fileL2Findings, verifyRootL2 } from "@yakcc/compile";
+import { carryFindings, fileL2Findings, verifyRootL2 } from "@yakcc/compile";
 import { canonicalize, createLocalEmbeddingProvider } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
@@ -414,6 +414,7 @@ async function shaveOnce(
       // DEC-CLI-SHAVE-RAISED-ROUTE-001): the front end raises, the pipeline below shaves the unit.
       // The registry as persist sees it, storeBlock counted as the TypeScript route counts it.
       let modules: string | undefined;
+      let replaced: Superseded = [];
       const report = await shaveRaisedPath(
         resolve(sourcePath),
         raisePath,
@@ -421,7 +422,12 @@ async function shaveOnce(
         undefined,
         (unit) => storeRaisedUnit(registry, unit),
         async (roots) => {
-          modules = await storeRaisedRoots(registry, resolve(sourcePath), roots, licence);
+          ({ modules, superseded: replaced } = await storeRaisedRoots(
+            registry,
+            resolve(sourcePath),
+            roots,
+            licence,
+          ));
         },
       );
       logger.log(`Shaved ${sourcePath} (${report.language}):`);
@@ -435,6 +441,7 @@ async function shaveOnce(
       );
       logger.log(`  stored: ${counts.stored} new, ${counts.present} already present`);
       if (modules !== undefined) logger.log(`  modules: ${modules}`);
+      await carryAndSay(registry, replaced, logger);
       if (report.refused.length > 0) {
         logger.log("  refused:");
         for (const [reason, names] of groupRefusals(report.refused))
@@ -546,6 +553,7 @@ async function shaveOnce(
         logger.log(
           `  superseded: ${superseded.length} roots replaced by a new graph since the last shave`,
         );
+      await carryAndSay(registry, superseded, logger);
       if (py.length > 0)
         logger.log(
           `  Python functions: ${pySeen} seen, ${pyShaved} shaved, ${pyRoots.length} in the catalog`,
@@ -566,13 +574,14 @@ async function shaveOnce(
         persistPython,
         parsed.values.function as string | undefined,
       );
-      await storeRaisedRoots(
+      const { superseded } = await storeRaisedRoots(
         registry,
         resolve(sourcePath),
         pythonRoots(basename(sourcePath), report),
         licence,
       );
       logPyReport(sourcePath, report, counts, logger);
+      await carryAndSay(registry, superseded, logger);
       return report.seen > 0 && report.shaved === 0 ? 1 : 0;
     }
     // One file is catalogued as its directory's shave catalogues it (#2402): its module stored
@@ -740,11 +749,21 @@ async function storeRaisedRoots(
   path: string,
   roots: readonly RaisedRoot[],
   licence?: string,
-): Promise<string | undefined> {
+): Promise<{ modules: string | undefined; superseded: Superseded }> {
   const unitFile = /^(compile_commands\.json|Cargo\.toml)$/.test(basename(path));
   const pkg = unitFile ? basename(dirname(path)) : basename(path);
   const rows = await raisedRootRows(registry, pkg, roots);
+  // Supersession (#1570, #2882), as the TypeScript route records it: a root whose graph changed
+  // since the last shave of this unit keeps its old root, marked as replaced by the new one.
+  const now = new Map(rows.map((r) => [r.id, r.graphRoot]));
+  const superseded: Superseded = [];
+  for (const old of rows.length > 0 ? await registry.listRootNames(pkg) : []) {
+    const to = now.get(old.id);
+    if (old.graphRoot && to && to !== old.graphRoot)
+      superseded.push({ oldRoot: old.graphRoot, newRoot: to, pkg, id: old.id });
+  }
   if (rows.length > 0) await registry.replaceRootNames(pkg, rows);
+  await registry.recordSuperseded?.(superseded);
   // A C unit's roots as one module file, with its statics (#2130 ask 5): what a reader of the
   // commons runs and writes for a C root that reads memory.
   let modules: string | undefined;
@@ -771,7 +790,38 @@ async function storeRaisedRoots(
   const at = files.every((f) => f.startsWith(`${dir}${sep}`)) ? dir : commonDirectory(files);
   if (files.length > 0)
     await registry.replaceSources?.(pkg, withLicence(sourceIdentity(at, pkg, files), licence));
-  return modules;
+  return { modules, superseded };
+}
+
+/** Roots a shave replaced with new graphs: old root, new root, and the catalog entry. */
+type Superseded = { oldRoot: string; newRoot: string; pkg: string; id: string }[];
+
+/**
+ * The findings on the roots this shave replaced, carried to their new roots (#2882): each checked
+ * again as `yakcc finding submit` checks it and stored only where it reproduces. Local only.
+ */
+async function carryAndSay(
+  registry: Registry,
+  superseded: readonly Superseded[number][],
+  logger: Logger,
+): Promise<void> {
+  if (superseded.length === 0) return;
+  try {
+    const carried = await carryFindings(registry, superseded, { sandbox: findingSandbox });
+    if (carried.length === 0) return;
+    const kept = carried.filter((c) => "id" in c);
+    logger.log(
+      `  findings: ${kept.length} of ${carried.length} on replaced roots carried to the new roots (checked again)`,
+    );
+    for (const c of carried)
+      logger.log(
+        "id" in c
+          ? `    ${c.from.slice(0, 12)} → ${c.id.slice(0, 12)} (${c.status}${c.kept ? ", already stored" : ""}): ${c.checkedBy}`
+          : `    ${c.from.slice(0, 12)} not carried: ${c.refused}`,
+      );
+  } catch (e) {
+    logger.error(`warning: findings on replaced roots were not carried: ${(e as Error).message}`);
+  }
 }
 
 /** The deepest directory that holds every one of the files. */
