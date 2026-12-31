@@ -1376,13 +1376,16 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
     cache.set(sourceFile, picked);
   }
   const picked = cache.get(sourceFile);
+  // Own bindings only: a root named as an Object.prototype member (`toString`, `valueOf`) that is
+  // not a top-level binding would otherwise pick the prototype's method (#1667, 12-30 01:25).
   const fn =
-    picked?.[name] ??
+    (picked && Object.hasOwn(picked, name) ? picked[name] : undefined) ??
     (isFileExportName(sourceFile, name) && typeof picked?.__exports === "function"
       ? picked.__exports
       : undefined);
   if (!picked || typeof fn !== "function") return null;
-  const bigints = files[sourceFile]?.bigints?.[name];
+  const declared = files[sourceFile]?.bigints;
+  const bigints = declared && Object.hasOwn(declared, name) ? declared[name] : undefined;
   return {
     context: picked.__context as vm.Context,
     fn,
@@ -1452,7 +1455,7 @@ export function bundleStored(
     "    return module;",
     "  };",
     fileExport
-      ? `  const m = load(${JSON.stringify(sourceFile)});\n  return m.__picked?.[${JSON.stringify(name)}] ?? m.exports;`
+      ? `  const m = load(${JSON.stringify(sourceFile)});\n  return m.__picked && Object.prototype.hasOwnProperty.call(m.__picked, ${JSON.stringify(name)}) ? m.__picked[${JSON.stringify(name)}] : m.exports;`
       : `  return load(${JSON.stringify(sourceFile)}).__picked[${JSON.stringify(name)}];`,
     "})();",
   ].join("\n");

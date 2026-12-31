@@ -45,6 +45,7 @@ import {
   type ModuleHit,
   type ModuleIndex,
   type TrustLevel,
+  type WrittenInsteadNote,
   hostLine,
   moduleSource,
   namedBy,
@@ -1635,6 +1636,28 @@ let cachedEmbedder:
   | Promise<{ embed(t: string): Promise<Float32Array>; modelId: string }>
   | undefined;
 
+/**
+ * The examples of the verified written-instead-of links on these entries (#2793 P5 (3)), each an
+ * argument list of the given arity, once each: inputs known to tell two atoms apart, which the
+ * distinguishing run tries before the generated ones.
+ */
+export function linkInputs(
+  entries: readonly (ModuleEntry | undefined)[],
+  arity: number,
+): unknown[][] {
+  const seen = new Set<string>();
+  const out: unknown[][] = [];
+  for (const e of entries)
+    for (const w of e?.writtenInstead ?? []) {
+      if (w.example === undefined || w.example.length !== arity) continue;
+      const k = JSON.stringify(w.example);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push([...w.example]);
+    }
+  return out;
+}
+
 /** A root of the registry's catalog, as GET /v1/roots serves it (#1657). */
 export interface ServedRoot {
   readonly pkg: string;
@@ -1654,6 +1677,8 @@ export interface ServedRoot {
   readonly speedVs?: Readonly<Record<string, number>>;
   /** The licence the root's package declares, when the registry recorded one (#2130 ask 3). */
   readonly licence?: string | null;
+  /** Verified written-instead-of links where this root was the one declined (#2793 P5). */
+  readonly writtenInstead?: readonly WrittenInsteadNote[];
 }
 
 /**
@@ -1704,6 +1729,9 @@ export async function indexFromRoots(
       ...(r.equivalentTo && r.equivalentTo.length > 0 ? { equivalentTo: r.equivalentTo } : {}),
       ...(r.speedVs && Object.keys(r.speedVs).length > 0 ? { speedVs: r.speedVs } : {}),
       ...(r.licence ? { licence: r.licence } : {}),
+      ...(r.writtenInstead && r.writtenInstead.length > 0
+        ? { writtenInstead: r.writtenInstead }
+        : {}),
     })),
     vectors,
     sources,
@@ -1770,7 +1798,27 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
               for (const id of idsOf.get(l.b) ?? []) speed[id] = l.timing.aMs / l.timing.bMs;
           if (Object.keys(speed).length > 0) speeds.set(g, speed);
         }
+      // Verified written-instead-of links where the root was the one declined (#2793 P5): each
+      // atom written instead, by catalog id, with the example on which the two differ.
+      const insteadOf = new Map<string, WrittenInsteadNote[]>();
+      if (registry.listWrittenInsteadOf)
+        for (const g of idsOf.keys()) {
+          const notes = (await registry.listWrittenInsteadOf(g))
+            .filter((l) => l.declinedRoot === g && l.status === "verified")
+            .flatMap((l) =>
+              (idsOf.get(l.newRoot) ?? []).map((id) => ({
+                id,
+                reason: l.reason,
+                ...(l.example !== undefined ? { example: l.example } : {}),
+                ...("declinedOut" in l ? { thisOut: l.declinedOut } : {}),
+                ...("newOut" in l ? { thatOut: l.newOut } : {}),
+                ...(l.detail !== undefined ? { detail: l.detail } : {}),
+              })),
+            );
+          if (notes.length > 0) insteadOf.set(g, notes);
+        }
       return rows.map((r) => {
+        const writtenInstead = r.graphRoot !== null ? insteadOf.get(r.graphRoot) : undefined;
         const equivalentTo = r.graphRoot !== null ? linked.get(r.graphRoot) : undefined;
         const speedVs = r.graphRoot !== null ? speeds.get(r.graphRoot) : undefined;
         return {
@@ -1778,6 +1826,7 @@ export async function localRoots(): Promise<readonly ServedRoot[]> {
           trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
           ...(equivalentTo ? { equivalentTo } : {}),
           ...(speedVs ? { speedVs } : {}),
+          ...(writtenInstead ? { writtenInstead } : {}),
           ...(licences.has(r.pkg) ? { licence: licences.get(r.pkg) as string } : {}),
         };
       });
@@ -3780,7 +3829,15 @@ export function makeFindModulesTool(
           ) {
             const { picked, tried } = distinguish(
               new Map(among.map((id) => [id, loadedById.get(id) as Loaded])),
-              generateInputs(examples, spec?.inputs),
+              [
+                // A written-instead-of link's example first (#2793 P5 (3)): an input already shown
+                // to tell an atom apart from one written instead of it.
+                ...linkInputs(
+                  among.map((id) => hits.find((h) => h.entry.id === id)?.entry),
+                  examples[0]?.args.length ?? 0,
+                ),
+                ...generateInputs(examples, spec?.inputs),
+              ],
             );
             if (picked.length > 0) distinguishAsk = picked;
             else if (tried > 0) {

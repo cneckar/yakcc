@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   adapt,
   asPostcondition,
+  bundleStored,
   call,
   callEach,
   callMany,
   loadFunction,
+  loadStored,
   matchesReturns,
   undefinedWrittenAsNull,
   unreadExamples,
@@ -14,6 +16,7 @@ import {
   valueKey,
   valueTagged,
 } from "./behavior.js";
+import type { BehaviorIndex } from "./behavior.js";
 
 describe("a candidate that returns a promise (B22 stage 2, #2023)", () => {
   it("is the failure async, and its rejection does not reach the host", async () => {
@@ -413,5 +416,39 @@ describe("two different values never compare equal (#1667, the steward 12-30 20:
     expect(unreadValue({ $regexp: "/a/" }, "returns", true)).toBeNull();
     expect(unreadValue({ $date: "Invalid" }, "returns", true)).toBeNull();
     expect(unreadValue({ $date: "2024-01-31T00:00:00.000Z" }, "args[0]")).toBeNull();
+  });
+});
+
+describe("a root named as an Object.prototype member (#1667, the steward 12-30 01:25)", () => {
+  // A file's export that is not a top-level binding, under a prototype member's name: before,
+  // `picked[name]` found the prototype's method and ran it as the candidate.
+  const js = 'module.exports = function (v) { return "S:" + v; };\n;module.__picked = {};';
+  const index: BehaviorIndex = {
+    version: 1,
+    entries: [],
+    files: { "p@1/toString.js": { js, deps: {} } },
+  };
+
+  it("loads the file's own export, not Object.prototype.toString", () => {
+    const l = loadStored(index, "p@1/toString.js", "toString");
+    expect(l).not.toBeNull();
+    expect(call(l as NonNullable<typeof l>, [5])).toMatchObject({ ok: true, key: '"S:5"' });
+  });
+
+  it("bundles the file's own export, not the prototype's", () => {
+    const code = bundleStored(index, "p@1/toString.js", "toString", "js") as string;
+    expect(code).toContain("hasOwnProperty.call(m.__picked");
+    const own = new Function(`${code.replace(/^const toString =/m, "return")}`)();
+    expect(own(5)).toBe("S:5");
+  });
+
+  it("reads no prototype member as a root's bigint flags", () => {
+    const js2 = "function valueOf(x) { return x + 1; }\n;module.__picked = {valueOf};";
+    const l = loadStored(
+      { version: 1, entries: [], files: { "q@1/v.js": { js: js2, deps: {}, bigints: {} } } },
+      "q@1/v.js",
+      "valueOf",
+    );
+    expect(l?.bigints).toBeUndefined();
   });
 });

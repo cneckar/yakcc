@@ -61,6 +61,7 @@ export {
   trustRank,
   type TrustLevel,
   type ModuleEntry,
+  type WrittenInsteadNote,
   type ModuleIndex,
   type ModuleHit,
   buildKey,
