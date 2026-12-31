@@ -2653,6 +2653,31 @@ miss. On the 205, on main at 72f1ea13:
 - `csCzCheck` takes 46.9 and 47.9 s against main's 44.3 and 42.0 s, 1.10 times. Both refuse it at
   the same point.
 
+**A return inside a loop (12-31, #2348).** The lift reads a `return` inside a loop as a flag that
+ends the loop (`if (!(!$v66)) break;`, or `(!$v40) && …` in a `while`'s test), a select of the value
+returned, and a select of both after the loop. `writtenBack` wrote such returns back only outside
+loops. It now writes a flag's select inside a loop as `if (c) { return X; }`, drops the lifter's
+`if (c) continue;` right after it, and lets the flag, false wherever it is still read, fold away
+with its tests. Each function is kept so only where it lifts to the same graph.
+
+The bar, stated beforehand on #2348, over the 205: the roots with a loop's return flag fall from 21
+by at least 8; the loop-exit double negations by at least 6; no row's `$` locals or lines rise, all
+stay strict-ok; `csCzCheck` within 1.25 times main's. Measured:
+- roots with a loop's return flag: 21 to 15, **a miss** (6, against 8). Gone from: email-validator's
+  `validateEmailAddress`, slugify, route-pattern's `split`, and dag's `topologicalSort`,
+  `topologicalGenerations` and `redundantEdges` (their `cycleWithin`). Left: is-ip ×4, diff ×3, glob-to-regex ×2, path-to-regexp ×2, and one each in
+  magic-bytes, semver-diff, route-pattern's `canonicalizeSimpleSegmentText` and
+  gitignore-to-minimatch. In those, another step
+  `writtenBack` cannot take ends its write-back of the function, or the readable budget is spent
+  first (diff's `applyPatches`, glob-to-regex's `toRegex`); semver-diff's return is in an `else`
+  (`F = c ? F : true`), a shape no other root has;
+- double negations: 14 to 4 (the 10 loop exits all go); the 4 left are the sources' own `!!x`;
+- `$` locals 2,092 to 2,048, locals 4,622 to 4,578, lines 15,434 to 15,365; 11 rows change, none
+  worse; all 205 strict-ok, no fallback; 11 locks move, none refused;
+- `csCzCheck` takes 39.3 and 48.2 s against main's 40.7 and 40.9 s, 1.07 times. Both refuse it at
+  the same point. The write-back has no allowance of its own: it lifts within `returnStates`' share
+  of the readable budget, as before.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
