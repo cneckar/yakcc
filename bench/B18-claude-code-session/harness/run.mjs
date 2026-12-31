@@ -97,6 +97,8 @@ if (argv.includes("--build-registry")) {
 
 const model = arg("model", "claude-haiku-5-5");
 const seeds = Number(arg("seeds", "3"));
+// --first-seed (B32, #2876 item 1): the frontier arm runs seeds 15-24, the half that scores; default 0.
+const firstSeed = Number(arg("first-seed", "0"));
 const arms = arg("arms", "plain,yakcc").split(",");
 const only = arg("tasks", "") ? arg("tasks").split(",") : null;
 const tasks = allTasks.filter((t) => !only || only.includes(t.id));
@@ -105,7 +107,7 @@ const maxDollars = Number(arg("max-dollars", "8"));
 const out = resolve(arg("out", join(bench, "results", `${model}.jsonl`)));
 
 const plan = [];
-for (let seed = 0; seed < seeds; seed++)
+for (let seed = firstSeed; seed < firstSeed + seeds; seed++)
   for (const task of tasks) for (const arm of arms) plan.push({ seed, task, arm });
 
 if (argv.includes("--dry-run")) {
