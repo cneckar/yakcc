@@ -14,6 +14,7 @@ import {
   guarded,
   inlineSingleUse,
   liftBack,
+  parameterPatterns,
   statementsLiftBack,
   valuesWrittenIn,
 } from "./emit-ts-inline.js";
@@ -2468,5 +2469,53 @@ describe("an if with an empty then-arm, written on its negated test (#2348, empt
       "",
     ].join("\n");
     expect(emptyThenArms(new Project({ useInMemoryFileSystem: true }), t)).toBe(t);
+  });
+});
+
+describe("a parameter the source wrote as a pattern, written as the pattern (#2348, $ parameters)", () => {
+  it("an array pattern and an object pattern, on the pass alone, and computes the same", () => {
+    const t = [
+      "export function f(pairs, edges, out) {",
+      "  pairs.forEach(($n1_v1) => {",
+      "    const [k, v] = $n1_v1;",
+      "    out.push(k + v);",
+      "  });",
+      "  return edges.filter(($n2_v1) => {",
+      "    const from = $n2_v1.from;",
+      "    const there = $n2_v1.to;",
+      "    return from < there;",
+      "  });",
+      "}",
+      "",
+    ].join("\n");
+    const out = parameterPatterns(new Project({ useInMemoryFileSystem: true }), t);
+    expect(out).toContain("pairs.forEach(([k, v]) => {");
+    expect(out).toContain("edges.filter(({ from, to: there }) => {");
+    expect(out).not.toMatch(/\$n\d_v1/);
+    const args = () => [
+      [
+        [1, 2],
+        [3, 4],
+      ],
+      [
+        { from: 1, to: 2 },
+        { from: 3, to: 1 },
+      ],
+      [],
+    ];
+    expect(run(out, args())).toEqual(run(t, args()));
+  });
+
+  it("a parameter read again after it is taken apart stays", () => {
+    const t = [
+      "export function f(pairs) {",
+      "  return pairs.map(($n1_v1) => {",
+      "    const [k] = $n1_v1;",
+      "    return k + $n1_v1.length;",
+      "  });",
+      "}",
+      "",
+    ].join("\n");
+    expect(parameterPatterns(new Project({ useInMemoryFileSystem: true }), t)).toBe(t);
   });
 });

@@ -180,10 +180,14 @@ function withNames(
  * it out cannot be told apart. Applied to R's flat closure, where a key R no longer writes leaves
  * the function it held (rolldown's getters, email-validator's `providerOfEmail`) read by nothing.
  * Repeated until nothing more goes: what only a part left out read goes too. A name is counted read
- * where any module reads it, so a name two modules declare is kept for both.
+ * where any module reads it, so a name two modules declare is kept for both. `alsoKept` names are
+ * kept besides (an ES module's names its imports and exports name, esModuleNames).
  */
-export function withoutUnread(closure: GraphClosure): GraphClosure {
-  const keep = new Set<string>(closure.exports);
+export function withoutUnread(
+  closure: GraphClosure,
+  alsoKept: Iterable<string> = [],
+): GraphClosure {
+  const keep = new Set<string>([...closure.exports, ...alsoKept]);
   for (const a of closure.atoms) if (a.binding !== undefined) keep.add(a.binding.name);
   let atoms = closure.atoms;
   let changed = false;
@@ -256,8 +260,13 @@ function bareLet(p: ModulePart): readonly string[] | undefined {
  * Whether running a statement only makes values and binds them: literals, reads of names,
  * functions and arrows, a class that runs nothing as it is made (no static field or block), object
  * and array literals of these, `void` of one, and `new RegExp(…)` of literals (a regular expression
- * literal, as the lift reads one). Nothing it does is a call, a spread or a member read, which could
- * run code; reading a name the program read as it loaded did not throw there either.
+ * literal, as the lift reads one). Also `typeof` of one, a strict comparison of two (`str.ne`, `f64.eq`, `bool.ne` where `byMeaning` typed it), and a select
+ * between them (`typeof atob !== "undefined" ? f : g`, b2a's); and `new` of a constructor that runs
+ * no code of the program and cannot throw on what it is given: `TextEncoder`, `Map`, `Set`,
+ * `WeakMap` or `WeakSet` with no argument, a typed array or `ArrayBuffer` with none or a
+ * non-negative integer literal under 2^24 (`new TextEncoder()`, pure-xxhash's). Nothing it does is a
+ * call, a spread or a member read, which could run code; reading a name the program read as it
+ * loaded did not throw there either.
  */
 function makesOnly(g: DucGraph): boolean {
   if (g.branches !== undefined && g.branches.length > 0) return false;
@@ -265,6 +274,7 @@ function makesOnly(g: DucGraph): boolean {
   for (const n of g.nodes) for (const v of n.outputs) made.set(v as string, n);
   return g.nodes.every((n) => {
     if (n.kind === "literal-source" || n.kind === "diamond-source") return true;
+    if (n.kind === "sel") return n.region === undefined && n.loop === undefined;
     if (n.kind !== "op" || n.region !== undefined || n.loop !== undefined) return false;
     const label = n.label ?? "";
     if (label.startsWith("declares:") || label === "js.void" || label === "ArrayLiteral")
@@ -280,15 +290,49 @@ function makesOnly(g: DucGraph): boolean {
     }
     if (label === "NewExpression") {
       const callee = made.get(n.inputs[0] as string);
-      return (
-        callee?.kind === "diamond-source" &&
-        callee.diamond?.symbol === "RegExp" &&
-        n.inputs.slice(1).every((v) => made.get(v as string)?.kind === "literal-source")
-      );
+      if (callee?.kind !== "diamond-source") return false;
+      const symbol = callee.diamond?.symbol ?? "";
+      const args = n.inputs.slice(1).map((v) => made.get(v as string));
+      if (symbol === "RegExp") return args.every((a) => a?.kind === "literal-source");
+      if (NEW_WITHOUT_ARGUMENTS.has(symbol)) return args.length === 0;
+      if (SIZED.has(symbol)) {
+        if (args.length === 0) return true;
+        const [size] = args;
+        // A literal's label is its text: a decimal integer here (`256`).
+        const text = size?.kind === "literal-source" ? (size.label ?? "") : "";
+        return args.length === 1 && /^\d{1,7}$/.test(text) && Number(text) < 2 ** 24;
+      }
+      return false;
     }
+    if (
+      label === "js.typeof" ||
+      label === "js.strict_eq" ||
+      label === "js.strict_ne" ||
+      /^(str|f64|bool)\.(eq|ne)$/.test(label)
+    )
+      return true;
     return false;
   });
 }
+
+/** Constructors makesOnly takes with no argument: each makes an empty object and runs nothing else. */
+const NEW_WITHOUT_ARGUMENTS = new Set(["TextEncoder", "Map", "Set", "WeakMap", "WeakSet"]);
+
+/** Constructors makesOnly takes with no argument or one small non-negative integer: a buffer of it. */
+const SIZED = new Set([
+  "ArrayBuffer",
+  "Int8Array",
+  "Uint8Array",
+  "Uint8ClampedArray",
+  "Int16Array",
+  "Uint16Array",
+  "Int32Array",
+  "Uint32Array",
+  "Float32Array",
+  "Float64Array",
+  "BigInt64Array",
+  "BigUint64Array",
+]);
 
 /** An atom's graphs: its own, or its parts' (a module stored as its statements, #1958). */
 const graphsOf = (a: ClosureAtom): readonly DucGraph[] =>
@@ -993,11 +1037,12 @@ export const tsClosureBackend: GraphBackend = {
     // Flat where nothing can tell (#2348): each module's statements in the file's own scope, no
     // module object; else each module a block; else each in a loader.
     // First with each module's export object as bindings (#2348, DEC-EMIT-EXPORTS-AS-BINDINGS-001),
-    // flat: R's graph, checked part by part; where R refuses, the closure as it is.
+    // flat: R's graph, checked part by part; where R refuses, the closure as it is. Either way
+    // without the parts that make only names nothing reads: a module with no export object (an ES
+    // or TypeScript module, pure-xxhash's `encoder`) has them too.
     if (hoistable(closure))
       try {
-        const bound = exportsAsBindings(closure);
-        const rewritten = bound !== closure ? withoutUnread(bound) : bound;
+        const rewritten = withoutUnread(exportsAsBindings(closure));
         if (rewritten !== closure) {
           contents = tsClosureText(rewritten, true, tag, true);
           from = rewritten;
@@ -1005,10 +1050,15 @@ export const tsClosureBackend: GraphBackend = {
       } catch (e) {
         if (!(e instanceof ExportsBindingsRefusal || e instanceof ClosureEmitError)) throw e;
       }
+    // Where R refuses (an ES module), without the parts that make only names nothing reads, every
+    // name a module's imports or exports name counted read (pure-xxhash's `encoder`, #2348).
+    const esNames = contents === undefined ? esModuleNames(closure) : undefined;
+    const pruned = esNames !== undefined ? withoutUnread(closure, esNames) : closure;
     if (hoistable(closure) && contents === undefined)
       for (const flat of [true, false]) {
         try {
-          contents = tsClosureText(closure, true, tag, flat);
+          contents = tsClosureText(pruned, true, tag, flat);
+          from = pruned;
           break;
         } catch (e) {
           if (!(e instanceof ClosureEmitError)) throw e;
@@ -1036,6 +1086,50 @@ function withPreamble(text: string, block: string): string {
   const head = lines.slice(0, i);
   const rest = lines.slice(i).join("\n").replace(/^\n+/, "");
   return [...head, ...(head.length > 0 ? [""] : []), block, "", rest].join("\n");
+}
+
+/**
+ * Every name an ES closure's module records name (#2348): each import's local and what it reads,
+ * each export's name and local, for withoutUnread to keep. Undefined where a name could be read
+ * that no record names: a module re-exported whole (`export *`), a namespace read, a module stored
+ * whole, a name read from outside its module, or a module with no ES record (R's, not this).
+ */
+function esModuleNames(closure: GraphClosure): Set<string> | undefined {
+  const modules = closure.atoms.filter((a) => a.module !== undefined);
+  if (modules.length === 0) return undefined;
+  const names = new Set<string>();
+  let refused = false;
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) walk(x);
+    else if (v !== null && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === "namespace") refused = true;
+        if ((k === "name" || k === "local") && typeof x === "string") names.add(x);
+        walk(x);
+      }
+    }
+  };
+  for (const a of modules) {
+    const m = a.module as NonNullable<ClosureAtom["module"]>;
+    if (a.parts === undefined || m.esm === undefined || m.esm.stars.length > 0) return undefined;
+    for (const [name, e] of Object.entries(m.esm.exports)) {
+      names.add(name);
+      walk(e);
+    }
+    walk(m.esm.imports);
+    for (const local of Object.keys(m.esm.imports)) names.add(local);
+    walk(m.imports ?? []);
+    if (m.exports !== undefined)
+      for (const [name, e] of Object.entries(m.exports)) {
+        names.add(name);
+        walk(e);
+      }
+  }
+  for (const a of closure.atoms) {
+    if (a.reads !== undefined && Object.keys(a.reads).length > 0) return undefined;
+    if (a.binding !== undefined) names.add(a.binding.name);
+  }
+  return refused ? undefined : names;
 }
 
 /** Whether a closure has modules of their own, to write as blocks of one scope (#2124). */

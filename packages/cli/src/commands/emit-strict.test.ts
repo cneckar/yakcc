@@ -71,8 +71,9 @@ describe("yakcc emit --strict (#2348)", () => {
     expect(strictErrors(strict)).toEqual([]);
     expect(strict).toContain(": any");
     expect(await run(join(dir, "strict-b"), true)).toBe(strict);
-    // A value used once is written where it is used: `n * minute` reads both cells in place.
-    expect(plain).toMatch(/[\w$]+\.value \* [\w$]+\.value/);
+    // `n * minute` reads `minute`'s cell in place; `n`, a `var` of the function, is a local
+    // since graph format version 8 (#2877), not a cell.
+    expect(plain).toMatch(/[\w$]+ \* [\w$]+\.value/);
   });
 
   it("is refused for another target", async () => {
