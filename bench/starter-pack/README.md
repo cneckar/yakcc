@@ -1327,6 +1327,15 @@ ts --strict`) and measures the text with TypeScript's parser.
 | Scaffolding | files with a module-replay wrapper (`module_<hash>`), issue numbers in comments outside the header, `require(` calls in a pure root's file (its header's `// pure:` line, the steward's 23:35 UTC 12-22): none |
 | Size | emitted code lines over the source lines of the same closure: median at most 1.5; the ten worst listed |
 
+**Each root is marked readable or machine-shaped** (criterion 6b, the steward's restatement of 14:26
+UTC 12-31 on #1667). A row's `readable` is false where its file has more than three `$` locals or a
+module-replay wrapper, and `generatedNames` is its count of `$` locals, for the line the lookup card
+and the fetched file's header carry. `isReadable` in `readable.mjs` is the rule, read from the row's
+own columns. The summary's `readable` is the count over the pinned roots, and at least 75% must be
+readable (6d, a floor). `readable-mark.test.mjs` holds the marks to the rule, every pinned root to a
+row, and the floor. On the 252: 195 readable (77.4%), 57 machine-shaped, 56 by `$` locals and one,
+`toMilliseconds`, a module replayed whole.
+
 The source side of size comes from the closure emit collects. For each module it keeps, it is the
 source declarations of the names its kept parts declare: the shallowest declaration of each name
 in the module's file, in the pinned tarball. Parts that declare nothing (module glue) are not
