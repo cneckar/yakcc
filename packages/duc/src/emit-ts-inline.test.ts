@@ -1481,7 +1481,9 @@ describe("a write through a copy of a name, written to the name (#2348)", () => 
     const code = inlined("function f(o, v) { o.p = v; o.q += 1; return 0; }");
     expect(code).not.toMatch(/\$\s*=\s*\$v0;/);
     expect(code).toContain("$v0.p = $v1;");
-    expect(code).toContain("$v0.q = ");
+    // The update the emitter wrote through a copy (`let $v5$ = $v7; $v5$ += 1;`) is the source's
+    // `o.q += 1` once written on the member (copiedUpdates, #1667).
+    expect(code).toContain("$v0.q += 1;");
   });
   it("reads the name for the copy after it", () => {
     const code = inlined("function f(o, v) { o.p = v; return o; }");
@@ -2304,6 +2306,62 @@ describe("a name the source gives several values of one function, written as one
     expect(out).toContain("limb = b >>> 16;");
     expect(run(out, [0x12345678, []])).toEqual(run(t, [0x12345678, []]));
     expect(() => liftBack(out, s)).not.toThrow();
+  });
+});
+
+describe("an update written through a copy, written on what it updates (#1667)", () => {
+  it("the update moves to the write-back past a read of the old value, and computes the same", () => {
+    const t = [
+      "export function f(a, b, n) {",
+      "  const same = [];",
+      "  let i = 0;",
+      "  while (i < n) {",
+      "    if (a[i] !== b[i]) break;",
+      "    let $v66$ = i;",
+      "    $v66$++;",
+      "    same.push(a[i]);",
+      "    i = $v66$;",
+      "  }",
+      "  return same;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).not.toContain("$v66$");
+    expect(out).toMatch(/i\+\+/);
+    const args = () => [[1, 2, 3, 4], [1, 2, 9, 4], 4];
+    expect(run(out, args())).toEqual(run(t, args()));
+  });
+
+  it("a member updated through a copy is updated in place", () => {
+    const t = [
+      "export function f(walk) {",
+      "  let $v17$ = walk.next;",
+      "  $v17$ += 2;",
+      "  walk.next = $v17$;",
+      "  return walk;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(out).toContain("walk.next += 2;");
+    expect(out).not.toContain("$v17$");
+    expect(run(out, [{ next: 1 }])).toEqual(run(t, [{ next: 1 }]));
+  });
+
+  it("a copy read after its update stays", () => {
+    const t = [
+      "export function f(walk) {",
+      "  let $v17$ = walk.next;",
+      "  $v17$++;",
+      "  walk.next = $v17$;",
+      "  return $v17$;",
+      "}",
+      "",
+    ].join("\n");
+    const out = inlineSingleUse(t);
+    expect(run(out, [{ next: 1 }])).toEqual(run(t, [{ next: 1 }]));
+    expect(out).toMatch(/\$v17\$|walk\.next/);
   });
 });
 
