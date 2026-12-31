@@ -1,5 +1,5 @@
 {
-  "admitted": 205,
+  "admitted": 252,
   "roots": [
     {
       "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#stripPlusTag",
@@ -6737,6 +6737,1528 @@
         "signature": "(source: string) => SplitResult"
       },
       "bodyAny": 15
+    },
+    {
+      "root": "@2ltech/deep-object-diff/dist/detailed.js#detailedDiff",
+      "package": "@2ltech/deep-object-diff@1.1.10",
+      "licence": "MIT",
+      "integrity": "sha512-4cmRbNv0lTYI1IT3/DiW4jcXo4Jr36z9gJFMecN6ZmzbDbB2RCw1tvzEtUnJLdbsME47m/SvmStB2yLUC+PI4g==",
+      "lock": {
+        "sha256": "66b1916c54688261b0e5d03f75e62dc9de4842645ce2b0ea3f49eee1f45e1022",
+        "roots": [
+          {
+            "root": "@2ltech/deep-object-diff/dist/detailed.js#detailedDiff",
+            "specHash": "2d9ecb2dc96155a5c5e324ed08416d43a68f9188206bbb117fb25ff58f21ed45",
+            "graphRoot": "2206adb768a03fc49ba87c210fde8f28e2da9bc0857cebd64db4434868598591",
+            "contract": "detailedDiff(original: unknown, updated: unknown, parameters: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/detailed.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 189,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(originalObject: object, updatedObject: object, parameters: Parameters | undefined) => DetailedDiff"
+      },
+      "bodyAny": 22,
+      "uses": [
+        "Date on its argument"
+      ]
+    },
+    {
+      "root": "@airthium/deep-object-diff/dist/detailed.js#detailedDiff",
+      "package": "@airthium/deep-object-diff@1.0.71",
+      "licence": "MIT",
+      "integrity": "sha512-WI0iFh5XV7V/1pvkSkrTx5gk8OiMhuklA5BWqkEgJ0TiLwCxFjHRU7bcn2CY4iZk5QY8z4E0llEN4/jwxbjAhQ==",
+      "lock": {
+        "sha256": "f79e6d47772f254085d1dcdf573bbbfd03754f684cc1fcab363ee63aa74bd548",
+        "roots": [
+          {
+            "root": "@airthium/deep-object-diff/dist/detailed.js#detailedDiff",
+            "specHash": "2d9ecb2dc96155a5c5e324ed08416d43a68f9188206bbb117fb25ff58f21ed45",
+            "graphRoot": "2206adb768a03fc49ba87c210fde8f28e2da9bc0857cebd64db4434868598591",
+            "contract": "detailedDiff(original: unknown, updated: unknown, parameters: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/detailed.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 189,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(originalObject: object, updatedObject: object, parameters: Parameters | undefined) => DetailedDiff"
+      },
+      "bodyAny": 22,
+      "uses": [
+        "Date on its argument"
+      ]
+    },
+    {
+      "root": "@deepseek-ai/dsh-util-crypto/lib/index.js#bytesToBase64",
+      "package": "@deepseek-ai/dsh-util-crypto@0.1.2-alpha.2",
+      "licence": "MIT",
+      "integrity": "sha512-03WVzlgLErJRRGMqaMdx5ufEoN3Scpdsnd0f8vXMhcbeEzKZ61lbI8z/m6ZttM/LhpzPALuFtDc5u+N5LFP8Fg==",
+      "lock": {
+        "sha256": "5d1bac99a2d73c44333342bdbf3811e9229e7ba95bb0f1f5b0824e9de5e8ca93",
+        "roots": [
+          {
+            "root": "@deepseek-ai/dsh-util-crypto/lib/index.js#bytesToBase64",
+            "specHash": "dbfd676f02f122efe3803b8f0570aafd3f2959756ba9e708c0168f171d521bb9",
+            "graphRoot": "d5c1f6d0a423a8410d42a071fd9792e2259383cb893b47f2f0f56ab24add5194",
+            "contract": "bytesToBase64(data: Uint8Array<ArrayBufferLike>): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "lib/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(data: Uint8Array<ArrayBufferLike>) => string"
+      },
+      "bodyAny": 0,
+      "uses": [
+        "btoa"
+      ]
+    },
+    {
+      "root": "@hsworks/deep-merge/dist/index.cjs#deepMerge",
+      "package": "@hsworks/deep-merge@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-sCXPy4GMbnGVPTKa5KptaDIlNlnwuRKp9r8UwgmyPDBJQgnUKvuzTuoIm+CHS6E5fIm85US1JIfWqfF+ZJJzjA==",
+      "lock": {
+        "sha256": "8ed8f1c252b1bc9b74a4948dfa45abf86816337fa12a4a96ae6af41ae1dd564b",
+        "roots": [
+          {
+            "root": "@hsworks/deep-merge/dist/index.cjs#deepMerge",
+            "specHash": "b9fabad45a4afaac7d76e95d74da14fb7a9fed1df7190565dfbc6c8cf7f949cb",
+            "graphRoot": "ae32a0e6a961e2159f22b097a3f1b987f565f1c2cfb93e822e9bdeb2d95f4cb6",
+            "contract": "deepMerge(target: unknown, source: unknown, options: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 110,
+        "seededFromExamples": 3,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(target: T, source: S, options: DeepMergeOptions | undefined) => T & S"
+      },
+      "bodyAny": 23
+    },
+    {
+      "root": "@lp-labs/base64url-text-codec/dist/cjs/index.js#encodeBase64Url",
+      "package": "@lp-labs/base64url-text-codec@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-HXjxKXJAJfBpxbziWO9iipIqPdcfF5s5fXZe0AmSc7vYYxFXf4EAsVv/hwijZYbW+vFtodJyRCf6DrNy2pLnNw==",
+      "lock": {
+        "sha256": "49b32055c183698ee59da7c70c9ef5691a46e279b835aafa4d3dbb30dc55ca3c",
+        "roots": [
+          {
+            "root": "@lp-labs/base64url-text-codec/dist/cjs/index.js#encodeBase64Url",
+            "specHash": "d8bdb3454e12a910989766a1ffb3c77d54f1f819e802f7c846ac0dc5df5c3e9d",
+            "graphRoot": "5ed2f19ee6ccbd20909847f8af736d0fc88a47adfe8d2e3adf293ee69992c5c8",
+            "contract": "encodeBase64Url(text: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(text: string) => string"
+      },
+      "bodyAny": 0,
+      "uses": [
+        "TextEncoder",
+        "btoa"
+      ]
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp/dist/index.js#parse",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
+      "lock": {
+        "sha256": "72679c05719fd09175af54223c7a5710b17914f414a4faaa19f82f1871f0f121",
+        "roots": [
+          {
+            "root": "@qixian.cs/path-to-regexp/dist/index.js#parse",
+            "specHash": "137e4d793e908ce93dc0a574dada0a879f1eb0c70d4aa95a0d8fb230cffe9fae",
+            "graphRoot": "1e30e89e8927d436fa57de66288ae71c69229d4bade3cc1a7cd6839ce2dd3849",
+            "contract": "parse(str: string, options: { delimiter?: string; prefixes?: string; }): (string | { name: string | number; prefix: string; suffix: string; pattern: string; modifier: string; })[]; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 133,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(str: string, options: ParseOptions | undefined) => Token[]"
+      },
+      "bodyAny": 15
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp/dist/index.js#tokensToRegexp",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
+      "lock": {
+        "sha256": "d71e29c83f3f798ca697b6057d2ba894ebdcabb2a862b75627af86502251a03b",
+        "roots": [
+          {
+            "root": "@qixian.cs/path-to-regexp/dist/index.js#tokensToRegexp",
+            "specHash": "f6d20611b388406383e1bda11b3e4852e34b6b6e39861ea845bef69d136c3848",
+            "graphRoot": "2f472d40c51be209d22637ca84dce3421e7ce272efbceb83cfecca1596c32549",
+            "contract": "tokensToRegexp(tokens: (string | { name: string | number; prefix: string; suffix: string; pattern: string; modifier: string; })[], keys: { name: string | number; prefix: string; suffix: string; pattern: string; modifier: string; }[], options: { sensitive?: boolean; strict?: boolean; end?: boolean; start?: boolean; delimiter?: string; endsWith?: string; encode?: ((value: string) => string); }): RegExp; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 122,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(tokens: Token[], keys: Key[] | undefined, options: TokensToRegexpOptions | undefined) => RegExp"
+      },
+      "bodyAny": 3
+    },
+    {
+      "root": "@qixian.cs/path-to-regexp/dist/index.js#pathToRegexp",
+      "package": "@qixian.cs/path-to-regexp@6.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
+      "lock": {
+        "sha256": "533a5a4d84656f6b312856970e403386410248a0ed2c5fbae198caf07d56c295",
+        "roots": [
+          {
+            "root": "@qixian.cs/path-to-regexp/dist/index.js#pathToRegexp",
+            "specHash": "9d02844c011aa74d9bc4357f2e5dd207e176e039a5aef547cbac99cbf6ff79c1",
+            "graphRoot": "fe8e00e9b95ac2363f5426a89e8f16809706268171cd85947eb0d145cc9bce1a",
+            "contract": "pathToRegexp(path: string | RegExp | (string | RegExp)[], keys: { name: string | number; prefix: string; suffix: string; pattern: string; modifier: string; }[], options: { sensitive?: boolean; strict?: boolean; end?: boolean; start?: boolean; delimiter?: string; endsWith?: string; encode?: ((value: string) => string); } & { delimiter?: string; prefixes?: string; }): RegExp; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 51,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(path: Path, keys: Key[] | undefined, options: (TokensToRegexpOptions & ParseOptions) | undefined) => RegExp"
+      },
+      "bodyAny": 30
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeOutgoingEdges",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "5c444b2e3f451bb3a60f4d0deeb9701b8582470dc5d7593c3afbb8d441589c37",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeOutgoingEdges",
+            "specHash": "d0ade0d1cf89a767d5d4f6cccc288943906506373a485885f6d6836a6006ed29",
+            "graphRoot": "916d17b7511e507f304a23d3c7e49e472082c486ef0a1493f3c6c79c3aa20ce5",
+            "contract": "makeOutgoingEdges(arr: unknown[][]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(arr: unknown[][]) => Map<any, any>"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeIncomingEdges",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "128c0c21b3489a7fdb046b608306b51c11f662556dd9b69ccf2a2907abbb4e33",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeIncomingEdges",
+            "specHash": "31514fa42928dad95102c8dfc0c58529c007c6057b40604f0c5a17e1f3053e16",
+            "graphRoot": "82944ddc0e5ca4ec29be1bc8fdac825d050a0577cff82bb34c301c81945fdc3e",
+            "contract": "makeIncomingEdges(arr: unknown[][]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(arr: unknown[][]) => Map<any, any>"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#getStartNodes",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "ea65827909ec30819c27ba96cdc60435294e3b577361da913e104c5b6e73ced9",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#getStartNodes",
+            "specHash": "2ef1f8814b519e5016fd96f056548f900665ff81496038450dc954c1b7acc81a",
+            "graphRoot": "0adf41f53556f987f8a89f5c9ea58728b44d53bcfe12009b888d0257bcd327ea",
+            "contract": "getStartNodes(edges: T[][]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 169,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(edges: T[][]) => T[]"
+      },
+      "bodyAny": 6
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeNodesHash",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "b8e10caa9604bfcb776ef6cd1a4aa836c14140e400c7d36b3f67aa059a04039b",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#makeNodesHash",
+            "specHash": "94c375724fd43d2169018307609c59732775b8cba878995b2cef31a4b20635d8",
+            "graphRoot": "c4d30734f51886bdac25385b48b13150a9685994e0f2d13986c0c437c995f52d",
+            "contract": "makeNodesHash(arr: unknown[]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(arr: unknown[]) => Map<unknown, number>"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#uniqueNodes",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "c64592ba4aba30a100603b37ddc196343bb13ca308864ed2e9a1e0058d23dd9c",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#uniqueNodes",
+            "specHash": "bf678b81567365a42f82cb28f6ec77ab1675650fe0fa8fcfaa170bc7e6f58010",
+            "graphRoot": "b207d2dd5c03c80e9765b6cb4e7a83a976902a39f3aaa66cd2ce0cff2e005b09",
+            "contract": "uniqueNodes(arr: T[][]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(arr: T[][]) => T[]"
+      },
+      "bodyAny": 1
+    },
+    {
+      "root": "@seriouscoderone/toposort/src/main/helpers.ts#getAdjacencyMapOfIndirectedGraph",
+      "package": "@seriouscoderone/toposort@2.1.2",
+      "licence": "MIT",
+      "integrity": "sha512-jlj1lrlzd25vJIhUQhPHBIUSgTsOk9EztZN9lxq/++QmBfOa4/2q34uDb6gvSuvgS2FxnRwJi3HZ00MajK9gOA==",
+      "lock": {
+        "sha256": "f7a81543d3fcf6f0c8d4684b1b5916523cde5e8c6b9b0092ecc4b3c4f199f721",
+        "roots": [
+          {
+            "root": "@seriouscoderone/toposort/src/main/helpers.ts#getAdjacencyMapOfIndirectedGraph",
+            "specHash": "663fa9e6e26969eada376552967d9239435d3d724b1be9419533e6c74180c84c",
+            "graphRoot": "5abdeaf02a868af37d05969995c07d9e2a1e46d0f51bb1d01649930e3b7b3571",
+            "contract": "getAdjacencyMapOfIndirectedGraph(edges: unknown[][]): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/src/main/helpers.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(edges: unknown[][]) => Map<any, any>"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@sindresorhus/to-milliseconds/index.js#toMilliseconds",
+      "package": "@sindresorhus/to-milliseconds@2.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-Gkdb2ufaJjg+E2ThIo3MVIV8bqW4ytkSjr/aFE/4Cz1gUZidffhlqlbZGT1jURHB5V5wyMu3KMPz39BSJq/+CA==",
+      "lock": {
+        "sha256": "acb195cdc9eaec2f521cdbe61cc794f9a9e1c661505c7758fa9baa1c86ae6e96",
+        "roots": [
+          {
+            "root": "@sindresorhus/to-milliseconds/index.js#toMilliseconds",
+            "specHash": "46d1a49da5cad6afc1852801dcd8a0d6885e8dabcd053f4a47762d84948567e1",
+            "graphRoot": "aceb68c35d4b7b262a6cd7aec5f12ca0e248d358ac302891be3c26220ce9b62e",
+            "contract": "toMilliseconds(timeDescriptor: { readonly days?: number; readonly hours?: number; readonly minutes?: number; readonly seconds?: number; readonly milliseconds?: number; readonly microseconds?: number; readonly nanoseconds?: number; }): number; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 188,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(timeDescriptor: TimeDescriptor) => number"
+      },
+      "bodyAny": 13
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/resolve.js#getField",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "1c954a2579dad7cf790aac15c33c68495f8848ce679d5e395d926ad720fe9bcd",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/resolve.js#getField",
+            "specHash": "de78007bf73fc0068561fd6d4578ffdf15be834888f0712da975df980891933e",
+            "graphRoot": "4d65f63e7cdd43d3cf93957fd2bce6193f6189f0191f4c630e44b156271da5d4",
+            "contract": "getField(cron: { dialect: \"standard5\" | \"withSeconds6\"; fields: { field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"; terms: { kind: \"star\" | \"value\" | \"range\" | \"step\"; from?: number; to?: number; step?: number; value?: number; raw: string; }[]; raw: string; restricted: boolean; }[]; raw: string; shortcut?: string; }, field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"): { field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"; terms: { kind: \"star\" | \"value\" | \"range\" | \"step\"; from?: number; to?: number; step?: number; value?: number; raw: string; }[]; raw: string; restricted: boolean; } | undefined; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/resolve.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 90,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(cron: ParsedCron, field: Field) => ParsedField | undefined"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/resolve.js#fieldSpan",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "0108e6bfcfe2c64817a52cf22fa164b5887bf4e2593767c89fa8d57462b14dac",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/resolve.js#fieldSpan",
+            "specHash": "708b3461f9bd21b69ece1dfbd17e56020453a34eda0bc5c3b2c76de509b72349",
+            "graphRoot": "f6efdbd2a3b9db0c1a1d5d7ef77564beebed19e15c55b25f3115ac5ed879e273",
+            "contract": "fieldSpan(field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"): number; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/resolve.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 141,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(field: Field) => number"
+      },
+      "bodyAny": 1
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/types.js#docsUrl",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "6eea6646f369251d8f6afa0e6ba669cd773c68ec112300b7d5ee95262b7e6d5e",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/types.js#docsUrl",
+            "specHash": "5c7264a7e56049e2bdc89b15a0342b392f3470b08abd2143b3994f32fb655f15",
+            "graphRoot": "75b334693ad5080cbae0def51a0e4cdc9e0b3ee2dac5db866eb8be6813303f50",
+            "contract": "docsUrl(rule: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/types.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(rule: string) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#finding",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "aa353fac3fc5cb57391383d44952227383ad71c170a26505c25fa5162f83c47d",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#finding",
+            "specHash": "3d9e0ca309ed07959dad4dc10eb35edc9074bdf507bc350a6908b9269cbddcf7",
+            "graphRoot": "c2c793510220a7775bdf642f44a39444e796a63c59f73683d87a5848c43fa5ae",
+            "contract": "finding(rule: string, severity: \"error\" | \"warning\" | \"info\", message: string, field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\", span: [number, number]): { rule: string; severity: \"error\" | \"warning\" | \"info\"; message: string; field?: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"; span?: [number, number]; docs: string; }; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 199,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(rule: string, severity: \"error\" | \"warning\" | \"info\", message: string, field: Field | undefined, span: [number, number] | undefined) => Diagnostic"
+      },
+      "bodyAny": 2
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#hasInvalidStep",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "8bda37ea5a10a71548491c27e450ad9f3f7b02eb7fe8309749f5050760cd3df0",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#hasInvalidStep",
+            "specHash": "0df38575c50f68bf6121363c0b8a355c4a84ac4d78f68e93779beb411239a103",
+            "graphRoot": "34e5c15734f57dc9eb12a5b3cb3b32a7b879e6fe4b3f50cb26ef5b431ed8139a",
+            "contract": "hasInvalidStep(cron: { dialect: \"standard5\" | \"withSeconds6\"; fields: { field: \"second\" | \"minute\" | \"hour\" | \"dayOfMonth\" | \"month\" | \"dayOfWeek\"; terms: { kind: \"star\" | \"value\" | \"range\" | \"step\"; from?: number; to?: number; step?: number; value?: number; raw: string; }[]; raw: string; restricted: boolean; }[]; raw: string; shortcut?: string; }): boolean; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 65,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(cron: ParsedCron) => boolean"
+      },
+      "bodyAny": 3
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#ordinal",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "2f6af508c2780dd81667a96550037ad308b76afc6d4ef6c76c8c68643be2c171",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#ordinal",
+            "specHash": "7c2333094c3c44e9ca9dbcbd3204392a43ca667ffda498798c41eb0d722eb5a6",
+            "graphRoot": "791bbab7feade0d1a0612855f51fa342fdb12abac576a2c92253b12af0522720",
+            "contract": "ordinal(n: number): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 191,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(n: number) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#listWords",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "dbcfd3ed8adf0b71bc4e3ba0d88550807cfa7727701c927ca28977eacc85d710",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#listWords",
+            "specHash": "e3c57662964cbf754163ce97bb9cb090ee6c6d5466d8e7159901c0bf7deadaae",
+            "graphRoot": "387dac209e0c1771653e6ef872986036cb9e9055459f60655af78def6ae8c983",
+            "contract": "listWords(items: string[], conjunction: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 170,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(items: string[], conjunction: string | undefined) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeDays",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "c5d4e9231963ebb54c4cf8efeb79d81d6b9087455d723f2676ffeb34646d9ec4",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeDays",
+            "specHash": "53c73d44093810cf04f761f498a6dbca845686bd7d12b8159a64ec140ad0d116",
+            "graphRoot": "448eb085f5b6c4b9fbde3bca05d33386fe01fab893a37b782db8cd2003fb27e1",
+            "contract": "describeDays(values: number[], cap: number): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 166,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(values: number[], cap: number | undefined) => string"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeWeekdays",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "3551f8b8e3e2fd91645ca49acecce44019d61315aa6a8cc49750cfda4a784992",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeWeekdays",
+            "specHash": "67370e5d3a3e82e3d627f816a50959c5a006dfdeed4176947ca0a0bccdf20de0",
+            "graphRoot": "64b9ab12335bab18c71099a81418f4d698ec531ee90e61d1ba76438d03346285",
+            "contract": "describeWeekdays(values: number[]): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 150,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(values: number[]) => string"
+      },
+      "bodyAny": 5
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeMonths",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "65c8e0c629ef5f34fbb72db069482ddb8a43682fea78665f4b1308c566cf2d60",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#describeMonths",
+            "specHash": "ed571406a25718b5bd75db1517c8803eb5faadd6dfaed33aa3b890ef77f8bd6b",
+            "graphRoot": "f11856c7a9c2abde92726d1ffa598582a149790a176f53458f59d887c9aa085b",
+            "contract": "describeMonths(values: number[]): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 153,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(values: number[]) => string"
+      },
+      "bodyAny": 2
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#pad2",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "e3172810a2379893f5312ae2aa0c7bd319280f1f8a7ceb1cc722a4688586ab88",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/util.js#pad2",
+            "specHash": "e901587e8f040ea97aa078b1d539f4c80fd2ad087338c67f0b1723a6a0e8de46",
+            "graphRoot": "fcbc9da0dab9e0639bdc71dff3c20ffa124f6613861a1bafab7eaad786c0807a",
+            "contract": "pad2(n: number): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/util.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 191,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(n: number) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/nonportable-shortcut.js#nonportableShortcut",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "3ce128860ed4cf4e5bec85bc9e4d15f004781497bbff48758132f9f59aa24a22",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/nonportable-shortcut.js#nonportableShortcut",
+            "specHash": "a17129a24936bdab77fd4dc56db571fb0a88ee2189b809bedc672800ab9ac025",
+            "graphRoot": "dd666358f2524f443c80492a8a0eb1a743d04966efd2e38011523f453670bbe0",
+            "contract": "nonportableShortcut(cron: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/nonportable-shortcut.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 150,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(cron: ParsedCron, opts: LintOptions) => Diagnostic[]"
+      },
+      "bodyAny": 9
+    },
+    {
+      "root": "@zbcdo/cronlint/dist/cjs/rules/dow-sunday-7.js#dowSunday7",
+      "package": "@zbcdo/cronlint@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-iMpJfeyQgibZPsXh6TfEIP+gCPMCRvSBQ9FDJvGwo4vXSn30JpX2YcXhn6r2vWaf/YzHmREmWbn8vOOOIVDDTg==",
+      "lock": {
+        "sha256": "66367d79ab67cd407a8e12c63a12903faf9414e6e23eb26d93a86bea791c6f5a",
+        "roots": [
+          {
+            "root": "@zbcdo/cronlint/dist/cjs/rules/dow-sunday-7.js#dowSunday7",
+            "specHash": "937df43db2504901a6e227db04ebf2fd40e6ea98ef6a1b793c1a84df85077237",
+            "graphRoot": "4c87e121f8ffb2bca859e560e0f0d2826b14392b1008980f5897d07f637e4467",
+            "contract": "dowSunday7(cron: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cjs/rules/dow-sunday-7.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 71,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(cron: ParsedCron, opts: LintOptions) => Diagnostic[]"
+      },
+      "bodyAny": 15
+    },
+    {
+      "root": "cron-expression-parser/src/cron-date.ts#expand",
+      "package": "cron-expression-parser@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-BcCLOW/bdjAtQTgmYco5sV0k0Iz1VXMCGP76xFLOI5+3TsJKf9fpDRWqUDeDcgicUvJbNcrFweA45fWIlZNXlA==",
+      "lock": {
+        "sha256": "e351caa0c8723645413669d2314905238652b6a51fb8430829e9f1b68bb3d81d",
+        "roots": [
+          {
+            "root": "cron-expression-parser/src/cron-date.ts#expand",
+            "specHash": "8afac9208b731693ebcd0249f5f3be0671f40659d23d6129923638c1116d3cd2",
+            "graphRoot": "badead393626cb09a533400d5e3a6404833696fa8864394728171dc14bf71d3f",
+            "contract": "expand(field: string, min: number, max: number): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/cron-date.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 164,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(field: string, min: number, max: number) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "diff-match-patch-es/dist/index.mjs#diffLinesToChars",
+      "package": "diff-match-patch-es@2.0.1",
+      "licence": "Apache-2.0",
+      "integrity": "sha512-+Sl+/H47ArQiKPp8fA307M1RwyCwFqNhggw0mAEFherLNL/J2ZUFZsnELj65Cir91VfVPx3jlNzeKBdr+QAFTw==",
+      "lock": {
+        "sha256": "3da4f9ea3ccd3ee8050c279d6235a0891787c9c0a5659de19318d8383e05aaca",
+        "roots": [
+          {
+            "root": "diff-match-patch-es/dist/index.mjs#diffLinesToChars",
+            "specHash": "48f7b686d132b41fa2f6b21171c619441317ee1a3553778818e89944dcd25c46",
+            "graphRoot": "77687c128adc24231ea99a2c8223bf6d7c5a7be8644806aff6204b7de62c137a",
+            "contract": "diffLinesToChars(text1: string, text2: string): { chars1: string; chars2: string; lineArray: string[]; }; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.mjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 198,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(text1: string, text2: string) => { chars1: string; chars2: string; lineArray: string[]; }"
+      },
+      "bodyAny": 4
+    },
+    {
+      "root": "diff-match-patch-es/dist/index.mjs#matchAlphabet",
+      "package": "diff-match-patch-es@2.0.1",
+      "licence": "Apache-2.0",
+      "integrity": "sha512-+Sl+/H47ArQiKPp8fA307M1RwyCwFqNhggw0mAEFherLNL/J2ZUFZsnELj65Cir91VfVPx3jlNzeKBdr+QAFTw==",
+      "lock": {
+        "sha256": "d707dae56f4bd314061f1087ddb29875f146af554d9c111e113dc04d9929430a",
+        "roots": [
+          {
+            "root": "diff-match-patch-es/dist/index.mjs#matchAlphabet",
+            "specHash": "aeeed48624724ff4c4f8463bd6c7dd767267c3efd6b229b908f5e00432b3ce51",
+            "graphRoot": "90ec1b01212f4a7fd787252a9d9b0a758edeb0dc7f384b9de2fb2e9ffbe8021e",
+            "contract": "matchAlphabet(pattern: string): Record<string, number>; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.mjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 180,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(pattern: string) => Record<string, number>"
+      },
+      "bodyAny": 1
+    },
+    {
+      "root": "diff-match-patch-es/dist/index.mjs#patchFromText",
+      "package": "diff-match-patch-es@2.0.1",
+      "licence": "Apache-2.0",
+      "integrity": "sha512-+Sl+/H47ArQiKPp8fA307M1RwyCwFqNhggw0mAEFherLNL/J2ZUFZsnELj65Cir91VfVPx3jlNzeKBdr+QAFTw==",
+      "lock": {
+        "sha256": "cfa29ddee475d0c49d7b084e68935b54d84b905c529707d695c30fdb86c51f00",
+        "roots": [
+          {
+            "root": "diff-match-patch-es/dist/index.mjs#patchFromText",
+            "specHash": "8662555f6edbb823ae2507aeec1a7b3a3e51e30a806fc6a416a66b5ba782d8be",
+            "graphRoot": "18b17ec7167be62d42db24275f34559e02e094f6be68f337b2127ab6e7f6b6a7",
+            "contract": "patchFromText(textline: string): { diffs: [0 | 1 | -1, string][]; start1: number; start2: number; length1: number; length2: number; }[]; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.mjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 67,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(textline: string) => Patch[]"
+      },
+      "bodyAny": 11
+    },
+    {
+      "root": "duration-fns/src/lib/cleanDurationObject.ts#cleanDurationObject",
+      "package": "duration-fns@3.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-w82IXh/6aWNHFA0qlQazJYJrZTWieTItuuGTE7YX4cxPaZTWhmVImbsBBiMK1/OhGDgiinuCpJoSFILYLDSKDg==",
+      "lock": {
+        "sha256": "13f8d5fb72c75efe367e872fdbf0ef890f415bacda389e835ed669c5e476f697",
+        "roots": [
+          {
+            "root": "duration-fns/src/lib/cleanDurationObject.ts#cleanDurationObject",
+            "specHash": "3bc18cbbc08fd262837e563f06b25d83326e68dc9d519da51603f138c10b664f",
+            "graphRoot": "97e03417e0bb30d14f552ca30bdf5ae3a6dccb1c01ec547355631000b00bbbce",
+            "contract": "cleanDurationObject(duration: Readonly<Duration>): Readonly<Duration>; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/cleanDurationObject.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 57,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(duration: Readonly<Duration>) => Readonly<Duration>"
+      },
+      "bodyAny": 10
+    },
+    {
+      "root": "duration-fns/src/lib/numberUtils.ts#isNegativelySigned",
+      "package": "duration-fns@3.0.2",
+      "licence": "MIT",
+      "integrity": "sha512-w82IXh/6aWNHFA0qlQazJYJrZTWieTItuuGTE7YX4cxPaZTWhmVImbsBBiMK1/OhGDgiinuCpJoSFILYLDSKDg==",
+      "lock": {
+        "sha256": "2b2f04bb8111bd51683bc65961df63a7ad39c0bcdd4d9b51b3b181df2a084a2c",
+        "roots": [
+          {
+            "root": "duration-fns/src/lib/numberUtils.ts#isNegativelySigned",
+            "specHash": "955780161f44180a380004191039c5173c68510aa94dca11dd3a5f81f9cb2b7f",
+            "graphRoot": "68be1a4e70515091f88ec42bed7276cfb047a01b6481acacb1eb9956c3bd84f9",
+            "contract": "isNegativelySigned(n: number): boolean; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/lib/numberUtils.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 70,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(n: number) => boolean"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "lil-uuid/uuid.js#isUUID",
+      "package": "lil-uuid@0.1.1",
+      "licence": "MIT",
+      "integrity": "sha512-GhWI8f61tBlMeqULZ1QWhFiiyFIFdPlg//S8Udq1wjq1FJhpFKTfnbduSxAQjueofeUtpr7UvQ/lIK/sKUF8dg==",
+      "lock": {
+        "sha256": "11663c38f07ed5e7f602986e3088b00c262bb94cbeddf4c18a3b0aeb492021cd",
+        "roots": [
+          {
+            "root": "lil-uuid/uuid.js#isUUID",
+            "specHash": "52ff84682e9a2f6ea5f86100e47491eeb3758ed8de9d426da0d0980c5c587b01",
+            "graphRoot": "c4ba1d7a7003d0ac7e1414fd69892f6fbd1812ec5d2fbb00fa57a6f40b75a893",
+            "contract": "isUUID(str: unknown, version: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "uuid.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 52,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "@types@0.1.3",
+        "types": {
+          "name": "@types/lil-uuid",
+          "version": "0.1.3",
+          "integrity": "sha512-UozexIWHw7bnQtbfdMqv1u82JmMl63t7lrCXpX6kByNH1F77j+Cdeqx28djuveoFvan9YUYrvK+ys1/hKIOgeA=="
+        },
+        "signature": "(uuid: string) => boolean"
+      },
+      "bodyAny": 2
+    },
+    {
+      "root": "parse-duration-ms/index.js#parseDuration",
+      "package": "parse-duration-ms@0.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-6yvHGGtBLcxF7pXLOxDOSCD8hnAycp1uiS+4vJ2x5O01wxC0mbEg5Zyc1Ru/+Sj5He/D+IwvQTFQ1SuJ/yAL0g==",
+      "lock": {
+        "sha256": "192386dc05be130a075702225e535fadb9dd5c660d04a45c99885c6193f1fb2c",
+        "roots": [
+          {
+            "root": "parse-duration-ms/index.js#parseDuration",
+            "specHash": "c86a283d65fe39889e88cce33fbc079d605e2b0f2c7d2bdae48c24ea337318c3",
+            "graphRoot": "5302dfe5202505fcbf80e4c0b60e300c594c71bce0603661db7fcfb28d90e4e1",
+            "contract": "parseDuration(input: string): number | undefined; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 82,
+        "seededFromExamples": 8,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(input: string) => number | undefined"
+      },
+      "bodyAny": 2
+    },
+    {
+      "root": "posix-cron-parser/dist/index.js#parseCron",
+      "package": "posix-cron-parser@1.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-nPaVeGzQgBw1Hz4Gd/Mr3ZdI23UZeG8J/P8K4H9DS6m8Ysd9otyKjUPShTNqj7XdduVMoBFATpUGaIMThvuA2A==",
+      "lock": {
+        "sha256": "516190f4600af11d042d21000c0790c3ce23c73c50295beae39533ef685d0de9",
+        "roots": [
+          {
+            "root": "posix-cron-parser/dist/index.js#parseCron",
+            "specHash": "b451188f84922e87e23d7c0e30fa7ef6c19c31ff1f1b833855e338d363b6ae54",
+            "graphRoot": "bacd01f53bd55d80326956453e19599f13ff985f25ac70f6c7ca402b64c85e95",
+            "contract": "parseCron(expression: string): { minute: { raw: string; values: number[]; min: number; max: number; }; hour: { raw: string; values: number[]; min: number; max: number; }; dayOfMonth: { raw: string; values: number[]; min: number; max: number; }; month: { raw: string; values: number[]; min: number; max: number; }; dayOfWeek: { raw: string; values: number[]; min: number; max: number; }; expression: string; isValid: boolean; error?: string; }; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 197,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(expression: string) => ParsedCron"
+      },
+      "bodyAny": 21
+    },
+    {
+      "root": "posix-cron-parser/dist/index.js#describeCron",
+      "package": "posix-cron-parser@1.0.0",
+      "licence": "MIT",
+      "integrity": "sha512-nPaVeGzQgBw1Hz4Gd/Mr3ZdI23UZeG8J/P8K4H9DS6m8Ysd9otyKjUPShTNqj7XdduVMoBFATpUGaIMThvuA2A==",
+      "lock": {
+        "sha256": "90c61767fae4ba26739592d7d0dd43e236952b67332e6d7a5cb766a7ef6e744e",
+        "roots": [
+          {
+            "root": "posix-cron-parser/dist/index.js#describeCron",
+            "specHash": "52ce3af848150c0b95286d48906fbb47af62519dc45dedea65e4b14e5e657898",
+            "graphRoot": "673a8c8b55e5466cdba76d856376e0e1cb0142b9ed62d6a4738c90bf142102b4",
+            "contract": "describeCron(input: string | { minute: { raw: string; values: number[]; min: number; max: number; }; hour: { raw: string; values: number[]; min: number; max: number; }; dayOfMonth: { raw: string; values: number[]; min: number; max: number; }; month: { raw: string; values: number[]; min: number; max: number; }; dayOfWeek: { raw: string; values: number[]; min: number; max: number; }; expression: string; isValid: boolean; error?: string; }): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 54,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(input: string | ParsedCron) => string"
+      },
+      "bodyAny": 17
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#parse",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "ff836c9481e1b8307122be699d114345193b36e3e228bcda106dc163c7c0ddf9",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#parse",
+            "specHash": "759ea84f90e466ea4ee354af9ce35f16eef456b37b13440106f24c2987b6a6bd",
+            "graphRoot": "b12a9ba2dceffdf6cdc25155fff89f50d2a699bc359992b0e2237d79372a58b5",
+            "contract": "parse(ver: unknown, optionsOrLoose: unknown, throwErrors: unknown): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 69,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(ver: string, optionsOrLoose: boolean | Options | undefined, throwErrors: T | undefined) => T extends true ? ParsedVersion : ParsedVersion | null"
+      },
+      "bodyAny": 16
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#clean",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "895f0e66441b0f5cc39fb58f46bcc6c594b0f6099111217506b8701dc0264177",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#clean",
+            "specHash": "2885279d4363d1f9ff49b7d873730d5ef6b40c0a38c51de40b432bb5092a04b7",
+            "graphRoot": "77aadb7c80dccb5a5622e5992554f6c944d53e2a228801205306e1a6fb9e327c",
+            "contract": "clean(version: string, optionsOrLoose: false | true | { loose?: boolean; }): string | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 55,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string, optionsOrLoose: boolean | Options | undefined) => string | null"
+      },
+      "bodyAny": 20
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#compareIdentifiers",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "b970f666ae88237b6ee5714f85a5f63542ba05b6ad3894ce983882104d82659c",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#compareIdentifiers",
+            "specHash": "141ff517340d5abf64f5d93f82309586945e16759bf36e2dc3042fa329ed2f84",
+            "graphRoot": "17bff3038cf9bfc75353ce52c4f1a5e55cd8d64c3713e2f7344cc8d8d0092012",
+            "contract": "compareIdentifiers(a: string | number, b: string | number): 0 | 1 | -1; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 85,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(a: string | number, b: string | number) => 0 | 1 | -1"
+      },
+      "bodyAny": 2
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#coerce",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "27f3a6e2c896aea3564f882e542a3441cb64adf0efb48a6d53ccebeb77fd2216",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#coerce",
+            "specHash": "b18b158fc7dbd5dc02652b31b514a1926d851e71c55d0ca97bd26e5afd29f1b7",
+            "graphRoot": "37e9575f22d8e079bba9b0c3dfda19ee0dc491270c227aebf3d5a4a32b18a33b",
+            "contract": "coerce(version: string | number | null | undefined, options: { includePrerelease?: boolean; rtl?: boolean; loose?: boolean; }): string | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 97,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string | number | null | undefined, options: CoerceOptions | undefined) => string | null"
+      },
+      "bodyAny": 23
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#prerelease",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "1e05cdfeb1606bbfc54b6b72026017aef955b23de5a7d7f52e291a0cd6179d78",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#prerelease",
+            "specHash": "e9410dcecc7e3fe0e2df9bba4f3cec40a32d2a93acd682e07f8426d3da821ace",
+            "graphRoot": "e418f95247383f023a7ff7f19b01464f225a3d4c32bbbf883c76f3515a1dfc7c",
+            "contract": "prerelease(version: string, optionsOrLoose: false | true | { loose?: boolean; }): readonly (string | number)[] | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 103,
+        "seededFromExamples": 1,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string, optionsOrLoose: boolean | Options | undefined) => readonly (string | number)[] | null"
+      },
+      "bodyAny": 20
+    },
+    {
+      "root": "semver-ts/dist/index.cjs#valid",
+      "package": "semver-ts@1.0.3",
+      "licence": "ISC",
+      "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
+      "lock": {
+        "sha256": "c991f5b01d7eb936bf2dbaef1a925ae73d49bb99398484140a8d982cc492fb82",
+        "roots": [
+          {
+            "root": "semver-ts/dist/index.cjs#valid",
+            "specHash": "30cd96a10ff1accc71247b874fe0a28851785e4dcb33fa7bf0dc9eac2fcc4669",
+            "graphRoot": "f5ba05c0e0768e6e20c7b6463b70036d6130d56bef095a530de3c994c46d1b45",
+            "contract": "valid(version: string, optionsOrLoose: false | true | { loose?: boolean; }): string | null; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.cjs",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 69,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(version: string, optionsOrLoose: boolean | Options | undefined) => string | null"
+      },
+      "bodyAny": 20
+    },
+    {
+      "root": "slugify-lib/dist/slugify.js#slugify",
+      "package": "slugify-lib@1.1.0",
+      "licence": "MIT",
+      "integrity": "sha512-o3eP9QFUUfAy3b0/Nwdtt2xL400YaG/v1132EcIgxgyz8y8ypG45gZFT6HtqjlAzVmoYm4iVQVbqogoLkcE/Gw==",
+      "lock": {
+        "sha256": "697c515edc45ffd55b0178d25123a7442b981768a6497d5cecf734f5a5a933ac",
+        "roots": [
+          {
+            "root": "slugify-lib/dist/slugify.js#slugify",
+            "specHash": "1849a03f97357a7aaef0e3a9a463970ad8232a9da41cfa15c0c5420d0594fefd",
+            "graphRoot": "95a6dfbba814612f1f407698e52d6df5703adcc7a9663fa5c3186eeb29924f00",
+            "contract": "slugify(text: string, separator: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/slugify.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 169,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(text: string, separator: string | undefined) => string"
+      },
+      "bodyAny": 0
+    },
+    {
+      "root": "slugify-pl/index.ts#slugify",
+      "package": "slugify-pl@1.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-RNaX/3g7jgmw4TZGI4H6T+RuCkOjmlNX69P/MUsp2XqKwkFdZ1Frs38kBfJkJkzndpAZwj/o5t/2ZBQj3QIpqw==",
+      "lock": {
+        "sha256": "3a4404d6b0ea6b8a291083e6da725834b94f7d06b871f48992996a4925bf2862",
+        "roots": [
+          {
+            "root": "slugify-pl/index.ts#slugify",
+            "specHash": "714b4c4b559f4f3fa1318dfbeb32a9f824ea4f121028c6d31e18a4599446853d",
+            "graphRoot": "7769f490be47cd42b89a3c55468160635081676db464b65225982c3d9dfaedba",
+            "contract": "slugify(string: string, options: { strict?: boolean; lower?: boolean; replacement?: string; remove?: string; trim?: boolean; }): unknown; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "dist/index.js",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 175,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "agrees"
+      },
+      "surface": {
+        "source": "bundled",
+        "signature": "(string: string, options: { strict?: boolean | undefined; lower?: boolean | undefined; replacement?: string | undefined; remove?: string | undefined; trim?: boolean | undefined; } | undefined) => string"
+      },
+      "bodyAny": 1
+    },
+    {
+      "root": "typescript-slugify/index.ts#slugify",
+      "package": "typescript-slugify@1.0.1",
+      "licence": "MIT",
+      "integrity": "sha512-P8sCnDGd0rgJw6EzCZF3Q+JMsMrHIMI/x5WKytgG+bOfbSOFkgOBQCqZQbE3rMZO1aGC4rNpkXUB1sVX23QpSg==",
+      "lock": {
+        "sha256": "b03972e9d42aae5ecfbf17685d1e753ec4e8feb6f04526544ee6acf1a4c4f924",
+        "roots": [
+          {
+            "root": "typescript-slugify/index.ts#slugify",
+            "specHash": "3f80cbd909ca09c41118fb86b3082df983a924688a604db153f6430b2d4d499f",
+            "graphRoot": "95c62dffcc43ba96450c43825d5bfd3b63de05d6fbf4a4a10cb63695622eb9ce",
+            "contract": "slugify(str: string): string; effects none; level L0",
+            "verification": "no recorded tests; L2 not run"
+          }
+        ]
+      },
+      "differential": {
+        "file": "index.ts",
+        "runs": 200,
+        "seed": 2348,
+        "exercised": 162,
+        "seededFromExamples": 0,
+        "reference": "published",
+        "sourceCheck": "does not run alone"
+      },
+      "surface": {
+        "source": "contract",
+        "signature": "slugify(str: string): string"
+      },
+      "bodyAny": 0
     }
   ]
 }
