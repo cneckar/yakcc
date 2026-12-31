@@ -2562,6 +2562,70 @@ values written in (#2860) and lane:c's B and A (#2862, #2863), react-native-uuid
 Over the 205, `$` locals fall from 2,608 to 2,566, locals from 5,246 to 5,204 and lines from 15,958
 to 15,870. Only the 13 moved roots' rows change.
 
+**A module's utilities that call themselves from a callback, taken back readable (12-30).** After
+lane:c's C (#2864) wrote deep-object-diff's `detailedDiff` flat, its file still came back as the
+emitter wrote it, with its export as `({ detailedDiff: … })["detailedDiff"]`, which the measure
+reads as `not a function`. Its utilities `addedDiff`, `deletedDiff` and `updatedDiff` are each bound
+in the block their module runs as, and each calls itself from the callback it passes to `reduce`.
+The emitter writes a function's capture of its own binding as a read when its body starts; the
+readable text, as the source, reads it in the callback, and there the lift reads the binding the
+closure captures, not its value. So the statements check saw another graph and kept the emitter's
+whole text. For a `const` bound to a function the two are the same program, and the statements
+check now reads the readable text's self-reads as the emitter's capture (`selfReadsAtEntry`,
+docs/EMISSION.md). The emitter's output and the lift are unchanged; a function bound in a module's
+block is also taken back on its own where the rest of the statements still drift.
+
+The bar, the steward's of 12-30 13:26: `detailedDiff`'s surface declared again and its three
+utilities written readably, with no other root worse. Met. On the 205, on main with postfix values
+(#2865):
+- 1 lock moves, `detailedDiff`'s; the other 204 match;
+- `detailedDiff` goes from 241 lines to 117 and from 113 `$` locals to 12, and its surface is
+  `declared` again (declared surfaces 202 to 203 of 205); the utilities read
+  `return Object.keys(rhs).reduce((acc, key) => { … }, makeObjectWithoutPrototype());`, and the
+  carrier blocks' own scaffolding stays;
+- no other row changes, and there are still no strict fallbacks and no wrappers;
+- over the 205, `$` locals fall from 2,420 to 2,319, locals from 5,034 to 4,933 and lines from
+  15,570 to 15,446;
+- `csCzCheck` takes 57.0 and 58.5 s against main's 61.0 and 61.8 s, 0.94 times.
+
+**A name the source assigns in turn (12-30, #1309).** pure-xxhash's `stripes64` assigns each lane
+to the same few `let`s in turn (`inputLow = view.getInt32(…)`, `lowLimb = inputLow & 65535`). The
+lift records those names, but the emitter writes the values of one name as one variable only for
+a join or a loop carry. Otherwise the first value keeps the name and the rest are `$vN`, which no
+pass could name. The pass (`namesReassigned`) reads the stored function's `names` and writes such
+a name as the source does: one `let` assigned in turn. A value that only copies another of the
+same name is left out, not written as the name assigned to itself (email-validator's
+`editDistance`). It runs after the other passes, so what they write in place is in place first:
+run inside the joins it reassigned uuid's `parse` `v` and kept its values from being written into
+the `return`. Each change is kept only where the function lifts to the same graph, so a value read
+after its name is assigned again keeps the emitter's names. The pass has its own allowance, 400,000
+characters lifted a root. The most one root used was 341,724 (diff's `applyPatches`), so the margin
+is only 1.17 times; next were `xxh64` (98,152) and `validateEmailAddress` (61,748).
+
+The bar, stated on #1309 at 19:15 beforehand:
+1. over the 205, `$` locals fall by at least 100, and lines do not rise;
+2. no root's lines rise more than 5%, all 205 stay strict-ok, with no new fallback;
+3. every row that changes is pure-xxhash's or reads better (fewer `$` locals), and no other row is
+   worse;
+4. `csCzCheck` stays within 1.25 times main's;
+5. the pass's allowance is stated against the most one root uses (above).
+
+Met. On the 205, on main with the 205 pinned (#2869), react-native-uuid from its fresh shave:
+1. `$` locals fall from 2,319 to 2,092, locals from 4,933 to 4,622 and lines from 15,446 to
+   15,434;
+2. no row's lines rise, all 205 are strict-ok and there are no strict fallbacks;
+3. 29 locks move and the same 29 rows change, none worse: pure-xxhash ×7 (`xxh64` from 249 `$`
+   locals to 184, `xxh64Update` from 96 to 56), fnv1a-64 ×4, fnv1a, dag ×4, cidr-regex ×3, diff ×2,
+   route-pattern ×2, slugify, cookie's `serialize`, cookie-es, pretty-ms, `@js-fns/xxhash` and
+   semver-diff. 26 have fewer `$` locals. cidr-regex's three and diff's `formatPatch` keep theirs
+   and have fewer locals: cidr-regex writes `re = new RegExp(…)` where it wrote a `regExp` and a
+   `regExp2`, as its source does;
+4. `csCzCheck` takes 58.9, 59.0 and 59.3 s against main's 57.6, 60.4 and 58.5 s, 1.00 times. Both
+   refuse it at the same point (validator's `elCyCheck2` statements), as main did before.
+
+The values read twice with no word in them fall from 115 to 55: pure-xxhash 73 to 18, dag 8 to 4,
+diff 17 to 16.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

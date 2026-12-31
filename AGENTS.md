@@ -142,5 +142,6 @@ they take a long time and run on a schedule. Details in
   not change` ([DEC-VERIFY-CI-GATE-001](docs/decisions/DEC-VERIFY-CI-GATE-001.md)).
 - A pull request that moves the pinned roots' readable key (`READABLE_VERSION`, the lifter's or the
   graph format's version, TypeScript's, or a lock or graph root in `bench/starter-pack/admitted.json`)
-  says `Readable key changes` on a line of its own, and merges before 20:00 UTC or after the 03:00
-  nightly, never between: until the next pin, no pinned root's seeded text is served (#1667).
+  says `Readable key changes` on a line of its own, and merges when it is green, at any hour. Whoever
+  merges it opens the pin's pull request as soon as `starter-seed` has published that commit's seed:
+  until the pin, no pinned root's seeded text is served (#1667).

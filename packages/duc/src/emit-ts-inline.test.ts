@@ -2136,3 +2136,61 @@ describe("a postfix update whose copy carries on, written on its name (#1309)", 
     expect(a).toEqual(b);
   });
 });
+
+describe("a name the source gives several values of one function, written as one let assigned in turn (#1309)", () => {
+  const stored = (source: string, names: Record<string, string>) => [
+    { name: "f", graph: liftAtom(source), names },
+  ];
+  const text = (second: string) =>
+    [
+      "export function f(a, out) {",
+      "  const $v1 = a & 65535;",
+      "  out.push($v1 * $v1);",
+      "  const $v3 = a >>> 16;",
+      `  out.push(${second});`,
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+
+  it("each value is the source's name, its first the `let` and the rest assigned it, and computes the same", () => {
+    const t = text("$v3 * $v3");
+    const s = stored(t.replace("export ", ""), { $v1: "limb", $v3: "limb" });
+    const out = inlineSingleUse(t, { stored: s });
+    expect(out).toContain("let limb = a & 65535;");
+    expect(out).toContain("limb = a >>> 16;");
+    expect(out).not.toMatch(/\$v[13]\b/);
+    expect(run(out, [0x12345678, []])).toEqual(run(t, [0x12345678, []]));
+    expect(() => liftBack(out, s)).not.toThrow();
+  });
+
+  it("a value read after the name is assigned again keeps the emitter's names", () => {
+    const t = text("$v3 * $v1");
+    const s = stored(t.replace("export ", ""), { $v1: "limb", $v3: "limb" });
+    const out = inlineSingleUse(t, { stored: s });
+    expect(out).not.toContain("limb");
+    expect(run(out, [0x12345678, []])).toEqual(run(t, [0x12345678, []]));
+  });
+
+  it("a value that copies another of the name's goes, not written as the name assigned itself", () => {
+    const t = [
+      "export function f(a, out) {",
+      "  let $v1 = a & 65535;",
+      "  out.push($v1 * $v1);",
+      "  let $v2 = $v1;",
+      "  out.push($v2 + 1);",
+      "  return out;",
+      "}",
+      "",
+    ].join("\n");
+    const s = stored(t.replace("export ", ""), { $v1: "limb", $v2: "limb" });
+    const out = inlineSingleUse(t, { stored: s });
+    expect(out).not.toMatch(/limb = limb/);
+    expect(run(out, [0x12345678, []])).toEqual(run(t, [0x12345678, []]));
+  });
+
+  it("without the source's names (no stored function), nothing is renamed", () => {
+    const t = text("$v3 * $v3");
+    expect(inlineSingleUse(t)).not.toContain("limb");
+  });
+});

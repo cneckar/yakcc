@@ -55,6 +55,7 @@ import {
 import { type FetchEntry, fetchEntry, recordFetch } from "@yakcc/hooks-base";
 import {
   ADAPTER_TRIALS,
+  type CheckedRun,
   type Loaded,
   type Run,
   adapt,
@@ -66,9 +67,12 @@ import {
   callEach,
   callMany,
   loadFunction,
+  matchesReturns,
   stripTypes,
+  undefinedWrittenAsNull,
   unreadExamples,
   valueKey,
+  valueTagged,
   withArgument,
 } from "../behavior.js";
 import { rootFields } from "../funnel-events.js";
@@ -137,6 +141,11 @@ export type ExampleRun =
       readonly reads?: readonly string[];
       /** The checks it fails: "examples[i]", "postconditions[j] on examples[i]". */
       readonly failed?: readonly string[];
+      /**
+       * Where every failed check fails only because the example writes null for an object key
+       * the result holds as undefined: those keys (#1667 12-30 19:26), named in the answer.
+       */
+      readonly undefinedAsNull?: readonly string[];
     };
 
 /** A candidate the time budget left unrun (#2347): listed as not run, never as failed. */
@@ -485,6 +494,19 @@ export function runLoadedExamples(
   let passed = 0;
   let total = 0;
   const failed: string[] = [];
+  // Failed examples whose only difference is null written for undefined (#1667 12-30 19:26).
+  const nullKeys = new Set<string>();
+  let failedOnNullOnly = 0;
+  let failedReturns = 0;
+  const noteNull = (run: Run | CheckedRun, expected: unknown): void => {
+    failedReturns++;
+    if (!run.ok || run.value === undefined || !(JSON.stringify(expected) ?? "").includes("null"))
+      return;
+    const paths = undefinedWrittenAsNull(run.value, valueTagged(expected));
+    if (paths === null) return;
+    failedOnNullOnly++;
+    for (const p of paths) nullKeys.add(p);
+  };
   // Without postconditions every example is one call: all of them in one sandboxed run (callMany).
   const runs =
     postconditions.length > 0
@@ -509,16 +531,28 @@ export function runLoadedExamples(
     const states = "returns" in ex;
     if (postconditions.length === 0) {
       const run = runs[i] ?? call(loaded, ex.args);
-      check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
+      check(matchesReturns(run, ex.returns), `examples[${i}]`);
+      if (!matchesReturns(run, ex.returns)) noteNull(run, ex.returns);
       continue;
     }
     const run = callChecked(loaded, ex.args, postconditions);
-    if (states) check(run.ok && run.key === valueKey(ex.returns), `examples[${i}]`);
+    if (states) {
+      check(matchesReturns(run, ex.returns), `examples[${i}]`);
+      if (!matchesReturns(run, ex.returns)) noteNull(run, ex.returns);
+    }
     postconditions.forEach((_, j) =>
       check(run.ok && run.holds[j] === true, `postconditions[${j}] on examples[${i}]`),
     );
   }
-  return { executable: true, passed, total, ...(failed.length > 0 ? { failed } : {}) };
+  return {
+    executable: true,
+    passed,
+    total,
+    ...(failed.length > 0 ? { failed } : {}),
+    ...(failedReturns > 0 && failedOnNullOnly === failed.length && nullKeys.size > 0
+      ? { undefinedAsNull: [...nullKeys] }
+      : {}),
+  };
 }
 
 /** The most characters of one value a result shows (#2129): enough to read, never a dump. */
@@ -542,12 +576,14 @@ export function shownValue(value: unknown): string {
 export function callShown(
   loaded: Loaded,
   args: readonly unknown[],
-): { readonly returns: string; readonly key: string } | { readonly throws: string } {
+):
+  | { readonly returns: string; readonly key: string; readonly value?: unknown }
+  | { readonly throws: string } {
   const prev = process.env.TZ;
   try {
     process.env.TZ = EXAMPLE_ZONES[0];
     const r = call(loaded, args);
-    return r.ok ? { returns: shownKey(r.key), key: r.key } : { throws: r.error };
+    return r.ok ? { returns: shownKey(r.key), key: r.key, value: r.value } : { throws: r.error };
   } finally {
     // biome-ignore lint/performance/noDelete: assigning undefined would set the string "undefined".
     if (prev === undefined) delete process.env.TZ;
@@ -701,7 +737,7 @@ export function checkCandidates(
         break;
       }
       const wantKey = valueKey(ex.returns);
-      if (got.key === wantKey) continue;
+      if (matchesReturns({ ok: true, key: got.key, value: got.value }, ex.returns)) continue;
       const want = shapeOf(wantKey);
       if (want === null || want !== shapeOf(got.key)) {
         fits = false;
@@ -798,7 +834,9 @@ export async function checkClaim(
     ...(claim.hasExpected
       ? {
           expected: shownValue(claim.expected),
-          matches: "key" in got && got.key === valueKey(claim.expected),
+          matches:
+            "key" in got &&
+            matchesReturns({ ok: true, key: got.key, value: got.value }, claim.expected),
         }
       : {}),
   };

@@ -190,8 +190,8 @@ const BADGE_COLORS: Record<string, { bg: string; border: string; text: string }>
     <header class="hero">
       <h1>Benchmarks</h1>
       <p class="lead">
-        Ten properties of the yakcc paradigm and what the evidence shows for
-        each. <strong>Click any section to expand its full detail</strong>
+        What has been measured on the build the next release is cut from, and
+        below it ten earlier studies of the paradigm. <strong>Click any section to expand its full detail</strong>
         (problem statement, what yakcc changes, real-data infographic).
         Inside each section, click the infographic to open it at full size.
       </p>
@@ -200,6 +200,65 @@ const BADGE_COLORS: Record<string, { bg: string; border: string; text: string }>
         flight, or pending are shown as such.
       </p>
     </header>
+
+    <section class="current-build">
+      <h2>On the current build</h2>
+      <p>
+        Measured in the last week of December 2026 on the build the next
+        release is cut from. Each bar was fixed before its run, each task set
+        was written and frozen before the build it tests, and the rows are in
+        the repository. A miss is shown as a miss.
+      </p>
+      <table>
+        <thead>
+          <tr><th>Claim</th><th>Result</th><th>Bar</th><th>State</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Agents get it right more often with yakcc than without.</td>
+            <td>A small model passed the hidden tests in 1,053 of 1,080 sessions with yakcc and 1,039 of 1,080 without, on two held-out task sets.</td>
+            <td>Not below plain by more than one point</td>
+            <td>met</td>
+          </tr>
+          <tr>
+            <td>It does not hand you the wrong function.</td>
+            <td>No session shipped a fetched atom that made its answer wrong, in 1,080 sessions over 36 tasks, 10 of them written to sit one natural example away from a starter atom.</td>
+            <td>0</td>
+            <td>met</td>
+          </tr>
+          <tr>
+            <td>Every starter atom is checked against its original.</td>
+            <td>205 of 205 answer as their published package does on 200 generated calls each, pass <code>tsc --strict</code>, import nothing and lift back to their stored graph. Checked every night.</td>
+            <td>All</td>
+            <td>met</td>
+          </tr>
+          <tr>
+            <td>It costs nothing to try.</td>
+            <td>Set-up in 40 to 55 seconds; a lookup in 19 ms at the 95th percentile; the first lookup of a session in 1.3 s; no connection attempted when air-gapped; green on Linux, macOS and Windows.</td>
+            <td>90 s; 300 ms; 5 s; 0</td>
+            <td>met</td>
+          </tr>
+          <tr>
+            <td>Agents reach for it on their own.</td>
+            <td>Where a starter atom fits the task, a small model reused it unprompted in 76%, 89% and 76% of sessions on three held-out sets.</td>
+            <td>85%</td>
+            <td>not met</td>
+          </tr>
+          <tr>
+            <td>The whole bill goes down.</td>
+            <td>On these small tasks a session with yakcc cost 1.3 to 1.6 times one without. A mix that includes large tasks has not been measured.</td>
+            <td>Below 1 over a realistic mix</td>
+            <td>not shown</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        The live table of the release's criteria is on
+        <a href="/numbers/">current numbers</a>. The sections below are from
+        November 2026, on an earlier build; where one is a dry run or a
+        hand-written atom, it says so.
+      </p>
+    </section>
 
     {sections.map((s) => (
       <details id={s.id} class="bench-section">
@@ -257,6 +316,10 @@ const BADGE_COLORS: Record<string, { bg: string; border: string; text: string }>
   </article>
 
   <style>
+    .current-build { margin: 2rem 0 2.5rem; }
+    .current-build table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.92rem; }
+    .current-build th, .current-build td { text-align: left; vertical-align: top; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border, #d0d7de); }
+    .current-build td:last-child { white-space: nowrap; font-weight: 600; }
     .bench-narrative {
       max-width: 1280px;
       margin: 0 auto;
