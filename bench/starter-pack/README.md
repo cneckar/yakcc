@@ -3040,7 +3040,7 @@ The bar, stated beforehand on #1667 (14:55 UTC), over the 252 on top of the copi
 Measured on the 50 roots whose text moves:
 - 3 roots move to readable: @pnpm/deps.graph-sequencer's `computeStronglyConnectedComponents`,
   route-pattern's `decodePercentChunk` and lil-uuid's `isUUID`, **met**. The pack reads 202 of
-  252 readable (80.2%);
+  252 readable (80.2%) on the mark of 14:26, and 166 (65.9%) on the widened mark of 17:40 (#2907);
 - `$` locals 1,820 to 1,574 (−246), **met**; locals and lines unchanged;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 50 locks move and none is refused;
