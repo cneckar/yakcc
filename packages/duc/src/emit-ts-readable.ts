@@ -193,8 +193,9 @@ function readableCode(
     const t = whole ? passesToEnd(() => readable(joins)) : readable(joins);
     return readableBudgetSpent() && !liftsBack(t, stored) ? unbudgeted(() => readable(joins)) : t;
   };
-  // Then each stored function's values its contract leaves unordered, written in together.
-  const inlined = valuesWrittenIn(passed(true), stored);
+  // Then each stored function's values its contract leaves unordered, written in together; then
+  // the values read once that are left are named too (a value named before is not written in).
+  const inlined = namedValues(valuesWrittenIn(passed(true), stored), true);
   if (readableBudgetSpent() && report !== undefined) report.budget = BUDGET_SAID;
   let final = inlined;
   if (strict) {
