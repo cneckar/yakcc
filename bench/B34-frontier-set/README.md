@@ -59,6 +59,13 @@ bash bench/B34-frontier-set/run.sh f             # F on the frontier tasks, seed
 ```
 
 Each step runs once and refuses a tasks.mjs that is not the frozen one. The scoring steps refuse to run before
-`results/hard.json` exists. The score is B32's bars and intervals (`bench/B32-frontier-cost/score.mjs`), but
-its hard subset comes from `results/hard.json` rather than from H's own first half, since here H runs seeds 15
-to 29 only. That call goes up, with its test, before any scoring arm runs.
+`results/hard.json` exists. The score is B32's bars and intervals, unchanged, through `score.mjs`:
+
+```
+node --test bench/B34-frontier-set/score.test.mjs
+node bench/B34-frontier-set/score.mjs hy.main-<sha>.jsonl --json bench/B34-frontier-set/results/score.json
+```
+
+The screen's rows are H's seeds 0 to 14, so B32's rule names the hard set, and it must equal
+`results/hard.json`. 1d is read on every hard task; 1a and 1c only on the frontier tasks, the only ones F ran.
+H+y's pass rate on machine-shaped against readable hard tasks is reported beside them.
