@@ -57,6 +57,32 @@ describe("namedValues (#2348, item 2)", () => {
     expect(named("const $v1 = { value: 0 }; return [$v1, $v1];")).toContain("const $v1 =");
   });
 
+  // After every pass that writes values in, a value read once that is left is the inliner's no
+  // more, and is named as a value read twice is (#1667).
+  const once = (body: string): string => namedValues(`function f(o, g) {\n${body}\n}\n`, true);
+
+  it("names a value read once, after the passes, and leaves a value nothing names (#1667)", () => {
+    expect(once("const $v1 = o.kind; return $v1;")).toContain("const kind = o.kind; return kind;");
+    expect(once("const $v1 = o.a + 1; return $v1;")).toContain("const $v1 = o.a + 1;");
+    expect(once("const $v1 = o.kind; return 0;")).toContain("const $v1 = o.kind;");
+    expect(once("let $v1$ = o.kind; return $v1$;")).toContain("let $v1$ = o.kind;");
+  });
+
+  it("names an element read by a key by its collection, and `void 0` as `undefined` (#1667)", () => {
+    expect(once("const $v1 = version1Tuples[i]; return $v1;")).toContain(
+      "const version1Tuple = version1Tuples[i];",
+    );
+    expect(once("const $v1 = walk.lowLink[node]; return $v1;")).toContain(
+      "const lowLink = walk.lowLink[node];",
+    );
+    // A word that only ends in `s` is not a plural, and a name's own word is its entry; a key read
+    // from nothing named gives no word.
+    expect(once("const $v1 = status[k]; return $v1;")).toContain("const statusEntry = status[k];");
+    expect(once("const $v1 = axis[k]; return $v1;")).toContain("const axisEntry = axis[k];");
+    expect(once("const $v1 = $v0[k]; return $v1;")).toContain("const $v1 = $v0[k];");
+    expect(once("const $v1 = wIdx === (void 0); return $v1;")).toContain("const noWIdx =");
+  });
+
   it("takes a name no binding of the file has, and no reserved word", () => {
     expect(named("const kind = 1; const $v1 = o.kind; return [$v1, $v1, kind];")).toContain(
       "const kind2 = o.kind; return [kind2, kind2, kind];",

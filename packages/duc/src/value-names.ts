@@ -89,7 +89,10 @@ function word(expr: ts.Expression): string | undefined {
 
 const nullish = (e: ts.Expression): boolean =>
   bare(e).kind === ts.SyntaxKind.NullKeyword ||
-  (ts.isIdentifier(bare(e)) && (bare(e) as ts.Identifier).text === "undefined");
+  (ts.isIdentifier(bare(e)) && (bare(e) as ts.Identifier).text === "undefined") ||
+  // `void 0`, which the lift writes for `undefined` (#1667).
+  (ts.isVoidExpression(bare(e)) &&
+    ts.isNumericLiteral(bare((bare(e) as ts.VoidExpression).expression)));
 
 /** The name a value takes from what it is; none where nothing in it gives a word. */
 export function valueName(expr: ts.Expression): string | undefined {
@@ -106,6 +109,16 @@ export function valueName(expr: ts.Expression): string | undefined {
     e.argumentExpression.text === "0"
   )
     return "first";
+  // An element read by a key that is not a literal (`version1Tuples[i]`, `walk.lowLink[node]`):
+  // its collection's word, singular where the word is a plural (`-s`, not `-ss`, `-us`, `-is`; #1667);
+  // a member's property otherwise (`lowLink`), a name's entry (`statusEntry`).
+  if (ts.isElementAccessExpression(e) && !ts.isLiteralExpression(e.argumentExpression)) {
+    const of = word(e.expression);
+    if (of === undefined || of === "self") return undefined;
+    if (/[^sui]s$/.test(of) && of.length > 3) return of.slice(0, -1);
+    // A name's own word would be the name again (`status2`): its entry, then.
+    return ts.isIdentifier(bare(e.expression)) ? `${of}Entry` : of;
+  }
   if (ts.isCallExpression(e)) {
     // `f.call(t, …)` and `f.apply(t, …)` call `f`: its word, not `call`'s.
     const target =
@@ -230,21 +243,22 @@ function declaresItself(fn: ts.Node, name: string): boolean {
  * the value's function when no binding of that name is written in it (one it would shadow, or that
  * a function within would read in its place) and no value this names so is in a function around it
  * or within it; functions side by side each name their own (`self` in each method). A value read
- * once, or none, is the inliner's; a join (`$vN$`) keeps its name.
+ * once is the inliner's, and with `readOnce`, run after every pass that writes values in, it is
+ * named too (#1667); a value read nowhere, or a join (`$vN$`), keeps its name.
  */
-export function namedValues(code: string): string {
+export function namedValues(code: string, readOnce = false): string {
   // A value's word can be a name this gives another (`undefined === $v82`, `$v82` named
   // `separator`, is `noSeparator`), so the pass runs again until it names nothing more.
   let text = code;
   for (let pass = 0; pass < 4; pass++) {
-    const next = namedOnce(text);
+    const next = namedOnce(text, readOnce);
     if (next === text) break;
     text = next;
   }
   return text;
 }
 
-function namedOnce(code: string): string {
+function namedOnce(code: string, readOnce: boolean): string {
   const sf = ts.createSourceFile("emitted.ts", code, ts.ScriptTarget.Latest, true);
   const ids: ts.Identifier[] = [];
   // Each binding name written in the file, where it is.
@@ -348,7 +362,7 @@ function namedOnce(code: string): string {
           if ((isFunctionLike(p) || isBlockLike(p)) && declaresItself(p, decl.text)) return false;
         return true;
       });
-      const base = refs.length >= 2 ? valueName(value) : undefined;
+      const base = refs.length >= (readOnce ? 1 : 2) ? valueName(value) : undefined;
       // A shorthand key (`{ $v3 }`) would change the key with the name.
       if (base !== undefined && !refs.some((r) => ts.isShorthandPropertyAssignment(r.parent))) {
         const word = RESERVED.has(base) || !/^[A-Za-z_$][\w$]*$/.test(base) ? `${base}Value` : base;
