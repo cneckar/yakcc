@@ -26,9 +26,6 @@ const FILES: Record<string, string> = {
     // An invalid pattern or flags throw a SyntaxError at load.
     "export const PATTERN = new RegExp('(');",
     "export const FLAGS = new RegExp('a', 'zz');",
-    // A pattern read before its binding throws.
-    "export const BEFORE = new RegExp(LATER);",
-    "const LATER = 'b';",
     // A name assigned again is not data.
     "let changed = 'c';",
     "export const CHANGED = new RegExp(changed);",
@@ -37,6 +34,9 @@ const FILES: Record<string, string> = {
     "export const THREE = new RegExp('a', 'g', 1);",
     "",
   ].join("\n"),
+  // A pattern read before its binding throws, and the lift refuses the file (cneckar/yakcc#2904),
+  // so it is a file of its own.
+  "before.js": ["export const BEFORE = new RegExp(LATER);", "const LATER = 'b';", ""].join("\n"),
   // The file rebinds RegExp somewhere: no `new` of it is the language's.
   "rebound.js": [
     "export const SHADOWED = new RegExp('a');",
@@ -78,9 +78,17 @@ describe("new-regexp: new RegExp of computed strings runs nothing (DEC-SHAVE-NEW
       expect(effectOf("made.js", n), n).toBe("none");
   });
 
-  it("refuses an object, an invalid pattern or flags, a read before the binding, a name assigned again and three arguments", () => {
-    for (const n of ["OBJECT", "PATTERN", "FLAGS", "BEFORE", "CHANGED", "THREE"])
+  it("refuses an object, an invalid pattern or flags, a name assigned again and three arguments", () => {
+    for (const n of ["OBJECT", "PATTERN", "FLAGS", "CHANGED", "THREE"])
       expect(effectOf("refused.js", n), n).toBe("some");
+  });
+
+  it("refuses the whole file where a name is read before its binding (the lift's dead-zone refusal, cneckar/yakcc#2904)", () => {
+    const files = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).map(
+      (x) => x.file,
+    );
+    expect(files).not.toContain("before.js");
+    expect(files).toContain("refused.js");
   });
 
   it("refuses a RegExp the file rebinds", () => {

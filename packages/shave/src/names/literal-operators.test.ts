@@ -37,9 +37,6 @@ const FILES: Record<string, string> = {
     "export function lo() { return 0; }",
     "export function hi() { return 1; }",
     "export const PICK = flag ? lo : hi;",
-    // A name read before the statement that binds it: a `const` read there throws.
-    "export const EARLY = late ? 0 : 1;",
-    "export const late = true;",
     // A part that runs code with an effect.
     "export function f() { globalThis.seen = true; return 1; }",
     "export const CALLED = flag ? f() : 0;",
@@ -48,6 +45,9 @@ const FILES: Record<string, string> = {
     "export const READ = holder.x ? 1 : 0;",
     "",
   ].join("\n"),
+  // A name read before the statement that binds it: a `const` read there throws, and the lift
+  // refuses the file (cneckar/yakcc#2904), so it is a file of its own.
+  "early.js": ["export const EARLY = late ? 0 : 1;", "export const late = true;", ""].join("\n"),
 };
 
 const dir = mkdtempSync(join(tmpdir(), "yakcc-literal-operators-"));
@@ -104,8 +104,16 @@ describe("conditional: `a ? b : c` of parts that run nothing runs nothing (DEC-S
     expect(effectOf("cond.js", "PICK")).toBe("none");
   });
 
-  it("refuses a name read before it is bound, a call, and a member read that may run code", () => {
-    for (const n of ["EARLY", "CALLED", "READ"]) expect(effectOf("cond.js", n), n).toBe("some");
+  it("refuses a call, and a member read that may run code", () => {
+    for (const n of ["CALLED", "READ"]) expect(effectOf("cond.js", n), n).toBe("some");
+  });
+
+  it("refuses the whole file where a name is read before its binding (the lift's dead-zone refusal, cneckar/yakcc#2904)", () => {
+    const files = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).map(
+      (x) => x.file,
+    );
+    expect(files).not.toContain("early.js");
+    expect(files).toContain("cond.js");
   });
 
   it("YAKCC_PURITY_OFF turns it off by name", () => {
