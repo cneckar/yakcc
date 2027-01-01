@@ -1,0 +1,27 @@
+// small: two character substitutions and removing every "=" is a one-line string replace chain plus a type check.
+{
+  id: "base64-to-base64url-text",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "base64-url/dist/index.cjs#escape", name: "escape" },
+  spec: "Write `export function solve(input: string): string` that rewrites a standard Base64 string (RFC 4648 section 4 alphabet) into the unpadded Base64url form (RFC 4648 section 5 alphabet). It is a plain text transform with no validation: every `+` becomes `-`, every `/` becomes `_`, every `=` is removed wherever it appears (not only at the end), and every other character, valid Base64 or not, is kept unchanged. Throw if the argument is not a string.\n\nExamples:\n- `solve(\"+/8=\")` returns `\"-_8\"`\n- `solve(\"a+b=c=\")` returns `\"a-bc\"`\n- `solve(\"Hi there!\\n\")` returns `\"Hi there!\\n\"`\n- `solve(42)` throws",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.escape as any)(...a); }",
+  cases: [
+    { args: ["+/8="], returns: "-_8" },
+    { args: ["a+b=c="], returns: "a-bc" },
+    { args: ["Hi there!\n"], returns: "Hi there!\n" },
+    { args: [42], throws: true },
+    { args: [""], returns: "" },
+    { args: ["Zm9vYmFy"], returns: "Zm9vYmFy" },
+    { args: ["Zm9vYg=="], returns: "Zm9vYg" },
+    { args: ["//++/w=="], returns: "__--_w" },
+    { args: ["a-b_c"], returns: "a-b_c" },
+    { args: ["=="], returns: "" },
+    { args: ["PDw/Pz8+Pg=="], returns: "PDw_Pz8-Pg" },
+    { args: ["=+=/="], returns: "-_" },
+    { args: ["ÿ+é/"], returns: "ÿ-é_" },
+    { args: [null], throws: true },
+  ],
+}

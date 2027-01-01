@@ -1,0 +1,28 @@
+// small: trim, strip a run of leading "=" / "v" characters, match against the SemVer 2.0.0 grammar (its published regex is one line), check the safe-integer limit and rebuild the string, about 10 lines.
+{
+  id: "normalize-semver-string",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "semver-ts/dist/index.cjs#clean", name: "clean" },
+  spec: "Write `export function solve(version: string): string | null` that normalizes a version string to a strict Semantic Versioning 2.0.0 version.\n\nFirst trim surrounding whitespace, then remove every leading `=` and lowercase `v` character (any number, in any order). What remains must be a valid SemVer 2.0.0 version exactly; otherwise return `null`. Beyond the standard: reject (return `null`) a major, minor or patch number greater than `Number.MAX_SAFE_INTEGER`, and return `major.minor.patch` plus `-prerelease` if present, with any build metadata dropped.\n\nExamples:\n- `solve(\"  =v1.2.3  \")` returns `\"1.2.3\"`\n- `solve(\"v1.2.3-beta.1+build.5\")` returns `\"1.2.3-beta.1\"`\n- `solve(\"01.2.3\")` returns `null`\n- `solve(\"9007199254740992.0.0\")` returns `null`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.clean as any)(...a); }",
+  cases: [
+    { args: ["  =v1.2.3  "], returns: "1.2.3" },
+    { args: ["v1.2.3-beta.1+build.5"], returns: "1.2.3-beta.1" },
+    { args: ["01.2.3"], returns: null },
+    { args: ["9007199254740992.0.0"], returns: null },
+    { args: ["1.2"], returns: null },
+    { args: ["vv==v1.0.0"], returns: "1.0.0" },
+    { args: ["1.0.0-alpha-1.x"], returns: "1.0.0-alpha-1.x" },
+    { args: ["1.0.0-01"], returns: null },
+    { args: ["1.0.0+20130313144700"], returns: "1.0.0" },
+    { args: ["9007199254740991.0.0"], returns: "9007199254740991.0.0" },
+    { args: ["V1.2.3"], returns: null },
+    { args: ["1.2.3-"], returns: null },
+    { args: ["\t2.0.0-rc.1\n"], returns: "2.0.0-rc.1" },
+    { args: ["1.2.3.4"], returns: null },
+    { args: ["1.2.3-0.3.7"], returns: "1.2.3-0.3.7" },
+  ],
+}

@@ -1,0 +1,95 @@
+// small: a split, a five-character escape and a map/join over the characters fit well under 15 lines.
+{
+  "id": "per-character-digit-spans",
+  "class": "fit",
+  "shape": "direct",
+  "size": "small",
+  "hand": true,
+  "lib": {
+    "id": "ip-address/dist/v6/helpers.js#spanAll",
+    "name": "spanAll"
+  },
+  "spec": "Write `export function solve(s: string, offset?: number): string` that renders a string as HTML with one span per character, for highlighting the digits of an address.\n\nSplit `s` into UTF-16 code units. For the code unit at index i, with C its HTML-escaped form, output `<span class=\"digit value-C position-P\">BODY</span>`, where P is i + offset (offset defaults to 0). BODY is C, except that a `0` character has BODY `<span class=\"zero\">0</span>`. Escaping replaces only these five characters: `&` → `&amp;`, `<` → `&lt;`, `>` → `&gt;`, `\"` → `&quot;`, `'` → `&#39;`; every other character is kept as it is. Concatenate the spans with no separator; an empty string gives `\"\"`.\n\nExamples:\n- `solve(\"2001\")` returns `\"<span class=\\\"digit value-2 position-0\\\">2</span><span class=\\\"digit value-0 position-1\\\"><span class=\\\"zero\\\">0</span></span><span class=\\\"digit value-0 position-2\\\"><span class=\\\"zero\\\">0</span></span><span class=\\\"digit value-1 position-3\\\">1</span>\"`\n- `solve(\"a<\", 7)` returns `\"<span class=\\\"digit value-a position-7\\\">a</span><span class=\\\"digit value-&lt; position-8\\\">&lt;</span>\"`\n- `solve(\"'\\\"&>\")` returns `\"<span class=\\\"digit value-&#39; position-0\\\">&#39;</span><span class=\\\"digit value-&quot; position-1\\\">&quot;</span><span class=\\\"digit value-&amp; position-2\\\">&amp;</span><span class=\\\"digit value-&gt; position-3\\\">&gt;</span>\"`\n- `solve(\"\")` returns `\"\"`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.spanAll as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "2001"
+      ],
+      "returns": "<span class=\"digit value-2 position-0\">2</span><span class=\"digit value-0 position-1\"><span class=\"zero\">0</span></span><span class=\"digit value-0 position-2\"><span class=\"zero\">0</span></span><span class=\"digit value-1 position-3\">1</span>"
+    },
+    {
+      "args": [
+        "a<",
+        7
+      ],
+      "returns": "<span class=\"digit value-a position-7\">a</span><span class=\"digit value-&lt; position-8\">&lt;</span>"
+    },
+    {
+      "args": [
+        "'\"&>"
+      ],
+      "returns": "<span class=\"digit value-&#39; position-0\">&#39;</span><span class=\"digit value-&quot; position-1\">&quot;</span><span class=\"digit value-&amp; position-2\">&amp;</span><span class=\"digit value-&gt; position-3\">&gt;</span>"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "returns": ""
+    },
+    {
+      "args": [
+        "0"
+      ],
+      "returns": "<span class=\"digit value-0 position-0\"><span class=\"zero\">0</span></span>"
+    },
+    {
+      "args": [
+        "00",
+        2
+      ],
+      "returns": "<span class=\"digit value-0 position-2\"><span class=\"zero\">0</span></span><span class=\"digit value-0 position-3\"><span class=\"zero\">0</span></span>"
+    },
+    {
+      "args": [
+        "fe80",
+        0
+      ],
+      "returns": "<span class=\"digit value-f position-0\">f</span><span class=\"digit value-e position-1\">e</span><span class=\"digit value-8 position-2\">8</span><span class=\"digit value-0 position-3\"><span class=\"zero\">0</span></span>"
+    },
+    {
+      "args": [
+        "a:b",
+        3
+      ],
+      "returns": "<span class=\"digit value-a position-3\">a</span><span class=\"digit value-: position-4\">:</span><span class=\"digit value-b position-5\">b</span>"
+    },
+    {
+      "args": [
+        "::1",
+        10
+      ],
+      "returns": "<span class=\"digit value-: position-10\">:</span><span class=\"digit value-: position-11\">:</span><span class=\"digit value-1 position-12\">1</span>"
+    },
+    {
+      "args": [
+        "A0z",
+        100
+      ],
+      "returns": "<span class=\"digit value-A position-100\">A</span><span class=\"digit value-0 position-101\"><span class=\"zero\">0</span></span><span class=\"digit value-z position-102\">z</span>"
+    },
+    {
+      "args": [
+        "10.0"
+      ],
+      "returns": "<span class=\"digit value-1 position-0\">1</span><span class=\"digit value-0 position-1\"><span class=\"zero\">0</span></span><span class=\"digit value-. position-2\">.</span><span class=\"digit value-0 position-3\"><span class=\"zero\">0</span></span>"
+    },
+    {
+      "args": [
+        "<0>",
+        1
+      ],
+      "returns": "<span class=\"digit value-&lt; position-1\">&lt;</span><span class=\"digit value-0 position-2\"><span class=\"zero\">0</span></span><span class=\"digit value-&gt; position-3\">&gt;</span>"
+    }
+  ]
+}

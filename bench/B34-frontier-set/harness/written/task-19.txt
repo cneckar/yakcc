@@ -1,0 +1,27 @@
+// small: summing seven fixed unit factors over an object's entries, with two type/key checks, fits easily in about 10 lines.
+{
+  id: "duration-object-to-milliseconds",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@sindresorhus/to-milliseconds/index.js#toMilliseconds", name: "toMilliseconds" },
+  spec: "Write `export function solve(duration: object): number` that converts a duration object to a total number of milliseconds. The object's own keys may be any of `days`, `hours`, `minutes`, `seconds`, `milliseconds`, `microseconds` and `nanoseconds` (exact, case-sensitive names), each present at most once; the result is the sum of every value converted to milliseconds (a day is 24 hours; microseconds and nanoseconds give fractional milliseconds, not rounded). Values may be negative or fractional, and an empty object gives `0`. Throw if any value is not of type `number` (including `null`), or if any key is not one of the seven names.\n\nExamples:\n- `solve({ days: 15, hours: 11, minutes: 23, seconds: 20, milliseconds: 1 })` returns `1337000001`\n- `solve({ microseconds: 1500, nanoseconds: 250000 })` returns `1.75`\n- `solve({ seconds: 1, weeks: 2 })` throws\n- `solve({ minutes: \"5\" })` throws",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.toMilliseconds as any)(...a); }",
+  cases: [
+    { args: [{ days: 15, hours: 11, minutes: 23, seconds: 20, milliseconds: 1 }], returns: 1337000001 },
+    { args: [{ microseconds: 1500, nanoseconds: 250000 }], returns: 1.75 },
+    { args: [{ seconds: 1, weeks: 2 }], throws: true },
+    { args: [{ minutes: "5" }], throws: true },
+    { args: [{}], returns: 0 },
+    { args: [{ minutes: 2 }], returns: 120000 },
+    { args: [{ hours: -1, minutes: 30 }], returns: -1800000 },
+    { args: [{ days: 0.5 }], returns: 43200000 },
+    { args: [{ nanoseconds: 3000000 }], returns: 3 },
+    { args: [{ milliseconds: 250, microseconds: 500 }], returns: 250.5 },
+    { args: [{ seconds: 2, minutes: 1, hours: 1, days: 1 }], returns: 90062000 },
+    { args: [{ hours: null }], throws: true },
+    { args: [{ Seconds: 1 }], throws: true },
+    { args: [{ seconds: 2.5, milliseconds: -500 }], returns: 2000 },
+  ],
+}

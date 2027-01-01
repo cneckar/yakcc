@@ -1,0 +1,25 @@
+// Small: a loop over the first object's own keys that checks two conditions on each object fits in well under 15 lines.
+{
+  id: "json-keys-missing-from-other",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "rfc6902/diff.js#subtract", name: "subtract" },
+  spec: "Write `export function solve(a: Record<string, any>, b: Record<string, any>): string[]` that lists the keys present in object `a` but not present in object `b`, judged the way JSON serialization sees keys: a key is present in an object only if it is an own property of that object and its value is not `undefined` (a `null`, `0`, `false` or `\"\"` value still counts as present). The values themselves are never compared. Return the keys in the order JavaScript enumerates `a`'s own keys (integer-like keys first in ascending numeric order, then the other keys in insertion order).\n\nExamples:\n- `solve({ a: 1, b: 2, c: 3 }, { b: 9 })` returns `[\"a\", \"c\"]`\n- `solve({ a: undefined, b: 1 }, {})` returns `[\"b\"]`\n- `solve({ a: 1, b: 2 }, { a: undefined })` returns `[\"a\", \"b\"]`\n- `solve({ b: 1, \"2\": 1, a: 1, \"1\": 1 }, {})` returns `[\"1\", \"2\", \"b\", \"a\"]`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.subtract as any)(...a); }",
+  cases: [
+    { args: [{ a: 1, b: 2, c: 3 }, { b: 9 }], returns: ["a", "c"] },
+    { args: [{ a: { "$type": "undefined" }, b: 1 }, {}], returns: ["b"] },
+    { args: [{ a: 1, b: 2 }, { a: { "$type": "undefined" } }], returns: ["a", "b"] },
+    { args: [{ b: 1, "2": 1, a: 1, "1": 1 }, {}], returns: ["1", "2", "b", "a"] },
+    { args: [{ a: null, b: 0 }, {}], returns: ["a", "b"] },
+    { args: [{ a: 1, b: 2 }, { a: null, b: false }], returns: [] },
+    { args: [{}, { a: 1 }], returns: [] },
+    { args: [{ x: 0, y: false, z: "" }, { y: "", w: 1 }], returns: ["x", "z"] },
+    { args: [{ "10": 1, "9": 1, "-1": 1, "01": 1, k: 1 }, { "9": 1 }], returns: ["10", "-1", "01", "k"] },
+    { args: [{ a: { b: 1 }, c: [1] }, { a: {} }], returns: ["c"] },
+    { args: [{ p: 1, q: 2 }, { p: 1, q: 2 }], returns: [] },
+    { args: [{ "": 1, "a b": 2 }, { "a b": { "$type": "undefined" } }], returns: ["", "a b"] },
+  ],
+}

@@ -1,0 +1,462 @@
+// Medium: finishing XXH64 means merging four 64-bit lanes, mixing an 8/4/1-byte tail and avalanching with 64-bit multiplies and rotations, well over 15 lines even with BigInt.
+{
+  "id": "finish-streaming-xxh64-state",
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "lib": {
+    "id": "pure-xxhash/src/xxh64-stream.ts#xxh64DigestPair",
+    "name": "xxh64DigestPair"
+  },
+  "spec": "Write `export function solve(state: { seedHigh: number; seedLow: number; length: number; lanes: number[]; pending: Uint8Array }): { high: number; low: number }` that finishes a streaming XXH64 (xxHash's 64-bit hash) computation from its saved state and returns the final hash, as XXH64_digest does.\n\nThe state: `seedHigh` and `seedLow` are the 64-bit seed's high and low 32 bits as signed int32; `length` is the total number of bytes hashed so far; `lanes` is the four accumulators v1–v4 after every whole 32-byte stripe so far, as eight signed int32s in the order v1 high, v1 low, v2 high, v2 low, …, v4 low (for `length` under 32 they are still the seed-initialised values, and the digest uses the seed instead, as XXH64 does); `pending` is the 0–31 bytes after the last whole stripe, which are the tail to be mixed in. Return the 64-bit hash as two unsigned 32-bit numbers `high` and `low` (the hash is high × 2^32 + low). The state is not changed.\n\nExamples:\n- `solve({ seedHigh: 0, seedLow: 0, length: 0, lanes: [1625958382, -1379879466, -1028477379, 668265295, 0, 0, 1640531534, 2048144761], pending: new Uint8Array([]) })` returns `{ high: 4014398263, low: 1373170073 }`\n- `solve({ seedHigh: 1, seedLow: 5, length: 11, lanes: [1625958383, -1379879461, -1028477378, 668265300, 1, 5, 1640531535, 2048144766], pending: new Uint8Array([104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100]) })` returns `{ high: 1532074506, low: 2512363809 }`\n- `solve({ seedHigh: 0, seedLow: 0, length: 40, lanes: [1226132208, 697142469, -1202914984, 1463604499, -232649248, 215186558, 942127840, 1507174159], pending: new Uint8Array([167, 180, 193, 206, 219, 232, 245, 2]) })` returns `{ high: 3299023337, low: 1322812815 }`\n- `solve({ seedHigh: -1, seedLow: -1, length: 4, lanes: [1625958382, -1379879467, -1028477379, 668265294, -1, -1, 1640531534, 2048144760], pending: new Uint8Array([7, 18, 29, 40]) })` returns `{ high: 1388445294, low: 3969854173 }`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.xxh64DigestPair as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 0,
+          "lanes": [
+            1625958382,
+            -1379879466,
+            -1028477379,
+            668265295,
+            0,
+            0,
+            1640531534,
+            2048144761
+          ],
+          "pending": {
+            "$bytes": []
+          }
+        }
+      ],
+      "returns": {
+        "high": 4014398263,
+        "low": 1373170073
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 1,
+          "seedLow": 5,
+          "length": 11,
+          "lanes": [
+            1625958383,
+            -1379879461,
+            -1028477378,
+            668265300,
+            1,
+            5,
+            1640531535,
+            2048144766
+          ],
+          "pending": {
+            "$bytes": [
+              104,
+              101,
+              108,
+              108,
+              111,
+              32,
+              119,
+              111,
+              114,
+              108,
+              100
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 1532074506,
+        "low": 2512363809
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 40,
+          "lanes": [
+            1226132208,
+            697142469,
+            -1202914984,
+            1463604499,
+            -232649248,
+            215186558,
+            942127840,
+            1507174159
+          ],
+          "pending": {
+            "$bytes": [
+              167,
+              180,
+              193,
+              206,
+              219,
+              232,
+              245,
+              2
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 3299023337,
+        "low": 1322812815
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": -1,
+          "seedLow": -1,
+          "length": 4,
+          "lanes": [
+            1625958382,
+            -1379879467,
+            -1028477379,
+            668265294,
+            -1,
+            -1,
+            1640531534,
+            2048144760
+          ],
+          "pending": {
+            "$bytes": [
+              7,
+              18,
+              29,
+              40
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 1388445294,
+        "low": 3969854173
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 3,
+          "lanes": [
+            1625958382,
+            -1379879466,
+            -1028477379,
+            668265295,
+            0,
+            0,
+            1640531534,
+            2048144761
+          ],
+          "pending": {
+            "$bytes": [
+              97,
+              98,
+              99
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 1153182965,
+        "low": 2910259609
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 32,
+          "lanes": [
+            740133451,
+            -1887062941,
+            -2122843510,
+            322611609,
+            1276242497,
+            -529135643,
+            -1586734464,
+            1680538907
+          ],
+          "pending": {
+            "$bytes": []
+          }
+        }
+      ],
+      "returns": {
+        "high": 2272194125,
+        "low": 2239725534
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 1,
+          "lanes": [
+            1625958382,
+            -1379879466,
+            -1028477379,
+            668265295,
+            0,
+            0,
+            1640531534,
+            2048144761
+          ],
+          "pending": {
+            "$bytes": [
+              97
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 3528377585,
+        "low": 2844552795
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 42,
+          "length": 8,
+          "lanes": [
+            1625958382,
+            -1379879424,
+            -1028477379,
+            668265337,
+            0,
+            42,
+            1640531534,
+            2048144803
+          ],
+          "pending": {
+            "$bytes": [
+              7,
+              36,
+              65,
+              94,
+              123,
+              152,
+              181,
+              210
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 4292110008,
+        "low": 4236235780
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 7,
+          "length": 31,
+          "lanes": [
+            1625958382,
+            -1379879459,
+            -1028477379,
+            668265302,
+            0,
+            7,
+            1640531534,
+            2048144768
+          ],
+          "pending": {
+            "$bytes": [
+              7,
+              12,
+              17,
+              22,
+              27,
+              32,
+              37,
+              42,
+              47,
+              52,
+              57,
+              62,
+              67,
+              72,
+              77,
+              82,
+              87,
+              92,
+              97,
+              102,
+              107,
+              112,
+              117,
+              122,
+              127,
+              132,
+              137,
+              142,
+              147,
+              152,
+              157
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 2497920555,
+        "low": 2235613005
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": -1640531535,
+          "seedLow": -2048144761,
+          "length": 64,
+          "lanes": [
+            -2015119052,
+            -1918751265,
+            1328575634,
+            -671069102,
+            -188287226,
+            -1625063890,
+            -1171902169,
+            -704965642
+          ],
+          "pending": {
+            "$bytes": []
+          }
+        }
+      ],
+      "returns": {
+        "high": 1257615039,
+        "low": 167745376
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 123456789,
+          "length": 77,
+          "lanes": [
+            389328697,
+            -529077245,
+            104185791,
+            -1423213831,
+            -1636615636,
+            217483583,
+            771475943,
+            1551656180
+          ],
+          "pending": {
+            "$bytes": [
+              199,
+              230,
+              5,
+              36,
+              67,
+              98,
+              129,
+              160,
+              191,
+              222,
+              253,
+              28,
+              59
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 3311145258,
+        "low": 2785561670
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 1000,
+          "lanes": [
+            1630404410,
+            -1633932766,
+            -789299976,
+            -813343273,
+            1915472360,
+            -956813422,
+            -498033837,
+            1472836365
+          ],
+          "pending": {
+            "$bytes": [
+              103,
+              204,
+              49,
+              150,
+              251,
+              96,
+              197,
+              42
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 3545648376,
+        "low": 1027468564
+      }
+    },
+    {
+      "args": [
+        {
+          "seedHigh": 0,
+          "seedLow": 0,
+          "length": 43,
+          "lanes": [
+            469328338,
+            -1892019043,
+            198281890,
+            -296906721,
+            -1719208548,
+            -989962120,
+            2046297237,
+            -864109450
+          ],
+          "pending": {
+            "$bytes": [
+              104,
+              101,
+              32,
+              108,
+              97,
+              122,
+              121,
+              32,
+              100,
+              111,
+              103
+            ]
+          }
+        }
+      ],
+      "returns": {
+        "high": 186920246,
+        "low": 534409660
+      }
+    }
+  ]
+}
