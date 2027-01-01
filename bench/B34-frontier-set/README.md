@@ -2,7 +2,7 @@
 
 This set carries the site's first claim, "a cheap model with yakcc does what an expensive model does without it" (B32's protocol). Set 7 could not: plain Haiku passed every one of its fit tasks, so it had no task the small model fails alone. The steward ruled that item 1 gets its own set, drawn for what the small model cannot do alone (#2876, 00:26 UTC 01-01), and accepted this drawing rule at 01:26.
 
-**Status: written and frozen (20 tasks, `tasks.mjs` sha256 `7915d5c966caf4205af0d575f6abc3713d709492cae28eda8e2af8640853ac27`, at main 0467a59a on pin starter-pack-2026-12-31-c78ddb0ab248); nothing run. Nothing runs until after the tag.**
+**Status: written and frozen (20 tasks, `tasks.mjs` sha256 `7915d5c966caf4205af0d575f6abc3713d709492cae28eda8e2af8640853ac27`, at main 0467a59a on pin starter-pack-2026-12-31-c78ddb0ab248). The screen ran on 01-01 (main f1f00af6): plain Haiku passed all 20 tasks on all 15 seeds, 300 of 300, so the hard set is empty and item 1 reads "too few to read" (rule 3, below). No other arm runs. The rows are in `results/`.**
 
 ## The draw
 
