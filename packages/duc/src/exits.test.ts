@@ -486,7 +486,7 @@ describe("do loops (#1276)", () => {
       const code = emitTypeScript(g);
       const run = (c: string, args: unknown[]): unknown =>
         new Function(
-          `${c.replace("export ", "").replace(/: [a-z[\]]+/g, "")}; return f(...${JSON.stringify(args)});`,
+          `${c.replace("export ", "").replace(/: (number|string|boolean|any)(\[\])?(?=[,)=;{ ])/g, "")}; return f(...${JSON.stringify(args)});`,
         )();
       for (const args of inputs)
         expect(run(code, args), `${name} ${JSON.stringify(args)}`).toEqual(run(src, args));

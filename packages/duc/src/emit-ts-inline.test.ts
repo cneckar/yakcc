@@ -1476,10 +1476,19 @@ describe("a loop body whose rest is an if's other arm, written with `continue` (
 describe("a function that ends with an if whose arm is empty, written with `return;` (#2348)", () => {
   it("writes `if (c) { return; }` and the arm after it, and lifts to the same graph", () => {
     const source =
-      "function f(box, out) { const write = () => { if (!box.v) return; out.push(box.v); box.v = ''; }; write(); box.v = 'x'; write(); return out; }";
+      "function f(box, out) { const write = () => { if (box.v === '') return; out.push(box.v); box.v = ''; }; write(); box.v = 'x'; write(); return out; }";
     const code = inlined(source);
     expect(code).not.toMatch(/\{\s*\} else \{/);
     expect(code).toContain("return;");
+    expect(run(code, [{ v: "a" }, []])).toEqual(runSource(source, [{ v: "a" }, []]));
+  });
+
+  it("on a negated test, has no empty arm to write so: the branch is on what it negates (format 9, #2896)", () => {
+    const source =
+      "function f(box, out) { const write = () => { if (!box.v) return; out.push(box.v); box.v = ''; }; write(); box.v = 'x'; write(); return out; }";
+    const code = inlined(source);
+    expect(code).not.toMatch(/\{\s*\} else \{/);
+    expect(code).toMatch(/if \(\$v0\.v\) \{\n\s*\$v1\.push/);
     expect(run(code, [{ v: "a" }, []])).toEqual(runSource(source, [{ v: "a" }, []]));
   });
 

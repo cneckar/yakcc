@@ -877,7 +877,17 @@ function inferGraph(
         ? (whereTrue(c, vp.inputs[1] as ValueId, seen) ??
           narrowed(vp.inputs[1] as ValueId, seen, 16))
         : whereTrue(rp.inputs[1] as ValueId, vp.inputs[1] as ValueId, seen);
-    const b = a && whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen);
+    // (The same on the second side, where the condition does not hold: at graph format 9 a flag
+    // set on a negated test is a selection on the test itself, `true` on its second side (#2896,
+    // R1), and `r' = c ? r : c` is false there.)
+    const r2 = producer.get(rp.inputs[2] as ValueId);
+    const b =
+      a &&
+      (r2?.kind === "literal-source" && r2.label === "true"
+        ? narrowed(vp.inputs[2] as ValueId, seen, 16)
+        : rp.inputs[2] === c
+          ? []
+          : whereTrue(rp.inputs[2] as ValueId, vp.inputs[2] as ValueId, seen));
     return a && b ? distinct(a, b) : undefined;
   };
   /**
@@ -980,9 +990,17 @@ function inferGraph(
       const of = typeOf(p.inputs[0] as ValueId);
       return of.k === "named" && of.name === ITERATOR_STEP;
     }
-    return (
-      p?.kind === "sel" && isStep(p.inputs[1] as ValueId) && unassigned(p.inputs[2] as ValueId)
-    );
+    return p?.kind === "sel" && stepSide(p) !== undefined;
+  };
+  // Which side of a selection is the step, where the other is `let v;`'s unassigned value: at graph
+  // format 9 the selection is on `done` itself, the step on its false side (#2896, R1), where
+  // format 8 stored it on `!done`, the step on its true side.
+  // The unassigned side is tested first: each selection then looks into one side only, where testing
+  // the step first looked into both, at every selection of a chain (a raised C function's thousands).
+  const stepSide = (n: DucNode): 1 | 2 | undefined => {
+    if (unassigned(n.inputs[2] as ValueId) && isStep(n.inputs[1] as ValueId)) return 1;
+    if (unassigned(n.inputs[1] as ValueId) && isStep(n.inputs[2] as ValueId)) return 2;
+    return undefined;
   };
 
   let widening = false;
@@ -999,7 +1017,10 @@ function inferGraph(
         // A destructured element past the end of what is destructured: `let v;` left unassigned
         // where the iterator was done. `xs[i]` past the end is typed as the element, not as
         // `| undefined` (TypeScript's convention for both), so the step is typed so too.
-        if (isStep(n.inputs[1] as ValueId) && unassigned(n.inputs[2] as ValueId)) return [at(1)];
+        {
+          const side = stepSide(n);
+          if (side !== undefined) return [at(side)];
+        }
         return [union([at(1), at(2)])];
       case "carry-source": {
         const info = loopOf.get(n.outputs[0] as ValueId);

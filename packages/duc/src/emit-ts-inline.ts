@@ -771,6 +771,7 @@ export function inlineSingleUse(
   patternsLeft.left = PATTERNS_LIFTS;
   undefinedLeft.left = UNDEFINED_LIFTS;
   copiedLeft.left = COPIED_LIFTS;
+  selfLeft.left = SELF_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -855,6 +856,13 @@ const emptyLeft = { left: EMPTY_LIFTS };
 /** parameterPatterns' own allowance, as emptyThenArms'. */
 const PATTERNS_LIFTS = 200_000;
 const patternsLeft = { left: PATTERNS_LIFTS };
+/**
+ * The last selfAssignments' own allowance, as undefinedStarts': it runs after namesReassigned, where
+ * the readable budget is spent on a large closure (diff's `applyPatches`, whose `parsePatch` the
+ * names pass leaves with 24 `result = result;`, #2896).
+ */
+const SELF_LIFTS = 400_000;
+const selfLeft = { left: SELF_LIFTS };
 /** undefinedStarts' own allowance, as parameterPatterns'. */
 const UNDEFINED_LIFTS = 200_000;
 const undefinedLeft = { left: UNDEFINED_LIFTS };
@@ -878,6 +886,7 @@ const BUDGETED: ReadonlySet<(project: Project, text: string) => string> = new Se
   cellLets,
   valueRuns,
   usesMovedUp,
+  literalsInPlace,
   doWhiles,
   joinCopies,
   literalJoins,
@@ -1047,34 +1056,46 @@ function inlineStages(
   // A return state taken in an `else` arm, once the rounds have written its condition's value in
   // place, leaves that arm one `if`: written `else if`.
   // A name the source assigns in turn, last: what the passes before write in place is in place.
-  return p(namesReassigned)(
-    p(undefinedStarts)(
-      p(copiedUpdates)(
-        p(parameterPatterns)(
-          p(emptyThenArms)(
-            p(doubleNegatedTests)(
-              p(elseIfChains)(
-                r(true)(
-                  p(valueRuns)(
-                    p(usesMovedUp)(
-                      p(doWhiles)(
-                        p(selfAssignments)(
-                          p(joinCopies)(
-                            p(exhaustiveSwitches)(
-                              joins(
-                                r(true)(
-                                  p(negatedBranches)(
-                                    earlyJoins(
-                                      p(elseIfChains)(
-                                        p(literalJoins)(
-                                          p(armStarts)(
-                                            p(onceBindings)(
-                                              p(keyNamedFunctions)(
-                                                p(moduleBindings)(
-                                                  p(liftedMoves)(
-                                                    r(true)(
-                                                      p(destructurings)(
-                                                        r(true)(r()(p(nullishForms)(once))),
+  // Then a join it named as its value leaves `x = x;`, which goes (#2896: graph format 9 writes a
+  // branch's joins in another order, and bytes' `parse` kept `floatValue = floatValue;`).
+  // Its removal can leave an arm empty or holding one `if`: the empty arm and the `else if` passes
+  // run once more after it (#2896: 9 roots kept `else { if … }` and 3 an empty block).
+  return p(elseIfChains)(
+    p(emptyThenArms)(
+      p(lastSelfAssignments)(
+        p(namesReassigned)(
+          p(undefinedStarts)(
+            p(copiedUpdates)(
+              p(parameterPatterns)(
+                p(emptyThenArms)(
+                  p(doubleNegatedTests)(
+                    p(elseIfChains)(
+                      r(true)(
+                        p(valueRuns)(
+                          p(usesMovedUp)(
+                            p(doWhiles)(
+                              p(literalsInPlace)(
+                                p(selfAssignments)(
+                                  p(joinCopies)(
+                                    p(exhaustiveSwitches)(
+                                      joins(
+                                        r(true)(
+                                          p(negatedBranches)(
+                                            earlyJoins(
+                                              p(elseIfChains)(
+                                                p(literalJoins)(
+                                                  p(armStarts)(
+                                                    p(onceBindings)(
+                                                      p(keyNamedFunctions)(
+                                                        p(moduleBindings)(
+                                                          p(liftedMoves)(
+                                                            r(true)(
+                                                              p(destructurings)(
+                                                                r(true)(r()(p(nullishForms)(once))),
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ),
                                                       ),
                                                     ),
                                                   ),
@@ -3199,11 +3220,9 @@ function emptyThenArmsIn(project: Project, code: string, onNegation: boolean): s
     ]);
   }
   if (byFn.size === 0) return code;
-  return edited(
-    code,
-    0,
-    keptByLift(code, file, byFn, new Set(), NEGATIONS_COUNTED, onNegation ? -1 : 1),
-  );
+  // Format 9 (#2896, R1): a branch on a negation is the branch on what it negates with its arms
+  // swapped, in the graph's canonical form, so the text is held to the graph itself.
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
 
 function doubleNegatedTests(project: Project, code: string): string {
@@ -3249,17 +3268,10 @@ function doubleNegatedTestsIn(project: Project, code: string): string {
     ]);
   }
   if (byFn.size === 0) return code;
-  // Both texts are read with N undone (DEC-EMIT-NEGATED-BRANCH-001): a branch on `!(!E)` undoes to
-  // the branch on `E`, two negations undone, so each test written so is held to exactly two fewer.
-  return edited(code, 0, keptByLift(code, file, byFn, new Set(), NEGATIONS_COUNTED, -2));
+  // Format 9 (#2896, R1): a branch on `!(!E)` is the branch on `E` in the graph's canonical form,
+  // so the text is held to the graph itself (DEC-EMIT-NEGATED-BRANCH-001 counted the negations).
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
-
-/** The graph with its negated branches undone, counting each: two fewer for each test written. */
-const NEGATIONS_COUNTED: Undo = Object.defineProperty(
-  (g: DucGraph) => undoNegatedBranches(g),
-  "name",
-  { value: "negationsCounted" },
-);
 
 /**
  * A postfix update the lift wrote out, written as one (#2348, the steward's 01:40 on 12-29, item
@@ -3407,6 +3419,13 @@ function doWhiles(project: Project, code: string): string {
       const d = ds[0];
       if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
       const f = d.getName();
+      const exitAtEnd = atEnd(code, decl, loop, f);
+      if (exitAtEnd !== undefined) {
+        const fn = enclosingFunction(decl);
+        if (fn === file || functionAtom(fn, "") === undefined) continue;
+        byFn.set(fn, [...(byFn.get(fn) ?? []), { key: String(decl.getStart()), edits: exitAtEnd }]);
+        continue;
+      }
       if (d.getInitializer()?.getText() !== "true") continue;
       let test: Node = loop.getExpression();
       while (Node.isParenthesizedExpression(test)) test = test.getExpression();
@@ -3444,6 +3463,93 @@ function doWhiles(project: Project, code: string): string {
     }
   if (byFn.size === 0) return code;
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * A literal the emitter named because it has more than one use, written in place at each (#2896:
+ * graph format 9's exit flag starts as a literal its loop also reads, and magic-bytes' `merge` came
+ * out `const $n1_v69 = false; let $n1_v41$ = $n1_v69; if (!$n1_v69) …`): `const $x = L;`, where `L`
+ * is `true`, `false`, `null`, `undefined`, a number or a string, and every reference to `$x` is a
+ * read, is `L` at each. A literal is made nowhere, and the lift takes equal literals as one value.
+ * Kept where the lift keeps the function's graph (keptByLift).
+ */
+function literalsInPlace(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const list of statementLists(file))
+    for (const decl of list) {
+      if (!Node.isVariableStatement(decl) || decl.getDeclarationKind() !== "const") continue;
+      const ds = decl.getDeclarations();
+      const d = ds[0];
+      if (ds.length !== 1 || d === undefined || d.getTypeNode() !== undefined) continue;
+      const x = d.getName();
+      if (!EMITTER_NAME.test(x)) continue;
+      const init = d.getInitializer();
+      if (init === undefined) continue;
+      const k = init.getKind();
+      const literal =
+        k === ts.SyntaxKind.TrueKeyword ||
+        k === ts.SyntaxKind.FalseKeyword ||
+        k === ts.SyntaxKind.NullKeyword ||
+        k === ts.SyntaxKind.NumericLiteral ||
+        k === ts.SyntaxKind.StringLiteral ||
+        (Node.isIdentifier(init) && init.getText() === "undefined");
+      if (!literal) continue;
+      const fn = enclosingFunction(decl);
+      if (fn === file || functionAtom(fn, "") === undefined) continue;
+      const refs = identifiersNamed(fn, x).filter((r) => r !== d.getNameNode());
+      if (refs.length < 2) continue;
+      if (refs.some((r) => Node.isShorthandPropertyAssignment(r.getParent()))) continue;
+      byFn.set(fn, [
+        ...(byFn.get(fn) ?? []),
+        {
+          key: String(decl.getStart()),
+          edits: [
+            removal(code, decl),
+            ...refs.map((r) => ({ pos: r.getStart(), end: r.getEnd(), text: init.getText() })),
+          ],
+        },
+      ]);
+    }
+  if (byFn.size === 0) return code;
+  return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
+}
+
+/**
+ * The loop with its exit at the end, as graph format 9 stores a `do … while` (#2896, R4): `let f =
+ * false; while (!f) { …; f = C ? f : true; }`, where nothing else refers to `f`, is `do { … } while
+ * (C);` (and `f = C ? true : f` is `while (!(C))`). The edits, or undefined where it is not so.
+ */
+function atEnd(code: string, decl: Node, loop: Node, f: string): TextEdit[] | undefined {
+  if (!Node.isVariableStatement(decl) || !Node.isWhileStatement(loop)) return undefined;
+  if (decl.getDeclarations()[0]?.getInitializer()?.getText() !== "false") return undefined;
+  if (loop.getExpression().getText() !== `!${f}`) return undefined;
+  const body = loop.getStatement();
+  if (!Node.isBlock(body)) return undefined;
+  const sts = body.getStatements();
+  const last = sts[sts.length - 1];
+  if (last === undefined || sts.length < 2 || !Node.isExpressionStatement(last)) return undefined;
+  const e = last.getExpression();
+  if (!Node.isBinaryExpression(e) || e.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+    return undefined;
+  if (e.getLeft().getText() !== f) return undefined;
+  let set: Node = e.getRight();
+  while (Node.isParenthesizedExpression(set)) set = set.getExpression();
+  if (!Node.isConditionalExpression(set)) return undefined;
+  const t = set.getWhenTrue().getText();
+  const w = set.getWhenFalse().getText();
+  const c = set.getCondition().getText();
+  const cond = t === f && w === "true" ? c : t === "true" && w === f ? `!(${c})` : undefined;
+  if (cond === undefined) return undefined;
+  const fn = enclosingFunction(decl);
+  if (identifiersNamed(fn, f).length !== 4) return undefined;
+  const lineStart = code.lastIndexOf("\n", loop.getStart() - 1) + 1;
+  const indent = code.slice(lineStart, loop.getStart());
+  const rest = code.slice(body.getStart() + 1, last.getStart()).replace(/\n[ \t]*$/, "");
+  return [
+    removal(code, decl),
+    { pos: loop.getStart(), end: loop.getEnd(), text: `do {${rest}\n${indent}} while (${cond});` },
+  ];
 }
 
 /**
@@ -6159,6 +6265,17 @@ function selfAssignments(project: Project, code: string): string {
   return edited(code, 0, keptByLift(code, file, byFn, new Set(), ITSELF, 0));
 }
 
+/** selfAssignments after namesReassigned, on its own allowance (SELF_LIFTS). */
+function lastSelfAssignments(project: Project, code: string): string {
+  const was = own;
+  own = selfLeft;
+  try {
+    return selfAssignments(project, code);
+  } finally {
+    own = was;
+  }
+}
+
 /**
  * Joins whose first value is a literal, written as the branches the source had (#2348, the
  * steward's 01:40 on 12-29, item 1; bytes' `format`, whose unit choice came out a five-deep ladder
@@ -6316,7 +6433,9 @@ function negatedBranches(project: Project, code: string): string {
     };
     byFn.set(fn, [...(byFn.get(fn) ?? []), item]);
   }
-  const kept = keptByLift(code, file, byFn, new Set(), undoNegatedBranches, 1);
+  // Format 9 (#2896, R1): the canonical form holds the branch on `!c` with its arms swapped to the
+  // branch on `c`, so the text is held to the graph itself.
+  const kept = keptByLift(code, file, byFn, new Set(), ITSELF, 0);
   return edited(code, 0, kept);
 }
 
@@ -7000,14 +7119,35 @@ function loopJumps(project: Project, code: string): string {
       const branch = list[at];
       if (branch === undefined || !Node.isIfStatement(branch)) return;
       const then = branch.getThenStatement();
-      const other = branch.getElseStatement();
-      if (!Node.isBlock(then) || then.getStatements().length > 0 || !Node.isBlock(other)) return;
-      if (text.slice(then.getStart() + 1, then.getEnd() - 1).trim() !== "") return;
+      const otherwise = branch.getElseStatement();
+      const empty = (b: Node | undefined): boolean =>
+        b === undefined ||
+        (Node.isBlock(b) &&
+          b.getStatements().length === 0 &&
+          text.slice(b.getStart() + 1, b.getEnd() - 1).trim() === "");
+      // `if (c) {} else { A }` jumps on `c`. `if (c) { A }`, the flag's if in graph format 9 (#2896,
+      // R1: the flag set as `c ? d : true`), breaks on `!c`; only with its flag (below).
+      const onNegation = Node.isBlock(then) && !empty(then) && empty(otherwise);
+      const other = onNegation ? then : otherwise;
+      if (!Node.isBlock(then) || !Node.isBlock(other) || (!onNegation && !empty(then))) return;
       const inside = text.slice(other.getStart() + 1, other.getEnd() - 1);
       const arm = other.getStatements();
       const stripped = arm.map((st) => st.getText()).join("");
       if (inside.replace(/\s+/g, "") !== stripped.replace(/\s+/g, "")) return;
-      const cond = branch.getExpression().getText();
+      const test = branch.getExpression();
+      const setOn = test.getText();
+      const cond = !onNegation
+        ? setOn
+        : Node.isPrefixUnaryExpression(test) &&
+            test.getOperatorToken() === ts.SyntaxKind.ExclamationToken
+          ? test.getOperand().getText()
+          : Node.isIdentifier(test) ||
+              Node.isCallExpression(test) ||
+              Node.isPropertyAccessExpression(test) ||
+              Node.isElementAccessExpression(test) ||
+              Node.isParenthesizedExpression(test)
+            ? `!${setOn}`
+            : `!(${setOn})`;
       const fn = enclosingFunction(loop);
       // Before the if: `let j$ = c;` for each join, one after another.
       const starts = new Map<string, string>();
@@ -7051,9 +7191,9 @@ function loopJumps(project: Project, code: string): string {
               more.length === 0 &&
               init !== undefined &&
               Node.isConditionalExpression(init) &&
-              init.getCondition().getText() === cond &&
-              init.getWhenTrue().getText() === "true" &&
-              init.getWhenFalse().getText() === d
+              init.getCondition().getText() === setOn &&
+              init.getWhenTrue().getText() === (onNegation ? d : "true") &&
+              init.getWhenFalse().getText() === (onNegation ? "true" : d)
             );
           });
           const holder = loop.getParent();
@@ -7123,6 +7263,7 @@ function loopJumps(project: Project, code: string): string {
         if (k < 0) flag = undefined;
         else writes.splice(k, 1);
       }
+      if (onNegation && flag === undefined) return;
       const jump = flag !== undefined ? "break" : "continue";
       // Each write: a join's (through its alias or not), or a value from before the if.
       const joinOf = (value: string): string | undefined => {

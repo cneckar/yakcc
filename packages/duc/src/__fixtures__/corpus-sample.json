@@ -313,7 +313,7 @@
   {
     "name": "parseArgv",
     "origin": "6142909d11ac7b5d058975d0d9b1c0a4e9bac5859b4b7859e3d443b543124808",
-    "identity": "6d1cc1a929a6456ce4564fc1cf2118cb67d0c0973c2df435a615c39638844bb6",
+    "identity": "edfb4e2ffcdc4017221dc4c54423fd06cf8c67db0f8698a9e8dda12f53213c45",
     "constructs": ["loop", "closure", "object", "array", "string"],
     "args": [
       {
@@ -370,7 +370,7 @@
   {
     "name": "validateProofManifestL0",
     "origin": "fb8b23598335710d2b820e99df7fd8192cbf13f167d2495dd31c658e4d1cc4fc",
-    "identity": "91bdd9715452d6170616961164d4c9bd0923d2057c74462fc40fb14255b6193b",
+    "identity": "3b14d6f357ed2ef9262c0296e692559e0cd2280d62152ccc1df1317a011d9bdb",
     "constructs": ["exception", "loop", "object", "in", "typeof"],
     "args": [
       {
