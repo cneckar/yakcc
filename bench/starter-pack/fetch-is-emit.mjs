@@ -26,6 +26,9 @@
 // registry, with this checkout's packages, as the fetch's emittedRoot makes it.
 // The one strict check (strict-fallback.mjs, the steward, #1667 12-28 19:45): a root whose strict
 // text is a fallback is counted, and the roots that fall back must be the ones recorded there.
+// A machine-shaped text's fetch carries one header line above it (criterion 6b, the steward, #1667 14:26
+// UTC 12-31; #2897): the fetch must write exactly emit's text under exactly that line when `textShape` calls
+// emit's own text machine-shaped, and emit's text alone when it does not.
 // Exits 1 when any root differs, either count is not 0, any root lacks its floor, or the strict
 // fallbacks are not the recorded ones.
 
@@ -176,6 +179,15 @@ await request("initialize", {
 });
 server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
 
+// The header a fetch writes above a text (#2897): one line for a machine-shaped text, else nothing.
+const { machineShapedLine, textShape } = await import(
+  pathToFileURL(join(REPO, "packages", "mcp-registry", "dist", "tools", "text-shape.js")).href
+);
+const header = (text, name) => {
+  const line = machineShapedLine(textShape(text, name));
+  return line !== undefined ? `// ${line}\n` : "";
+};
+
 const rows = [];
 for (const [i, r] of roots.entries()) {
   const into = `fetch-is-emit/fetch-${i}.ts`;
@@ -194,7 +206,8 @@ for (const [i, r] of roots.entries()) {
     e.text !== undefined
       ? answer.error === undefined &&
         answer.ready !== false &&
-        (answer.written !== "readable" || fetched === e.text)
+        (answer.written !== "readable" ||
+          fetched === `${header(e.text, r.root.slice(r.root.lastIndexOf("#") + 1))}${e.text}`)
       : e.strict
         ? answer.written === "types-unchecked"
         : e.refused && answer.error === "refused";
@@ -205,7 +218,13 @@ for (const [i, r] of roots.entries()) {
     ...(answer.written !== undefined ? { written: answer.written } : {}),
     ...(e.fallback !== undefined ? { strictFallback: e.fallback } : {}),
     ...(e.text !== undefined
-      ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
+      ? {
+          emitLines: e.text.split("\n").length,
+          fetchLines: fetched.split("\n").length,
+          ...(header(e.text, r.root.slice(r.root.lastIndexOf("#") + 1))
+            ? { machineShaped: true }
+            : {}),
+        }
       : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
     ...(answer.error !== undefined ? { fetch: `${answer.error}: ${answer.message}` } : {}),
     // Not ready is not written: a difference, never a pass (the fetch's ladder, rung 3).
