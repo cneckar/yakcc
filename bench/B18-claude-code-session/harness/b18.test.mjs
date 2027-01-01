@@ -2,11 +2,17 @@
 // B18 self-test: the prompt carries no held-out test, both arms get one tool list, the stream
 // reader counts what a session did, and a fetched id is matched to the task's target module.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { tasks } from "../../B14-module-reuse/tasks.mjs";
 import {
   ALLOWED_TOOLS,
   HARNESS_TOOLS,
+  OFFLINE_DISALLOWED,
+  OFFLINE_SHELL,
   PROMPT_CONTEXT_MARKER,
   claudeArgs,
   fetchWrote,
@@ -15,8 +21,11 @@ import {
   hookTarball,
   installedCommands,
   lookupCandidates,
+  outsideLooks,
   readStream,
   scoreSession,
+  sessionEnv,
+  shipped,
   summarize,
   taskPrompt,
 } from "./session.mjs";
@@ -428,5 +437,91 @@ describe("north stars from the sessions' funnel events (#2032)", () => {
     assert.equal(n.sessions, 2);
     assert.deepEqual(n.metrics["reuse.decided-per-search"], { num: 1, den: 2, value: 0.5 });
     assert.deepEqual(n.metrics["cheaper.fetched-per-request"], { num: 1, den: 2, value: 0.5 });
+  });
+
+  it("plain-offline: no web tools, and its shell goes through the offline prefix (#2876)", () => {
+    const args = claudeArgs({ prompt: "p", model: "m", mcpConfig: "c", offline: true });
+    const i = args.indexOf("--disallowedTools");
+    assert.ok(i > 0);
+    assert.deepEqual(args.slice(i + 1, i + 1 + OFFLINE_DISALLOWED.length), [
+      "WebFetch",
+      "WebSearch",
+    ]);
+    assert.equal(
+      claudeArgs({ prompt: "p", model: "m", mcpConfig: "c" }).includes("--disallowedTools"),
+      false,
+    );
+    assert.equal(sessionEnv("plain-offline", {}).CLAUDE_CODE_SHELL_PREFIX, OFFLINE_SHELL);
+    assert.equal(sessionEnv("plain", {}).CLAUDE_CODE_SHELL_PREFIX, undefined);
+    assert.equal(sessionEnv("yakcc", {}).CLAUDE_CODE_SHELL_PREFIX, undefined);
+    assert.throws(() => sessionEnv("plain-online", {}), /unknown arm/);
+  });
+
+  it("the offline prefix runs a command with no network, and the command still runs", (t) => {
+    try {
+      execFileSync("unshare", ["-rn", "true"]);
+    } catch {
+      t.skip("unshare -rn is not available here");
+      return;
+    }
+    assert.equal(execFileSync(OFFLINE_SHELL, ["echo ran"], { encoding: "utf8" }).trim(), "ran");
+    const probe =
+      'node -e \'require("dns").lookup("registry.npmjs.org",e=>console.log(e?"none":"net"))\'';
+    assert.equal(execFileSync(OFFLINE_SHELL, [probe], { encoding: "utf8" }).trim(), "none");
+  });
+
+  it("shipped counts the solution, its package imports, deps added, installs and other files (#2876)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "b18-shipped-"));
+    try {
+      mkdirSync(join(dir, ".git"));
+      mkdirSync(join(dir, ".yakcc-telemetry"));
+      writeFileSync(join(dir, ".yakcc-telemetry", "e.json"), "{}");
+      const code =
+        'import { x } from "iban";\nimport y from "./local";\nimport { z } from "node:fs";\nexport const a = 1;\n';
+      writeFileSync(join(dir, "solution.ts"), code);
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ dependencies: { iban: "1" }, devDependencies: { t: "1" } }),
+      );
+      mkdirSync(join(dir, "node_modules", "iban"), { recursive: true });
+      writeFileSync(join(dir, "node_modules", "iban", "index.js"), "x".repeat(100));
+      mkdirSync(join(dir, "node_modules", "@s", "p"), { recursive: true });
+      writeFileSync(join(dir, "entities.json"), "y".repeat(50));
+      const s = shipped(dir, code);
+      assert.equal(s.solutionBytes, Buffer.byteLength(code));
+      assert.deepEqual(s.imports, ["iban"]);
+      assert.deepEqual(s.depsAdded.sort(), ["iban", "t"]);
+      assert.equal(s.nodeModulesPackages, 2);
+      assert.equal(s.nodeModulesBytes, 100);
+      // package.json and the download; not the solution, the repository or the telemetry.
+      assert.equal(s.extraFiles, 2);
+      assert.equal(shipped(mkdtempSync(join(tmpdir(), "b18-empty-")), null).solutionBytes, 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("outsideLooks lists file-tool calls and shell searches outside the project, not inside (#2876)", () => {
+    const use = (name, input) =>
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "tool_use", id: "x", name, input }] },
+      });
+    const out = [
+      use("Read", { file_path: "/p/solution.ts" }),
+      use("Read", { file_path: "solution.ts" }),
+      use("Read", { file_path: "/opt/node-tools/node_modules/mime-db/db.json" }),
+      use("Glob", { pattern: "**/db.json", path: "/" }),
+      use("Bash", { command: "node solution.ts" }),
+      use("Bash", { command: "ls -la && find / -name db.json 2>/dev/null" }),
+      use("Bash", { command: "ls /usr/lib/node_modules" }),
+      "not json",
+    ].join("\n");
+    assert.deepEqual(outsideLooks(out, "/p"), [
+      "Read /opt/node-tools/node_modules/mime-db/db.json",
+      "Glob /",
+      "Bash ls -la && find / -name db.json 2>/dev/null",
+      "Bash ls /usr/lib/node_modules",
+    ]);
   });
 });

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# The plain-offline arm's shell (#2876, steward 18:26 UTC 01-01): Claude Code runs each Bash command
+# through this prefix (CLAUDE_CODE_SHELL_PREFIX), in a new network namespace with only a down
+# loopback, so no command reaches the network. Claude Code's own requests to the model are outside it.
+exec unshare -rn /bin/bash -c "$*"
