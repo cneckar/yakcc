@@ -436,9 +436,9 @@ export const WATCHES = [
       /^(\.github\/node-version|\.github\/workflows\/(nightly|pr-ci)\.yml|packages\/duc\/vendor\/node\/src\/node_version\.h|scripts\/node-pin\.test\.mjs)$/,
     tests: ["scripts/node-pin.test.mjs"],
   },
-  // The verified-marker is written only when bootstrap --verify passed (#1667, 12-23).
+  // The nightly's two shaves keep no marker and no cache (#1667, 12-23).
   {
-    files: /^(\.github\/workflows\/(nightly|bootstrap)\.yml|scripts\/verified-marker\.test\.mjs)$/,
+    files: /^(\.github\/workflows\/nightly\.yml|scripts\/verified-marker\.test\.mjs)$/,
     tests: ["scripts/verified-marker.test.mjs"],
   },
   // Where the commons' packages and C libraries are shaved, and the order they are fed (#2306).

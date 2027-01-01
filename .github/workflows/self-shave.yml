@@ -141,7 +141,7 @@ jobs:
 
       # ---------------------------------------------------------------------
       # Slow path — full two-pass cycle. Runs only on cache miss.
-      # Mirrors the bootstrap.yml Tier-2 pattern exactly.
+      # A verified-marker cached by the sources' hash, written only when both passes verify.
       # ---------------------------------------------------------------------
       - name: Set up pnpm
         if: steps.verified-cache.outputs.cache-hit != 'true'
