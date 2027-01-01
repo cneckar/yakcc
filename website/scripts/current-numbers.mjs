@@ -404,12 +404,158 @@ row({
   }
 }
 
+// The benchmarks page's slate (cneckar/yakcc#2876): eight claims a stranger can check, each with its
+// measure, the bar fixed before it was measured, the latest result, its date and where its rows are.
+// Read from the same committed results and CI runs as the rows above; a claim not yet measured says
+// so, and a miss is a miss. Nothing here is typed in as a result but the figures the steward read
+// from each set's own score (item 3), which are named with their source.
+const slate = [];
+{
+  const byCriterion = (c) => rows.find((r) => r.criterion === c);
+  const byClaim = (c) => rows.find((r) => r.claim === c);
+  const ratio = (a, b) => (a / b).toFixed(2);
+
+  // The held-out sets 4 to 7, as criterion 5 reads them.
+  const s4 = readJson("bench/B28-held-out-4/results/score.json").perArm.built;
+  const s5 = readJson("bench/B30-held-out-5/results/score.json").perArm["main-2749d2b6"];
+  const sum = (p) => readJson(p).summary;
+  const s6 = sum("bench/B31-held-out-6/results/held-out-6.main-b9c9c56f.summary.json").yakcc;
+  const s6plain = sum("bench/B31-held-out-6/results/held-out-6.plain.summary.json").plain;
+  const s7 = sum("bench/B33-held-out-7/results/held-out-7.main-af6e0083.summary.json").yakcc;
+  const s7plain = sum("bench/B33-held-out-7/results/held-out-7.plain.summary.json").plain;
+  const passes = [
+    ["set 4", s4.pass, s4.plainPass],
+    ["set 5", s5.pass, s5.plainPass],
+    ["set 6", s6.passRate, s6plain.passRate],
+    ["set 7", s7.passRate, s7plain.passRate],
+  ];
+  const c5 = byCriterion("5");
+  const heldOut = {
+    label: "B28, B30, B31, B33",
+    url: BLOB("docs/BENCHMARKS.md"),
+  };
+
+  slate.push({
+    n: 1,
+    claim: "A cheap model with yakcc does what an expensive model does without it.",
+    measure:
+      "Cost per correct answer: a small model with yakcc against a frontier model writing from scratch, on held-out tasks the small model fails alone.",
+    bar: "Fixed before the run (B32's bars, read on the frozen set's hard tasks): the small model with yakcc passes within 5 points of the frontier model (lower bound); the frontier model's cost per correct answer is at least 5 times the small model's with yakcc (lower bound at least 3 times); and the small model passes more often with yakcc than without.",
+    state: "not measured",
+    result:
+      "Not measured on this build. Twenty tasks are written and frozen (`bench/B34-frontier-set`); the run starts after the release is tagged. An early-December figure is not shown: it was measured on a stack and a registry that no longer exist, on tasks that were not held out.",
+    source: { label: "B34-frontier-set", url: BLOB("bench/B34-frontier-set/README.md") },
+  });
+
+  slate.push({
+    n: 2,
+    claim: "Agents get it right as often with yakcc as without.",
+    measure:
+      "Share of sessions whose code passes the task's hidden tests: a small model with yakcc against the same model without it, on task sets written and frozen before the build they test.",
+    bar: "Not below plain by more than one point, on every set.",
+    state: passes.every(([, y, p]) => y >= p - 0.01) ? "met" : "not met",
+    result: `${passes.map(([s, y, p]) => `${s}: ${y.toFixed(3)} with yakcc, ${p.toFixed(3)} without`).join("; ")}.`,
+    date: committed("bench/B33-held-out-7/results/held-out-7.main-af6e0083.summary.json"),
+    source: heldOut,
+  });
+
+  slate.push({
+    n: 3,
+    claim: "It does not hand you the wrong function.",
+    measure:
+      "False reuse: sessions that failed with a fetched module in their final code, over every held-out session, in sets that include tasks written to sit one natural example away from a starter atom.",
+    bar: "0, fixed for set 7 before its draw.",
+    state: c5?.state === "met" ? "met" : "not met",
+    result:
+      "0 on set 7 (480 sessions) and on set 5. On set 6, 12, all on one task (ini-unquote) and one module, where the model without yakcc fails 30 of 30 and with it passes 4 of 30; the steward read it as the session's own guard failing on a task plain cannot do. Set 4 had one wrong reuse, in a session that passed. Each figure is its set's own `score.mjs` over its committed rows.",
+    date: committed("bench/B33-held-out-7/results/held-out-7.main-af6e0083.summary.json"),
+    source: { label: "B33 score", url: BLOB("bench/B33-held-out-7/README.md") },
+  });
+
+  slate.push({
+    n: 4,
+    claim: "Agents reach for it on their own.",
+    measure:
+      "Job rate: where a starter atom can be called as the task asks, the share of sessions that reuse it, with no prompting beyond what `init` installs.",
+    bar: "0.75 for this release, set by the owner on 12-31 after sets 4 to 6 read 0.76, 0.89 and 0.76; it was 0.85, which is the bar for 0.9.0.",
+    state: c5?.state ?? "not read",
+    result: c5
+      ? `${c5.result.split(" (sets 4 to 6")[0].replace(/^Four held-out sets, tasks a starter atom fits and that are not small enough to write by hand: /, "Sets 4 to 7: ")}. Against 0.85, set 7 is short by one task.`
+      : "Not read.",
+    date: c5?.date,
+    source: c5?.source,
+  });
+
+  const fp = "bench/B34-fetch-footprint/results.json";
+  const f = readJson(fp).summary;
+  const larger = readJson(fp).rows.filter((r) => r.alone && r.fetch.bytes > r.alone.bytes).length;
+  slate.push({
+    n: 5,
+    claim: "What you get is the function, not the dependency tree.",
+    measure:
+      "For every pinned starter root, with no model call: what a fetch writes (one file: bytes, lines, imports, functions) against `npm install` of the package it came from (files, bytes, packages), and against the root alone, tree-shaken by esbuild.",
+    bar: "Stated before the first run: no import in any fetch, and every fetch smaller than its install. Against the tree-shaken root: reported, not a bar.",
+    state: f.bars.importsZero.met && f.bars.fetchBelowInstall.met ? "met" : "not met",
+    result: `${f.measured} of ${f.roots} roots: 0 imports in every fetch, and every fetch smaller than its install. Median fetch ${f.fetch.bytes.toLocaleString("en-US")} bytes, ${f.fetch.lines} lines, ${f.fetch.functions} functions; median install ${f.install.bytes.toLocaleString("en-US")} bytes in ${f.install.files} files and ${f.install.packages.median} package (at most ${f.install.packages.max}); the fetch is ${(f.install.fetchOverInstallBytes * 100).toFixed(1)}% of the install. Against the root alone, tree-shaken, the fetch is larger for ${larger} of ${f.roots} roots (median ${f.alone.fetchOverAlone.bytes.median}× over all of them; the largest, ${f.alone.fetchOverAlone.bytes.worst[0].ratio}×, is a three-line function written with its parameter's type declarations).`,
+    date: committed(fp),
+    source: { label: "B34-fetch-footprint", url: BLOB("bench/B34-fetch-footprint/README.md") },
+  });
+
+  const c6 = byCriterion("6");
+  const pack = readJson("bench/starter-pack/admitted.json").roots.length;
+  slate.push({
+    n: 6,
+    claim: "Every atom is checked against the original.",
+    measure:
+      "Each pinned root, when admitted: it emits, passes `tsc --strict`, checks against its package's declaration, and answers as the package's own function does on 200 generated calls under several time zones and locales. Every night: admitted again, and a fetch writes what `yakcc emit` writes, importing nothing, and lifts back to its stored graph.",
+    bar: "All of them.",
+    state: c6?.state ?? "not read",
+    result: `${pack} of ${pack} pinned roots admitted by that check. ${c6 ? c6.result.split(". ")[0] : ""}. Checked again every night by the nightly's admission, fetch-is-emit and fetch-footprint jobs.`,
+    date: committed("bench/starter-pack/admitted.json"),
+    source: { label: "starter pack", url: BLOB("bench/starter-pack/README.md") },
+  });
+
+  slate.push({
+    n: 7,
+    claim: "The whole bill, not a rate per task.",
+    measure:
+      "Total spend with yakcc over total spend without it, over a realistic mix of task sizes.",
+    bar: "Below 1 over a realistic mix.",
+    state: "not measured",
+    result: `Not measured: no measured mix has large tasks in it yet (cneckar/yakcc#2793). On the small held-out tasks measured so far, a session with yakcc costs more than one without: ${ratio(s6.meanDollars, s6plain.meanDollars)}× on set 6 and ${ratio(s7.meanDollars, s7plain.meanDollars)}× on set 7.`,
+    source: { label: "#2793", url: ISSUE(2793) },
+  });
+
+  const c1 = byCriterion("1");
+  const c2 = byCriterion("2");
+  const c4 = byCriterion("4");
+  const offline = byClaim("Start with no network");
+  const eight = [c1, c2, c4];
+  slate.push({
+    n: 8,
+    claim: "It costs you nothing to try.",
+    measure:
+      "Set-up time with the commons refused or silent, lookup latency, operation with no network, and a fresh install on three operating systems, measured by the ship gate on every push to main.",
+    bar: "Set-up within 90 s; a compact lookup's p95 at most 300 ms; the first lookup at most 5 s; no connection attempted when air-gapped; installs on Linux, macOS and Windows.",
+    state: eight.every((r) => r?.state === "met")
+      ? "met"
+      : eight.some((r) => r === undefined || r.state === "not read")
+        ? "not read"
+        : "not met",
+    result: eight.every((r) => r !== undefined && r.state !== "not read")
+      ? `Set-up: ${c2.result}. Lookups: ${c4.result} Install: ${c1.result}${offline && offline.state !== "not read" ? ` No network: ${offline.result}` : ""}`
+      : "CI's results were not read in this build.",
+    date: c4?.date,
+    source: gateSource,
+  });
+}
+
 const version = readJson("packages/cli/package.json").version;
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(
   out,
-  `${JSON.stringify({ version, generated: new Date().toISOString(), ci: ciError ? { error: ciError } : { gate: gateSource }, rows }, null, 2)}\n`,
+  `${JSON.stringify({ version, generated: new Date().toISOString(), ci: ciError ? { error: ciError } : { gate: gateSource }, rows, slate }, null, 2)}\n`,
 );
 console.log(
-  `current-numbers: ${rows.length} rows -> ${out}${ciError ? ` (CI not read: ${ciError})` : ""}`,
+  `current-numbers: ${rows.length} rows, ${slate.length} slate claims -> ${out}${ciError ? ` (CI not read: ${ciError})` : ""}`,
 );
