@@ -33,9 +33,9 @@
   },
   "dollarParams": 2,
   "params": 1688,
-  "filesOverDollarLocalShare": 66,
-  "dollarLocals": 1479,
-  "locals": 4730,
+  "filesOverDollarLocalShare": 65,
+  "dollarLocals": 1476,
+  "locals": 4727,
   "emptyBlocks": 17,
   "zeroAsAny": 6,
   "parenLiterals": 0,
@@ -55,14 +55,14 @@
   "requires": 0,
   "requiresInPure": 0,
   "filesWithRequire": 0,
-  "lines": 17582,
+  "lines": 17575,
   "sourceLines": 35066,
   "sizeMedian": 1.15,
   "strictFallbacks": 0,
   "readable": {
-   "count": 197,
+   "count": 198,
    "of": 252,
-   "share": 0.7817
+   "share": 0.7857
   },
   "worst": [
    {
@@ -5993,8 +5993,8 @@
    "surface": "declared",
    "params": 4,
    "dollarParams": 0,
-   "locals": 16,
-   "dollarLocals": 4,
+   "locals": 13,
+   "dollarLocals": 1,
    "emptyBlocks": 0,
    "zeroAsAny": 0,
    "parenLiterals": 0,
@@ -6013,10 +6013,10 @@
    "issueNumbers": 0,
    "requires": 0,
    "pure": true,
-   "lines": 58,
+   "lines": 51,
    "sourceLines": 63,
-   "readable": false,
-   "generatedNames": 4
+   "readable": true,
+   "generatedNames": 1
   },
   {
    "root": "json-stringify-stable-replacer/index.js#replacer",

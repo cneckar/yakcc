@@ -3174,6 +3174,31 @@ Measured over the 252:
 - `csCzCheck` takes 99.79, 92.38 and 99.52 s against the read-once row's 105.63, 111.08 and 87.68 s,
   0.96 times.
 
+**A loop's return in an else arm, written back as a return (01-01, #1667).** pnpm's `semverDiff`
+returns from inside its `for` where two tuples differ. The emit carried that return as a flag, a
+result slot and the saved test: `if ($v54) { … } else { …; $v213 = {…}; }` with
+`$v4 = $v54 ? $v4 : true;` in the loop, then `if (!$v4) { $v213 = {…}; } return $v213;`.
+`returnStates` wrote a return back only from a then arm, whose flag is `c ? true : G`; its rule 1c
+takes the mirror form, an else arm with `c ? G : true`. A later read of the slot stays where a later
+statement also sets it: on the path past the arm the slot still holds what it held, and the run of
+`T = Y; return T;` is then a return. Each function is kept only where it lifts to the same graph.
+
+The bar, stated beforehand on #1667 (18:27 UTC 01-01), on top of the fresh-empty row (197 of 252):
+- `semverDiff` moves to readable (`$` locals 4 to at most 3): at least 197 to 198 of 252;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, the moved locks re-recorded with none refused, every moved package passes the
+  admission check, and `csCzCheck` within 1.25 times main's.
+
+Measured over the 252:
+- `semverDiff` moves to readable (`$` locals 4 to 1), 197 to 198 of 252 (78.6%), **met**; it now
+  reads as its source, with `return` in the loop and after it;
+- the rule reaches no other root of the pack;
+- `$` locals 1,479 to 1,476; lines 17,582 to 17,575; no column is worse on any root;
+- 1 lock moves, that root's, and it is not refused; the admission check passes on its package, 1 of
+  1;
+- `csCzCheck` takes 82.21, 79.97 and 100.10 s against the read-once row's 86.56, 81.10 and 89.76 s,
+  1.02 times by mean.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

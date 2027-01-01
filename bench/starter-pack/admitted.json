@@ -6414,7 +6414,7 @@
       "licence": "MIT",
       "integrity": "sha512-BeJTTAegvEHqgldGtJuZMCC0IfC/mVyxR1parznqCTtPwQSYrjft4tDvKd+oBMJQjcl7sp70G8rPR89ecpeicg==",
       "lock": {
-        "sha256": "ffad38559818c83a43e3c6f78f8d1647a2c51568f658471ef6b87eaf5d6c2749",
+        "sha256": "135ba59294451fe89392b078146316a3f232fbe3602221c04c7b2ba2b8b8ba16",
         "roots": [
           {
             "root": "@pnpm/semver-diff/lib/index.js#semverDiff",
