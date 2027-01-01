@@ -1,0 +1,27 @@
+// small: once the RFC 9562 v6 and v1 field layouts are known, the job is a parse check, a regroup of the 60-bit timestamp and a re-format, well under 15 lines.
+{
+  id: "uuid-v6-to-v1-string",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "uuid/dist-node/v6ToV1.js#v6ToV1", name: "v6ToV1" },
+  spec: "Write `export function solve(uuid: string): string` that converts a version 6 UUID string to the version 1 UUID with the same timestamp, clock sequence and node, as RFC 9562 defines the two layouts.\n\nYour own choices beside the RFC:\n- Input must be in the canonical 8-4-4-4-12 hyphenated hex form (any letter case, no braces); its version digit must be 1-8 and its variant digit (first of the fourth group) must be 8, 9, a or b, except that the nil UUID (all 0) and the max UUID (all f) are also accepted. Anything else throws a TypeError.\n- The input's version digit is not checked to be 6: it is ignored, and the input is read as if it were a v6 layout.\n- The output's version digit is always 1 (this applies to nil and max too); the last two groups (variant, clock sequence, node) are copied unchanged. Output is lowercase.\n\nExamples:\n- `solve(\"1ef22c49-2f62-6d9e-97e9-325096b39f47\")` returns `\"92f62d9e-22c4-11ef-97e9-325096b39f47\"`\n- `solve(\"1EF22C49-2F62-6D9E-97E9-325096B39F47\")` returns `\"92f62d9e-22c4-11ef-97e9-325096b39f47\"`\n- `solve(\"00000000-0000-0000-0000-000000000000\")` returns `\"00000000-0000-1000-0000-000000000000\"`\n- `solve(\"1ef22c49-2f62-6d9e-c7e9-325096b39f47\")` throws",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.v6ToV1 as any)(...a); }",
+  cases: [
+    { args: ["1ef22c49-2f62-6d9e-97e9-325096b39f47"], returns: "92f62d9e-22c4-11ef-97e9-325096b39f47" },
+    { args: ["1EF22C49-2F62-6D9E-97E9-325096B39F47"], returns: "92f62d9e-22c4-11ef-97e9-325096b39f47" },
+    { args: ["00000000-0000-0000-0000-000000000000"], returns: "00000000-0000-1000-0000-000000000000" },
+    { args: ["1ef22c49-2f62-6d9e-c7e9-325096b39f47"], throws: true },
+    { args: ["ffffffff-ffff-ffff-ffff-ffffffffffff"], returns: "ffffffff-ffff-1fff-ffff-ffffffffffff" },
+    { args: ["01234567-89ab-6cde-8f01-23456789abcd"], returns: "789abcde-3456-1012-8f01-23456789abcd" },
+    { args: ["1d4a0f3b-7c21-6e58-b2d4-0a1b2c3d4e5f"], returns: "b7c21e58-a0f3-11d4-b2d4-0a1b2c3d4e5f" },
+    { args: ["1ef22c49-2f62-4d9e-97e9-325096b39f47"], returns: "92f62d9e-22c4-11ef-97e9-325096b39f47" },
+    { args: ["not-a-uuid"], throws: true },
+    { args: ["1ef22c49-2f62-6d9e-77e9-325096b39f47"], throws: true },
+    { args: ["1ef22c49-2f62-9d9e-97e9-325096b39f47"], throws: true },
+    { args: ["1ef22c492f626d9e97e9325096b39f47"], throws: true },
+    { args: ["1ef22c49-2f62-6d9e-97e9-325096b39f4"], throws: true },
+    { args: ["{1ef22c49-2f62-6d9e-97e9-325096b39f47}"], throws: true },
+  ],
+}

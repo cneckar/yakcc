@@ -396,8 +396,12 @@ logic. Each root goes through six stages in order and stops at the first it fail
 **Every night, again** (the steward's ruling of 02:26 UTC 12-30 on #1667). A root passes these
 stages once, when it joins the pack. The nightly's `starter-pack-admission` job runs them again
 on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs --pinned
-admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
-`admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
+admitted.json` (only the roots that list holds) in 4 shards, split by the time each package
+took (`admission-shards.mjs`, with the times in `admission-times.json`: the longest first, each to
+the shard with the least time so far; the steward, 04:25 UTC 01-01 on #1667). By every 4th
+package, shard 1 drew the four slowest, 38 of the 97 minutes, and on 01-01 reached its 60-minute
+limit with one package left while the others took 11 to 19 minutes; by time, each shard has about
+27 minutes. It fails with each pinned root that is no longer admitted, with its stage and
 reason, or `not reached` when emit-check never named it. With `--pinned`, emit-check shaves each
 package with the `@types` tarball its roots were typed from (`surface.types`), as the recipe does
 (`pinned-tarball.mjs`, shared by both), and a root admitted from a graph other than its lock's fails
@@ -2889,6 +2893,44 @@ lines rise, all strict-ok, no lock refused; `csCzCheck` within 1.25 times main's
 - `csCzCheck` takes 42.5 and 44.1 s against main's 40.4 and 40.2 s, 1.07 times. Both refuse it at
   the same point.
 
+**A definition its module binds, checked as a function (12-31, #2348).** A function a module
+statement defines (`const md5 = (bytes) => {…}`, react-native-uuid's `md5`) is a stored function
+too. Where its statement writes it as a function, it is checked typed against its stored graph, and
+its contract's types let more of its values be written where they are used. The typed text is taken
+only where the text written without that check already lifts back to the function's stored graph,
+and only where it writes no more code lines and no more of the emitter's names; otherwise the text
+is written as before. So it refuses
+nothing that passes today. The values a contract leaves unordered (`valuesWrittenIn`) are written
+in all at once where the function then lifts back. Otherwise they go in all but one (the first one
+whose leaving out lets it lift back), and then one at a time, at most 8 tries each way: every try
+lifts the whole function, and 96 tries took pure-xxhash's `xxh64` from 50 s to 267 s.
+
+The bar, stated beforehand on #2348: `md5` down by at least 5 lines from main's; no row's lines
+rise; all strict-ok, none refused; the lock check's longest shard within 1.25 times main's. The first
+run missed two of these (`md5` unchanged, `editDistance` 38 to 40) and the second missed cost (1.39
+times); both are said on #2348. The third, measured:
+- `md5` 95 to 79, `sha1` 90 to 78 (code lines, neither blank nor only a comment);
+- 14 rows change, none longer: pure-xxhash's seven 4 to 14 lines each (`xxh64` 629 to 615),
+  `@js-fns/xxhash`'s two, `prettyMilliseconds` 301 to 300, `inferNumber` 17 to 16, and
+  `editDistance` the same 38 with one `let` placed later;
+- all 205 strict-ok, none refused; the 14 locks re-recorded, by emitted bytes only;
+- the longest shard 1,519 s against main's 1,285 s, 1.18 times.
+
+On the 252, after the refill: @qixian.cs/path-to-regexp's `parse` took the typed text with the
+same 359 lines, but a `const key` written inside its loop took the source's name from the `let key`
+around it, and its `$` locals rose from 75 to 81. So the typed text must also write no more of the
+emitter's names. In the same row, **edits in a constructor are lift-checked**: a constructor lifts
+in a class of its own with the same base, and `const $v = super(..)` is written `super(..);` with
+`this` where `$v` was read. Before, no edit inside a constructor was ever made, and route-pattern's
+`MatcherResourceError` kept three values read once before `super`. Measured over the 252 (the lock
+check, then `readable.mjs` on the roots that moved):
+- 25 roots move, and none writes more lines or more `$` locals;
+- **`decodePercentChunk` goes from machine-shaped to readable** (5 `$` locals to 1), and none goes
+  the other way: 160 of 252 readable under the mark as #2907 widened it, from 159;
+- `md5` 20 `$` locals to 4, `sha1` 19 to 7, pure-xxhash's `xxh64` 165 to 151, `@orcish/dag`'s four
+  2 fewer each (`addNode` 2 to 0);
+- the 25 locks and their rows in `readable.json` re-recorded.
+
 **A parameter written as its pattern (12-31, #2348).** The table's `$` parameters were 4 over the
 205, against a bar of 0. Each one was a pattern in the source. In @justrelate/slugify there were
 3: `transforms.forEach(([charCode, targets]) => …)` and `mapping.sort(([a], [b]) => …)`. In
@@ -2978,9 +3020,10 @@ was merged in:
 Measured on the 47 roots whose text moves; the other 205 emit the same bytes:
 - 3 roots move to readable: magic-bytes' `merge`, @qixian.cs/path-to-regexp's `tokensToRegexp`
   and slugify-pl's `slugify`, **met**; none moves the other way. On the mark of 14:26 the pack reads
-  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), 162 (64.3%), from
-  159;
-- `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978;
+  198 of 252 readable (78.6%), from 195; on the widened mark of 17:40 (#2907), with cneckar/yakcc#2912
+  merged in, 163 (64.7%), from 160;
+- `$` locals 2,085 to 1,895 (−190), **met**; locals 5,180 to 4,965, lines 18,168 to 17,978 (with
+  cneckar/yakcc#2912: 1,982 to 1,792, the same 47 roots moving);
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 47 locks move and none is refused (no graph or contract moves);
 - the admission check passes on the 20 packages of the 47 roots: 120 of 120 pinned roots admitted
@@ -2991,31 +3034,31 @@ What is left: a loop's done flag (99 of the instrument's `$` locals) lifts to an
 written as `break`, `for (; t;)` or `while (t)`. Only a canonical loop exit in the lift removes it,
 which is a format change, after the tag (cneckar/yakcc#2896).
 
-**An update through a copy, written on what it updates (12-31, #1667).** The lift writes
-`i++` in a loop as a copy, an update of the copy, and the copy written back:
-`let $v66$ = i; $v66$++; same.push(…); i = $v66$;` (semver-diff). `copiedUpdates` drops the copy
-and writes the updates where it was written back: `same.push(…); i++;`. A member or element
-written back (`walk.nextDiscovery`, `frame[1]`) must follow the updates directly. Each rewrite is
-kept only where the function and the whole text lift to the same graph.
+**The shave's markers out of the text (12-31, #1667).** The widened mark (17:40) counts a statement
+that does nothing; the pack had 56, in 38 roots, every one `void 0;`. Each is the marker the shave
+stores with a module's statement (#2128), which `markersOmitted` took out only directly before a
+function-bound const. The 56 stood after a root written where its statement was (cidr-regex's
+`v4`), two in a row, or before a binding the lifter writes `let X; { … }` and the text `const X = …`
+(react-native-uuid's `REGEX`). Now a run of markers is keyed by the binding it stands next to, and
+each run the emitter's text writes the same way is omitted, kept only where the undo gives the text
+back byte for byte. No graph changes.
 
-The bar, stated beforehand on #1667 (14:32 UTC), over the 252 on top of the one-variable row:
-- at least 1 root moves from machine-shaped to readable;
-- `$` locals fall by at least 15;
+The bar, stated beforehand on #1667 (19:00 UTC), over the 252 on top of the one-variable row:
+- `noopStatements` from 56 to 0;
+- the 19 roots whose only mark it is move to readable;
 - no root moves the other way, and no column is worse on any root;
 - all strict-ok, every moved package passes the admission check;
 - `csCzCheck` within 1.25 times main's.
 
-Measured on the 23 roots whose text moves:
-- 1 root moves to readable: cookie-es's `splitSetCookieString` (7 `$` locals to 3), **met**. The
-  pack reads 199 of 252 readable on the mark of 14:26, and 163 (64.7%) on the widened mark of 17:40
-  (#2907);
-- `$` locals 1,895 to 1,820 (−75), **met**; lines 17,978 to 17,835;
-- no column is worse on any root, surface unchanged, strict fallbacks 0;
-- 23 locks move and none is refused;
-- the admission check passes on the 12 packages of the 23 roots: 67 of 67 pinned roots admitted
+Measured on the 38 roots whose text moves, with cneckar/yakcc#2912 on main:
+- `noopStatements` 56 to 0, **met**;
+- the 19 move to readable, **met**: 163 to 182 of 252 (72.2%);
+- no column is worse on any root; lines 17,885 to 17,829; strict fallbacks 0;
+- 38 locks move and none is refused;
+- the admission check passes on the 21 packages of the 38 roots: 86 of 86 pinned roots admitted
   again;
-- `csCzCheck` takes 52.90, 59.50 and 51.91 s against main's 50.20, 49.91 and 48.82 s, 1.10
-  times.
+- `csCzCheck` takes 48.49, 50.72 and 50.17 s against main's 51.12, 50.90 and 46.07 s, 1.00 times
+  (measured on the stack of four rows; this change touches only the module's markers).
 
 ## Recall by a description (#1309)
 
@@ -3148,6 +3191,16 @@ commands) or `bench/starter-pack/`. Before it existed, #2443 moved 73 roots' byt
 it runs in four shards side by side (`--check-locks --shard k/4`, every fourth package of
 `admitted.json` and its roots), joined under the job's name; `@visulima/string` alone shaves in
 about 17 minutes.
+
+**Every root keeps its floor on a pull request too** (the steward, cneckar/yakcc#1667 01-01 03:58).
+The floor is the fetch's last rung: the emitter's own text, checked to lift back to its stored
+graph. cneckar/yakcc#2912 took 17 roots' floor, and only the nightly's `fetch-is-emit` saw it.
+`fetch-is-emit.mjs --floor-only` checks every pinned root's floor and stops (about 45 s on the
+252, on a project `yakcc init --local` seeded). Pull-request CI's `starter-pack-floor` job runs it
+when a pull request changes the emitter, the lift or the readable passes (`packages/duc/src/`
+`emit-ts*`, `emit-closure*`, `lift*`, `readable*`, `exports-bindings*`, `typescript-helpers*`) or
+the closure they read (`packages/compile/src/emit-root*`, `member-slice*`). A change to the script
+or the workflow is checked by the nightly.
 
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks

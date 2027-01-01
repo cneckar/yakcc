@@ -450,6 +450,7 @@ export function storedFunctions(closure: GraphClosure): {
   reads?: Record<string, string>;
   names?: Readonly<Record<string, string>>;
   older?: true;
+  bound?: true;
 }[] {
   const out: {
     name: string;
@@ -458,6 +459,7 @@ export function storedFunctions(closure: GraphClosure): {
     reads?: Record<string, string>;
     names?: Readonly<Record<string, string>>;
     older?: true;
+    bound?: true;
   }[] = [];
   const add = (
     name: string | undefined,
@@ -466,12 +468,14 @@ export function storedFunctions(closure: GraphClosure): {
     own?: ClosureAtom["reads"],
     names?: ClosureAtom["names"],
     older?: true,
+    bound?: true,
   ): void => {
     if (name === undefined) return;
     const reads = importReads(closure, graph, own);
     out.push({
       name,
       graph,
+      ...(bound === true ? { bound } : {}),
       ...(meaning !== undefined ? { meaning } : {}),
       ...(Object.keys(reads).length > 0 ? { reads } : {}),
       ...(names !== undefined ? { names } : {}),
@@ -479,7 +483,13 @@ export function storedFunctions(closure: GraphClosure): {
     });
   };
   for (const a of closure.atoms) {
-    if (a.binding !== undefined) continue;
+    // A definition its module binds is written as that module's statement; where that statement
+    // writes it as a function (`const md5 = (bytes) => {…}`), the function is checked as stored,
+    // with its contract's types (#2348, lane:core 12-30 11:21; lane:c's detailedDiff at 12:00).
+    if (a.binding !== undefined) {
+      add(a.binding.name, a.graph, a.meaning, a.reads, a.names, a.older, true);
+      continue;
+    }
     if (a.parts !== undefined) {
       for (const p of a.parts)
         if (p.kind === "function" && p.declares.length === 1)

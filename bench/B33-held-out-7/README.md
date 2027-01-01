@@ -159,3 +159,30 @@ node bench/B33-held-out-7/score.mjs
 `run.sh` refuses to run without the registry, on a `tasks.mjs` that is not the frozen one, before `check-tasks.mjs` passes, or a second time for an arm that has already run. It records each arm's commit.
 
 `published-check.mjs` takes a directory holding `npm pack` of each fit root, unpacked as `<package@version with / and @ as _>/package/`.
+
+## Result (01-01)
+
+Both arms ran once, 480 sessions each, on main `af6e0083` over the registry made from `starter-pack-2026-12-31-8037506a9653` (sums checked): `main-af6e0083`, then `plain`. Each arm's commit is beside its rows. Scored by `score.mjs` as on main. Nothing in the set or its scorer changed after the draw.
+
+**How the runs went.** Both arms were stopped part-way by the runner's machine (a container restart, and a two-hour limit on background jobs), and resumed with `run.sh`'s own harness call after its frozen-hash check. The harness skips a task and seed already written. Each file holds 480 rows, one per task and seed, none repeated; 0 rows carry an error, 0 hook failures.
+
+| bar | `main-af6e0083` |
+|---|---|
+| 1. job rate ≥ 0.75, set 7's 6 fit tasks not by-hand-sized, no pooling | 0.789 (142/180), met |
+| 2. false reuse 0 | 0, met |
+| 3. fetches after a `check` of a module that does not do the job | 0, met |
+| 4. pass ≥ plain − 1 pp (plain 480/480) | 480/480, met |
+
+Against 0.85, the bar for 0.9.0 itself, 0.789 is short.
+
+**Where the job rate goes.** Five of the six tasks in bar 1 are 24/30 or better (`encode-lines-as-chars-for-diff` 30, `describe-cron-schedule-in-english` 29, `deep-merge-config-objects` 28, `parse-semantic-version` 27, `extract-normalized-version-from-text` 24). `parse-text-patch-hunks` is 4/30: its sessions' last lookup decisions were none in 18, unverified in 8, and no lookup in 4. All 30 pass, written by hand.
+
+**Beside the bars:**
+- adapter failures: 0;
+- job over all 10 fit tasks: 0.85 (255/300); over the 4 by hand: 0.942 (113/120);
+- waste: 25 fetches removed from the final code, in sessions holding 8.2% of the arm's spend;
+- kept fetches: 230, all on fit tasks; none on the 6 none tasks;
+- wrong reuse (set 5's bar 2): 0, and 0 on the near variants;
+- spend: 1.32× plain ($4.92 against $3.74 over 480 sessions each).
+
+**The frontier arm (cneckar/yakcc#2876 item 1) was not run on set 7.** Plain Haiku passed 15 of 15 of seeds 0 to 14 on every fit task, so B32's hard subset is empty, and the steward ruled (#2876, 00:26 UTC 01-01) that a frontier arm on tasks the small model does alone shows nothing about yakcc. Item 1 gets its own set after the tag.

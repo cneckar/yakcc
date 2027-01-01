@@ -18,7 +18,7 @@ const FILES: Record<string, string> = {
   "bound.js": 'export const MAX = "ffffffff";\nexport default MAX.length;\n',
   // A call runs code of the program's.
   "call.js": "export function f() { globalThis.seen = true; return 1; }\nexport default f();\n",
-  // A read of a `let` before it is bound throws.
+  // A read of a `let` before it is bound throws, and the lift refuses the file (cneckar/yakcc#2904).
   "before.js": 'export default later.length;\nexport let later = "x";\n',
   // A constructor of the program's runs code.
   "new.js":
@@ -60,9 +60,16 @@ describe("export-default: export default of an expression that runs nothing has 
       expect(effectOf(f), f).toBe("none");
   });
 
-  it("refuses a call, a read before the binding, a constructor of the program's and a host's object", () => {
-    for (const f of ["call.js", "before.js", "new.js", "host.js"])
-      expect(effectOf(f), f).toBe("some");
+  it("refuses a call, a constructor of the program's and a host's object", () => {
+    for (const f of ["call.js", "new.js", "host.js"]) expect(effectOf(f), f).toBe("some");
+  });
+
+  it("refuses the whole file where a name is read before its binding (the lift's dead-zone refusal, cneckar/yakcc#2904)", () => {
+    const files = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).map(
+      (x) => x.file,
+    );
+    expect(files).not.toContain("before.js");
+    expect(files).toContain("call.js");
   });
 
   it("YAKCC_PURITY_OFF turns it off by name", () => {

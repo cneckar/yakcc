@@ -1,0 +1,27 @@
+// medium: XXH64 needs four 64-bit accumulator lanes, a tail of 8-, 4- and 1-byte steps and a final avalanche with wrapping 64-bit arithmetic, well over 15 lines.
+({
+  id: "xxh64-hash-of-bytes",
+  class: "fit",
+  shape: "direct",
+  size: "medium",
+  hand: true,
+  lib: { id: "@js-fns/xxhash/xxh64.cjs#xxh64", name: "xxh64" },
+  spec: "Write `export function solve(data: Uint8Array, seed?: bigint): bigint` that returns the XXH64 hash (xxHash, 64-bit variant) of the bytes in `data`, computed with the given seed. The seed is optional and defaults to `0n`; when given it is in the range 0 to 2^64 - 1. Return the hash as an unsigned BigInt (0 to 2^64 - 1), not as a hex string.\n\nExamples:\n- `solve(new Uint8Array([104, 101, 108, 108, 111, 32, 119, 111, 114, 108, 100]))` returns `5020219685658847592n`\n- `solve(new Uint8Array([]))` returns `17241709254077376921n`\n- `solve(new Uint8Array([97, 98, 99]), 1n)` returns `13738734796240226568n`\n- `solve(new Uint8Array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]), 0n)` returns `14696824831085589172n`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.xxh64 as any)(...a); }",
+  cases: [
+    {"args":[{"$bytes":[104,101,108,108,111,32,119,111,114,108,100]}],"returns":{"$bigint":"5020219685658847592"}},
+    {"args":[{"$bytes":[]}],"returns":{"$bigint":"17241709254077376921"}},
+    {"args":[{"$bytes":[97,98,99]},{"$bigint":"1"}],"returns":{"$bigint":"13738734796240226568"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31]},{"$bigint":"0"}],"returns":{"$bigint":"14696824831085589172"}},
+    {"args":[{"$bytes":[97]}],"returns":{"$bigint":"15154266338359012955"}},
+    {"args":[{"$bytes":[0,1,2,3]}],"returns":{"$bigint":"18432908232848821278"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7]}],"returns":{"$bigint":"9820687458478070669"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14]},{"$bigint":"42"}],"returns":{"$bigint":"5913754614426879871"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30]}],"returns":{"$bigint":"14071165763202158305"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]},{"$bigint":"123456789"}],"returns":{"$bigint":"7454046304373005310"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63]}],"returns":{"$bigint":"17854084224570037232"}},
+    {"args":[{"$bytes":[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99]},{"$bigint":"18446744073709551615"}],"returns":{"$bigint":"696247736232179415"}},
+    {"args":[{"$bytes":[]},{"$bigint":"18446744073709551615"}],"returns":{"$bigint":"2994696410035606400"}},
+    {"args":[{"$bytes":[104,101,108,108,111,32,119,111,114,108,100]},{"$bigint":"0"}],"returns":{"$bigint":"5020219685658847592"}},
+  ],
+})

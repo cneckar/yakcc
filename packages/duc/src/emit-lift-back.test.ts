@@ -762,3 +762,18 @@ describe("a graph stored at an older format is held to its emitter's text (DEC-D
     );
   });
 });
+
+describe("a definition its module binds is checked where its statement writes it as a function (#2348)", () => {
+  const graph = liftAtom("function md5(n) {\n  const end = n - 8;\n  return end + 2;\n}\n");
+  it("checks `const f = (…) => …` against its stored graph", () => {
+    const same = "const md5 = (n) => {\n  const end = n - 8;\n  return end + 2;\n};\n";
+    const other = "const md5 = (n) => {\n  const end = n - 8;\n  return end + 3;\n};\n";
+    expect(() => liftBack(same, [{ name: "md5", graph, bound: true }])).not.toThrow();
+    expect(() => liftBack(other, [{ name: "md5", graph, bound: true }])).toThrow(LiftBackError);
+  });
+  it("passes over one its statement writes as another value, and refuses a free function missing", () => {
+    const value = "const md5 = 42;\n";
+    expect(() => liftBack(value, [{ name: "md5", graph, bound: true }])).not.toThrow();
+    expect(() => liftBack(value, [{ name: "md5", graph }])).toThrow(LiftBackError);
+  });
+});

@@ -77,7 +77,15 @@ function fetchText(
  * LiftBackError where it does not lift back.
  */
 export function emitterFetchText(text: string, given: StoredFunction[]): string {
-  const stored = withEmitted(text, given);
+  // A definition its module binds (storedFunctions' `bound`) is checked here as its module's
+  // statement, by statementsLiftBack, as it was before #2912: read out of that statement's context
+  // (an arrow's `this`, a name bound around it) it may lift to another graph, and readableCode adds
+  // it to its check only where it agrees. Checking it alone refused the floor of 17 of the 252
+  // pinned roots whose text had not changed (the steward, #1667 01-01 03:51).
+  const stored = withEmitted(
+    text,
+    given.filter((s) => s.bound !== true),
+  );
   const raw = tryReturns(text, stored);
   liftBack(raw, stored);
   statementsLiftBack(raw, raw, stored);

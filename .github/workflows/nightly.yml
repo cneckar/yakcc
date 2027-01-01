@@ -188,7 +188,8 @@ jobs:
   # package's own function does under several time zones and locales. It ran only when someone ran it
   # by hand, so a change to the shave, the emitter or the check could drop a pinned root unseen (#2851
   # fixed five). admission-check.mjs runs it on the pinned roots only (`--pinned`) and fails with each
-  # root no longer admitted, its stage and reason. In 4 shards, every 4th package of admitted.json.
+  # root no longer admitted, its stage and reason. In 4 shards, split by each package's time
+  # (admission-shards.mjs, admission-times.json; the steward, #1667 01-01 04:25).
   # On trial for its first three nights (12-31 to 01-02, the steward 12-30 04:26): a red is read and
   # reported the same morning and does not count against the night. From the fourth night it is a
   # job like any other: then take "(on trial)" out of its name and the summary line below.

@@ -35,7 +35,7 @@
 #   BUILD: `pnpm -r build` — recursive, dep-topological order (DEC-V0-RELEASE-SMOKE-BUILD-RECURSIVE-001).
 #   Supersedes the per-package filter sequence + stale @yakcc/shave exclusion
 #   (DEC-SHAVE-SKIP-001 row was never filed; exclusion removed by WI-391 #391).
-#   Mirrors `bootstrap.yml` line 96 and `bootstrap-accumulate.yml` line 68.
+#   Mirrors `bootstrap-accumulate.yml`'s build.
 #
 #   ARTIFACT RETENTION: 90 days. Each artifact named v0-release-smoke-<run_number>
 #   for trend analysis. Windows artifacts named v0-release-smoke-windows-<run_number>.
@@ -104,7 +104,7 @@ jobs:
 
       - name: Build workspace (pnpm -r build)
         # @decision DEC-V0-RELEASE-SMOKE-BUILD-RECURSIVE-001 / WI-391 (#391)
-        # Mirror of `bootstrap.yml` line 96 and `bootstrap-accumulate.yml` line 68.
+        # Mirror of `bootstrap-accumulate.yml`'s build.
         # pnpm owns dependency-topological ordering; supersedes the per-package
         # filter sequence + the stale @yakcc/shave skip. See DEC-V0-RELEASE-SMOKE-CI-001
         # (inline supersession reference) and #390/#391.
@@ -235,7 +235,7 @@ jobs:
 
       - name: Build workspace (pnpm -r build)
         # @decision DEC-V0-RELEASE-SMOKE-BUILD-RECURSIVE-001 / WI-391 (#391)
-        # Mirror of `bootstrap.yml` line 96 and `bootstrap-accumulate.yml` line 68.
+        # Mirror of `bootstrap-accumulate.yml`'s build.
         # pnpm owns dependency-topological ordering; supersedes the per-package
         # filter sequence + the stale @yakcc/shave skip. See DEC-V0-RELEASE-SMOKE-CI-001
         # (inline supersession reference) and #390/#391.
