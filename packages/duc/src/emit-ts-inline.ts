@@ -764,6 +764,7 @@ export function inlineSingleUse(
   emptyLeft.left = EMPTY_LIFTS;
   patternsLeft.left = PATTERNS_LIFTS;
   undefinedLeft.left = UNDEFINED_LIFTS;
+  copiedLeft.left = COPIED_LIFTS;
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
@@ -851,6 +852,9 @@ const patternsLeft = { left: PATTERNS_LIFTS };
 /** undefinedStarts' own allowance, as parameterPatterns'. */
 const UNDEFINED_LIFTS = 200_000;
 const undefinedLeft = { left: UNDEFINED_LIFTS };
+/** copiedUpdates' own allowance, as undefinedStarts'. */
+const COPIED_LIFTS = 200_000;
+const copiedLeft = { left: COPIED_LIFTS };
 
 /** The source's names of each stored function's values, by its name (StoredFunction's `names`). */
 let sourceNames = new Map<string, Readonly<Record<string, string>>>();
@@ -1039,31 +1043,33 @@ function inlineStages(
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   return p(namesReassigned)(
     p(undefinedStarts)(
-      p(parameterPatterns)(
-        p(emptyThenArms)(
-          p(doubleNegatedTests)(
-            p(elseIfChains)(
-              r(true)(
-                p(valueRuns)(
-                  p(usesMovedUp)(
-                    p(doWhiles)(
-                      p(selfAssignments)(
-                        p(joinCopies)(
-                          p(exhaustiveSwitches)(
-                            joins(
-                              r(true)(
-                                p(negatedBranches)(
-                                  earlyJoins(
-                                    p(elseIfChains)(
-                                      p(literalJoins)(
-                                        p(armStarts)(
-                                          p(onceBindings)(
-                                            p(keyNamedFunctions)(
-                                              p(moduleBindings)(
-                                                p(liftedMoves)(
-                                                  r(true)(
-                                                    p(destructurings)(
-                                                      r(true)(r()(p(nullishForms)(once))),
+      p(copiedUpdates)(
+        p(parameterPatterns)(
+          p(emptyThenArms)(
+            p(doubleNegatedTests)(
+              p(elseIfChains)(
+                r(true)(
+                  p(valueRuns)(
+                    p(usesMovedUp)(
+                      p(doWhiles)(
+                        p(selfAssignments)(
+                          p(joinCopies)(
+                            p(exhaustiveSwitches)(
+                              joins(
+                                r(true)(
+                                  p(negatedBranches)(
+                                    earlyJoins(
+                                      p(elseIfChains)(
+                                        p(literalJoins)(
+                                          p(armStarts)(
+                                            p(onceBindings)(
+                                              p(keyNamedFunctions)(
+                                                p(moduleBindings)(
+                                                  p(liftedMoves)(
+                                                    r(true)(
+                                                      p(destructurings)(
+                                                        r(true)(r()(p(nullishForms)(once))),
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
@@ -2406,6 +2412,159 @@ function reassignedEdits(
     if (id.getText() !== source) edits.push({ pos: id.getStart(), end: id.getEnd(), text: source });
   }
   return edits;
+}
+
+/**
+ * An update written through a copy, written on what it updates (#1667, the steward's 14:26:
+ * semver-diff's `let $v66$ = i; $v66$++; same.push(version1Tuples[i]); i = $v66$;`, graph-sequencer's
+ * `let $v17$ = walk.nextDiscovery; $v17$++; walk.nextDiscovery = $v17$;`). In a statement list,
+ * `let T = V;` with `T` a `$` name, then updates of `T` alone (`T++`, `--T`, `T += E`), then
+ * statements that name `T` nowhere and assign `V` nowhere (none where `V` is a member `o.p` or
+ * `o[k]`), then `V = T;`: the copy and its updates go and the write-back is the updates on `V`
+ * (`same.push(version1Tuples[i]); i++;`). `T` named anywhere else, in the function or a function in
+ * it, refuses. Kept where the lift keeps the function's graph (keptByLift).
+ */
+function copiedUpdates(project: Project, code: string): string {
+  const was = own;
+  own = copiedLeft;
+  try {
+    return copiedUpdatesIn(project, code);
+  } finally {
+    own = was;
+  }
+}
+
+/** The text an update statement of `t` is when written on `v`, or undefined. */
+function updateOn(st: Node, t: string, v: string): string | undefined {
+  if (!Node.isExpressionStatement(st)) return undefined;
+  const e = st.getExpression();
+  if (Node.isPostfixUnaryExpression(e) || Node.isPrefixUnaryExpression(e)) {
+    const op = e.getOperatorToken();
+    if (op !== ts.SyntaxKind.PlusPlusToken && op !== ts.SyntaxKind.MinusMinusToken)
+      return undefined;
+    if (e.getOperand().getText() !== t) return undefined;
+    return `${v}${op === ts.SyntaxKind.PlusPlusToken ? "++" : "--"};`;
+  }
+  if (Node.isBinaryExpression(e)) {
+    const k = e.getOperatorToken().getKind();
+    if (k <= ts.SyntaxKind.FirstCompoundAssignment - 1 || k > ts.SyntaxKind.LastCompoundAssignment)
+      return undefined;
+    if (e.getLeft().getText() !== t) return undefined;
+    const right = e.getRight();
+    if ([right, ...right.getDescendants()].some((n) => Node.isIdentifier(n) && n.getText() === t))
+      return undefined;
+    return `${v} ${e.getOperatorToken().getText()} ${right.getText()};`;
+  }
+  return undefined;
+}
+
+function copiedUpdatesIn(project: Project, code: string): string {
+  const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
+  const byFn = new Map<Node, Checked[]>();
+  for (const list of statementLists(file)) {
+    for (let at = 0; at < list.length; at++) {
+      const st = list[at] as Node;
+      if (!Node.isVariableStatement(st) || st.getDeclarationKind() !== "let") continue;
+      const [d, ...more] = st.getDeclarations();
+      const init = d?.getInitializer();
+      if (d === undefined || more.length > 0 || init === undefined || d.getTypeNode()) continue;
+      if (!Node.isIdentifier(d.getNameNode()) || !d.getName().startsWith("$")) continue;
+      const t = d.getName();
+      // `V`: a name, or a member of a name (or `this`) by a name or a literal.
+      const target = bare(init);
+      const member =
+        Node.isPropertyAccessExpression(target) || Node.isElementAccessExpression(target);
+      if (member) {
+        const obj = target.getExpression();
+        if (!Node.isIdentifier(obj) && !Node.isThisExpression(obj)) continue;
+        if (Node.isElementAccessExpression(target)) {
+          const k = target.getArgumentExpression();
+          if (
+            k === undefined ||
+            !(Node.isIdentifier(k) || Node.isNumericLiteral(k) || Node.isStringLiteral(k))
+          )
+            continue;
+        }
+      } else if (!Node.isIdentifier(target)) continue;
+      const v = target.getText();
+      const fn = enclosingFunction(st);
+      if (fn === file) continue;
+      const updates: { st: Node; text: string }[] = [];
+      let k = at + 1;
+      for (; k < list.length; k++) {
+        const text = updateOn(list[k] as Node, t, v);
+        if (text === undefined) break;
+        updates.push({ st: list[k] as Node, text });
+      }
+      if (updates.length === 0) continue;
+      // The write-back `V = T;`.
+      let back = -1;
+      for (let j = k; j < list.length; j++) {
+        const w = list[j] as Node;
+        if (Node.isExpressionStatement(w)) {
+          const e = w.getExpression();
+          if (
+            Node.isBinaryExpression(e) &&
+            e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+            e.getLeft().getText() === v &&
+            e.getRight().getText() === t
+          ) {
+            back = j;
+            break;
+          }
+        }
+        if (member) break;
+      }
+      if (back < 0) continue;
+      const between = list.slice(k, back);
+      // `T` named only by its declaration, its updates and its write-back.
+      if (identifiersNamed(fn, t).length !== 2 + updates.length) continue;
+      // Nothing between assigns `V`, nor reads `V` in a function made there.
+      const names = new Set(
+        [target, ...target.getDescendants()]
+          .filter((n) => Node.isIdentifier(n))
+          .map((n) => n.getText()),
+      );
+      const writesV = between.some((b) =>
+        [b, ...b.getDescendants()].some((n) => {
+          if (isFunctionNode(n))
+            return n
+              .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+              .some((i) => names.has(i.getText()));
+          if (Node.isBinaryExpression(n)) {
+            const kk = n.getOperatorToken().getKind();
+            return (
+              kk >= ts.SyntaxKind.FirstAssignment &&
+              kk <= ts.SyntaxKind.LastAssignment &&
+              names.has(bare(n.getLeft()).getText())
+            );
+          }
+          if (Node.isPostfixUnaryExpression(n) || Node.isPrefixUnaryExpression(n)) {
+            const op = n.getOperatorToken();
+            return (
+              (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken) &&
+              names.has(bare(n.getOperand()).getText())
+            );
+          }
+          return false;
+        }),
+      );
+      if (writesV) continue;
+      const w = list[back] as Node;
+      const lineStart = code.lastIndexOf("\n", w.getStart() - 1) + 1;
+      const ind = code.slice(lineStart, w.getStart());
+      const edits: TextEdit[] = [
+        removal(code, st),
+        ...updates.map((u) => removal(code, u.st)),
+        { pos: w.getStart(), end: w.getEnd(), text: updates.map((u) => u.text).join(`\n${ind}`) },
+      ];
+      byFn.set(fn, [...(byFn.get(fn) ?? []), { key: `copied:${st.getStart()}:${t}`, edits }]);
+      at = back;
+    }
+  }
+  if (byFn.size === 0) return code;
+  const kept = keptByLift(code, file, byFn, new Set(), ITSELF, 0);
+  return kept.length === 0 ? code : edited(code, 0, kept);
 }
 
 /**

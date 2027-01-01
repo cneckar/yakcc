@@ -156,8 +156,8 @@ The paired run after the morning's changes was the one this item waited on, and 
 
 **Search vectors differ slightly from machine to machine.** The embedding model is quantized to int8, and a CPU's kernel path moves a vector a little, always the same way on the same kind of machine. A query on your machine can sit up to about 0.08 (L2) from the vector the seed stored for the same text; on some machines it is 6e-6. Rankings are not affected at that size: the ship gate's `embedder-matches-seed` holds each of twenty contracts first for its own text at 0.1 (cneckar/yakcc#2772).
 
-**70 of the 252 starter roots are machine-shaped: verified, but not written as a person would write them.** Every starter root's text type-checks under `--strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph, checked nightly; nothing unverified is served. 182 of the 252 (72.2%) also read as written. The other 70 are marked machine-shaped in [`readable.json`](../bench/starter-pack/readable.json), and the lookup card and the fetched file's header say so in one line, naming what makes them so. A root is machine-shaped by the instrument of criterion 6 (#1667, the steward 12-31 14:26 and 17:29) when its file has:
-- more than three generated names (`$` locals): 52 roots;
+**69 of the 252 starter roots are machine-shaped: verified, but not written as a person would write them.** Every starter root's text type-checks under `--strict`, imports nothing, is formatted, carries its provenance and lifts back to its stored graph, checked nightly; nothing unverified is served. 183 of the 252 (72.6%) also read as written. The other 69 are marked machine-shaped in [`readable.json`](../bench/starter-pack/readable.json), and the lookup card and the fetched file's header say so in one line, naming what makes them so. A root is machine-shaped by the instrument of criterion 6 (#1667, the steward 12-31 14:26 and 17:29) when its file has:
+- more than three generated names (`$` locals): 51 roots;
 - a module replayed whole: 1 root;
 - a top-level value it never reads: 13 roots;
 - a module value written as `let X; X = void 0; { X = … }`: 8 roots.

@@ -3060,6 +3060,31 @@ Measured on the 38 roots whose text moves, with cneckar/yakcc#2912 on main:
 - `csCzCheck` takes 48.49, 50.72 and 50.17 s against main's 51.12, 50.90 and 46.07 s, 1.00 times
   (measured on the stack of four rows; this change touches only the module's markers).
 
+**An update through a copy, written on what it updates (12-31, #1667).** The lift writes
+`i++` in a loop as a copy, an update of the copy, and the copy written back:
+`let $v66$ = i; $v66$++; same.push(…); i = $v66$;` (semver-diff). `copiedUpdates` drops the copy
+and writes the updates where it was written back: `same.push(…); i++;`. A member or element
+written back (`walk.nextDiscovery`, `frame[1]`) must follow the updates directly. Each rewrite is
+kept only where the function and the whole text lift to the same graph.
+
+The bar, stated beforehand on #1667 (14:32 UTC 12-31):
+- at least 1 root moves from machine-shaped to readable;
+- `$` locals fall by at least 15;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, every moved package passes the admission check;
+- `csCzCheck` within 1.25 times main's.
+
+Measured again on main of 01-01 (the markers row in, 182 of 252 readable), on the 23 roots whose
+text moves:
+- 1 root moves to readable, cookie-es's `splitSetCookieString`: 182 to 183 of 252 (72.6%), **met**;
+- `$` locals 1,792 to 1,719 (−73), **met**; lines 17,829 to 17,688;
+- no column is worse on any root, surface unchanged, strict fallbacks 0;
+- 23 locks move and none is refused;
+- the admission check passes on the 12 packages of the 23 roots: 67 of 67 pinned roots admitted
+  again;
+- `csCzCheck` took 52.90, 59.50 and 51.91 s against main's 50.20, 49.91 and 48.82 s, 1.10 times
+  (12-31; the change is the same).
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
