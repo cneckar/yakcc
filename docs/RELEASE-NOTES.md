@@ -16,7 +16,7 @@ These notes are kept by lane:reuse (cneckar/yakcc#2345; the steward, 13:00 UTC 1
 
 **Install and start**
 - `npx @yakcc/cli init` sets up a project on macOS, Linux and Windows. The install smoke runs on every pull request that can break it.
-  - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: a correct reuse and a clean uninstall. Setup took 21 s when that walkthrough ran (12-25), before `init` also built the search index and made the starter roots runnable (below); its setup time is re-measured on the release candidate.
+  - Following [the first ten minutes](FIRST-TEN-MINUTES.md) as written: a correct reuse and a clean uninstall. Setup took 21 s when that walkthrough ran (12-25), before `init` also built the search index and made the starter roots runnable (below); on the release candidate (01-01, the packed 0.9.0-rc.1 on a fresh `HOME`, `init --local`), `init` took 66 s end to end, the CLI's download included: 13 s for the search index and 23 s for making the 252 roots runnable, on a 4-core container that was also running other work. The walkthrough's commands run as written, and its `init` block is what `init` prints (gate step `docs-commands`).
 - **With the commons unreachable,** `init` still finishes with the starter pack present (gate step `init-commons-unreachable`: bar 60 s refused and 90 s silent; CI run on 1fe4870b, 12-26):
   - 42.2 s when the host refuses;
   - 55.6 s when it never answers;
