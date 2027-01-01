@@ -17,6 +17,7 @@ node "$here/harness/check-tasks.mjs"
 export B18_HARNESS=2
 unset B18_HOOKS YAKCC_ARM
 if [ "$arm" = plain ]; then arms=plain; else arms=yakcc; fi
+mkdir -p "$here/results"
 git -C "$here/../.." rev-parse HEAD > "$here/results/held-out-7.$arm.commit"
 cd "$here/../B18-claude-code-session"
 B18_REGISTRY="$here/.cache/registry.sqlite" \
