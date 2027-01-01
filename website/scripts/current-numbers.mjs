@@ -75,19 +75,18 @@ async function latestMain(workflow) {
 }
 
 /**
- * What `bootstrap --verify` itself did in a bootstrap.yml run, not the run's conclusion: the step is
- * advisory (continue-on-error, DEC-VERIFY-CI-GATE-001), so its job is green either way, which hid
- * its failure from 12-05 to 12-23. A step skipped on a cache hit means an earlier run on the same
- * input passed: the marker is written only after a pass (#1667, 12-23 03:40).
+ * What `bootstrap --verify` did on main: the nightly's job that shaves main twice from nothing and
+ * compares the two (DEC-VERIFY-CI-GATE-001), which fails on two shaves that differ or an unclaimed
+ * night. Until 01-01 this read the verify step of `bootstrap.yml`, which ran advisory
+ * (continue-on-error): a step that fails that way still concludes `success`, so the row read green
+ * while verify failed (run 53090232401, 01-01). That workflow is removed (#1667, the steward 01-01
+ * 06:56).
  */
 async function verifyOutcome(run) {
   const { jobs } = await gh(`actions/runs/${run.id}/jobs?per_page=100`);
-  const step = jobs
-    .flatMap((j) => j.steps ?? [])
-    .find((s) => s.name === "Verify content-addressed manifest");
-  if (step === undefined) return { conclusion: "not found", created_at: run.created_at };
-  const conclusion = step.conclusion === "skipped" ? "success (cached)" : step.conclusion;
-  return { conclusion, created_at: run.created_at };
+  const job = jobs.find((j) => /^yakcc bootstrap --verify\b/.test(j.name));
+  if (job === undefined) return { conclusion: "not found", created_at: run.created_at };
+  return { conclusion: job.conclusion, created_at: run.created_at };
 }
 
 /** The ship gate's joined report from the latest run on main that has one. */
@@ -119,8 +118,7 @@ const ci = {};
 let ciError;
 try {
   gate = await latestGate();
-  for (const w of ["v0-release-smoke.yml", "nightly.yml", "bootstrap.yml"])
-    ci[w] = await latestMain(w);
+  for (const w of ["v0-release-smoke.yml", "nightly.yml"]) ci[w] = await latestMain(w);
 } catch (e) {
   ciError = (e.stderr?.toString().trim() || e.message).split("\n")[0];
 }
@@ -200,7 +198,7 @@ const row = (r) => rows.push(r);
       ["install smoke", ci["v0-release-smoke.yml"]],
       ["nightly", ci["nightly.yml"]],
       ["ship gate", gate.run],
-      ["bootstrap --verify", await verifyOutcome(ci["bootstrap.yml"])],
+      ["bootstrap --verify", await verifyOutcome(ci["nightly.yml"])],
     ];
     row({
       ...base,
