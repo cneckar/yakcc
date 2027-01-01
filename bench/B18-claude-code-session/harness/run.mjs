@@ -34,14 +34,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tasks as b14Tasks } from "../../B14-module-reuse/tasks.mjs";
 import {
+  ARMS,
   SOLUTION_FILE,
   claudeArgs,
   fetchedTarget,
   harness,
   hookTarball,
+  outsideLooks,
   readStream,
   scoreSession,
+  sessionEnv,
   setupProject,
+  shipped,
   summarize,
   taskPrompt,
   writeYakccShim,
@@ -100,11 +104,16 @@ const seeds = Number(arg("seeds", "3"));
 // --first-seed (B32, #2876 item 1): the frontier arm runs seeds 15-24, the half that scores; default 0.
 const firstSeed = Number(arg("first-seed", "0"));
 const arms = arg("arms", "plain,yakcc").split(",");
+for (const a of arms)
+  if (!ARMS.includes(a)) throw new Error(`--arms: ${a} is not one of ${ARMS.join(", ")}`);
 const only = arg("tasks", "") ? arg("tasks").split(",") : null;
 const tasks = allTasks.filter((t) => !only || only.includes(t.id));
 const concurrency = Number(arg("concurrency", "1"));
 const maxDollars = Number(arg("max-dollars", "8"));
 const out = resolve(arg("out", join(bench, "results", `${model}.jsonl`)));
+
+// A session's clock: proc.mjs's default, named here so a row can say it ran out.
+const SESSION_TIMEOUT_MS = 15 * 60 * 1000;
 
 const plan = [];
 for (let seed = firstSeed; seed < firstSeed + seeds; seed++)
@@ -135,7 +144,7 @@ console.log(`${todo.length} of ${plan.length} sessions to run; $${spent.toFixed(
 // cache entry at once, and the entry can be left without files (held-out set 2's first default rows,
 // 12-25: `@modelcontextprotocol/sdk/dist/esm/server` missing, the MCP server failing in every later
 // session). One install first, and every session reads a complete entry.
-if (todo.some((p) => p.arm !== "plain")) {
+if (todo.some((p) => p.arm === "yakcc")) {
   const tgz = hookTarball();
   if (tgz !== undefined)
     execFileSync("npx", ["-y", `file:${tgz}`, "--version"], {
@@ -281,10 +290,17 @@ async function session({ seed, task, arm }) {
     const telemetry = join(dir, ".yakcc-telemetry");
     const r = await run(
       "claude",
-      claudeArgs({ prompt: taskPrompt(task), model, mcpConfig, persist: true }),
+      claudeArgs({
+        prompt: taskPrompt(task),
+        model,
+        mcpConfig,
+        persist: true,
+        offline: arm === "plain-offline",
+      }),
       {
         cwd: dir,
-        env: { ...process.env, YAKCC_TELEMETRY_DIR: telemetry },
+        env: { ...sessionEnv(arm), YAKCC_TELEMETRY_DIR: telemetry },
+        timeoutMs: SESSION_TIMEOUT_MS,
       },
     );
     const funnel = readFunnelEnvelopes(telemetry).envelopes;
@@ -315,7 +331,14 @@ async function session({ seed, task, arm }) {
       pass: score.pass,
       error: score.error,
       ms,
+      // Stopped by the runner's clock (#2876, steward 18:26: sessions that hit the time limit).
+      timedOut: ms >= SESSION_TIMEOUT_MS,
       exit: r.code,
+      // What it shipped (#2876): a dependency added, packages installed, files downloaded.
+      ...shipped(dir, code),
+      // Looks at the machine's disk outside the project (#2876): a global install can stand in for
+      // the web, in every arm.
+      outsideLooks: outsideLooks(r.out, dir).slice(0, 20),
       ...s,
       fetchedTarget: fetchedTarget(task, s.fetched),
       funnel,
