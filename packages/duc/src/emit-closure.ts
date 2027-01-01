@@ -209,6 +209,7 @@ export function withoutUnread(
           for (const n of freeNamesOf(p.graph)) read(n, `${ai}:${pi}`);
         });
     });
+    const kinds = valueKinds(atoms);
     const unread = (n: string, self: string) =>
       !keep.has(n) && [...(readers.get(n) ?? [])].every((r) => r === self);
     let gone = false;
@@ -228,7 +229,8 @@ export function withoutUnread(
             : [{ ...p, declares: left, graph: liftAtom(`let ${left.join(", ")};`) }];
         }
         const droppable =
-          p.kept !== true && (p.kind === "function" || p.inert === true || makesOnly(p.graph));
+          p.kept !== true &&
+          (p.kind === "function" || p.inert === true || makesOnly(p.graph, kinds));
         const names = [...p.declares, ...writtenFreeNames(p.graph)];
         if (!droppable || names.length === 0 || !names.every((n) => unread(n, self))) return [p];
         edited = true;
@@ -268,12 +270,62 @@ function bareLet(p: ModulePart): readonly string[] | undefined {
  * call, a spread or a member read, which could run code; reading a name the program read as it
  * loaded did not throw there either.
  */
-function makesOnly(g: DucGraph): boolean {
+function makesOnly(
+  g: DucGraph,
+  kinds: ReadonlyMap<string, ValueKind> = new Map(),
+  captured: readonly (ValueKind | undefined)[] = [],
+): boolean {
   if (g.branches !== undefined && g.branches.length > 0) return false;
   const made = new Map<string, DucNode>();
   for (const n of g.nodes) for (const v of n.outputs) made.set(v as string, n);
+  const kindOf = (v: string | undefined): ValueKind | undefined =>
+    valueKind(made, v, kinds, captured);
+  // A closure handed to a method that calls it: its body is checked as the statement's own.
+  const callback = (v: string | undefined): boolean => {
+    const c = made.get(v ?? "");
+    if (c?.kind !== "op" || c.label !== "closure" || c.closure === undefined) return false;
+    return makesOnly(
+      c.closure,
+      kinds,
+      c.inputs.map((i) => kindOf(i as string)),
+    );
+  };
   return g.nodes.every((n) => {
     if (n.kind === "literal-source" || n.kind === "diamond-source") return true;
+    // A closure's own parameters and what it captures: values, read.
+    if (n.kind === "param-source") return true;
+    if (n.kind === "op" && n.region === undefined && n.loop === undefined) {
+      const label = n.label ?? "";
+      // A spread of a value known to be an array, a Map or Set, or one of their iterators, as the
+      // language defines iterating them: it runs no code of the program.
+      if (label === "...") return kindOf(n.inputs[0] as string) !== undefined;
+      // A method read off a receiver of a known kind, called below; or a property of a standard
+      // global, read (`Number.MAX_SAFE_INTEGER`, semver-ts's).
+      if (/^\.[A-Za-z_$][\w$]*$/.test(label)) {
+        const receiver = made.get(n.inputs[0] as string);
+        if (
+          receiver?.kind === "diamond-source" &&
+          READABLE_GLOBALS.has(receiver.diamond?.symbol ?? "")
+        )
+          return true;
+        const kind = kindOf(n.inputs[0] as string);
+        return kind !== undefined && METHODS[kind].has(label.slice(1));
+      }
+      if (label === "CallExpression") {
+        const callee = made.get(n.inputs[0] as string);
+        const method = callee?.label?.slice(1) ?? "";
+        const kind = kindOf(callee?.inputs[0] as string);
+        if (callee?.kind !== "op" || kind === undefined || !METHODS[kind].has(method)) return false;
+        // The inputs: the callee, the arguments, and last the order the lift keeps.
+        const args = n.inputs.slice(1, -1) as string[];
+        if (CALLING.has(method)) return args.length === 1 && callback(args[0]);
+        if (method === "concat") return args.every((a) => kindOf(a) === "array");
+        if (method === "slice") return args.every((a) => made.get(a)?.kind === "literal-source");
+        return true;
+      }
+      // `!`, `||` and `&&`, as the lift or `byMeaning` writes them: ToBoolean runs no code.
+      if (/^(js|bool)\.(not|or|and)$/.test(label)) return true;
+    }
     if (n.kind === "sel") return n.region === undefined && n.loop === undefined;
     if (n.kind !== "op" || n.region !== undefined || n.loop !== undefined) return false;
     const label = n.label ?? "";
@@ -313,6 +365,107 @@ function makesOnly(g: DucGraph): boolean {
       return true;
     return false;
   });
+}
+
+/**
+ * What a value is known to be, where the language alone defines what reading, iterating and the
+ * methods of METHODS do on it: an array, a Map or Set, or an iterator of one (#1667, the unread
+ * bindings of 17:40).
+ */
+type ValueKind = "array" | "map" | "set" | "iterator";
+
+/** The methods makesOnly takes on each kind: none runs code of the program but a callback. */
+const METHODS: Record<ValueKind, ReadonlySet<string>> = {
+  array: new Set([
+    "filter",
+    "map",
+    "flatMap",
+    "some",
+    "every",
+    "find",
+    "findIndex",
+    "includes",
+    "indexOf",
+    "slice",
+    "concat",
+    "keys",
+    "values",
+    "entries",
+  ]),
+  map: new Set(["keys", "values", "entries", "has", "get"]),
+  set: new Set(["keys", "values", "entries", "has"]),
+  iterator: new Set(),
+};
+
+/** Of METHODS, those that call the function they are given (a closure makesOnly checks). */
+const CALLING = new Set(["filter", "map", "flatMap", "some", "every", "find", "findIndex"]);
+
+/** Standard globals whose properties makesOnly reads (`Number.MAX_SAFE_INTEGER`): data, no getter. */
+const READABLE_GLOBALS = new Set(["Number", "Math"]);
+
+/** The kind of a value of a graph (`made` maps a value to the node that makes it), if known. */
+function valueKind(
+  made: ReadonlyMap<string, DucNode>,
+  v: string | undefined,
+  kinds: ReadonlyMap<string, ValueKind>,
+  captured: readonly (ValueKind | undefined)[] = [],
+): ValueKind | undefined {
+  const n = made.get(v ?? "");
+  if (n === undefined) return undefined;
+  if (n.kind === "diamond-source") return kinds.get(n.diamond?.symbol ?? "");
+  if (n.kind === "param-source")
+    return (n.origin as { kind?: string } | undefined)?.kind === "Capture"
+      ? captured[Number(n.label)]
+      : undefined;
+  if (n.kind !== "op") return undefined;
+  if (n.label === "ArrayLiteral") return "array";
+  if (n.label === "NewExpression") {
+    const symbol = made.get(n.inputs[0] as string)?.diamond?.symbol;
+    return symbol === "Map" ? "map" : symbol === "Set" ? "set" : undefined;
+  }
+  if (n.label === "CallExpression") {
+    const callee = made.get(n.inputs[0] as string);
+    const method = callee?.label?.slice(1) ?? "";
+    const kind = valueKind(made, callee?.inputs[0] as string, kinds, captured);
+    if (kind === undefined || !METHODS[kind].has(method)) return undefined;
+    if (method === "keys" || method === "values" || method === "entries") return "iterator";
+    if (kind === "array" && ["filter", "map", "flatMap", "slice", "concat"].includes(method))
+      return "array";
+  }
+  return undefined;
+}
+
+/**
+ * The kinds of the names module parts bind once (`const X = [...]`, `const M = new Map(…)`): a part
+ * that declares one name, whose value is of a known kind, and which no other part or atom writes.
+ * What made the value ran as the program loaded; whatever it was given, it made one of these.
+ */
+function valueKinds(atoms: readonly ClosureAtom[]): Map<string, ValueKind> {
+  const written = new Map<string, number>();
+  const graphs = atoms.flatMap((a) =>
+    a.parts === undefined ? [a.graph] : a.parts.map((p) => p.graph),
+  );
+  for (const g of graphs)
+    for (const n of writtenFreeNames(g)) written.set(n, (written.get(n) ?? 0) + 1);
+  const kinds = new Map<string, ValueKind>();
+  for (let round = 0; round < 8; round++) {
+    let more = false;
+    for (const a of atoms)
+      for (const p of a.parts ?? []) {
+        const [name, ...rest] = p.declares;
+        if (name === undefined || rest.length > 0 || kinds.has(name) || written.has(name)) continue;
+        const made = new Map<string, DucNode>();
+        for (const n of p.graph.nodes) for (const v of n.outputs) made.set(v as string, n);
+        const decl = p.graph.nodes.find((n) => n.label === `declares:${JSON.stringify([name])}`);
+        const kind = valueKind(made, decl?.inputs[0] as string | undefined, kinds);
+        if (kind !== undefined && kind !== "iterator") {
+          kinds.set(name, kind);
+          more = true;
+        }
+      }
+    if (!more) break;
+  }
+  return kinds;
 }
 
 /** Constructors makesOnly takes with no argument: each makes an empty object and runs nothing else. */

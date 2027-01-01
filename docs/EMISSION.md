@@ -375,7 +375,11 @@ SQLite.
   declared without a value where the module starts; TypeScript's `__esModule` header goes where
   nothing reads it; a member called as a method must be a function reading no `this`; a requires
   cycle refuses. A module that no module of the closure requires may write `module.exports = v` (an esbuild
-  bundle's `__toCommonJS`): the write goes and `v` is still made; any other use of `module` refuses. TypeScript's module helpers are exceptions recognised by graph identity, never by
+  bundle's `__toCommonJS`): the write goes and `v` is still made; any other use of `module` refuses. A module part whose names nothing
+  reads is left out where making it runs nothing (`withoutUnread`, `makesOnly`): literals, functions,
+  a few constructors, and (#1667) a spread, or a method from a short list (`filter`, `map`, `includes`,
+  `keys`, …), of a value its module binds once as an array, a Map or a Set, a callback taken only
+  where its own body passes the same check, and a property of `Number` or `Math`. TypeScript's module helpers are exceptions recognised by graph identity, never by
   name (`packages/duc/src/typescript-helpers.ts`, the steward's ruling of 15:40 UTC 12-23): a
   helper's statement may read `this.<helper>` as TypeScript writes it, where nothing writes that
   key, and is written as its value alone; `const x = __importDefault(require(..))` and
