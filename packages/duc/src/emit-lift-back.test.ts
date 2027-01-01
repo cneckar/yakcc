@@ -197,6 +197,51 @@ describe("a try statement written with the returns it was lifted from (#2348)", 
     expect(() => liftBack(fixed, [s])).not.toThrow();
   });
 
+  const parse = [
+    "function parse(ver, f, throwErrors) {",
+    "  try {",
+    "    return f(ver);",
+    "  } catch (err) {",
+    "    if (!throwErrors) {",
+    "      return null;",
+    "    } else {",
+    "      throw err;",
+    "    }",
+    "  }",
+    "}",
+  ].join("\n");
+  const parseTuple = [
+    "function parse(ver, f, throwErrors) {",
+    "  let $v1$;",
+    "  try {",
+    "    $v1$ = [1, f(ver)];",
+    "  } catch (err) {",
+    "    if (!throwErrors) {",
+    "      $v1$ = [1, null];",
+    "    } else {",
+    "      throw err;",
+    "    }",
+    "  }",
+    "  const $v1 = $v1$;",
+    "  let $v2$ = undefined;",
+    "  if ($v1[0] === 1) {",
+    "    $v2$ = $v1[1];",
+    "  }",
+    "  return $v2$;",
+    "}",
+  ].join("\n");
+
+  it("writes a block whose last `if` writes the result in its arms back as returns (semver-ts's parse, #1667)", () => {
+    expect(tryReturnsWritten(parseTuple)).toBe(parse);
+  });
+
+  it("is taken where the stored graph says so: the returns lift back (semver-ts's parse, #1667)", () => {
+    const s = stored("parse", parse);
+    const fixed = tryReturns(parseTuple, [s]);
+    expect(fixed).toBe(parse);
+    expect(() => liftBack(fixed, [s])).not.toThrow();
+  });
+
   it("leaves a statement in any other form as it is", () => {
     const text =
       "function g(f) {\n  let r$;\n  try {\n    r$ = [2];\n  } catch {\n    r$ = [1, 0];\n  }\n  return r$;\n}";

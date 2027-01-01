@@ -177,7 +177,9 @@ function readableCode(
   if (bound.length === 0) return readableChecked(text, path, stored, strict, withTypes, report);
   const free = stored.filter((s) => s.bound !== true);
   const baseReport: StrictReport = {};
-  const base = readableChecked(text, path, free, strict, withTypes, baseReport);
+  // A try is written with its returns where that lifts back to any stored function, bound ones
+  // included (tryReturns): semver-ts's `parse`, bound, lifts back only from its returns (#1667).
+  const base = readableChecked(text, path, free, strict, withTypes, baseReport, stored);
   const said = (from: StrictReport): void => {
     if (report === undefined) return;
     if (from.fallback !== undefined) report.fallback = from.fallback;
@@ -225,8 +227,9 @@ function readableChecked(
   strict: boolean,
   withTypes: (text: string) => string,
   report?: StrictReport,
+  tryStored: StoredFunction[] = stored,
 ): string {
-  const raw = tryReturns(text, stored);
+  const raw = tryReturns(text, tryStored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
   const readable = (joins: boolean): string =>
@@ -235,7 +238,7 @@ function readableChecked(
         constAtLoad(
           keepStatements(
             undoDrift(
-              tryReturns(inlineSingleUse(superAsThis(text), { joins, stored }), stored),
+              tryReturns(inlineSingleUse(superAsThis(text), { joins, stored }), tryStored),
               raw,
               stored,
             ).text,

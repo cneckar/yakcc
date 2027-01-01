@@ -40,6 +40,18 @@ describe("readableText (#2348)", () => {
       readableText(raw, "f.ts", [{ name: "f", graph }], false),
     );
   });
+
+  it("writes a definition its module binds with the returns its try was lifted from (semver-ts's parse, #1667)", () => {
+    const parse =
+      "function parse(ver, throwErrors) { try { return parseThrow(ver); } catch (err) { if (!throwErrors) { return null; } throw err; } }";
+    const g = liftAtom(parse);
+    const emitted = emitTypeScript(g, undefined, { name: "parse", tryStatements: true });
+    expect(emitted).not.toContain("return parseThrow(");
+    const text = readableText(emitted, "f.ts", [{ name: "parse", graph: g, bound: true }], false);
+    expect(text).toContain("return parseThrow(");
+    expect(text).not.toMatch(/\[1, /);
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(g));
+  });
 });
 
 describe("readableText with strict, a join the checker cannot type (#2348, item 1)", () => {
