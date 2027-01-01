@@ -1,0 +1,27 @@
+// Small: 64-bit FNV-1a over a string's code units is a loop of a few lines with BigInt (or two lanes) plus splitting the result into two 32-bit halves.
+{
+  id: "fnv1a-64-utf16-lanes",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "fnv1a-64/dist/index.mjs#fnv1a64", name: "fnv1a64" },
+  spec: "Write `export function solve(str: string): { high: number; low: number }` that computes the 64-bit FNV-1a hash of `str` and returns it split into two unsigned 32-bit integers: `high` is the most-significant 32 bits and `low` the least-significant 32 bits.\n\nThe hash runs over the string's UTF-16 code units (as `charCodeAt` gives them), not over UTF-8 bytes: each code unit (0 to 65535) is one step, XORed whole into the hash in place of an octet. A character outside the Basic Multilingual Plane is two code units, so two steps. For ASCII text this is exactly standard FNV-1a-64. The empty string gives the offset basis.\n\nExamples:\n- `solve(\"\")` returns `{ high: 3421674724, low: 2216829733 }`\n- `solve(\"a\")` returns `{ high: 2942557260, low: 2248273036 }`\n- `solve(\"hello world\")` returns `{ high: 2006607335, low: 37540583 }`\n- `solve(\"日本語\")` returns `{ high: 3378817479, low: 2388383278 }`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.fnv1a64 as any)(...a); }",
+  cases: [
+    { args: [""], returns: { high: 3421674724, low: 2216829733 } },
+    { args: ["a"], returns: { high: 2942557260, low: 2248273036 } },
+    { args: ["hello world"], returns: { high: 2006607335, low: 37540583 } },
+    { args: ["日本語"], returns: { high: 3378817479, low: 2388383278 } },
+    { args: ["é"], returns: { high: 2942592076, low: 2248332196 } },
+    { args: ["foobar"], returns: { high: 2241085809, low: 4147734504 } },
+    { args: ["Hello World"], returns: { high: 1029234407, low: 760089639 } },
+    { args: ["\u0000"], returns: { high: 2942549324, low: 2248259551 } },
+    { args: ["😀"], returns: { high: 3856947722, low: 605784280 } },
+    { args: ["ab"], returns: { high: 144458759, low: 3041237098 } },
+    { args: ["ba"], returns: { high: 145109767, low: 3041775628 } },
+    { args: ["The quick brown fox jumps over the lazy dog"], returns: { high: 4093229045, low: 3890508048 } },
+    { args: ["\uffff"], returns: { high: 2954719820, low: 2268939886 } },
+    { args: ["a\u0000b"], returns: { high: 3855784217, low: 69625522 } },
+  ],
+}

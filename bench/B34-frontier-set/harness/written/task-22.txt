@@ -1,0 +1,28 @@
+// small: with CRC-32 known, the job is a table-driven checksum loop over bytes plus optional zero-padded hex formatting, well under 15 lines.
+{
+  id: "crc32-checksum-bytes-or-latin1",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@allex/crc32/lib/crc32.js#crc32", name: "crc32" },
+  spec: "Write `export function solve(data: string | Uint8Array, encoding?: \"hex\"): number | string` that computes the standard CRC-32 checksum (the IEEE 802.3 / zlib / PNG CRC-32, whose check value for \"123456789\" is 0xCBF43926) of `data`.\n\nYour own choices beside the standard:\n- A `Uint8Array` is checksummed byte by byte. A string is checksummed as if each character's code (`charCodeAt`) were one byte, i.e. as Latin-1; inputs contain only character codes 0 to 255.\n- Without `encoding`, return the checksum as an unsigned 32-bit integer (0 to 4294967295). With `encoding` set to `\"hex\"`, return it as exactly 8 lowercase hexadecimal digits, zero-padded on the left.\n- Empty input gives 0 (or `\"00000000\"`).\n\nExamples:\n- `solve(\"123456789\")` returns `3421780262`\n- `solve(new Uint8Array([1, 2, 3, 4, 5]), \"hex\")` returns `\"470b99f4\"`\n- `solve(\"café\", \"hex\")` returns `\"abb3b01b\"`\n- `solve(\"k25\", \"hex\")` returns `\"00006d81\"`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.crc32 as any)(...a); }",
+  cases: [
+    { args: ["123456789"], returns: 3421780262 },
+    { args: [{ "$bytes": [1, 2, 3, 4, 5] }, "hex"], returns: "470b99f4" },
+    { args: ["caf\u00e9", "hex"], returns: "abb3b01b" },
+    { args: ["k25", "hex"], returns: "00006d81" },
+    { args: ["allex"], returns: 337229299 },
+    { args: ["allex", "hex"], returns: "1419b5f3" },
+    { args: [""], returns: 0 },
+    { args: ["", "hex"], returns: "00000000" },
+    { args: [{ "$bytes": [] }], returns: 0 },
+    { args: ["The quick brown fox jumps over the lazy dog"], returns: 1095738169 },
+    { args: [{ "$bytes": [0] }], returns: 3523407757 },
+    { args: [{ "$bytes": [255, 255, 255, 255] }], returns: 4294967295 },
+    { args: [{ "$bytes": [99, 97, 102, 233] }], returns: 2880679963 },
+    { args: ["a"], returns: 3904355907 },
+    { args: ["k25"], returns: 28033 },
+  ],
+}

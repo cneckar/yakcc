@@ -338,7 +338,7 @@ export interface ProvenanceTestEntry {
  * Used by `yakcc bootstrap --verify` (WI-V2-BOOTSTRAP-03) for byte-identity
  * gating: the caller serialises a `readonly BootstrapManifestEntry[]` (sorted
  * ascending by blockMerkleRoot) to JSON, commits the result as
- * `bootstrap/expected-roots.json`, and re-derives it on every CI run.
+ * `bootstrap/expected-roots.json`; the nightly re-derives it, twice, and compares.
  *
  * @decision DEC-V2-BOOTSTRAP-MANIFEST-001
  * @title BootstrapManifestEntry excludes non-deterministic columns

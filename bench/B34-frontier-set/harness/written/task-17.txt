@@ -1,0 +1,27 @@
+// small: UTF-8 encode, then base64url per RFC 4648 with padding stripped, is a handful of lines with built-ins.
+{
+  id: "utf8-text-to-unpadded-base64url",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@lp-labs/base64url-text-codec/dist/cjs/index.js#encodeBase64Url", name: "encodeBase64Url" },
+  spec: "Write `export function solve(text: string): string` that encodes the text as UTF-8 and returns those bytes in base64url (RFC 4648, section 5) without `=` padding.\n\nThe function's own choices: a lone (unpaired) surrogate is encoded as U+FFFD, as `TextEncoder` does; the empty string gives `\"\"`; if the argument is not a string, throw a `TypeError`.\n\nExamples:\n- `solve(\"Hello, 世界\")` returns `\"SGVsbG8sIOS4lueVjA\"`\n- `solve(\"??>\")` returns `\"Pz8-\"`\n- `solve(\"\\uD800\")` returns `\"77-9\"`\n- `solve(123)` throws a `TypeError`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.encodeBase64Url as any)(...a); }",
+  cases: [
+    { args: ["Hello, 世界"], returns: "SGVsbG8sIOS4lueVjA" },
+    { args: ["??>"], returns: "Pz8-" },
+    { args: ["\uD800"], returns: "77-9" },
+    { args: [123], throws: true },
+    { args: [""], returns: "" },
+    { args: ["f"], returns: "Zg" },
+    { args: ["fo"], returns: "Zm8" },
+    { args: ["foo"], returns: "Zm9v" },
+    { args: ["???"], returns: "Pz8_" },
+    { args: ["😀"], returns: "8J-YgA" },
+    { args: ["a\uDC00b"], returns: "Ye-_vWI" },
+    { args: ["café au lait"], returns: "Y2Fmw6kgYXUgbGFpdA" },
+    { args: ["\u0000"], returns: "AA" },
+    { args: [null], throws: true },
+  ],
+}

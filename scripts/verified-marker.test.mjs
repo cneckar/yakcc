@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-// `bootstrap --verify`'s marker says the sources were verified, so it is written only when verify
-// passed (the steward, #1667 2026-12-23 03:40). The verify step is advisory (continue-on-error,
-// DEC-VERIFY-CI-ADVISORY-001), so its job is green either way; before this, the marker was written
-// after every run, cached by the sources' hash, and the next run skipped verify as "verified"
-// although it had failed on every run since at least 12-05.
-//
-// The nightly keeps no marker at all: it shaves main twice from nothing and compares (ruling b).
+// The nightly keeps no verified-marker and no cache: it shaves main twice from nothing and
+// compares (ruling b, #1667 12-23). `bootstrap.yml`, which kept a marker cached by the sources'
+// hash and ran verify advisory, read green while verify failed: from 12-05 to 12-23, and again on
+// 01-01 (run 53090232401). It was removed (DEC-VERIFY-CI-GATE-001, revised 2027-01-01), and its
+// test here with it.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,14 +18,6 @@ const step = (text, name) => {
   const next = text.indexOf("\n      - ", at + 1);
   return text.slice(at, next === -1 ? undefined : next);
 };
-
-test("bootstrap.yml writes the verified-marker only when verify passed", () => {
-  const text = workflow("bootstrap.yml");
-  assert.match(step(text, "Verify content-addressed manifest"), /\n\s+id: verify\n/);
-  assert.match(step(text, "Write verified-marker"), /steps\.verify\.outcome == 'success'/);
-  // The markers cached before this change were written after failures: never restored.
-  assert.match(text, /key: bootstrap-verified-v2-/);
-});
 
 test("the nightly shaves main twice with no cache and compares the two", () => {
   const whole = workflow("nightly.yml");

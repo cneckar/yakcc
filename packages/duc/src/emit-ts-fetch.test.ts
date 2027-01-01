@@ -53,6 +53,14 @@ describe("readableFetchText and emitterFetchText (#1667 12-26 17:45)", () => {
     expect(graphIdentity(liftAtom(out))).toBe(graphIdentity(st[0]?.graph as never));
   });
 
+  it("a definition its module binds is checked as its module's statement, not alone (#1667 01-01 03:51)", () => {
+    // storedFunctions lists it `bound` for readableText, which checks it alone only where that
+    // agrees; the floor leaves it to statementsLiftBack, so a reading of it out of context refuses nothing.
+    const elsewhere = liftAtom("function f(r: { a: number }): number { return r.a - 1; }");
+    const withBound = [...stored, { name: "f", graph: elsewhere, bound: true as const }];
+    expect(emitterFetchText(text, withBound)).toBe(text);
+  });
+
   it("a text that is not the stored graph is refused, not written", () => {
     const other = text.replace("+ 1", "+ 2");
     expect(() => emitterFetchText(other, stored)).toThrow();

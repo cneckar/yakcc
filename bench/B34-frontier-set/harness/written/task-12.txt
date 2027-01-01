@@ -1,0 +1,26 @@
+// small: UTF-8 encoding plus a standard Base64 encoder with two alphabet/padding switches is well under 15 lines.
+({
+  id: "base64-encode-bytes-or-text",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "b64web/lib/b64web.js#encode", name: "encode" },
+  spec: "Write `export function solve(data: string | Uint8Array, opts?: { urlsafe?: boolean; nopadding?: boolean }): string` that encodes `data` as Base64 (RFC 4648, section 4), with `=` padding by default. A string is first converted to its UTF-8 bytes. With `urlsafe: true`, use the URL- and filename-safe alphabet (RFC 4648, section 5) instead; padding is still kept. With `nopadding: true`, leave out all `=` padding. Either option may be combined with the other, and a missing `opts` or a missing/false option means the default. Empty input gives `\"\"`.\n\nExamples:\n- `solve(\"héllo ✓\")` returns `\"aMOpbGxvIOKckw==\"`\n- `solve(new Uint8Array([248, 255, 255, 255]), { urlsafe: true })` returns `\"-P___w==\"`\n- `solve(\"foob\", { nopadding: true })` returns `\"Zm9vYg\"`\n- `solve(new Uint8Array([251, 255, 191]), { urlsafe: true, nopadding: true })` returns `\"-_-_\"`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.encode as any)(...a); }",
+  cases: [
+    { args: ["héllo ✓"], returns: "aMOpbGxvIOKckw==" },
+    { args: [{ "$bytes": [248, 255, 255, 255] }, { urlsafe: true }], returns: "-P___w==" },
+    { args: ["foob", { nopadding: true }], returns: "Zm9vYg" },
+    { args: [{ "$bytes": [251, 255, 191] }, { urlsafe: true, nopadding: true }], returns: "-_-_" },
+    { args: [""], returns: "" },
+    { args: [{ "$bytes": [] }], returns: "" },
+    { args: ["foobar"], returns: "Zm9vYmFy" },
+    { args: [{ "$bytes": [0, 1, 2, 3, 4] }], returns: "AAECAwQ=" },
+    { args: [{ "$bytes": [251, 239, 190] }, {}], returns: "++++" },
+    { args: ["\u{1F601} \u{1F4A3}!", { urlsafe: true, nopadding: true }], returns: "8J-YgSDwn5KjIQ" },
+    { args: [{ "$bytes": [255, 254] }, { urlsafe: false, nopadding: false }], returns: "//4=" },
+    { args: ["fo", { nopadding: true }], returns: "Zm8" },
+    { args: [{ "$bytes": [63, 255, 254, 62] }], returns: "P//+Pg==" },
+  ],
+})

@@ -1,0 +1,27 @@
+{
+  "rows": "results/screen.plain.jsonl",
+  "passes": {
+    "ipv4-to-mapped-ipv6-bytes": 15,
+    "per-character-digit-spans": 15,
+    "duration-text-to-milliseconds": 15,
+    "fnv1a-64-utf16-lanes": 15,
+    "base64-to-base64url-text": 15,
+    "expand-cron-field": 15,
+    "finish-streaming-xxh64-state": 15,
+    "check-time-based-uuid-string": 15,
+    "normalize-semver-string": 15,
+    "base64-encode-bytes-or-text": 15,
+    "json-keys-missing-from-other": 15,
+    "email-dedup-key": 15,
+    "parse-byte-size-string": 15,
+    "byte-size-convert-both-ways": 15,
+    "utf8-text-to-unpadded-base64url": 15,
+    "check-uuid-string-by-version": 15,
+    "duration-object-to-milliseconds": 15,
+    "semver-string-validity-check": 15,
+    "uuid-v6-to-v1-string": 15,
+    "parse-crontab-schedule": 15
+  },
+  "hard": [],
+  "frontier": []
+}

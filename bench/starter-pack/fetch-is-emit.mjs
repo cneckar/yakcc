@@ -16,16 +16,23 @@
 // Those two are counted, not compared, and on the pinned pack both counts are expected to be 0:
 // the budget here is an hour (YAKCC_READABLE_BUDGET_MS), so every root's readable text is made.
 //
-// Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
-//   --project  a project `yakcc init` seeded with the pinned pack
-//   --cli      the CLI to run (default: this checkout's packages/cli/dist/bin.js)
-//   --jobs     emits run at once (default: min(4, available parallelism))
+// Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4] [--floor-only]
+//   --project     a project `yakcc init` seeded with the pinned pack
+//   --cli         the CLI to run (default: this checkout's packages/cli/dist/bin.js)
+//   --jobs        emits run at once (default: min(4, available parallelism))
+//   --floor-only  check every root's floor and stop: no emits, no fetches. pr-ci's `starter-pack-floor`
+//                 runs this on a pull request that changes the emitter, the lift or the readable
+//                 passes (the steward, #1667 01-01 03:58: cneckar/yakcc#2912 took 17 roots' floor
+//                 and only the nightly saw it).
 // Every root must also have its floor (the steward, #1667 12-27 06:45): the fetch's rung 3, the
 // emitter's own text checked to lift back (emitterFetchText), so a fetch on the pack is never
 // `ready: false` whatever its budget. It is checked in this process, against the project's
 // registry, with this checkout's packages, as the fetch's emittedRoot makes it.
 // The one strict check (strict-fallback.mjs, the steward, #1667 12-28 19:45): a root whose strict
 // text is a fallback is counted, and the roots that fall back must be the ones recorded there.
+// A machine-shaped text's fetch carries one header line above it (criterion 6b, the steward, #1667 14:26
+// UTC 12-31; #2897): the fetch must write exactly emit's text under exactly that line when `textShape` calls
+// emit's own text machine-shaped, and emit's text alone when it does not.
 // Exits 1 when any root differs, either count is not 0, any root lacks its floor, or the strict
 // fallbacks are not the recorded ones.
 
@@ -44,6 +51,7 @@ const { values } = parseArgs({
     project: { type: "string" },
     cli: { type: "string", default: join(REPO, "packages", "cli", "dist", "bin.js") },
     jobs: { type: "string" },
+    "floor-only": { type: "boolean", default: false },
   },
 });
 if (values.project === undefined) {
@@ -123,6 +131,17 @@ const floors = await (async () => {
   return out;
 })();
 
+if (values["floor-only"]) {
+  const missing = roots.flatMap((r, i) =>
+    floors[i] === null ? [] : [`  no floor: ${r.root}: ${floors[i]}`],
+  );
+  console.log(
+    `fetch-is-emit --floor-only: ${roots.length - missing.length} of ${roots.length} roots have their floor (the emitter's text lifts back; expected all)`,
+  );
+  for (const m of missing) console.log(m);
+  process.exit(missing.length === 0 ? 0 : 1);
+}
+
 // Emits, `jobs` at a time.
 const emitted = new Array(roots.length);
 let next = 0;
@@ -176,6 +195,15 @@ await request("initialize", {
 });
 server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`);
 
+// The header a fetch writes above a text (#2897): one line for a machine-shaped text, else nothing.
+const { machineShapedLine, textShape } = await import(
+  pathToFileURL(join(REPO, "packages", "mcp-registry", "dist", "tools", "text-shape.js")).href
+);
+const header = (text, name) => {
+  const line = machineShapedLine(textShape(text, name));
+  return line !== undefined ? `// ${line}\n` : "";
+};
+
 const rows = [];
 for (const [i, r] of roots.entries()) {
   const into = `fetch-is-emit/fetch-${i}.ts`;
@@ -194,7 +222,8 @@ for (const [i, r] of roots.entries()) {
     e.text !== undefined
       ? answer.error === undefined &&
         answer.ready !== false &&
-        (answer.written !== "readable" || fetched === e.text)
+        (answer.written !== "readable" ||
+          fetched === `${header(e.text, r.root.slice(r.root.lastIndexOf("#") + 1))}${e.text}`)
       : e.strict
         ? answer.written === "types-unchecked"
         : e.refused && answer.error === "refused";
@@ -205,7 +234,13 @@ for (const [i, r] of roots.entries()) {
     ...(answer.written !== undefined ? { written: answer.written } : {}),
     ...(e.fallback !== undefined ? { strictFallback: e.fallback } : {}),
     ...(e.text !== undefined
-      ? { emitLines: e.text.split("\n").length, fetchLines: fetched.split("\n").length }
+      ? {
+          emitLines: e.text.split("\n").length,
+          fetchLines: fetched.split("\n").length,
+          ...(header(e.text, r.root.slice(r.root.lastIndexOf("#") + 1))
+            ? { machineShaped: true }
+            : {}),
+        }
       : { emit: e.refused ? "refused" : `failed: ${e.said}` }),
     ...(answer.error !== undefined ? { fetch: `${answer.error}: ${answer.message}` } : {}),
     // Not ready is not written: a difference, never a pass (the fetch's ladder, rung 3).

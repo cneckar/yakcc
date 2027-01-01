@@ -139,7 +139,15 @@ describe("markersOmitted: the shave's statement marker leaves the text (the stew
     const out = markersOmitted(raw, raw);
     expect(out).not.toMatch(/void 0;/);
     expect(out).toContain("const hex = (num: any) => {");
-    expect(markersRestored(out, new Set(["hex", "toHex"]))).toBe(raw);
+    expect(
+      markersRestored(
+        out,
+        new Map([
+          ["before:hex", 1],
+          ["before:toHex", 1],
+        ]),
+      ),
+    ).toBe(raw);
   });
 
   it("keeps a marker the emitter's text does not have before that binding", () => {
@@ -163,9 +171,53 @@ describe("markersOmitted: the shave's statement marker leaves the text (the stew
     expect(out).not.toContain("void 0;\nconst hex =");
   });
 
-  it("leaves `void 0;` that is not followed by a function-bound const", () => {
+  it("omits a marker left after a root written where its statement was, and the undo puts it back (#1667, cidr-regex's v4)", () => {
+    // The root `v4` is its function with no marker before it; its statement's marker follows it,
+    // then `v6`'s own marker.
+    const root = [
+      "function regexFor(f: number, o: object) {",
+      "  return new RegExp(String(f), String(o));",
+      "}",
+      "const v4 = (opts = {}): RegExp => {",
+      "  return regexFor(0, opts);",
+      "};",
+      "void 0;",
+      "void 0;",
+      "const v6 = (opts = {}) => {",
+      "  return regexFor(1, opts);",
+      "};",
+      "export { v4 };",
+      "",
+    ].join("\n");
+    const out = markersOmitted(root, root);
+    expect(out).not.toMatch(/void 0;/);
+    expect(out).toContain("};\nconst v6 = (opts = {}) => {");
+    expect(markersRestored(out, new Map([["before:v6", 2]]))).toBe(root);
+    // At the end of the file (typescript-slugify's `slugify`).
+    const last = "const slugify = (s: string): string => {\n  return s.trim();\n};\nvoid 0;\n";
+    expect(markersOmitted(last, last)).toBe(
+      "const slugify = (s: string): string => {\n  return s.trim();\n};\n",
+    );
+  });
+
+  it("keeps a marker after a binding where the emitter's text has it before, or has none", () => {
+    const after = "const f = () => 1;\nvoid 0;\n";
+    expect(markersOmitted(after, "void 0;\nconst f = () => 1;\n")).toBe(after);
+    expect(markersOmitted(after, "const f = () => 1;\n")).toBe(after);
+  });
+
+  it("omits a marker before any binding the emitter's text marks (#1667, react-native-uuid's REGEX)", () => {
     const other = "void 0;\nconst n = 1;\nvoid 0;\nconst f = () => n;\n";
-    expect(markersOmitted(other, other)).toBe("void 0;\nconst n = 1;\nconst f = () => n;\n");
+    expect(markersOmitted(other, other)).toBe("const n = 1;\nconst f = () => n;\n");
+    // The emitter's `let REGEX; { … }`, written `const REGEX = …`.
+    const raw = "const w = () => 1;\nvoid 0;\nlet R;\n{\n  R = /a/;\n}\n";
+    const text = "const w = () => 1;\nvoid 0;\nconst R = /a/;\n";
+    expect(markersOmitted(text, raw)).toBe("const w = () => 1;\nconst R = /a/;\n");
+  });
+
+  it("leaves `void 0;` that marks no binding", () => {
+    const other = "void 0;\nf();\n";
+    expect(markersOmitted(other, other)).toBe(other);
   });
 });
 
@@ -447,5 +499,53 @@ describe("declarationsIndented (#2348, lane:c's edge 8 of 12-29)", () => {
     expect(declarationsIndented(template)).toBe(
       "type T = `a\n        b`;\ninterface O {\n  a: T;\n}",
     );
+  });
+});
+
+describe("readableText in a constructor (#2348: route-pattern's MatcherResourceError)", () => {
+  const source = `function f(details: { limit: string; actual: number; maximum: number }) {
+  class E extends Error {
+    details: unknown;
+    constructor(d: { limit: string; actual: number; maximum: number }) {
+      super(\`\${d.limit} exceeded: \${d.actual} > \${d.maximum}\`);
+      this.name = "E";
+      this.details = d;
+    }
+  }
+  return new E(details);
+}`;
+  const graph = liftAtom(source);
+  const raw = emitTypeScript(graph);
+
+  it("writes the reads before super(..) into it, and `this` for super(..)'s value", () => {
+    // The emitter's text holds each read, and `this` as super(..)'s value, in a name.
+    expect(raw).toMatch(/const \$n\d+_v\d+ = super\(/);
+    const text = readableText(raw, "f.ts", [{ name: "f", graph }], false);
+    // (The parameter keeps the emitter's name: no source names are given here.)
+    expect(text).not.toMatch(/const \$n\d+_v\d+|let \$n\d+_v\d+/);
+    expect(text).toMatch(
+      /super\(`\$\{(\$n\d+_v\d+)\.limit\} exceeded: \$\{\1\.actual\} > \$\{\1\.maximum\}`\);/,
+    );
+    expect(text).toContain('this.name = "E";');
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(graph));
+  });
+
+  it("keeps the name where `this` would not be the constructor's", () => {
+    const inner = `function f(d: { n: string }) {
+  class E extends Error {
+    g: () => unknown;
+    constructor(e: { n: string }) {
+      super(e.n);
+      const self = this;
+      this.g = function () { return self; };
+    }
+  }
+  return new E(d).g();
+}`;
+    const g = liftAtom(inner);
+    const text = readableText(emitTypeScript(g), "f.ts", [{ name: "f", graph: g }], false);
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(g));
+    // The function's `this` is not the constructor's: the value it reads is never written `this`.
+    expect(text).not.toMatch(/function \(\) \{\s*return this;/);
   });
 });
