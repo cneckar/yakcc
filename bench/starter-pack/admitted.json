@@ -39,7 +39,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "1c7ad04ec4b7e59cc5fa6580132885f7485cbe571c16187076430580665a80d3",
+        "sha256": "68ab33cf9872f6e40a0e8dd52c4c47f33d909706c4b4a876df19ed2e320cc671",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey",
@@ -1780,7 +1780,7 @@
       "licence": "MIT",
       "integrity": "sha512-DgMu63g91qfquJ970apWGSJ94+Y/Ez+t+pvz9rU4uwo+p8thDKEYoFFzhcZ8ONp4wDNdfR1chyeVWpaFzf5H1Q==",
       "lock": {
-        "sha256": "f0cc5c93428b241e9317cf97043f63706591a4d12475f21adad2e28bc4d02f07",
+        "sha256": "9ce316c78623b04807e76fe0aa604198e933d11a9e8a82ecde2884bed825aabe",
         "roots": [
           {
             "root": "magic-bytes.js/dist/index.js#filetypename",
@@ -4530,7 +4530,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "3506436297a755f29d8a7c44562ebc3bf2706f4dceab60f7df1c911c73220599",
+        "sha256": "904a7b718429650c7a3bfc8b1a03545ead41da8726bc1f0296c2e294c822415f",
         "roots": [
           {
             "root": "pure-xxhash/src/input.ts#encodeToScratch",
@@ -4740,7 +4740,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "82fb783d327f0ca60e1697cc474b6019bad3bf7f33fb1dc5248896e180806535",
+        "sha256": "0061a9179939182550cefc924489b0a4f8fe1396d801ff79a452a761b79606d4",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64",
@@ -4775,7 +4775,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "ca9c6bc79ab8ea6630f677c1d572e4dcf78cc94f152a5b67430997e7b90a8a5a",
+        "sha256": "6c1798d85e25946eb7f649da342c0d12394fa88c9e619a3c36a1c893a7e3693c",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh64.ts#xxh64Pair",
@@ -4912,7 +4912,7 @@
       "licence": "MIT",
       "integrity": "sha512-HKMDY+rkIQsxFsJvwFf/w8uPKjf5w+ZiPC7UUcYv+a4ARge3VSQSUXuJ/6sXaTXkRIpGMcmDHZrZMVQdb0JbPw==",
       "lock": {
-        "sha256": "cc003e97d3a18b2642e2fb5459d3875e8d7665af2807876e16ad490b95d11ee7",
+        "sha256": "47e8f859653c0599c52f3157d75aba0a49fa4a8e3a42de48c70572dcb7e94760",
         "roots": [
           {
             "root": "pure-xxhash/src/xxh32.ts#xxh32",
@@ -6581,7 +6581,7 @@
       "licence": "MIT",
       "integrity": "sha512-SPGwWtSOzTPIerrgBSe2+PuyeCwLk2r+FxvDNhON0xI2RVV5lfyypPyLlOGyUKImmKZjeU4gXNJpfXQ+RFxWyA==",
       "lock": {
-        "sha256": "d8dfbcc44c4fecdbf3fbd80215b892d457fe9f5d9ccdfa15f1b559ca6defe7e1",
+        "sha256": "432a2d5f6c3c92dc5229d87859a2ce59c60fe508349319fb5429cc76c41d5c05",
         "roots": [
           {
             "root": "@remix-run/route-pattern/src/lib/match/program.ts#canonicalizeSimpleSegmentText",
@@ -6917,7 +6917,7 @@
       "licence": "MIT",
       "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
       "lock": {
-        "sha256": "09aed2b76c03ad253e654e7a4d435494c82bbec5ce98e911195180e3db390b36",
+        "sha256": "d74e54508e3aa6b6dd993dcc9e6d68fb0017c856d2ba863376d17c369117ab9a",
         "roots": [
           {
             "root": "@qixian.cs/path-to-regexp/dist/index.js#parse",
@@ -6981,7 +6981,7 @@
       "licence": "MIT",
       "integrity": "sha512-2jIiLiVZB1jnY7IIRQKtoV8Gnr7XIhk4mC88ONGunZE3hYt5IHUG4BE/6+JiTBjjEWQLBeWnZB8hGpppkufiVw==",
       "lock": {
-        "sha256": "b020d98b0b35297cac781f0367ac3c6e5a19f23ca00ce13a73aa1d2d0801dbe1",
+        "sha256": "1fc984bd203dba11082084a679e585ac5e22b98b0a0f121dbc526644eab803df",
         "roots": [
           {
             "root": "@qixian.cs/path-to-regexp/dist/index.js#pathToRegexp",
