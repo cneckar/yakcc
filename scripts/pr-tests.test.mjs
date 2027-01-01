@@ -374,6 +374,42 @@ test("a change to duc's lifter or emitters selects the CLI emit tests that shave
   }
 });
 
+test("any change to duc's sources selects every test of the shave, and a duc test or fixture does not (#1667 01-01 02:02)", () => {
+  const files = {
+    // Imports no duc file: it reaches the lift through the shave's own sources (#2904).
+    "packages/shave/src/names/literal-operators.test.ts":
+      'import { moduleImplementations } from "./module-implementations.js";',
+    "packages/shave/src/index.test.ts": 'import { shave } from "./index.js";',
+  };
+  const opts = {
+    testsOf: (pkg) => Object.keys(files).filter((f) => f.startsWith(`${pkg}/`)),
+    exists: (f) => f in files,
+    readFile: (f) => files[f],
+  };
+  const all = Object.keys(files).sort();
+  for (const f of [
+    "packages/duc/src/lift.ts",
+    "packages/duc/src/const-assign.ts",
+    "packages/duc/src/atoms/v8-bigint-0.ts",
+    "packages/duc/src/readable/names.ts",
+  ]) {
+    const { selected } = selectTests(new Set([f]), opts);
+    assert.deepEqual([...(selected.get("packages/shave") ?? [])].sort(), all, f);
+  }
+  for (const f of [
+    "packages/duc/src/lift.test.ts",
+    "packages/duc/src/lift.props.test.ts",
+    "packages/duc/src/__fixtures__/runtime-library.ts",
+    "packages/duc/src/x/__fixtures__/a.ts",
+    "packages/duc/src/types.d.ts",
+    "packages/duc/README.md",
+    "packages/duc/scripts/test262-known.json",
+  ]) {
+    const { selected } = selectTests(new Set([f]), opts);
+    assert.equal(selected.get("packages/shave"), undefined, f);
+  }
+});
+
 test("a change to the pack's readable rows, their script or the admitted roots runs the readable mark's test (#1667 12-31 14:26)", () => {
   for (const f of [
     "bench/starter-pack/readable.json",
