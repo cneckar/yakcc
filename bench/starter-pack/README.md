@@ -3080,7 +3080,8 @@ text moves:
 - `$` locals 1,792 to 1,719 (−73), **met**; lines 17,829 to 17,688;
 - no column is worse on any root, surface unchanged, strict fallbacks 0;
 - 23 locks move and none is refused;
-- the admission check on the 12 packages of the 23 roots: see the pull request (running at push);
+- the admission check passes on the 12 packages of the 23 roots: 67 of 67 pinned roots admitted
+  again;
 - `csCzCheck` took 52.90, 59.50 and 51.91 s against main's 50.20, 49.91 and 48.82 s, 1.10 times
   (12-31; the change is the same).
 
