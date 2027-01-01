@@ -16,10 +16,14 @@
 // Those two are counted, not compared, and on the pinned pack both counts are expected to be 0:
 // the budget here is an hour (YAKCC_READABLE_BUDGET_MS), so every root's readable text is made.
 //
-// Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4]
-//   --project  a project `yakcc init` seeded with the pinned pack
-//   --cli      the CLI to run (default: this checkout's packages/cli/dist/bin.js)
-//   --jobs     emits run at once (default: min(4, available parallelism))
+// Usage: node bench/starter-pack/fetch-is-emit.mjs --project <dir> [--cli <bin.js>] [--jobs 4] [--floor-only]
+//   --project     a project `yakcc init` seeded with the pinned pack
+//   --cli         the CLI to run (default: this checkout's packages/cli/dist/bin.js)
+//   --jobs        emits run at once (default: min(4, available parallelism))
+//   --floor-only  check every root's floor and stop: no emits, no fetches. pr-ci's `starter-pack-floor`
+//                 runs this on a pull request that changes the emitter, the lift or the readable
+//                 passes (the steward, #1667 01-01 03:58: cneckar/yakcc#2912 took 17 roots' floor
+//                 and only the nightly saw it).
 // Every root must also have its floor (the steward, #1667 12-27 06:45): the fetch's rung 3, the
 // emitter's own text checked to lift back (emitterFetchText), so a fetch on the pack is never
 // `ready: false` whatever its budget. It is checked in this process, against the project's
@@ -44,6 +48,7 @@ const { values } = parseArgs({
     project: { type: "string" },
     cli: { type: "string", default: join(REPO, "packages", "cli", "dist", "bin.js") },
     jobs: { type: "string" },
+    "floor-only": { type: "boolean", default: false },
   },
 });
 if (values.project === undefined) {
@@ -122,6 +127,17 @@ const floors = await (async () => {
   }
   return out;
 })();
+
+if (values["floor-only"]) {
+  const missing = roots.flatMap((r, i) =>
+    floors[i] === null ? [] : [`  no floor: ${r.root}: ${floors[i]}`],
+  );
+  console.log(
+    `fetch-is-emit --floor-only: ${roots.length - missing.length} of ${roots.length} roots have their floor (the emitter's text lifts back; expected all)`,
+  );
+  for (const m of missing) console.log(m);
+  process.exit(missing.length === 0 ? 0 : 1);
+}
 
 // Emits, `jobs` at a time.
 const emitted = new Array(roots.length);

@@ -350,6 +350,60 @@ jobs:
       - name: Every shard checked its roots
         run: test "${{ needs.starter-pack-locks-shard.result }}" = success
 
+  # The floor of every pinned root (the steward, #1667 01-01 03:58): the fetch's last rung, the
+  # emitter's own text, must lift back to its stored graph. cneckar/yakcc#2912 took 17 roots' floor
+  # and only the nightly's fetch-is-emit saw it. This runs fetch-is-emit.mjs's floor block alone, on a
+  # project seeded with the pinned pack, when a pull request changes what the floor is made of: the
+  # emitter, the lift, the readable passes and the closure they read. The script itself and this file
+  # are left out of the filter, so a change to them is checked by the nightly, not by a red here on
+  # whatever main holds.
+  starter-pack-floor:
+    name: every pinned root has its floor (when the emitter, lift or readable passes change)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+
+      - name: Does this PR change what a root's floor is made of?
+        id: changes
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(packages/duc/src/(emit-ts|emit-closure|lift|readable|exports-bindings|typescript-helpers)[^/]*\.ts|packages/compile/src/(emit-root|member-slice)[^/]*\.ts)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No change to the emitter, the lift or the readable passes: nothing to check." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: pnpm/action-setup@v4
+
+      - if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .github/node-version
+          cache: pnpm
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - if: steps.changes.outputs.run == 'true'
+        run: pnpm -r build
+
+      - name: A project seeded with the pinned pack
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/floor"
+          cd "$RUNNER_TEMP/floor"
+          echo '{"mode":"local"}' > .yakccrc.json
+          node "$GITHUB_WORKSPACE/packages/cli/dist/bin.js" init --local --skip-hooks
+
+      - name: Every pinned root's emitter text lifts back
+        if: steps.changes.outputs.run == 'true'
+        run: node bench/starter-pack/fetch-is-emit.mjs --project "$RUNNER_TEMP/floor" --floor-only
+
   branch-hygiene:
     name: branch hygiene check
     runs-on: ubuntu-latest

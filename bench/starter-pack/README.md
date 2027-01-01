@@ -3188,6 +3188,16 @@ it runs in four shards side by side (`--check-locks --shard k/4`, every fourth p
 `admitted.json` and its roots), joined under the job's name; `@visulima/string` alone shaves in
 about 17 minutes.
 
+**Every root keeps its floor on a pull request too** (the steward, cneckar/yakcc#1667 01-01 03:58).
+The floor is the fetch's last rung: the emitter's own text, checked to lift back to its stored
+graph. cneckar/yakcc#2912 took 17 roots' floor, and only the nightly's `fetch-is-emit` saw it.
+`fetch-is-emit.mjs --floor-only` checks every pinned root's floor and stops (about 45 s on the
+252, on a project `yakcc init --local` seeded). Pull-request CI's `starter-pack-floor` job runs it
+when a pull request changes the emitter, the lift or the readable passes (`packages/duc/src/`
+`emit-ts*`, `emit-closure*`, `lift*`, `readable*`, `exports-bindings*`, `typescript-helpers*`) or
+the closure they read (`packages/compile/src/emit-root*`, `member-slice*`). A change to the script
+or the workflow is checked by the nightly.
+
 ```bash
 pnpm -r build && node bench/starter-pack/build-seed.mjs --check-locks
 ```
