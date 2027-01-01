@@ -32,8 +32,6 @@ const FILES: Record<string, string> = {
     // A prototype that is not fresh: the program's object.
     "export const shared = { a: 1 };",
     "export const SHARED = (() => { const C = function () {}; C.prototype = shared; return C; })();",
-    // A name read before its `const` throws.
-    "export const BEFORE = (() => { C.prototype = {}; const C = function () {}; return C; })();",
     // Arguments, parameters, and an async function are not the forms the rule reads.
     "export const ARGS = ((x) => { return; })(1);",
     "export const ASYNC = (async () => { return; })();",
@@ -41,6 +39,10 @@ const FILES: Record<string, string> = {
     "export const KEYED = Object.getPrototypeOf({ a: 1 });",
     "",
   ].join("\n"),
+  // A name read before its `const` throws, and the lift refuses the file (cneckar/yakcc#2904), so
+  // it is a file of its own.
+  "before.js":
+    "export const BEFORE = (() => { C.prototype = {}; const C = function () {}; return C; })();\n",
   // The file rebinds Object somewhere: no `Object.create` is the language's.
   "rebound.js": [
     "export const SHADOWED = (() => { const C = function () {}; C.prototype = Object.create(null); return C; })();",
@@ -82,9 +84,17 @@ describe("fresh-iife: an IIFE that makes a function with a fresh prototype runs 
       expect(effectOf("made.js", n), n).toBe("none");
   });
 
-  it("refuses a call, a write to a module name, a shared prototype, a read before the const, arguments, async, and a keyed literal", () => {
-    for (const n of ["CALLS", "WRITES", "SHARED", "BEFORE", "ARGS", "ASYNC", "KEYED"])
+  it("refuses a call, a write to a module name, a shared prototype, arguments, async, and a keyed literal", () => {
+    for (const n of ["CALLS", "WRITES", "SHARED", "ARGS", "ASYNC", "KEYED"])
       expect(effectOf("refused.js", n), n).toBe("some");
+  });
+
+  it("refuses the whole file where a name is read before its binding (the lift's dead-zone refusal, cneckar/yakcc#2904)", () => {
+    const files = moduleImplementations("pkg@1.0.0", sources, dir, { split: true }).map(
+      (x) => x.file,
+    );
+    expect(files).not.toContain("before.js");
+    expect(files).toContain("refused.js");
   });
 
   it("refuses an Object the file rebinds", () => {
