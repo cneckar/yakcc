@@ -334,6 +334,13 @@ async function mcpSession(entry, calls, cwd = project) {
   // background work then wrote into a project the gate was removing; #1667 12-26, the fetch's
   // ladder). The session ends as a client ends it: SIGTERM to every process of the server.
   const group = process.platform !== "win32";
+  // `.mcp.json` names the CLI by its version (`npx @yakcc/cli@<version>`), and npx takes it from
+  // the directory's `node_modules` when it is there. A step's own directory has none, so npx asked
+  // the registry: for a version not yet published (the release's own version bump,
+  // cneckar/yakcc#2924) the server never started. Every session runs the packed CLI the gate
+  // installed.
+  if (cwd !== project && !existsSync(join(cwd, "node_modules")))
+    symlinkSync(join(project, "node_modules"), join(cwd, "node_modules"), "junction");
   const child = spawn(entry.command, entry.args ?? [], {
     cwd,
     env: { ...ENV, ...(entry.env ?? {}), PATH: `${dirname(bin())}:${ENV.PATH}` },
