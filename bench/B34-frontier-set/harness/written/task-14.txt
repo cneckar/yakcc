@@ -1,0 +1,27 @@
+// small: trim, lowercase, split at the last "@", look the domain up in three short lists and apply one of four fixed local-part reductions, about a dozen lines.
+{
+  id: "email-dedup-key",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@magikmaker/email-validator/dist/canonical-CV9twNO3.cjs#canonicalEmailKey", name: "canonicalEmailKey" },
+  spec: "Write `export function solve(email: string): string` that returns a de-duplication key for an email address, so that variants of one mailbox give the same key.\n\nFirst trim surrounding whitespace and lowercase the whole string. If it has no `@`, return it as it is now. Otherwise split it at the last `@` into local part and domain, and choose by the domain (exact match, no subdomains):\n- Tuta (`tuta.com`, `tuta.io`, `tutanota.com`, `tutanota.de`, `tutamail.com`, `keemail.me`): return `local@domain` unchanged.\n- Gmail (`gmail.com`, `googlemail.com`): drop the plus tag (everything from the first `+` in the local part, which may leave it empty), then remove every `.` from the local part (other characters stay), and use `gmail.com` as the domain.\n- Proton (`proton.me`, `protonmail.com`, `protonmail.ch`, `pm.me`): drop the plus tag, then remove every `.`, `_` and `-` from the local part; the domain stays as it is.\n- Any other domain: drop the plus tag only; dots and the domain stay.\n\nReturn `local@domain`.\n\nExamples:\n- `solve(\"  Anna.Lund+promo@GoogleMail.com \")` returns `\"annalund@gmail.com\"`\n- `solve(\"j.doe-x_y+news@protonmail.ch\")` returns `\"jdoexy@protonmail.ch\"`\n- `solve(\"First.Last+tag@Tutanota.de\")` returns `\"first.last+tag@tutanota.de\"`\n- `solve(\"No.At.Sign+x \")` returns `\"no.at.sign+x\"`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.canonicalEmailKey as any)(...a); }",
+  cases: [
+    { args: ["  Anna.Lund+promo@GoogleMail.com "], returns: "annalund@gmail.com" },
+    { args: ["j.doe-x_y+news@protonmail.ch"], returns: "jdoexy@protonmail.ch" },
+    { args: ["First.Last+tag@Tutanota.de"], returns: "first.last+tag@tutanota.de" },
+    { args: ["No.At.Sign+x "], returns: "no.at.sign+x" },
+    { args: ["a.b+c+d@Example.ORG"], returns: "a.b@example.org" },
+    { args: ["Mr.Smith+work@hotmail.com"], returns: "mr.smith@hotmail.com" },
+    { args: ["x.y_z@pm.me"], returns: "xyz@pm.me" },
+    { args: ["\"odd@name\"+t@gmail.com"], returns: "\"odd@name\"@gmail.com" },
+    { args: ["+only@gmail.com"], returns: "@gmail.com" },
+    { args: ["ma.ry+1@keemail.me"], returns: "ma.ry+1@keemail.me" },
+    { args: ["a-b.c+x@gmail.com"], returns: "a-bc@gmail.com" },
+    { args: ["a_b.c-d+q@Proton.Me"], returns: "abcd@proton.me" },
+    { args: ["P.Q+r@tuta.io"], returns: "p.q+r@tuta.io" },
+    { args: ["plain@sub.gmail.com"], returns: "plain@sub.gmail.com" },
+  ],
+}

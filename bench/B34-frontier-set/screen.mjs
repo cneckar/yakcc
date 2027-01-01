@@ -47,13 +47,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(1);
   }
   const { tasks } = await import(pathToFileURL(join(here, "tasks.mjs")).href);
-  const { candidates } = await import(pathToFileURL(join(here, "candidates.mjs")).href);
-  const rootOf = (id) => id.replace(/^((?:@[^/]+\/)?[^@/]+)@[^/]+/, "$1");
-  const order = candidates.map((c) => {
-    const t = tasks.find((x) => rootOf(x.lib.id) === c.root);
-    if (!t) throw new Error(`no task for candidate ${c.root}`);
-    return t.id;
-  });
+  // Candidate order: each task carries its place (`candidate`); two candidates give no task (make-tasks).
+  const order = [...tasks].sort((x, y) => x.candidate - y.candidate).map((t) => t.id);
   const rows = readFileSync(rowsPath, "utf8")
     .split("\n")
     .filter((l) => l.trim())

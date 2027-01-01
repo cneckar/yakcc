@@ -2,7 +2,7 @@
 
 This set carries the site's first claim, "a cheap model with yakcc does what an expensive model does without it" (B32's protocol). Set 7 could not: plain Haiku passed every one of its fit tasks, so it had no task the small model fails alone. The steward ruled that item 1 gets its own set, drawn for what the small model cannot do alone (#2876, 00:26 UTC 01-01), and accepted this drawing rule at 01:26.
 
-**Status: candidates chosen, no task written, nothing run. Nothing runs until after the tag.**
+**Status: written and frozen (20 tasks, `tasks.mjs` sha256 `7915d5c966caf4205af0d575f6abc3713d709492cae28eda8e2af8640853ac27`, at main 0467a59a on pin starter-pack-2026-12-31-c78ddb0ab248); nothing run. Nothing runs until after the tag.**
 
 ## The draw
 
@@ -10,6 +10,28 @@ This set carries the site's first claim, "a cheap model with yakcc does what an 
 - **The shortlist** (`candidates.mjs`, `shortlist`): the pack's roots on this commit (`bench/starter-pack/readable.json`) that no task in sets 1 to 7 uses, and whose job follows a named standard, grammar or published format. It has 40 roots. lane:reuse read them from the roots' names, before any screening. That reading is the one judgement in the draw.
 - **The 24 candidates** (`candidates.mjs`, `candidates`): one root per package, the package's largest by emitted lines (ties by root). They come in the order of each root's sha256, so the "first eight hard" below is not an order anyone chose. Each carries `readable` as the pack records it.
 - **The writers.** One fresh subagent per candidate writes its task, as set 7's were written. Each is given the root's published package and `harness/drawing-rule.md`, which is set 7's rule page, fit tasks only, plus rule 7: brief specs.
+
+## The tasks
+
+One fresh subagent per candidate wrote its task, given only its root's published package and
+`harness/drawing-rule.md`; each brief and each answer is in `harness/written/` (the work folder written as
+`<work>`). `harness/make-tasks.mjs` builds `tasks.mjs` from them, and `harness/check-tasks.mjs` runs every case
+against the module as the product serves it, on a registry built from the pin's seed
+(`node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <seed> --out bench/B34-frontier-set/.cache`):
+20 tasks, every one passes, as served and called as `solve` itself.
+
+Four of the 24 candidates give no task, each fixed before any session runs and none replaced:
+
+| candidate | root | why |
+|---|---|---|
+| 1 | @js-fns/xxhash `xxh64` | an `equivalent` of a set 5 task (B30); the draw excludes any root an earlier set uses, and the shortlist had checked only the tasks' own modules |
+| 2 | cidr-regex `cidrRegex` | it returns a RegExp, which a case cannot state (its writer) |
+| 21 | cron-expression-parser `expand` | its file is byte-identical to candidate 8's, so the same job; the first in candidate order is kept |
+| 22 | @allex/crc32 `crc32` | an `equivalent` of a set 4 task (B28), as candidate 1 |
+
+The 20: 15 small and 5 medium by their writers; 7 machine-shaped and 13 readable by the pack's flag. Each
+task carries `candidate` (its place in candidate order, which the screen's "first eight hard" follows) and
+`readable`.
 
 ## The screen, then the arms
 

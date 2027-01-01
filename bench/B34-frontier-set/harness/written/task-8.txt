@@ -1,0 +1,27 @@
+// small: handling the five field forms (star, step, list, range, single value) with a space join takes about a dozen lines.
+{
+  id: "expand-cron-field",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@asifrazartu/cron-expression-parser/src/cron-date.ts#expand", name: "expand" },
+  spec: "Write `export function solve(field: string, min: number, max: number): string` that expands one field of a standard five-field crontab expression into the values it selects, for a field whose allowed values run from `min` to `max`.\n\nInputs are always valid and use only these forms: `*`, `*/n`, `a/n`, `a-b`, a comma list of plain numbers, or a single number. Choices beside the crontab syntax:\n- The result is the values as decimal numbers joined by single spaces.\n- A step form runs from its start up to `max`; for `*/n` the start is `min`, for `a/n` it is `a`.\n- A comma list keeps its items in the order written (not sorted).\n- A single number is returned as written.\n\nExamples:\n- `solve(\"*\", 0, 6)` returns `\"0 1 2 3 4 5 6\"`\n- `solve(\"*/5\", 1, 12)` returns `\"1 6 11\"`\n- `solve(\"15,1,8\", 1, 31)` returns `\"15 1 8\"`\n- `solve(\"1-5\", 0, 6)` returns `\"1 2 3 4 5\"`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.expand as any)(...a); }",
+  cases: [
+    { args: ["*", 0, 6], returns: "0 1 2 3 4 5 6" },
+    { args: ["*/5", 1, 12], returns: "1 6 11" },
+    { args: ["15,1,8", 1, 31], returns: "15 1 8" },
+    { args: ["1-5", 0, 6], returns: "1 2 3 4 5" },
+    { args: ["*/15", 0, 59], returns: "0 15 30 45" },
+    { args: ["7", 0, 59], returns: "7" },
+    { args: ["10/20", 0, 59], returns: "10 30 50" },
+    { args: ["*", 1, 12], returns: "1 2 3 4 5 6 7 8 9 10 11 12" },
+    { args: ["3/4", 1, 31], returns: "3 7 11 15 19 23 27 31" },
+    { args: ["9-17", 0, 23], returns: "9 10 11 12 13 14 15 16 17" },
+    { args: ["0,30", 0, 59], returns: "0 30" },
+    { args: ["*/10", 0, 9], returns: "0" },
+    { args: ["4", 1, 7], returns: "4" },
+    { args: ["2-2", 1, 7], returns: "2" },
+  ],
+}
