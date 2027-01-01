@@ -3149,6 +3149,31 @@ Measured over the 252:
 - `csCzCheck` takes 80.47, 84.40 and 85.40 s against the read-once row's 84.80, 81.45 and 83.32 s,
   1.00 times.
 
+**A fresh `[]` or `{}` written back into a short circuit (01-01, #1667).** @orcish/dag writes
+`state.out.get(k) ?? []`; the emit wrote `const $v209 = []; for (const w of (state.out.get(k) ??
+$v209))`, since a value read once moves into the side of a short circuit that may not be taken only
+where making it can do nothing but give it (`effectFree`), and a literal was not such a value. A
+fresh empty array or object read once now moves there too: made at most once where it was made once,
+it is new each time it is made, and its one reader is the only one to see it. Each move is kept only
+where the function lifts to the same graph.
+
+The bar, stated beforehand on #1667 (17:37 UTC 01-01), on top of the unread-bindings row (194 of 252):
+- dag's `topologicalSort`, `topologicalGenerations` and `redundantEdges` move to readable (`$` locals
+  5, 5 and 6 to 3 each): 194 to 197 of 252 (78.2%);
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, the moved locks re-recorded with none refused, every moved package passes the
+  admission check, and `csCzCheck` within 1.25 times main's.
+
+Measured over the 252:
+- exactly those 3 roots move to readable, 194 to 197 of 252 (78.2%), **met**;
+- `$` locals 1,496 to 1,479; locals 4,747 to 4,730; lines 17,599 to 17,582; no column is worse on
+  any root, surface unchanged, strict fallbacks 0;
+- 10 locks move (the 3, and 7 roots whose text loses such a value but stays as marked) and none is
+  refused;
+- the admission check passes on the 5 packages of the 10 roots: 32 of 32 pinned roots admitted again;
+- `csCzCheck` takes 99.79, 92.38 and 99.52 s against the read-once row's 105.63, 111.08 and 87.68 s,
+  0.96 times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

@@ -384,6 +384,12 @@ function effectFree(e: Node): boolean {
   return false;
 }
 
+/** `[]` or `{}`: a new value whose making runs nothing. */
+const freshEmpty = (e: Node): boolean =>
+  (Node.isArrayLiteralExpression(e) && e.getElements().length === 0) ||
+  (Node.isObjectLiteralExpression(e) && e.getProperties().length === 0) ||
+  (Node.isParenthesizedExpression(e) && freshEmpty(e.getExpression()));
+
 const isFunctionValue = (e: Node): boolean =>
   Node.isArrowFunction(e) ||
   Node.isFunctionExpression(e) ||
@@ -5842,7 +5848,14 @@ function liftedMoves(project: Project, code: string): string {
       // A value only a short circuit's taken side reads moves there too where it can do nothing
       // but give its value (the lift then reads a value the test narrows where the source wrote
       // it: `ch !== undefined && ch >= "0"`, #2348 B29's `isDigit`).
-      if (!evaluatedOnce(use, at) && !(evaluatedOnce(use, at, true) && effectFree(init))) continue;
+      // So does a fresh empty array or object (`state.out.get(k) ?? []`, @orcish/dag, #1667): made
+      // at most once where it was made once, it is new each time it is made, and its one reader
+      // is the only one to see it.
+      if (
+        !evaluatedOnce(use, at) &&
+        !(evaluatedOnce(use, at, true) && (effectFree(init) || freshEmpty(init)))
+      )
+        continue;
       const rep = replacement(use, init);
       const key = `${name.getText()}\u0000${init.getText()}`;
       if (rep === undefined || refused.has(key)) continue;

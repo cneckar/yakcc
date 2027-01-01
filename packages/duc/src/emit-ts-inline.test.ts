@@ -208,6 +208,20 @@ describe("single-use values written where they are used (#2348)", () => {
     expect(calls).toBe(1);
   });
 
+  it("writes a fresh `[]` or `{}` in the right of a short circuit, where the source has it (@orcish/dag, #1667)", () => {
+    for (const [source, args] of [
+      [
+        "export function f(m, k) { let n = 0; for (const w of (m.get(k) ?? [])) { n += w; } return n; }",
+        [new Map([["a", [1, 2]]]), "b"],
+      ],
+      ["export function f(m, k) { return m.get(k) ?? {}; }", [new Map(), "a"]],
+    ] as const) {
+      const code = inlined(source);
+      expect(code).not.toMatch(/const \$v\d+ = (\[\]|\{\});/);
+      expect(run(code, args)).toEqual(runSource(source, args));
+    }
+  });
+
   it("keeps a literal a short circuit reads as a name: written in, the lifter folds it", () => {
     inlined("function g() { let h = false; if (h && x) {} }");
   });
