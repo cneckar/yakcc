@@ -51,8 +51,14 @@ Arms and bars are B32's (`bench/B32-frontier-cost`), with the steward's three fi
 ## Running it (after the tag)
 
 ```
-node --test bench/B34-frontier-set/screen.test.mjs
-node bench/B34-frontier-set/screen.mjs results/screen.plain.jsonl
+node bench/B25-held-out-lift/harness/make-registry.mjs --seed-file <the pin's seed> --out bench/B34-frontier-set/.cache
+bash bench/B34-frontier-set/run.sh screen        # plain Haiku, seeds 0-14; writes results/hard.json once
+bash bench/B34-frontier-set/run.sh hy main-<sha> # H+y on the hard tasks, seeds 15-29
+bash bench/B34-frontier-set/run.sh h             # H on the hard tasks, seeds 15-29
+bash bench/B34-frontier-set/run.sh f             # F on the frontier tasks, seeds 15-24, $100 cap
 ```
 
-The task-writing step, the run script and the scorer's call go up with the written tasks.
+Each step runs once and refuses a tasks.mjs that is not the frozen one. The scoring steps refuse to run before
+`results/hard.json` exists. The score is B32's bars and intervals (`bench/B32-frontier-cost/score.mjs`), but
+its hard subset comes from `results/hard.json` rather than from H's own first half, since here H runs seeds 15
+to 29 only. That call goes up, with its test, before any scoring arm runs.
