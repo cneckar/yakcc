@@ -86,7 +86,10 @@ Before pushing, aim for under ten minutes:
    produce, `branch-line-form`, `exits`, `line-form`, `line-form-leniency` and compile's
    `emit-root`, about 15 s together, #2131; a change under shave's `src/names`, the purity rules,
    the slicer's records and root graphs, selects every `packages/cli` emit test that shaves a
-   fixture and compile's `emit-root` and `emit-roundtrip`, #1667 12-27 22:10). In duc, registry,
+   fixture and compile's `emit-root` and `emit-roundtrip`, #1667 12-27 22:10; any change to a
+   source under `packages/duc/src`, its stored atoms included but not its tests or fixtures,
+   selects every test of `packages/shave`, which lifts every function it finds through duc: six
+   of shave's tests import no duc file and went red on main after #2904, #1667 01-01 02:02). In duc, registry,
    contracts, compile and shave, the packages the others build on, a changed source file also
    selects every test that imports it: in its own package by its path (a change to `lift.ts`
    selects 97 of duc's test files, among them `store.test.ts`, which #2664's change to the lift

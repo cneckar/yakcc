@@ -373,6 +373,20 @@ export const WATCHES = [
         /from\s*["']\.\/shave\.js["']/.test(source),
     },
   },
+  // Every test of the shave, on any change to duc's sources (#1667, steward 01-01 02:02): the shave
+  // lifts every function it finds through duc, so a change to what the lift accepts changes what the
+  // shave stores. Twice in two days a duc change merged green with another package's tests red:
+  // `emit-strict` on 12-31 (#2877), and six of shave's on 01-01 (#2904 made the lift refuse a read
+  // in a temporal dead zone; `literal-operators`, `new-regexp`, `fresh-iife` and `export-default`
+  // had one in a shared fixture). Those tests import no duc file: they reach it through the shave's
+  // own sources. Every source under `packages/duc/src`, its stored atoms too; not its tests or
+  // fixtures. The heavy suites stay out, as everywhere.
+  {
+    files:
+      /^packages\/duc\/src\/(?!(?:.*\/)?__fixtures__\/).+(?<!\.test|\.props\.test|\.d)\.(ts|mts|js|mjs|json)$/,
+    tests: [],
+    scan: { pkg: "packages/shave", test: () => true },
+  },
   // The benchmarks' shared bootstrap generator (#2347, 12-23): its uniformity test.
   { files: /^scripts\/rng(\.test\.mjs|\.cjs)$/, tests: ["scripts/rng.test.mjs"] },
   // The starter pack's differential stage and its test of the test (#2348, 12-23).
