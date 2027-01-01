@@ -28,7 +28,10 @@
 // ranks 9 to 16; each taken package records its rank, and the new packages are measured rank by
 // rank (every topic's 9th in topic order, then the 10ths, …) until the unit reaches 200.
 //
-// Usage: node bench/starter-pack/draw-declared.mjs [--work <dir>] [--take <N>]
+// `--topics a,b` re-takes only the named topics (item 1's shape topics, cneckar/yakcc#2876 step
+// 2); every other topic's marks stay as recorded, and a package they took is not taken again.
+//
+// Usage: node bench/starter-pack/draw-declared.mjs [--work <dir>] [--take <N>] [--topics <a,b>]
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -40,7 +43,11 @@ import { definitelyTyped } from "./surface.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({
-  options: { work: { type: "string" }, take: { type: "string", default: "8" } },
+  options: {
+    work: { type: "string" },
+    take: { type: "string", default: "8" },
+    topics: { type: "string" },
+  },
 });
 const N = Number.parseInt(values.take, 10);
 if (!(N > 0)) throw new Error(`--take must be a positive number, not ${values.take}`);
@@ -103,8 +110,18 @@ function declarationsOf(p) {
   return dt === undefined ? "none" : `@types@${dt.version}`;
 }
 
-const taken = new Set();
-for (const topic of list.topics) {
+const only = values.topics?.split(",");
+const chosen = only ? list.topics.filter((t) => only.includes(t.topic)) : list.topics;
+if (only && chosen.length !== only.length)
+  throw new Error(`--topics names a topic list.json does not record: ${values.topics}`);
+const taken = new Set(
+  only
+    ? list.topics
+        .filter((t) => !only.includes(t.topic))
+        .flatMap((t) => t.looked.filter((e) => e.taken === true).map((e) => e.name))
+    : [],
+);
+for (const topic of chosen) {
   const qualifying = topic.looked
     .filter(qualified)
     .sort((a, b) => b.dependents - a.dependents || a.name.localeCompare(b.name));
@@ -139,7 +156,10 @@ for (const topic of list.topics) {
       .join(", ")}`,
   );
 }
-list.take = N;
-list.widened = `from the draw of ${list.drawn}, by its recorded results: packages that publish declarations for their exports, ${N} per topic`;
+if (only) for (const t of chosen) t.take = N;
+else {
+  list.take = N;
+  list.widened = `from the draw of ${list.drawn}, by its recorded results: packages that publish declarations for their exports, ${N} per topic`;
+}
 writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`);
 console.log(`${taken.size} packages taken`);
