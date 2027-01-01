@@ -287,24 +287,31 @@ const row = (r) => rows.push(r);
   const s6plain = readJson("bench/B31-held-out-6/results/held-out-6.plain.summary.json").summary;
   const s6plainPass = s6plain.plain.passRate;
   const SET6 = { alone: 91 / 120, pooled: 304 / 360, pooledDone: 304, pooledRuns: 360 };
-  const fresh = [s4.job.rate, s5.job.rate, SET6.alone];
+  // Set 7's job rate as scored in bench/B33-held-out-7/README.md ("Result (01-01)"); its pass rates from the summaries.
+  const SET7 = { job: 142 / 180 };
+  const s7 = readJson("bench/B33-held-out-7/results/held-out-7.main-af6e0083.summary.json").summary
+    .yakcc;
+  const s7plain = readJson("bench/B33-held-out-7/results/held-out-7.plain.summary.json").summary
+    .plain;
+  const fresh = [s4.job.rate, s5.job.rate, SET6.alone, SET7.job];
   // The bar for this release is 0.75 (the owner, 12-31); set 6's pass against plain is within a point.
   const BAR5 = 0.75;
   const ok =
     fresh.every((r) => r >= BAR5) &&
     s4.pass >= s4.plainPass - 0.01 &&
     s5.pass >= s5.plainPass - 0.01 &&
-    s6yakcc.passRate >= s6plainPass - 0.01;
+    s6yakcc.passRate >= s6plainPass - 0.01 &&
+    s7.passRate >= s7plain.passRate - 0.01;
   row({
     criterion: "5",
     claim: "Autonomous lift, on the shipped stack",
     bar: "On tasks written after the stack is frozen, small model, no forced prompting: where a starter atom can be called as the task asks, the job rate is at least 0.75, no session reuses a wrong atom, and pass is equal to plain. The job-rate bar was 0.85 until 12-31, when the owner lowered it after three fresh sets read 0.76, 0.89 and 0.76; 0.85 is the bar for 0.9.0 itself. Glue-shaped reuse and the cost where nothing is reused are stated limits in the release notes.",
     state: ok ? "met" : "not met",
-    result: `Three held-out sets on the builds of 12-28 to 12-30, tasks a starter atom fits and that are not small enough to write by hand: ${fresh.map((r) => r.toFixed(2)).join(", ")} (the bar: 0.75 since 12-31; it was 0.85 when these ran). Sets 5 and 6 pooled, as fixed before set 6 ran: ${SET6.pooledDone} of ${SET6.pooledRuns}, ${SET6.pooled.toFixed(3)}. False reuse (a fetched module in the final code of a session that fails): 0 on set 5; 12 on set 6, all on one task (ini-unquote) and one module, where plain sessions fail 30 of 30 and yakcc sessions pass 4 of 30, read by the steward as the session's own guard failing on a task plain cannot do. Set 4 had one wrong reuse, in a session that passed. Pass with yakcc against plain: ${s4.pass.toFixed(3)} and ${s4.plainPass.toFixed(3)} (set 4), ${s5.pass.toFixed(3)} and ${s5.plainPass.toFixed(3)} (set 5), ${s6yakcc.passRate.toFixed(3)} and ${s6plainPass.toFixed(3)} (set 6). Earlier sets, on the stacks of 12-22 to 12-27: ${[s1pin.rate, direct2, direct3].map((r) => r.toFixed(2)).join(", ")}. A seventh set is the first reading toward 0.85.`,
-    date: "2026-12-31",
+    result: `Four held-out sets, tasks a starter atom fits and that are not small enough to write by hand: ${fresh.map((r) => r.toFixed(2)).join(", ")} (sets 4 to 6 on the builds of 12-28 to 12-30, when the bar was 0.85; set 7 frozen after the bar was set at 0.75 on 12-31, and run on 01-01). Sets 5 and 6 pooled, as fixed before set 6 ran: ${SET6.pooledDone} of ${SET6.pooledRuns}, ${SET6.pooled.toFixed(3)}. False reuse (a fetched module in the final code of a session that fails): 0 on sets 5 and 7; 12 on set 6, all on one task (ini-unquote) and one module, where plain sessions fail 30 of 30 and yakcc sessions pass 4 of 30, read by the steward as the session's own guard failing on a task plain cannot do. Set 4 had one wrong reuse, in a session that passed. Pass with yakcc against plain: ${s4.pass.toFixed(3)} and ${s4.plainPass.toFixed(3)} (set 4), ${s5.pass.toFixed(3)} and ${s5.plainPass.toFixed(3)} (set 5), ${s6yakcc.passRate.toFixed(3)} and ${s6plainPass.toFixed(3)} (set 6), ${s7.passRate.toFixed(3)} and ${s7plain.passRate.toFixed(3)} (set 7). Earlier sets, on the stacks of 12-22 to 12-27: ${[s1pin.rate, direct2, direct3].map((r) => r.toFixed(2)).join(", ")}. Against 0.85, the next release's bar, set 7 is short by one task (parse-text-patch-hunks, 4 of 30, where the lookup answers none on the module it ranks first).`,
+    date: "2027-01-01",
     source: {
-      label: "B28, B30, B31",
-      url: BLOB("bench/B31-held-out-6/README.md"),
+      label: "B28, B30, B31, B33",
+      url: BLOB("bench/B33-held-out-7/README.md"),
     },
   });
 }
