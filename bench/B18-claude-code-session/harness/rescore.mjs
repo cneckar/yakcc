@@ -5,8 +5,15 @@
 //
 //   node harness/rescore.mjs results/claude-haiku-5-5.r1854o.jsonl [--write]
 import { readFileSync, writeFileSync } from "node:fs";
-import { tasks } from "../../B14-module-reuse/tasks.mjs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { tasks as b14Tasks } from "../../B14-module-reuse/tasks.mjs";
 import { scoreSession } from "./session.mjs";
+
+// B18_TASKS: the task set the rows were run on, as run.mjs reads it (B35's probes, #2876).
+const tasks = process.env.B18_TASKS
+  ? (await import(pathToFileURL(resolve(process.env.B18_TASKS)).href)).tasks
+  : b14Tasks;
 
 const [file, ...flags] = process.argv.slice(2);
 const rows = readFileSync(file, "utf8")
