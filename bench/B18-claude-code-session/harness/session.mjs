@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -99,6 +100,7 @@ export function claudeArgs({
   resume,
   persist = false,
   tools = HARNESS_TOOLS[harness()],
+  offline = false,
 }) {
   return [
     ...(resume ? ["--resume", resume] : []),
@@ -120,7 +122,145 @@ export function claudeArgs({
     "--max-turns",
     String(maxTurns),
     ...(persist ? [] : ["--no-session-persistence"]),
+    // The plain-offline arm (#2876): no web tools; its shell has no network (sessionEnv).
+    ...(offline ? ["--disallowedTools", ...OFFLINE_DISALLOWED] : []),
   ];
+}
+
+/**
+ * The arms (#2876, steward 18:26 UTC 01-01). `plain` has Bash and the network, as a developer's agent
+ * does: on table tasks the small model downloads the table. `plain-offline` is the same session with
+ * no web tools and a shell without network: what the model knows by itself. `yakcc` is as shipped.
+ */
+export const ARMS = ["plain", "plain-offline", "yakcc"];
+export const isPlainArm = (arm) => arm === "plain" || arm === "plain-offline";
+export const OFFLINE_DISALLOWED = ["WebFetch", "WebSearch"];
+export const OFFLINE_SHELL = join(dirname(fileURLToPath(import.meta.url)), "offline-sh");
+
+/** The environment a session of `arm` runs in: plain-offline's commands go through OFFLINE_SHELL. */
+export function sessionEnv(arm, env = process.env) {
+  if (!ARMS.includes(arm)) throw new Error(`unknown arm ${arm}: one of ${ARMS.join(", ")}`);
+  return arm === "plain-offline" ? { ...env, CLAUDE_CODE_SHELL_PREFIX: OFFLINE_SHELL } : { ...env };
+}
+
+/**
+ * The session's looks outside its own project (#2876): Read, Glob, Grep, LS and NotebookRead calls on
+ * an absolute path outside `dir`, and shell commands that search or read from `/`, `~` or `/opt`.
+ * The offline arm's shell has no network, but Claude Code's file tools read the machine's disk, where
+ * a copy of a package can stand in for the web (a plain-offline smoke, 01-01, read mime-db's db.json
+ * from a global install). So every row says whether the session looked outside.
+ */
+export function outsideLooks(streamOut, dir) {
+  const looks = [];
+  const inside = (p) =>
+    typeof p === "string" && (!p.startsWith("/") || p === dir || p.startsWith(`${dir}/`));
+  for (const line of String(streamOut).split("\n")) {
+    let j;
+    try {
+      j = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    for (const c of Array.isArray(j?.message?.content) ? j.message.content : []) {
+      if (c.type !== "tool_use") continue;
+      const i = c.input ?? {};
+      if (["Read", "Glob", "Grep", "LS", "NotebookRead"].includes(c.name)) {
+        const p = i.file_path ?? i.path ?? i.notebook_path;
+        if (p !== undefined && !inside(p)) looks.push(`${c.name} ${p}`);
+      } else if (
+        c.name === "Bash" &&
+        /(?:^|[\s;&|(])(?:find|ls|cat|grep|rg|locate|head|tail)\s(?:[^|;&]*?\s)?(?:\/(?:\s|$|opt|usr|root|home|tmp|etc|var|srv)|~)/.test(
+          i.command ?? "",
+        )
+      ) {
+        looks.push(`Bash ${String(i.command).slice(0, 120)}`);
+      }
+    }
+  }
+  return looks;
+}
+
+const SETUP_FILES = new Set([
+  ".git",
+  ".yakcc",
+  ".yakcc-telemetry",
+  ".claude",
+  ".bench-mcp.json",
+  "CLAUDE.md",
+  "AGENTS.md",
+]);
+
+function treeBytes(path) {
+  let st;
+  try {
+    st = lstatSync(path);
+  } catch {
+    return { files: 0, bytes: 0 };
+  }
+  if (st.isSymbolicLink()) return { files: 0, bytes: 0 };
+  if (!st.isDirectory()) return { files: 1, bytes: st.size };
+  let files = 0;
+  let bytes = 0;
+  for (const e of readdirSync(path)) {
+    const t = treeBytes(join(path, e));
+    files += t.files;
+    bytes += t.bytes;
+  }
+  return { files, bytes };
+}
+
+/**
+ * What a session shipped (#2876, steward 18:26): the solution's bytes and the packages it imports,
+ * any dependency it added to a package.json, what it installed into node_modules, and the other files
+ * it left in the project. A yakcc fetch writes one file into the solution; a download or an install
+ * shows here. Setup files (the git repository, init's files) aren't counted.
+ */
+export function shipped(dir, code) {
+  const imports = code
+    ? [
+        ...code.matchAll(
+          /(?:from\s*|import\s*\(\s*|require\s*\(\s*|^\s*import\s+)["']([^"'.\/][^"']*)["']/gm,
+        ),
+      ]
+        .map((m) => m[1])
+        .filter((s) => !s.startsWith("node:"))
+    : [];
+  let depsAdded = [];
+  const pkg = join(dir, "package.json");
+  if (existsSync(pkg))
+    try {
+      const j = JSON.parse(readFileSync(pkg, "utf8"));
+      depsAdded = Object.keys({
+        ...j.dependencies,
+        ...j.devDependencies,
+        ...j.optionalDependencies,
+      });
+    } catch {}
+  const nm = join(dir, "node_modules");
+  let nodeModulesPackages = 0;
+  if (existsSync(nm) && !lstatSync(nm).isSymbolicLink())
+    for (const e of readdirSync(nm))
+      if (e.startsWith("@")) nodeModulesPackages += readdirSync(join(nm, e)).length;
+      else if (!e.startsWith(".")) nodeModulesPackages++;
+  const modules =
+    existsSync(nm) && !lstatSync(nm).isSymbolicLink() ? treeBytes(nm) : { files: 0, bytes: 0 };
+  let extraFiles = 0;
+  let extraBytes = 0;
+  for (const e of readdirSync(dir)) {
+    if (SETUP_FILES.has(e) || e === "node_modules" || e === SOLUTION_FILE) continue;
+    const t = treeBytes(join(dir, e));
+    extraFiles += t.files;
+    extraBytes += t.bytes;
+  }
+  return {
+    solutionBytes: code ? Buffer.byteLength(code) : 0,
+    imports: [...new Set(imports)],
+    depsAdded,
+    nodeModulesPackages,
+    nodeModulesBytes: modules.bytes,
+    extraFiles,
+    extraBytes,
+  };
 }
 
 /** A `yakcc` command for the hooks and the MCP server: the workspace build. */
@@ -230,7 +370,7 @@ export function setupProject({ dir, arm, shim, registry, moduleIndexCache }) {
   mkdirSync(dir, { recursive: true });
   execFileSync("git", ["init", "-q"], { cwd: dir });
   const mcpConfig = join(dir, ".bench-mcp.json");
-  if (arm === "plain") {
+  if (isPlainArm(arm)) {
     writeFileSync(mcpConfig, JSON.stringify({ mcpServers: {} }));
     return { mcpConfig };
   }
@@ -473,6 +613,13 @@ export function summarize(rows) {
       fetchedTarget: rs.filter((r) => r.fetchedTarget).length / rs.length,
       hookFailures: rs.reduce((s, r) => s + r.hookFailures, 0),
       incomplete: rs.filter((r) => r.status !== "success").length,
+      // #2876 (steward 18:26): sessions that ran out of time, and what sessions shipped beyond the
+      // solution. Rows before 01-01 have no such fields and count as 0.
+      timedOut: rs.filter((r) => r.timedOut).length,
+      addedDependency: rs.filter(
+        (r) => r.depsAdded?.length || r.nodeModulesPackages || r.imports?.length,
+      ).length,
+      leftFiles: rs.filter((r) => r.extraFiles).length,
     };
   }
   return out;
