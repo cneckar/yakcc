@@ -28,10 +28,14 @@ import type { DiamondLabel, DucGraph } from "./types.js";
  * 8 entry) orders a token read of a chain's first heap operation, where the types left it unordered,
  * from the heap's start; rebinds no name at a member store, so a loop carries no object it only stores
  * into, and the output of an operation nothing reads flows to every observation; and types a typed
- * array's, an ArrayBuffer's and a DataView's sizes as integers. A change to anything
- * DEC-DUC-FORMAT-001 lists is a new version with a migration.
+ * array's, an ArrayBuffer's and a DataView's sizes as integers. Version 9 (#2896, DEC-DUC-FORMAT-001's
+ * version 9 entry) gives a loop one exit: the canonical form stores a branch or a select on a
+ * negation read only as a test as one on what it negates, its sides swapped, and `x && true` read
+ * for its truth as `x`; and the lift orders the carries of a loop it re-reads with its test in the
+ * body by the source's declarations. A change to anything DEC-DUC-FORMAT-001 lists is a new version
+ * with a migration.
  */
-export const GRAPH_FORMAT_VERSION = 8;
+export const GRAPH_FORMAT_VERSION = 9;
 
 /**
  * One reference's link: the reference, by reason, symbol and module, and what it links to: a

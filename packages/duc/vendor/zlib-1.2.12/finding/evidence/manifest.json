@@ -2,7 +2,7 @@
   "form": "probe",
   "probe": {
     "specHash": "5f790f9507ea06bbfdfbb97af25549fb878826a0a8bdf1e5393ff9e4108f3bb5",
-    "graphRoot": "c7cd8aea227a985e685fbe70ae31bb3cf250e2409887e3da49a080c7605bcd15"
+    "graphRoot": "6725d65c384f5eb40c9e1560121a83c61738c98770f7bc5c0e90ffb4f029b758"
   },
   "entry": "yk_cve_2022_37434",
   "args": [],
