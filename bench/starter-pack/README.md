@@ -3117,6 +3117,38 @@ whose text moves:
 - `csCzCheck` took 65.47, 56.06 and 58.81 s against main's 53.80, 55.24 and 58.49 s, 1.08 times
   (12-31; the change is the same).
 
+**A module value nothing reads, left out where making it runs only the language (01-01, #1667).**
+An emit leaves out a module part whose names nothing reads only where making it runs nothing
+(`makesOnly`, emit-closure). A spread, a member read and a call were all refused, since each could
+run code, so email-validator's `COMMON_EMAIL_DOMAINS = [...FREQUENT_EMAIL_DOMAINS,
+...PROVIDER_DOMAINS.filter((domain) => !FREQUENT_EMAIL_DOMAINS.includes(domain))]` stayed in
+every root of its module, read by nothing. Now a spread, and a method from a short list (`filter`,
+`map`, `flatMap`, `some`, `every`, `find`, `findIndex`, `includes`, `indexOf`, `slice` of literals,
+`concat` of arrays, and `keys`, `values`, `entries`, `has`, `get`), are taken on a value its module
+binds once (`const X = [...]`, `new Map(…)`, `new Set(…)`, written by no other part) as an array, a
+Map or a Set, or an iterator of one: the language alone defines what they do there. A callback is
+taken only where its own body passes the same check, so one that writes anything stays. A property
+of `Number` or `Math` is read as data (semver-ts's `MAX_SAFE_INTEGER`). No graph changes.
+
+The bar, stated beforehand on #1667 (16:47 UTC 01-01), on top of the read-once row (185 of 252):
+- email-validator's 8 roots whose only mark is an unread binding, and semver-ts's
+  `compareIdentifiers`, move to readable: 9 roots, 185 to 194 of 252 (77.0%);
+- `unreadBindings` 14 to at most 5;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, the moved locks re-recorded with none refused, every moved package passes the
+  admission check, and the packages/cli emit tests pass;
+- `csCzCheck` within 1.25 times main's.
+
+Measured over the 252:
+- exactly those 9 roots move to readable, 185 to 194 of 252 (77.0%), **met**;
+- `unreadBindings` 14 to 5, **met**; locals 4,788 to 4,747; lines 17,688 to 17,599;
+- no column is worse on any root, surface unchanged, strict fallbacks 0;
+- 9 locks move, exactly those 9, and none is refused;
+- the admission check passes on the 2 packages of the 9 roots: 21 of 21 pinned roots admitted again;
+- the packages/cli emit tests pass, 73 of 73;
+- `csCzCheck` takes 80.47, 84.40 and 85.40 s against the read-once row's 84.80, 81.45 and 83.32 s,
+  1.00 times.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The

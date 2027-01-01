@@ -353,6 +353,47 @@ describe("exports as bindings: rolldown's module form (#2348, the pack's wrapper
     expect(run(4)).toBe(5);
   });
 
+  it("an unread value made by spreads and methods of known arrays and Maps goes; one that could run code stays (withoutUnread, #1667)", async () => {
+    const lib: Module = {
+      name: "module_000000000040",
+      statements: [
+        [[], 'Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });'],
+        [["FREQUENT"], 'const FREQUENT = ["a.com", "b.com"];'],
+        [["BY_DOMAIN"], 'const BY_DOMAIN = new Map([["a.com", 1], ["c.com", 2]]);'],
+        // email-validator's: nothing reads these, and making them runs no code of the program.
+        [["DOMAINS"], "const DOMAINS = [...BY_DOMAIN.keys()];"],
+        [
+          ["COMMON"],
+          "const COMMON = [...FREQUENT, ...DOMAINS.filter((d) => { return !FREQUENT.includes(d); })];",
+        ],
+        // semver-ts's.
+        [["MAX"], "const MAX = Number.MAX_SAFE_INTEGER || 9007199254740991;"],
+        // A callback that writes, and a spread of a value of no known kind: both stay.
+        [["seen"], "const seen = [];"],
+        [["marked"], "const marked = FREQUENT.filter((d) => { seen.push(d); return true; });"],
+        [["list"], "function list() { return [1]; }", true],
+        [["spreadCall"], "const spreadCall = [...list()];"],
+        [["used"], "function used(n) { return n + 1 + BY_DOMAIN.size + seen.length; }", true],
+        [
+          [],
+          'Object.defineProperty(exports, "used", { enumerable: true, get: function () { return used; } });',
+        ],
+      ],
+    };
+    const user: Module = {
+      name: "module_000000000041",
+      requires: { "./lib": lib.name },
+      statements: [
+        [["lib_1"], 'const lib_1 = require("./lib");'],
+        [["g"], "function g(x) { return lib_1.used(x); }", true],
+      ],
+    };
+    const { text } = await bindingForm(closureOf([lib, user], "g"), "g", "spreads");
+    expect(text).not.toMatch(/\bCOMMON\b|\bDOMAINS\b|\bMAX\b/);
+    expect(text).toMatch(/\bmarked\b/);
+    expect(text).toMatch(/\bspreadCall\b/);
+  });
+
   it("a name a function assigns again refuses: the getter would read it as it then is", () => {
     const later: Module = {
       ...roll,

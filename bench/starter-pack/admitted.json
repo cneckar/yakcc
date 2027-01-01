@@ -2946,7 +2946,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "5d64ae101599c07df7678cf1bea19b80c09aa76a762cb0d1db0a0de09babe011",
+        "sha256": "06e5fc23d04f2cdda754bd5443658fdc545f09694d12664cab198471b3516e32",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#editDistance",
@@ -2978,7 +2978,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "6ae9780027e6dcbb76f5c84f85454ec159432423d21e6d42f4f411ab0d407c55",
+        "sha256": "b2723b6b01696ffe0850c322e21a3977a000f73a5ea8a0d321cc7d72180da0b6",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#likelyTypoMessage",
@@ -3010,7 +3010,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "09257b91c06f2b8ad3b0aafc4a9ecb8a9f8b17c14d25254e8db7639e00177e25",
+        "sha256": "9d610a3901d0d71dd80776a37e2f1e3f496ea38cfb093748b38f21580709a7d9",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#verdictOfFindings",
@@ -3042,7 +3042,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "3684f99ff58e6e971c68967d96744c3182661ac6c902e120048deb338bbbecb3",
+        "sha256": "992f8029bcb8db197fc492dcba6de60284e3d90902faff1cff10c3fe836d3acf",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#findingReasonCode",
@@ -3109,7 +3109,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "138a99ee37eeae62d9a07a2fc8a6c369c71e6c15a60604cf5e100f136ea7a0da",
+        "sha256": "b5318d98c3b36cd80c73dee119ada33bc0bf235c3fba5c9e0219fdec98c98f74",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#gatePolicy",
@@ -3141,7 +3141,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "dda12e84226aeaf7837cd96b8ebbd75504b3b1bea61513177d4697d9ea336f2b",
+        "sha256": "e8f63f23ab1231fb7366a6a785dba485ecee773d6ca68ece724070f2f7865797",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#reviewPolicy",
@@ -3173,7 +3173,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "5eae6c3a7ac0b1f78986016bf0592f5c36594aa53402250445f393f4ed5d5d90",
+        "sha256": "db00b76546ce3c1556196500f8a878f3dd12fb0e845ffc494dffd660e70b97ce",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#toHex",
@@ -3205,7 +3205,7 @@
       "licence": "MIT",
       "integrity": "sha512-OsiYIPM+yw+O14Px8L2rWPa22sVtEHYk/Fh5fPs83mbnI6kB8AciKfewezxZNNp5at6t1PYWxnDhUeCXlbZiVQ==",
       "lock": {
-        "sha256": "c2387f1acc9637fbd3d50c816fd45218957ddc3440861627179b73212dca4594",
+        "sha256": "3fc495e1917fdd6d502da117f977bd130d8c06233b942aefee5fe3f38ea7745d",
         "roots": [
           {
             "root": "@magikmaker/email-validator/dist/index.cjs#findingOfStatus",
@@ -8042,7 +8042,7 @@
       "licence": "ISC",
       "integrity": "sha512-RMf2+Nbd0Hiq5u8LADzqnSRb09Vu1UKOLFw9P9nm8XY3JPeFjv3DLVYBZjPWFHUxBVz7ktIVGR3xFjYilHlXng==",
       "lock": {
-        "sha256": "12ab399128cae1ea8997c30290b90f44de675aaab1287479a652edf62899898b",
+        "sha256": "61abe0b7608c026c1ffe0cc3c8dbab1683857f0f181df06b56466fb5b0c5058e",
         "roots": [
           {
             "root": "semver-ts/dist/index.cjs#compareIdentifiers",
