@@ -396,8 +396,12 @@ logic. Each root goes through six stages in order and stops at the first it fail
 **Every night, again** (the steward's ruling of 02:26 UTC 12-30 on #1667). A root passes these
 stages once, when it joins the pack. The nightly's `starter-pack-admission` job runs them again
 on every pinned root: `admission-check.mjs` runs `yield.mjs` and `emit-check.mjs --pinned
-admitted.json` (only the roots that list holds) in 4 shards, each with every 4th package of
-`admitted.json`. It fails with each pinned root that is no longer admitted, with its stage and
+admitted.json` (only the roots that list holds) in 4 shards, split by the time each package
+took (`admission-shards.mjs`, with the times in `admission-times.json`: the longest first, each to
+the shard with the least time so far; the steward, 04:25 UTC 01-01 on #1667). By every 4th
+package, shard 1 drew the four slowest, 38 of the 97 minutes, and on 01-01 reached its 60-minute
+limit with one package left while the others took 11 to 19 minutes; by time, each shard has about
+27 minutes. It fails with each pinned root that is no longer admitted, with its stage and
 reason, or `not reached` when emit-check never named it. With `--pinned`, emit-check shaves each
 package with the `@types` tarball its roots were typed from (`surface.types`), as the recipe does
 (`pinned-tarball.mjs`, shared by both), and a root admitted from a graph other than its lock's fails

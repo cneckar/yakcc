@@ -16,8 +16,8 @@
 //
 // Usage: node bench/starter-pack/admission-check.mjs [--shard k/n] [--work <dir>]
 //        [--admitted <file>]
-//        (after `pnpm -r build`; `--shard k/n` checks every n-th package of admitted.json, from
-//        the k-th, as build-seed.mjs --check-locks does)
+//        (after `pnpm -r build`; `--shard k/n` checks the k-th of n shards of admitted.json's
+//        packages, split by the time each took: admission-shards.mjs)
 
 import { spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
@@ -25,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { admissionLosses } from "./admission-losses.mjs";
+import { admissionTimes, shardPackages } from "./admission-shards.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const { values } = parseArgs({
@@ -44,14 +45,15 @@ const work = resolve(values.work ?? join(HERE, "tmp-admission"));
 mkdirSync(work, { recursive: true });
 
 const pack = JSON.parse(readFileSync(admittedFile, "utf8")).roots;
-const packages = [...new Set(pack.map((r) => r.package))].filter(
-  (_, i) => shard === undefined || i % +shard[2] === +shard[1] - 1,
-);
+const all = [...new Set(pack.map((r) => r.package))];
+const split =
+  shard === undefined ? undefined : shardPackages(all, admissionTimes(), +shard[1], +shard[2]);
+const packages = split === undefined ? all : split.packages;
 const chosen = new Set(packages);
 const roots = pack.filter((r) => chosen.has(r.package));
 const names = packages.map((p) => p.slice(0, p.lastIndexOf("@")));
 console.log(
-  `${roots.length} pinned roots of ${packages.length} packages${shard === undefined ? "" : ` (shard ${values.shard})`}`,
+  `${roots.length} pinned roots of ${packages.length} packages${shard === undefined ? "" : ` (shard ${values.shard}, about ${Math.round(split.load[+shard[1] - 1] / 60)} min by admission-times.json)`}`,
 );
 
 const run = (script, args) => {

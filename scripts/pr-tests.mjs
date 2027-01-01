@@ -453,6 +453,11 @@ export const WATCHES = [
       /^(\.github\/(embedding-model\/.*|actions\/embedding-model\/action\.yml)|scripts\/(warm-embedding-model|embedding-model\.test)\.mjs|packages\/contracts\/src\/embedding-model-copy\.ts)$/,
     tests: ["scripts/embedding-model.test.mjs"],
   },
+  // The admission job's split by time (#1667, steward 01-01 04:25).
+  {
+    files: /^bench\/starter-pack\/admission-(shards(\.test)?\.mjs|times\.json)$/,
+    tests: ["bench/starter-pack/admission-shards.test.mjs"],
+  },
   // The nightly's two shaves compared (#1667 ruling b, 12-23).
   {
     files: /^scripts\/bootstrap-twins(\.test)?\.mjs$/,
