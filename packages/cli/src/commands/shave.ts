@@ -46,6 +46,7 @@ import { canonicalize, createLocalEmbeddingProvider } from "@yakcc/contracts";
 import { raisePath, recordRoot } from "@yakcc/duc";
 import { type CUnitRecord, staticsToJson } from "@yakcc/federation";
 import { buildPackageBehavior } from "@yakcc/mcp-registry/behavior-build";
+import { carryLinks } from "@yakcc/mcp-registry/carry-links";
 import type { Registry, RegistryOptions, RootNameRow, ShavedSourceRow } from "@yakcc/registry";
 import { acquireWriteLock, openRegistry } from "@yakcc/registry";
 import {
@@ -797,8 +798,9 @@ async function storeRaisedRoots(
 type Superseded = { oldRoot: string; newRoot: string; pkg: string; id: string }[];
 
 /**
- * The findings on the roots this shave replaced, carried to their new roots (#2882): each checked
- * again as `yakcc finding submit` checks it and stored only where it reproduces. Local only.
+ * The findings and links on the roots this shave replaced, carried to their new roots (#2882): a
+ * finding checked again as `yakcc finding submit` checks it and stored only where it reproduces; a
+ * link run again and stored only where it is still equivalent or near. Local only.
  */
 async function carryAndSay(
   registry: Registry,
@@ -808,19 +810,40 @@ async function carryAndSay(
   if (superseded.length === 0) return;
   try {
     const carried = await carryFindings(registry, superseded, { sandbox: findingSandbox });
-    if (carried.length === 0) return;
-    const kept = carried.filter((c) => "id" in c);
-    logger.log(
-      `  findings: ${kept.length} of ${carried.length} on replaced roots carried to the new roots (checked again)`,
-    );
-    for (const c of carried)
+    if (carried.length > 0) {
+      const kept = carried.filter((c) => "id" in c);
       logger.log(
-        "id" in c
-          ? `    ${c.from.slice(0, 12)} → ${c.id.slice(0, 12)} (${c.status}${c.kept ? ", already stored" : ""}): ${c.checkedBy}`
-          : `    ${c.from.slice(0, 12)} not carried: ${c.refused}`,
+        `  findings: ${kept.length} of ${carried.length} on replaced roots carried to the new roots (checked again)`,
       );
+      for (const c of carried)
+        logger.log(
+          "id" in c
+            ? `    ${c.from.slice(0, 12)} → ${c.id.slice(0, 12)} (${c.status}${c.kept ? ", already stored" : ""}): ${c.checkedBy}`
+            : `    ${c.from.slice(0, 12)} not carried: ${c.refused}`,
+        );
+    }
   } catch (e) {
     logger.error(`warning: findings on replaced roots were not carried: ${(e as Error).message}`);
+  }
+  // Links (equivalent, near) on the replaced roots: run again between the new roots and the
+  // other ends, stored only where check_duplicates' rules still hold (#2882).
+  try {
+    const links = await carryLinks(registry, superseded);
+    if (links.length === 0) return;
+    const kept = links.filter((l) => "to" in l);
+    logger.log(
+      `  links: ${kept.length} of ${links.length} on replaced roots carried to the new roots (run again)`,
+    );
+    const pair = (p: readonly [string, string]): string =>
+      `${p[0].slice(0, 12)}–${p[1].slice(0, 12)}`;
+    for (const l of links)
+      logger.log(
+        "to" in l
+          ? `    ${pair(l.from)} → ${pair(l.to)} (${l.verdict}, ${l.agreed} of ${l.ran} agree)`
+          : `    ${pair(l.from)} not carried: ${l.dropped}`,
+      );
+  } catch (e) {
+    logger.error(`warning: links on replaced roots were not carried: ${(e as Error).message}`);
   }
 }
 

@@ -331,8 +331,18 @@ message in `inflate.c` and shaves again (carried to the new `inflate`, and `yakc
 probe reports it), then applies 1.2.13's fix and shaves again (does not reproduce: reported, not
 stored, and the probe audits clean). From 0.8.0-alpha.0's format 7 to format 8, the same finding
 submitted on a version-7 shave is carried by the version-8 shave of the same source and is the
-finding a version-8 submit stores: the same id. Equivalence links, test history and L2 verdicts do
-not carry yet: a re-shave writes the new root's test history and L2 verdicts fresh.
+finding a version-8 submit stores: the same id.
+
+**A link follows too.** In the same command, each equivalence or near link on a replaced root
+(`equivalence_links`, as `yakcc_check_duplicates` records one) is run again: the new root and the
+link's other end (its own successor, if the shave replaced it too) are emitted, loaded in the
+sandbox and called on the inputs the link records, and judged by the rules the tool records a link
+by (both throwing agrees, a timeout is not counted, and `equivalent` or `near` as B15 set them). It
+is stored on the new root, `observed_by` saying it was carried, only where it is still equivalent or
+near; otherwise nothing is stored and the shave prints why (`run again on its 8 inputs it is
+different (6 of 8 agree)`). The link on the old root stays where it is. The shave prints `links: <n>
+of <m> on replaced roots carried`. Test history and L2 verdicts are not carried: a re-shave writes
+the new root's test history and L2 verdicts fresh, from runs on its own graph.
 
 ## Open questions
 
