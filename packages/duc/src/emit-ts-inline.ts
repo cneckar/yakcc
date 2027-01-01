@@ -1291,7 +1291,12 @@ function returnStates(project: Project, code: string): string {
           Node.isArrowFunction(n) ||
           Node.isMethodDeclaration(n),
       )
-      .filter((fn) => returnPoints(fn).length > 0 || selectPoints(fn).length > 0);
+      .filter(
+        (fn) =>
+          returnPoints(fn).length > 0 ||
+          elseReturnPoints(fn).length > 0 ||
+          selectPoints(fn).length > 0,
+      );
     // Innermost first: a function holding another candidate waits for a later round.
     const chosen = candidates.filter(
       (fn) =>
@@ -1355,6 +1360,48 @@ function returnPoints(scope: Node): Node[] {
     if (flagged) out.push(st);
   }
   return out;
+}
+
+/**
+ * The `if (c) { … } else { …; T = E; }` statements of `scope` that stand for a return in the else
+ * arm (see oneStep's rule 1c): as returnPoints, with a later `c ? G : true`, the flag set where `c`
+ * is false (pnpm's semverDiff, whose loop returns where two tuples differ, #1667).
+ */
+function elseReturnPoints(scope: Node): Node[] {
+  const out: Node[] = [];
+  const own = (n: Node) =>
+    enclosingFunction(n) === (Node.isBlock(scope) ? enclosingFunction(scope) : scope);
+  for (const st of scope.getDescendantsOfKind(ts.SyntaxKind.IfStatement)) {
+    if (!own(st)) continue;
+    const c = st.getExpression();
+    if (!Node.isIdentifier(c)) continue;
+    const other = st.getElseStatement();
+    if (other === undefined || !Node.isBlock(other)) continue;
+    const last = other.getStatements().at(-1);
+    if (last === undefined || !Node.isExpressionStatement(last)) continue;
+    const x = last.getExpression();
+    if (!Node.isBinaryExpression(x) || x.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken)
+      continue;
+    const t = x.getLeft();
+    if (!Node.isIdentifier(t) || !machineNamed(t.getText())) continue;
+    if (!t.getText().endsWith("$") && !inLoop(st)) continue;
+    const flagged = laterStatements(st).some((a) =>
+      a
+        .getDescendantsOfKind(ts.SyntaxKind.ConditionalExpression)
+        .some((q) => isFlagOfNot(q, c.getText())),
+    );
+    if (flagged) out.push(st);
+  }
+  return out;
+}
+
+/** `q` is `c ? G : true`. */
+function isFlagOfNot(q: Node, c: string): boolean {
+  if (!Node.isConditionalExpression(q)) return false;
+  return (
+    bare(q.getCondition()).getText() === c &&
+    bare(q.getWhenFalse()).getKind() === ts.SyntaxKind.TrueKeyword
+  );
 }
 
 /** A return the lifter wrote as selects (see oneStep's rule 1b). */
@@ -1525,6 +1572,55 @@ function oneStep(sf: SourceFile): TextEdit[] | undefined {
         .some((id) => id.getText() === t && isWrite(id) && id !== set.getLeft())
     )
       return undefined;
+    return dropOverlaps(edits);
+  }
+  // 1c. A return point in an else arm (elseReturnPoints): the arm's last statement is
+  // `return E;`, and after it `c` was true, so each `c ? G : true` is `G`. Each read of `T` after
+  // it is `T`'s value before, its initializer, where nothing else writes `T`; where a later
+  // statement does (semverDiff's `if (!F) { T = Y; }` after its loop), the reads stay: on the path
+  // past the arm `T` still holds that value, and rule 3 then writes `T = Y; return T;` as a return.
+  const [elsePoint] = elseReturnPoints(fn);
+  if (elsePoint !== undefined && Node.isIfStatement(elsePoint)) {
+    const c = elsePoint.getExpression().getText();
+    const other = elsePoint.getElseStatement() as Block;
+    const last = other.getStatements().at(-1) as ExpressionStatement;
+    const set = last.getExpression() as BinaryExpression;
+    const t = set.getLeft().getText();
+    const decl = fn
+      .getDescendantsOfKind(ts.SyntaxKind.VariableDeclaration)
+      .find((d) => d.getName() === t);
+    if (decl === undefined) return undefined;
+    const writes = fn
+      .getDescendantsOfKind(ts.SyntaxKind.Identifier)
+      .filter((id) => id.getText() === t && isWrite(id) && id !== set.getLeft());
+    const later = laterStatements(elsePoint);
+    // Every other write of `T` is after the point, outside the loop it returns from.
+    if (
+      writes.some(
+        (w) => !later.some((a) => a.getStart() <= w.getStart() && w.getEnd() <= a.getEnd()),
+      )
+    )
+      return undefined;
+    const before = decl.getInitializer()?.getText() ?? "undefined";
+    const edits: TextEdit[] = [
+      {
+        pos: last.getStart(),
+        end: last.getEnd(),
+        text: `return ${bare(set.getRight()).getText()};`,
+      },
+    ];
+    for (const a of later) {
+      for (const q of a.getDescendantsOfKind(ts.SyntaxKind.ConditionalExpression))
+        if (
+          isFlagOfNot(q, c) &&
+          !q.getAncestors().some((p) => Node.isConditionalExpression(p) && isFlagOfNot(p, c))
+        )
+          edits.push({ pos: q.getStart(), end: q.getEnd(), text: bare(q.getWhenTrue()).getText() });
+      if (writes.length === 0)
+        for (const id of a.getDescendantsOfKind(ts.SyntaxKind.Identifier))
+          if (id.getText() === t && !isWrite(id) && !insideAny(id, edits))
+            edits.push({ pos: id.getStart(), end: id.getEnd(), text: before });
+    }
     return dropOverlaps(edits);
   }
   // 1b. A return alone in its arm, which the lifter writes as selects with no `if`:

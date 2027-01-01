@@ -2468,6 +2468,35 @@ describe("a test that negates a negation, written as what it negates (#2348, dou
 });
 
 describe("a return inside a loop, written back from its loop's flags (#2348, loop returns)", () => {
+  it("a return in a loop's else arm, where the flag is set when the test is false, is a return (semverDiff, #1667)", () => {
+    const source = [
+      "export function f(a, b, unstable) {",
+      "  const same = [];",
+      "  let change = 'unknown';",
+      "  const max = Math.max(a.length, b.length);",
+      "  for (let i = 0; i < max; i++) {",
+      "    if (a[i] === b[i]) {",
+      "      same.push(a[i]);",
+      "      continue;",
+      "    }",
+      "    if (!unstable) {",
+      "      change = ['breaking', 'feature', 'fix'][i] ?? 'unknown';",
+      "    }",
+      "    return { change, diff: [same, b.slice(i)] };",
+      "  }",
+      "  return { change, diff: [same, []] };",
+      "}",
+    ].join("\n");
+    const code = inlined(source);
+    expect(code, code).not.toMatch(/\$v\d+ = false/);
+    for (const args of [
+      [["1", "2", "3"], ["1", "2", "4"], false],
+      [["1", "2"], ["1", "2"], false],
+      [["0", "2"], ["0", "3"], true],
+    ])
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+
   it("a return of `true` from a for-of is a return in the loop, and computes the same", () => {
     const t = [
       "export function f(domain, list) {",
