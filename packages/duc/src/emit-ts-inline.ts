@@ -774,7 +774,17 @@ export function inlineSingleUse(
   sourceNames = new Map(
     (options.stored ?? []).flatMap((s) => (s.names !== undefined ? [[s.name, s.names]] : [])),
   );
-  const once = inlineStages(code, options.joins, undefined);
+  let once = inlineStages(code, options.joins, undefined);
+  // The stages again on what they wrote, while that changes (#1667): a pass's pattern may appear
+  // only once a later stage has run (cronlint's `let $v49$ = i; $v49$++; i = $v49$;`, copiedUpdates'
+  // case, left by the joins after it). No allowance is reset, so what the passes may lift is the
+  // budget stated above. Not where the first run reached it: there the text stays the first run's,
+  // which a second run left byte for byte the same on validator's `csCzCheck` at 1.43 times the time.
+  for (let again = 0; again < STAGES_AGAIN && !budgetSpent; again++) {
+    const next = inlineStages(once, options.joins, undefined);
+    if (next === once) break;
+    once = next;
+  }
   const stored = options.stored;
   if (stored === undefined) return once;
   // A function that drifted (#2348, the steward's 03:45 order, item 4): the passes run again, each
@@ -787,6 +797,9 @@ export function inlineSingleUse(
   if (watched.length === 0) return once;
   return inlineStages(code, options.joins, watched);
 }
+
+/** How many more times inlineSingleUse runs its stages on their own text while it changes. */
+const STAGES_AGAIN = 2;
 
 /**
  * The work the passes of one inlineSingleUse may do (the steward, #1667 12-29 18:45: "the readable

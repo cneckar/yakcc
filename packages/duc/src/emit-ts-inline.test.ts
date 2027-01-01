@@ -222,6 +222,21 @@ describe("single-use values written where they are used (#2348)", () => {
     }
   });
 
+  it("runs the stages again on what they wrote: a copied update the joins leave is written as `i++` (remix's canonicalizeSimpleSegmentText, #1667)", () => {
+    const source =
+      "export function f(text, slash) { let result = ''; let start = 0; for (let i = 0; i <= text.length; i++) { if (i < text.length && text.charCodeAt(i) !== 46) continue; if (i > start) { const d = text.slice(start, i); if (d.indexOf('/') !== -1 || (slash && d.indexOf('%') !== -1)) { return null; } result += d; } if (i < text.length) result += '.'; start = i + 1; } return result; }";
+    const code = inlined(source);
+    expect(code).toMatch(/charCodeAt\((\$v\d+)\) !== 46\)\) \{\n\s*\1\+\+;/);
+    for (const args of [
+      ["a.b.c", false],
+      ["a%2f.b", true],
+      ["a/b.c", false],
+      ["", false],
+      ["..x", true],
+    ])
+      expect(run(code, args)).toEqual(runSource(source, args));
+  });
+
   it("keeps a literal a short circuit reads as a name: written in, the lifter folds it", () => {
     inlined("function g() { let h = false; if (h && x) {} }");
   });

@@ -3199,6 +3199,38 @@ Measured over the 252:
 - `csCzCheck` takes 82.21, 79.97 and 100.10 s against the read-once row's 86.56, 81.10 and 89.76 s,
   1.02 times by mean.
 
+**The readable stages run again on their own text, within the same budget (01-01, #1667).** Run a
+second time over an emitted text, `inlineSingleUse` rewrote more: 14 of the 54 machine-shaped roots
+lost `$` names. Part of that is order: a pass's pattern may appear only once a later stage has run
+(cronlint's `let $v49$ = i; $v49$++; i = $v49$;`, `copiedUpdates`' case, left by the joins after it,
+and lifting to the same graph as `i++`). Part is budget, since a second call resets each pass's
+allowance. This row takes only the order part: the stages run again on their own text while it
+changes, at most twice more, and no allowance is reset, so `LIFT_BUDGET` and each pass's allowance
+stay as stated. They run again only where the first run did not reach the budget; where it did, the
+text is the first run's.
+
+The bar, stated beforehand on #1667 (19:06 UTC 01-01), on top of the else-returns row (198 of 252):
+- remix's `canonicalizeSimpleSegmentText` moves to readable: at least 198 to 199 of 252;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, the moved locks re-recorded with none refused, every moved package passes the
+  admission check, and `csCzCheck` within 1.25 times main's (the risk: that closure spends its
+  budget, so the second run should refuse quickly; a miss would be reported as one).
+
+The first attempt ran the stages again on every root and **missed** the `csCzCheck` bar: 1.43 times
+main's (138.2, 143.6 and 138.8 seconds against 103.4, 96.1 and 95.0), with its text byte for byte
+the same, since that closure spends the budget in the first run. As agreed on #1667 (the steward,
+20:28 UTC 01-01), the revised attempt kept the same bars and skips the second run where the budget
+was reached. Measured over the 252:
+- `canonicalizeSimpleSegmentText` moves to readable (`$` locals 6 to 2), 198 to 199 of 252 (79.0%),
+  **met**; no other root crosses the mark;
+- 33 roots' texts change: `$` locals 1,476 to 1,443, locals 4,727 to 4,599, lines 17,575 to 17,163;
+  no column is worse on any root. The three roots of the first attempt that reached the budget
+  (magic-bytes' `filetypename`, pure-xxhash's `xxh64` and `xxh64Pair`) keep their text;
+- 33 locks move and none is refused;
+- the admission check on the 20 packages of the 33 roots: 112 of 112 admitted again;
+- `csCzCheck`: 84.8, 87.8 and 99.0 seconds against 80.6, 91.8 and 92.6 on the build of
+  cneckar/yakcc#2939 (the base every row of the evening was timed against), 1.02 times by mean, **met**; its text is the same.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
