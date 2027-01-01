@@ -452,3 +452,35 @@ describe("a root named as an Object.prototype member (#1667, the steward 12-30 0
     expect(l?.bigints).toBeUndefined();
   });
 });
+
+describe("a key the example leaves out matches one the result holds as a function (#1667 01-01, set 7's parse-text-patch-hunks)", () => {
+  // diff-match-patch-es's patchFromText sets toString on each hunk it returns; JSON cannot write a
+  // function, so a session's example leaves the key out.
+  const hunks = loadFunction(
+    "function h(s) { var p = { diffs: [[0, s]], start1: 0, length1: 1 }; p.toString = function () { return s; }; return [p]; }",
+    "h",
+  );
+  const run = call(hunks, ["a"]);
+  const stated = [{ diffs: [[0, "a"]], start1: 0, length1: 1 }];
+
+  it("passes when the example leaves the function-valued key out, inside an array", () => {
+    expect(run.ok && run.key === valueKey(stated)).toBe(false);
+    expect(matchesReturns(run, stated)).toBe(true);
+  });
+
+  it("still fails on a different value beside the function", () => {
+    expect(matchesReturns(run, [{ ...stated[0], start1: 1 }])).toBe(false);
+    expect(matchesReturns(run, [{ ...stated[0], extra: 1 }])).toBe(false);
+  });
+
+  it("fails when the example names the key with a value", () => {
+    expect(matchesReturns(run, [{ ...stated[0], toString: "a" }])).toBe(false);
+  });
+
+  it("does not touch a function that is the result or an array element", () => {
+    const fn = call(loadFunction("function f() { return function () {}; }", "f"), []);
+    expect(matchesReturns(fn, {})).toBe(false);
+    const arr = call(loadFunction("function g() { return [1, function () {}]; }", "g"), []);
+    expect(matchesReturns(arr, [1])).toBe(false);
+  });
+});

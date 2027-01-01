@@ -550,11 +550,14 @@ export function valueTagged(value: unknown): Tagged {
 }
 const taggedByJson = new Map<string, string>();
 
-/** Whether an encoded value holds `undefined` anywhere: only then can a left-out key matter. */
+/**
+ * Whether an encoded value holds `undefined` or a function anywhere: only then can a left-out key
+ * matter.
+ */
 function holdsUndefined(v: unknown): boolean {
   if (Array.isArray(v)) return v.some(holdsUndefined);
   if (v === null || typeof v !== "object") return false;
-  if (isUndefinedTag(v)) return true;
+  if (isUndefinedTag(v) || isFunctionTag(v)) return true;
   return Object.values(v).some(holdsUndefined);
 }
 
@@ -586,12 +589,22 @@ const isUndefinedTag = (v: unknown): boolean =>
   Object.keys(v).length === 1 &&
   (v as { $type?: unknown }).$type === "undefined";
 
+const isFunctionTag = (v: unknown): boolean =>
+  v !== null &&
+  typeof v === "object" &&
+  !Array.isArray(v) &&
+  Object.keys(v).length === 1 &&
+  (v as { $type?: unknown }).$type === "function";
+
 /**
  * `actual` without the object keys that hold `undefined` and that `expected` leaves out, at any
  * depth (#1667, the steward 12-30 19:26): an example written as JSON cannot keep a key whose value
  * is `undefined` unless it is written as { "$type": "undefined" }, and on set 6's `patch-reverse`
  * 28 of 29 sessions left such keys out (or wrote null), so the right module "failed" every example.
  * Only those keys go: a key the example leaves out that holds a value stays, and still differs.
+ * A key holding a function goes on the same terms (set 7's `parse-text-patch-hunks`, #1667 01-01):
+ * JSON cannot write a function either, and `diff-match-patch-es` sets a `toString` on each hunk it
+ * returns, so the right module "failed" the task's own example by that one key.
  */
 export function withoutUnstatedUndefined(actual: Tagged, expected: Tagged): Tagged {
   if (Array.isArray(actual) && Array.isArray(expected) && actual.length === expected.length)
@@ -599,8 +612,8 @@ export function withoutUnstatedUndefined(actual: Tagged, expected: Tagged): Tagg
   if (!plainObject(actual) || !plainObject(expected)) return actual;
   const out: Record<string, unknown> = {};
   for (const k of Object.keys(actual)) {
-    if (!(k in expected)) {
-      if (!isUndefinedTag(actual[k])) out[k] = actual[k];
+    if (!Object.hasOwn(expected, k)) {
+      if (!isUndefinedTag(actual[k]) && !isFunctionTag(actual[k])) out[k] = actual[k];
       continue;
     }
     out[k] = withoutUnstatedUndefined(actual[k], expected[k]);
@@ -610,7 +623,7 @@ export function withoutUnstatedUndefined(actual: Tagged, expected: Tagged): Tagg
 
 /**
  * Whether a call's result is what an example states: the same key, or the same once the result's
- * object keys that hold `undefined` and that the example leaves out are set aside
+ * object keys that hold `undefined` or a function and that the example leaves out are set aside
  * (withoutUnstatedUndefined). `null` is not `undefined`: see undefinedWrittenAsNull.
  */
 export function matchesReturns(
@@ -640,10 +653,10 @@ export function undefinedWrittenAsNull(actual: Tagged, expected: Tagged): string
     const out: Record<string, unknown> = {};
     for (const k of Object.keys(e)) {
       const path = at === "" ? k : `${at}.${k}`;
-      if (e[k] === null && k in a && isUndefinedTag(a[k])) {
+      if (e[k] === null && Object.hasOwn(a, k) && isUndefinedTag(a[k])) {
         paths.push(path);
         out[k] = a[k];
-      } else out[k] = k in a ? fix(a[k], e[k], path) : e[k];
+      } else out[k] = Object.hasOwn(a, k) ? fix(a[k], e[k], path) : e[k];
     }
     return out;
   };
