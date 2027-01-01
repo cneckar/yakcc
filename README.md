@@ -234,4 +234,5 @@ yakcc into their own workflow should read [AGENTS.md](AGENTS.md).
   own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The engine is a tool with conventional copyright. The registry is a commons.
-[docs/PRIOR_ART.md](docs/PRIOR_ART.md) is a defensive publication of the mechanisms.
+[docs/PRIOR_ART.md](docs/PRIOR_ART.md) is a dated description of ten early mechanisms, published as
+prior art against third-party claims.

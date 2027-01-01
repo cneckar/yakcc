@@ -818,3 +818,22 @@ When a lookup's answer is `none`, the `show-outputs` arm also shows what each re
   - **canonical-emails, 1.** It was shown validator's `normalizeEmail` and wrote its own.
 - **Where it goes next:** P3 enters held-out set 2 as a fourth arm, as ruled. It stays off by default.
 - **Files:** `p3-score.mjs` and its output, `p3-score.json`.
+
+## Arms for item 1's hard set (#2876, steward 18:26 UTC 01-01)
+
+`--arms` takes `plain`, `plain-offline` and `yakcc`.
+
+- **`plain`** has Bash and the network, as a developer's agent does. On table tasks, the small model downloads the table (B35).
+- **`plain-offline`** is the same session with WebFetch and WebSearch refused. Every Bash command runs through `harness/offline-sh`, in a network namespace with no route out (`CLAUDE_CODE_SHELL_PREFIX`). Claude Code's own calls to the model are outside the namespace.
+
+**The disk is not isolated.** Claude Code's Read, Glob and Grep tools read the machine's files, so a package installed anywhere on the bench machine can stand in for the web. A plain-offline smoke read `mime-db`'s `db.json` from a global install. So run item 1's sets on a machine that holds no copy of a reference package outside the projects, and read `outsideLooks` on each row.
+
+**Recorded on every row:**
+- `timedOut`: the session ran into the 15-minute clock.
+- `solutionBytes` and `imports`: the solution's size and the packages it imports.
+- `depsAdded`: dependencies written to a `package.json`.
+- `nodeModulesPackages` and `nodeModulesBytes`: what the session installed.
+- `extraFiles` and `extraBytes`: other files left in the project, such as a downloaded table.
+- `outsideLooks`: file-tool calls and shell searches outside the project.
+
+`summarize` counts `timedOut`, `addedDependency` and `leftFiles` per arm.
