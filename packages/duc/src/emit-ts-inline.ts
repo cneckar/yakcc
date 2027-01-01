@@ -1058,36 +1058,42 @@ function inlineStages(
   // A name the source assigns in turn, last: what the passes before write in place is in place.
   // Then a join it named as its value leaves `x = x;`, which goes (#2896: graph format 9 writes a
   // branch's joins in another order, and bytes' `parse` kept `floatValue = floatValue;`).
-  return p(lastSelfAssignments)(
-    p(namesReassigned)(
-      p(undefinedStarts)(
-        p(copiedUpdates)(
-          p(parameterPatterns)(
-            p(emptyThenArms)(
-              p(doubleNegatedTests)(
-                p(elseIfChains)(
-                  r(true)(
-                    p(valueRuns)(
-                      p(usesMovedUp)(
-                        p(doWhiles)(
-                          p(literalsInPlace)(
-                            p(selfAssignments)(
-                              p(joinCopies)(
-                                p(exhaustiveSwitches)(
-                                  joins(
-                                    r(true)(
-                                      p(negatedBranches)(
-                                        earlyJoins(
-                                          p(elseIfChains)(
-                                            p(literalJoins)(
-                                              p(armStarts)(
-                                                p(onceBindings)(
-                                                  p(keyNamedFunctions)(
-                                                    p(moduleBindings)(
-                                                      p(liftedMoves)(
-                                                        r(true)(
-                                                          p(destructurings)(
-                                                            r(true)(r()(p(nullishForms)(once))),
+  // Its removal can leave an arm empty or holding one `if`: the empty arm and the `else if` passes
+  // run once more after it (#2896: 9 roots kept `else { if … }` and 3 an empty block).
+  return p(elseIfChains)(
+    p(emptyThenArms)(
+      p(lastSelfAssignments)(
+        p(namesReassigned)(
+          p(undefinedStarts)(
+            p(copiedUpdates)(
+              p(parameterPatterns)(
+                p(emptyThenArms)(
+                  p(doubleNegatedTests)(
+                    p(elseIfChains)(
+                      r(true)(
+                        p(valueRuns)(
+                          p(usesMovedUp)(
+                            p(doWhiles)(
+                              p(literalsInPlace)(
+                                p(selfAssignments)(
+                                  p(joinCopies)(
+                                    p(exhaustiveSwitches)(
+                                      joins(
+                                        r(true)(
+                                          p(negatedBranches)(
+                                            earlyJoins(
+                                              p(elseIfChains)(
+                                                p(literalJoins)(
+                                                  p(armStarts)(
+                                                    p(onceBindings)(
+                                                      p(keyNamedFunctions)(
+                                                        p(moduleBindings)(
+                                                          p(liftedMoves)(
+                                                            r(true)(
+                                                              p(destructurings)(
+                                                                r(true)(r()(p(nullishForms)(once))),
+                                                              ),
+                                                            ),
                                                           ),
                                                         ),
                                                       ),
