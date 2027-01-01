@@ -41,7 +41,7 @@ const md = (s: string) =>
     <p class="lead">
       Eight claims about yakcc that you can check. Each has the measure, the bar it was given before
       it was measured, and the latest result on the build the release is cut from.
-      <strong>{met} of {slate.length}</strong> are met; the rest are a miss or not yet measured, and
+      <strong>{met} of {slate.length}</strong> are met; the rest are a miss, not yet measured or too few to read, and
       say which.
     </p>
     <p class="muted">
@@ -97,6 +97,6 @@ const md = (s: string) =>
     .state { white-space: nowrap; font-size: 0.8rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 4px; border: 1px solid var(--color-border); }
     .state-met { color: #1a7f37; border-color: #1a7f37; }
     .state-not-met { color: #cf222e; border-color: #cf222e; }
-    .state-not-measured, .state-not-read, .state-reported { color: var(--color-text-muted); }
+    .state-not-measured, .state-too-few-to-read, .state-not-read, .state-reported { color: var(--color-text-muted); }
   </style>
 </BaseLayout>

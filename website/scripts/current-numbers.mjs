@@ -433,15 +433,39 @@ const slate = [];
     url: BLOB("docs/BENCHMARKS.md"),
   };
 
+  // Item 1 reads the frontier set's screen once it is committed: fewer than 3 hard tasks is "too few
+  // to read" (its README, rule 3), reported and not drawn again.
+  const hardPath = "bench/B34-frontier-set/results/hard.json";
+  const screen = existsSync(join(REPO, hardPath)) ? readJson(hardPath) : null;
+  const screened = screen ? Object.values(screen.passes) : [];
+  const seeds = Math.max(0, ...screened);
+  const earlyDecember =
+    "An early-December figure is not shown: it was measured on a stack and a registry that no longer exist, on tasks that were not held out.";
+  const item1 =
+    screen === null
+      ? {
+          state: "not measured",
+          result: `Not measured on this build. Twenty tasks are written and frozen (\`bench/B34-frontier-set\`); the run starts after the release is tagged. ${earlyDecember}`,
+        }
+      : screen.hard.length < 3
+        ? {
+            state: "too few to read",
+            result: `Too few to read: ${screen.hard.length} of ${screened.length} frozen tasks were hard for the small model alone on the screen (${screened.filter((n) => n === seeds).length} of ${screened.length} passed on every one of ${seeds} seeds), and the bars need at least 3. The set is not drawn again; a harder set would be a new one, frozen before it runs. ${earlyDecember}`,
+            date: committed(hardPath),
+          }
+        : {
+            state: "not measured",
+            result: `${screen.hard.length} of ${screened.length} frozen tasks were hard on the screen; the other arms have not reported yet.`,
+            date: committed(hardPath),
+          };
+
   slate.push({
     n: 1,
     claim: "A cheap model with yakcc does what an expensive model does without it.",
     measure:
       "Cost per correct answer: a small model with yakcc against a frontier model writing from scratch, on held-out tasks the small model fails alone.",
     bar: "Fixed before the run (B32's bars, read on the frozen set's hard tasks): the small model with yakcc passes within 5 points of the frontier model (lower bound); the frontier model's cost per correct answer is at least 5 times the small model's with yakcc (lower bound at least 3 times); and the small model passes more often with yakcc than without.",
-    state: "not measured",
-    result:
-      "Not measured on this build. Twenty tasks are written and frozen (`bench/B34-frontier-set`); the run starts after the release is tagged. An early-December figure is not shown: it was measured on a stack and a registry that no longer exist, on tasks that were not held out.",
+    ...item1,
     source: { label: "B34-frontier-set", url: BLOB("bench/B34-frontier-set/README.md") },
   });
 
