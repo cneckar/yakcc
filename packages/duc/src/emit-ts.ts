@@ -2699,13 +2699,24 @@ function emitFunction(
       if (e !== start && !(variable && ref(e) === temp)) elseAssign.push(`${temp} = ${ref(e)};`);
       if (!variable) after.push(`const ${name} = ${temp};`);
     }
-    const thenLines = [...emitScope(thenPath), ...thenAssign];
-    const elseLines = [...emitScope(elsePath), ...elseAssign];
+    const thenScope = emitScope(thenPath);
+    const elseScope = emitScope(elsePath);
+    // A side that leaves (its last statement a `throw` or a `return`) against one that goes on is
+    // written first, on the negated test: the guard clause (`if (!ok) throw …;`). Graph format 9
+    // stores the branch on the test itself (#2896, R1), so either way is one graph.
+    const leaves = (ls: Lines): boolean => {
+      const last = ls[ls.length - 1];
+      return typeof last === "string" && /^(?:throw\b|return\b)/.test(last);
+    };
+    const guard = leaves(elseScope) && !leaves(thenScope);
+    const thenLines = [...thenScope, ...thenAssign];
+    const elseLines = [...elseScope, ...elseAssign];
+    const [first, second] = guard ? [elseLines, thenLines] : [thenLines, elseLines];
     return [
       ...before,
-      `if (${ref(b.cond)}) {`,
-      ...indent(thenLines),
-      ...(elseLines.length > 0 ? ["} else {", ...indent(elseLines)] : []),
+      `if (${guard ? negated(refParts(b.cond).expr) : ref(b.cond)}) {`,
+      ...indent(first),
+      ...(second.length > 0 ? ["} else {", ...indent(second)] : []),
       "}",
       ...after,
     ];

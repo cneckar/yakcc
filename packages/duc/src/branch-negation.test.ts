@@ -63,22 +63,25 @@ describe("N undone on a lifted graph", () => {
   ];
   for (const [stored, negated] of pairs)
     it(`gives the stored graph: ${negated}`, () => {
+      // Graph format 9 (#2896, R1): the canonical form undoes it, so the two are one graph and
+      // nothing is left for undoNegatedBranches.
       const g = liftAtom(stored);
       const n = liftAtom(negated);
-      expect(graphIdentity(n)).not.toBe(graphIdentity(g));
+      expect(graphIdentity(n)).toBe(graphIdentity(g));
       const back = undoNegatedBranches(n);
-      expect(back.undone).toBe(1);
+      expect(back.undone).toBe(0);
       expect(graphIdentity(back.graph)).toBe(graphIdentity(g));
     });
-  it("undoes a negation of the source's own negation down to the same graph, one more undone", () => {
+  it("a negation of the source's own negation is the same graph (format 9, #2896)", () => {
     const stored =
       "function f(i, o) { const n = !i; let r = 0; if (n) {} else { o.p = 1; r = 1; } return [r, n ? 1 : 2]; }";
     const negated =
       "function f(i, o) { const n = !i; let r = 0; if (!n) { o.p = 1; r = 1; } return [r, n ? 1 : 2]; }";
+    expect(graphIdentity(liftAtom(negated))).toBe(graphIdentity(liftAtom(stored)));
     const a = undoNegatedBranches(liftAtom(stored));
     const b = undoNegatedBranches(liftAtom(negated));
     expect(graphIdentity(b.graph)).toBe(graphIdentity(a.graph));
-    expect(b.undone).toBe(a.undone + 1);
+    expect(b.undone).toBe(a.undone);
   });
   it("leaves a negation something else reads (refusing fixture)", () => {
     const g = liftAtom("function f(c, o) { const n = !c; if (n) { o.p = 1; } return n; }");

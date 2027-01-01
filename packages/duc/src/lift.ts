@@ -493,18 +493,26 @@ function declaredBetween(node: Node, name: string, scope: Node | undefined): boo
  * where its next value is ready, so only the declarations' order is the same in both. A name with no
  * declaration in sight (a binding outside the atom) keeps its place after the declared ones.
  */
+/**
+ * The loop a synthetic function re-parses (testedInBody), by the function: a loop in it carries the
+ * names the original's scopes declare, which the synthetic file cannot see (#2896, R3).
+ */
+const testedFrom = new WeakMap<Node, Node>();
+
 function byDeclaration(loop: Node, names: readonly string[]): string[] {
   // Each scope out from the loop is read once, for every name still unplaced: a raised C function
   // declares thousands of names in its body, and its loops carry hundreds (#1517).
   const position = new Map<string, number>();
   const unplaced = new Set(names);
-  // The first declaration of a name in a scope places it.
+  // The first declaration of a name in a scope places it. Past a synthetic function, the walk goes
+  // on in the original's file, whose declarations come before any in the synthetic one.
+  let outside = 0;
   const place = (decls: Iterable<{ getNameNode(): Node; getStart(): number }>): void => {
     for (const d of decls) {
       for (const name of patternNames(d.getNameNode()))
         if (unplaced.has(name)) {
           unplaced.delete(name);
-          position.set(name, d.getStart());
+          position.set(name, d.getStart() - outside * 1e12);
         }
       if (unplaced.size === 0) return;
     }
@@ -526,7 +534,10 @@ function byDeclaration(loop: Node, names: readonly string[]): string[] {
       }
     } else if (isFunctionLikeNode(p)) {
       place((p as FunctionLike).getParameters());
-      break;
+      const from = testedFrom.get(p);
+      if (from === undefined) break;
+      outside++;
+      p = from;
     } else if (Node.isForStatement(p) || Node.isForOfStatement(p) || Node.isForInStatement(p)) {
       const init = p.getInitializer();
       if (init !== undefined && Node.isVariableDeclarationList(init)) place(init.getDeclarations());
@@ -4806,6 +4817,12 @@ class Lifter {
    * while (true)`. The loop's results are its carried values when it stops, and a test in the body
    * carries what the condition assigned on its last run. Undefined for any other loop, and for a do
    * loop whose body continues (a continue there would skip the test).
+   *
+   * A do loop is so whatever its condition (graph format 9, #2896 R4): `do B while (C)` with no
+   * jump of its own, no label and a condition that is not a literal is `for (;;) { B; if (!(C))
+   * break; }`, so a loop with its exit at the end is one graph written either way. (A continue would
+   * skip the test in the `for (;;)`; a do loop that breaks, is labelled, or is a block left by break
+   * (`do { … } while (false)`) keeps the forms the lift gives it.)
    */
   private testedInBody(
     node:
@@ -4819,7 +4836,18 @@ class Lifter {
     | undefined {
     const cond = Node.isForStatement(node) ? node.getCondition() : node.getExpression();
     if (cond === undefined || cond.getKind() === SyntaxKind.TrueKeyword) return undefined;
-    if (this.collectAssignedOuterNames(cond).length === 0) return undefined;
+    // R4: a do loop with no jump of its own and no label, whose condition is not a literal.
+    const exitAtEnd =
+      Node.isDoStatement(node) &&
+      cond.getKind() !== SyntaxKind.FalseKeyword &&
+      !Node.isLabeledStatement(node.getParent()) &&
+      loopJumpsOf(node).length === 0 &&
+      ![SyntaxKind.BreakStatement, SyntaxKind.ContinueStatement].some((k) =>
+        descendantsOfKind(node, k).some(
+          (j) => (j as import("ts-morph").BreakStatement).getLabel() !== undefined,
+        ),
+      );
+    if (!exitAtEnd && this.collectAssignedOuterNames(cond).length === 0) return undefined;
     const body = node.getStatement();
     const inner = Node.isBlock(body)
       ? body
@@ -4836,14 +4864,16 @@ class Lifter {
       text = `for (${init}; ; ${update}) {\n${test}\n${inner}\n}`;
     } else {
       if (loopJumpsOf(node).some((j) => Node.isContinueStatement(j))) return undefined;
-      text = `do {\n${inner}\n${test}\n} while (true);`;
+      text = `for (;;) {\n${inner}\n${test}\n}`;
     }
     const file = syntheticFile(
       node,
       "__tested",
       `${syntheticFunction(node)} __tested() {\n${text}\n}`,
     );
-    const loop = file.getFunctions()[0]?.getBody()?.asKind(SyntaxKind.Block)?.getStatements()[0];
+    const fn = file.getFunctions()[0];
+    if (fn !== undefined) testedFrom.set(fn, node);
+    const loop = fn?.getBody()?.asKind(SyntaxKind.Block)?.getStatements()[0];
     return loop !== undefined &&
       (Node.isWhileStatement(loop) || Node.isForStatement(loop) || Node.isDoStatement(loop))
       ? loop

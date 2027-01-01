@@ -533,6 +533,206 @@ function warmSignatures(
 }
 
 /**
+ * One canonical loop exit (#2896, graph format 9), as rules of the canonical form, graph to graph:
+ *
+ * - R1: a branch or a select on a negation (`js.not`) is one on the negated value with its sides
+ *   swapped, repeated until its test is no negation. A branch and a select both test truthiness,
+ *   so this holds for any value.
+ * - R2: `x && true` (`js.and` with the literal `true` second) read only for its truth, as a loop's
+ *   or a branch's condition or a select's test, is `x`.
+ *
+ * So `if (!t) A else B` is `if (t) B else A`, `while (true) { … break … }` is `for (;;) { … break …
+ * }`, and the emitter's exit flag is the `break` form. The negations and conjunctions this leaves
+ * unread go, and a literal they alone read.
+ */
+function canonicalExits(
+  nodes: readonly DucNode[],
+  obs: readonly ValueId[],
+  branches: readonly DucBranch[],
+): { nodes: readonly DucNode[]; branches: readonly DucBranch[] } {
+  // Indexed once, and kept as the rules change inputs and conditions: a raised C function has
+  // thousands of nodes, so no rule scans the graph for each value it looks at.
+  const cur: DucNode[] = [...nodes];
+  const outBranches: DucBranch[] = [...branches];
+  const producer = new Map<ValueId, number>();
+  const readers = new Map<ValueId, Set<number>>();
+  const read = (v: ValueId, i: number): void => {
+    const rs = readers.get(v);
+    if (rs === undefined) readers.set(v, new Set([i]));
+    else rs.add(i);
+  };
+  cur.forEach((n, i) => {
+    for (const v of n.outputs) producer.set(v, i);
+    for (const v of n.inputs) read(v, i);
+  });
+  const byCond = new Map<ValueId, Set<number>>();
+  const onCond = (v: ValueId, j: number): void => {
+    const bs = byCond.get(v);
+    if (bs === undefined) byCond.set(v, new Set([j]));
+    else bs.add(j);
+  };
+  outBranches.forEach((b, j) => onCond(b.cond, j));
+  const observed = new Set(obs);
+  // What a loop reads: neither rule touches it, a loop's condition aside for R2.
+  const looped = new Set<ValueId>();
+  const loopConds = new Map<ValueId, number[]>();
+  cur.forEach((n, i) => {
+    if (n.loop === undefined) return;
+    for (const v of [...n.loop.carry, ...n.loop.next, ...n.loop.invariant]) looped.add(v);
+    if (n.loop.cond !== undefined)
+      loopConds.set(n.loop.cond, [...(loopConds.get(n.loop.cond) ?? []), i]);
+  });
+  const isSel = (n: DucNode): boolean => n.kind === "sel" && n.inputs.length === 3;
+  const produced = (v: ValueId): DucNode | undefined => {
+    const i = producer.get(v);
+    return i === undefined ? undefined : cur[i];
+  };
+  // Every reader of `v` is a select that tests it and yields something else.
+  const testsOnly = (v: ValueId): boolean => {
+    for (const i of readers.get(v) ?? []) {
+      const m = cur[i] as DucNode;
+      if (!isSel(m) || m.inputs[0] !== v || m.inputs[1] === v || m.inputs[2] === v) return false;
+    }
+    return true;
+  };
+  const setInputs = (i: number, inputs: ValueId[]): void => {
+    const m = cur[i] as DucNode;
+    for (const v of m.inputs) readers.get(v)?.delete(i);
+    cur[i] = { ...m, inputs };
+    for (const v of inputs) read(v, i);
+  };
+  const setCond = (j: number, x: ValueId): void => {
+    const b = outBranches[j] as DucBranch;
+    byCond.get(b.cond)?.delete(j);
+    outBranches[j] = { ...b, cond: x };
+    onCond(x, j);
+  };
+  let changed = false;
+  // R2: a conjunction with `true` read only for its truth.
+  for (const n of nodes) {
+    const v = n.outputs[0];
+    if (v === undefined || n.outputs.length !== 1) continue;
+    if (n.kind !== "op" || n.label !== "js.and" || n.inputs.length !== 2) continue;
+    const lit = produced(n.inputs[1] as ValueId);
+    if (lit?.kind !== "literal-source" || lit.label !== "true") continue;
+    const x = n.inputs[0] as ValueId;
+    if (observed.has(v) || looped.has(v) || !testsOnly(v)) continue;
+    changed = true;
+    for (const i of [...(readers.get(v) ?? [])]) {
+      const m = cur[i] as DucNode;
+      setInputs(i, [x, m.inputs[1] as ValueId, m.inputs[2] as ValueId]);
+    }
+    for (const j of [...(byCond.get(v) ?? [])]) setCond(j, x);
+    const ls = loopConds.get(v);
+    if (ls !== undefined) {
+      for (const i of ls) {
+        const m = cur[i] as DucNode;
+        cur[i] = { ...m, loop: { ...(m.loop as DucLoop), cond: x } };
+      }
+      loopConds.delete(v);
+      loopConds.set(x, [...(loopConds.get(x) ?? []), ...ls]);
+    }
+  }
+  // R1: a negation read only as tests, by branches and selects, is gone, and each of them has its
+  // sides swapped, together: a branch and the joins it makes stay one. A negation that is also a
+  // value (the lift's `!d && c`, `sel(!d, c, !d)`, or one observed or a loop reads) stays. Once it
+  // goes, the negation it negated may be read by tests only, and is looked at again.
+  const isNot = (n: DucNode | undefined): boolean =>
+    n?.kind === "op" && n.label === "js.not" && n.inputs.length === 1 && n.outputs.length === 1;
+  const gone = new Set<number>();
+  const flips = new Set<string>();
+  const work: number[] = [];
+  cur.forEach((n, i) => {
+    if (isNot(n)) work.push(i);
+  });
+  while (work.length > 0) {
+    const i = work.pop() as number;
+    const neg = cur[i] as DucNode;
+    if (gone.has(i)) continue;
+    const v = neg.outputs[0] as ValueId;
+    const x = neg.inputs[0] as ValueId;
+    if (observed.has(v) || looped.has(v) || loopConds.has(v)) continue;
+    const rs = readers.get(v) ?? new Set<number>();
+    const bs = byCond.get(v) ?? new Set<number>();
+    if ((rs.size === 0 && bs.size === 0) || !testsOnly(v)) continue;
+    for (const r of [...rs]) {
+      const m = cur[r] as DucNode;
+      setInputs(r, [x, m.inputs[2] as ValueId, m.inputs[1] as ValueId]);
+    }
+    for (const j of [...bs]) {
+      setCond(j, x);
+      const id = (outBranches[j] as DucBranch).id;
+      if (flips.has(id)) flips.delete(id);
+      else flips.add(id);
+    }
+    gone.add(i);
+    readers.get(x)?.delete(i);
+    changed = true;
+    const p = producer.get(x);
+    if (p !== undefined && isNot(cur[p])) work.push(p);
+  }
+  let out = cur.filter((_, i) => !gone.has(i));
+  if (flips.size > 0) {
+    const sides = new Map<string, string>();
+    for (const id of flips) {
+      sides.set(`${id}.t`, `${id}.e`);
+      sides.set(`${id}.e`, `${id}.t`);
+    }
+    const swap = (r: string): string =>
+      r
+        .split("/")
+        .map((seg) => sides.get(seg) ?? seg)
+        .join("/");
+    out = out.map((n) => (n.region === undefined ? n : { ...n, region: swap(n.region) }));
+    for (let j = 0; j < outBranches.length; j++) {
+      const b = outBranches[j] as DucBranch;
+      if (b.within !== undefined) outBranches[j] = { ...b, within: swap(b.within) };
+    }
+  }
+  if (!changed) return { nodes, branches };
+  // What the rules left unread: negations, conjunctions, and a literal only they read. (Only what
+  // something read before: an unread node the lift left is not this pass's to drop.)
+  const readBefore = new Set<ValueId>(obs);
+  for (const n of nodes) {
+    for (const v of n.inputs) readBefore.add(v);
+    if (n.loop?.cond !== undefined) readBefore.add(n.loop.cond);
+    for (const v of [
+      ...(n.loop?.next ?? []),
+      ...(n.loop?.carry ?? []),
+      ...(n.loop?.invariant ?? []),
+    ])
+      readBefore.add(v);
+  }
+  for (const b of branches) readBefore.add(b.cond);
+  const wasRead = new Set(out.filter((n) => n.outputs.some((v) => readBefore.has(v))));
+  const keep = new Set(out);
+  for (let again = true; again; ) {
+    again = false;
+    const read = new Set<ValueId>(obs);
+    for (const n of keep) {
+      for (const v of n.inputs) read.add(v);
+      if (n.loop !== undefined) {
+        if (n.loop.cond !== undefined) read.add(n.loop.cond);
+        for (const v of [...n.loop.next, ...n.loop.carry, ...n.loop.invariant]) read.add(v);
+      }
+    }
+    for (const b of outBranches) read.add(b.cond);
+    for (const n of keep) {
+      const dead =
+        (n.kind === "literal-source" ||
+          (n.kind === "op" && (n.label === "js.not" || n.label === "js.and"))) &&
+        wasRead.has(n) &&
+        n.outputs.every((v) => !read.has(v));
+      if (dead) {
+        keep.delete(n);
+        again = true;
+      }
+    }
+  }
+  return { nodes: out.filter((n) => keep.has(n)), branches: outBranches };
+}
+
+/**
  * Renumber a graph into canonical form. Node ids become `n0, n1, ...` in signature order,
  * value ids become `v0, v1, ...` in the same order, branch ids become `b0, b1, ...` in the
  * order of their condition signatures, and loop ids become `L<i>`, where `i` is the loop node's
@@ -545,7 +745,8 @@ export function canonicalizeGraph(
   rawObs: readonly ValueId[],
   rawBranches: readonly DucBranch[] = [],
 ): DucGraph {
-  const hoisted = hoistLiterals(rawNodes, rawObs, rawBranches);
+  const exits = canonicalExits(rawNodes, rawObs, rawBranches);
+  const hoisted = hoistLiterals(exits.nodes, rawObs, exits.branches);
   const { obs, branches } = hoisted;
   const nodes = inlineLiteralCaptures(hoisted.nodes);
   // A capture inlined leaves its outer source unread, which the next pass removes (with what it
