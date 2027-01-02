@@ -11,9 +11,9 @@
  *
  * Which package(s) a root came from (`rootPackages`) is worked out here once, for the fetch's
  * neighbours that hand over or lock a root: `yakcc emit`'s lock entry (`rootNotice`), and the
- * assembled module of `yakcc_compile`, `yakcc compile`, `yakcc build` and `yakcc_reference`
- * (`modulePackages`), which credits every package whose code a block of the module carries
- * (the steward's decision 3 on #2960 row 6), not the entry root's only.
+ * assembled module of `yakcc_compile`, `yakcc compile`, `yakcc build` and `yakcc_reference`, and
+ * the closure `yakcc_get_module` writes (`modulePackages`), which credits every package whose code
+ * a part of the module carries (the steward's decision 3 on #2960 row 6), not the entry root's only.
  */
 import type { Registry } from "@yakcc/registry";
 
@@ -357,29 +357,77 @@ export async function blockPackages(
 ): Promise<RootPackage[] | string> {
   const graphs = await blockGraphs(registry, root, specHash);
   if (graphs.length === 0) return NO_GRAPH_FOR_BLOCK;
+  return graphsPackages(registry, specHash, graphs, NO_PACKAGE_FOR_BLOCK);
+}
+
+/** Why no package is known for a graph the registry stores no implementation row of. */
+export const NO_IMPLEMENTATION_FOR_GRAPH =
+  "not recorded: the registry stores no implementation of this graph root under its contract, so the root catalog names no package for it";
+
+/** Why no package is known for a graph neither the catalog nor a module record names. */
+export const NO_PACKAGE_FOR_GRAPH =
+  "not recorded: neither the root catalog nor a module record names a package for this graph";
+
+/**
+ * The packages a graph came from, known by its contract and graph root alone (an atom of an emitted
+ * closure, as `yakcc_get_module` writes one): as `blockPackages` reads a graph shaved as a block.
+ * A graph root that several packages hold with the same code is credited to every one of them, as
+ * `yakcc emit`'s lock credits a root given by hash: which one the code came from is not recorded.
+ */
+export async function graphPackages(
+  registry: BlockNoticeRegistry,
+  specHash: string,
+  graphRoot: string,
+): Promise<RootPackage[] | string> {
+  const impl = await registry.getDucImplementation(specHash, graphRoot);
+  if (impl === null) return NO_IMPLEMENTATION_FOR_GRAPH;
+  return graphsPackages(
+    registry,
+    specHash,
+    [{ graphRoot, graphIdentity: impl.graphIdentity }],
+    NO_PACKAGE_FOR_GRAPH,
+  );
+}
+
+/** The packages of `graphs` of one contract: the catalog's definitions each covers, and the files
+ * whose module record holds it as a statement; `none` when neither names one. */
+async function graphsPackages(
+  registry: BlockNoticeRegistry,
+  specHash: string,
+  graphs: readonly { readonly graphRoot: string; readonly graphIdentity: string }[],
+  none: string,
+): Promise<RootPackage[] | string> {
   const out = new Map<string, RootPackage>();
   for (const { graphRoot, graphIdentity } of graphs) {
-    const pkgs = await rootPackages(registry, root, { graphRoot });
+    // A hash root (no `#`): every package whose catalog covers a definition with this graph root.
+    const pkgs = await rootPackages(registry, graphRoot, { graphRoot });
     if (typeof pkgs !== "string") for (const p of pkgs) if (!out.has(p.pkg)) out.set(p.pkg, p);
     for (const pkg of await statementPackages(registry, graphIdentity, specHash)) {
       const p = await packageOf(registry, pkg);
       if (!out.has(p.pkg)) out.set(p.pkg, p);
     }
   }
-  if (out.size === 0) return NO_PACKAGE_FOR_BLOCK;
+  if (out.size === 0) return none;
   return [...out.values()].sort(byPkg);
 }
 
+/** A part of an assembled module: a block (a compiled module's manifest entry), or a graph known by
+ * its contract and graph root (an atom of an emitted closure, as the fetch writes one). */
+export type ModulePart =
+  | { readonly blockMerkleRoot: string; readonly specHash: string }
+  | { readonly graphRoot: string; readonly specHash: string };
+
 /**
  * The packages an assembled module carries code of (the steward's decision 3 on #2960 row 6):
- * those of every block in it (`blocks`, its manifest's entries), duplicates collapsed, sorted by
- * name. A block no package is recorded for (a seed, a block with no graph) adds none. When no block
- * has one, why: the entry block's statement. The catalog, each package's sources and its notice
- * are read once for the module, however many blocks it has.
+ * those of every part in it (`blocks`: a compiled module's manifest entries, or the graphs of the
+ * closure a fetch writes), duplicates collapsed, sorted by name. A part no package is recorded for
+ * (a seed, a block with no graph) adds none. When no part has one, why: the entry's statement
+ * (`entry`, its block root or graph root). The catalog, each package's sources and its notice are
+ * read once for the module, however many parts it has.
  */
 export async function modulePackages(
   registry: BlockNoticeRegistry,
-  blocks: readonly { readonly blockMerkleRoot: string; readonly specHash: string }[],
+  blocks: readonly ModulePart[],
   entry: string,
 ): Promise<RootPackage[] | string> {
   const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => {
@@ -417,11 +465,16 @@ export async function modulePackages(
   const seen = new Set<string>();
   let statement: string | undefined;
   for (const b of blocks) {
-    if (seen.has(b.blockMerkleRoot)) continue;
-    seen.add(b.blockMerkleRoot);
-    const pkgs = await blockPackages(read, b.blockMerkleRoot, b.specHash);
+    const at = "graphRoot" in b ? b.graphRoot : b.blockMerkleRoot;
+    const key = "graphRoot" in b ? `${b.specHash}:${b.graphRoot}` : b.blockMerkleRoot;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const pkgs =
+      "graphRoot" in b
+        ? await graphPackages(read, b.specHash, b.graphRoot)
+        : await blockPackages(read, b.blockMerkleRoot, b.specHash);
     if (typeof pkgs === "string") {
-      if (b.blockMerkleRoot === entry || statement === undefined) statement = pkgs;
+      if (at === entry || statement === undefined) statement = pkgs;
     } else for (const p of pkgs) if (!out.has(p.pkg)) out.set(p.pkg, p);
   }
   if (out.size === 0) return statement ?? "not recorded: the assembled module names no block";

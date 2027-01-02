@@ -88,13 +88,17 @@ import {
 } from "./bindings.js";
 import {
   type ModuleNotice,
+  type ModulePart,
   NOTICES_BEGIN,
   NOTICES_END,
   NOTICES_FILE,
   NoticesFileError,
   type RecordedNotice,
+  moduleNotice,
+  modulePackages,
   noticeEntry,
   noticeHeader,
+  rootPackages,
   withNoticeEntries,
 } from "./notices.js";
 import { machineShapedLine, textShape } from "./text-shape.js";
@@ -1575,6 +1579,18 @@ export interface ModuleToolDeps {
    * fetched file's header says so.
    */
   loadNotice?(pkg: string): Promise<RecordedNotice | null>;
+  /**
+   * The packages other than `entry`'s own whose code the bundle loadBundle last made for `entry`
+   * carries (the steward's decision 3 on #2960 row 6), each with its notice as recorded at its
+   * shave: for a closure emitted from the project's registry, the packages of its other atoms
+   * (closurePackages). None for a bundle of the package's stored files, which are its own, or a
+   * root the registry server's catalog serves. Absent: the entry's package alone is credited.
+   */
+  loadPackages?(entry: {
+    readonly pkg: string;
+    readonly sourceFile: string;
+    readonly name: string;
+  }): Promise<readonly ModuleNotice[]>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
   /**
@@ -2859,6 +2875,7 @@ export async function emittedRoot(
     try {
       const root = await resolveGraphRoot(registry, id);
       const closure = await collectClosure(registry, [root]);
+      rememberParts(`${path}\0${id}`, root, closure);
       // Emitting is most of a candidate's load (#2347: about 48 of 57 ms a root on the starter
       // pack, every root on every lookup, so a lookup's budget ran out before its candidates did).
       // The closure is what the emission reads, so its text keys the result: a re-shaved root or
@@ -2993,6 +3010,81 @@ export async function emittedRoot(
     if (e instanceof FetchNotReady) throw e;
     if (readable && e instanceof Error && REFUSALS.has(e.name)) throw new FetchRefused(e.message);
     return null;
+  }
+}
+
+/**
+ * The parts of each root's closure that emittedRoot last collected, by registry path and catalog id:
+ * its root's graph and the other atoms' (closurePackages), so a fetch whose text was cached need not
+ * collect it again to credit its packages. For the server's life, as keyById is.
+ */
+const closureParts = new Map<
+  string,
+  { root: ModulePart & { graphRoot: string }; parts: ModulePart[] }
+>();
+
+function rememberParts(
+  memo: string,
+  root: { readonly specHash: string; readonly graphRoot: string },
+  closure: {
+    readonly atoms: readonly { readonly specHash?: string; readonly graphRoot?: string }[];
+  },
+): void {
+  const parts: ModulePart[] = [];
+  for (const a of closure.atoms)
+    if (a.specHash !== undefined && a.graphRoot !== undefined)
+      parts.push({ specHash: a.specHash, graphRoot: a.graphRoot });
+  if (closureParts.size >= EMITTED_CACHE_MAX)
+    closureParts.delete(closureParts.keys().next().value as string);
+  closureParts.set(memo, { root: { specHash: root.specHash, graphRoot: root.graphRoot }, parts });
+}
+
+/** Where loadBundle last took each root's bundle from, by catalog id: the project registry's
+ * emitted closure, or elsewhere (its package's stored files, the registry server's text). */
+const bundleFrom = new Map<string, "closure" | "other">();
+
+/**
+ * The packages other than the root's own whose code its closure in the project's registry carries
+ * (the steward's decision 3 on #2960 row 6): `modulePackages` of its atoms but the root's own graph,
+ * less the package the catalog id names (`rootPackages`). A callee's graph root that several
+ * packages hold with the same code credits each of them, as `yakcc emit`'s lock credits a root
+ * given by hash. The root's own graph is credited by its id alone, as emit's lock credits a catalog
+ * id: another package holding the same code did not give it. An atom no package is recorded for
+ * adds none, as a block with none adds none to a compiled module.
+ */
+export async function closurePackages(
+  entry: { readonly pkg: string; readonly sourceFile: string; readonly name: string },
+  registryPath?: string,
+): Promise<ModuleNotice[]> {
+  const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+  const path = registryPath ?? projectRegistryPath();
+  if (!existsSync(path)) return [];
+  const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+  const registry = await openRegistry(path);
+  try {
+    let known = closureParts.get(`${path}\0${id}`);
+    if (known === undefined) {
+      const { collectClosure, resolveGraphRoot } = await import("@yakcc/compile");
+      const root = await resolveGraphRoot(registry, id);
+      rememberParts(`${path}\0${id}`, root, await collectClosure(registry, [root]));
+      known = closureParts.get(`${path}\0${id}`);
+      if (known === undefined) return [];
+    }
+    const { root, parts } = known;
+    const others = parts.filter(
+      (p) => !("graphRoot" in p && p.graphRoot === root.graphRoot && p.specHash === root.specHash),
+    );
+    if (others.length === 0) return [];
+    const own = await rootPackages(registry, id, root);
+    const ownNames = new Set([
+      entry.pkg,
+      ...(typeof own === "string" ? [] : own.map((p) => p.pkg)),
+    ]);
+    const pkgs = await modulePackages(registry, others, root.graphRoot);
+    if (typeof pkgs === "string") return [];
+    return pkgs.filter((p) => !ownNames.has(p.pkg)).map(moduleNotice);
+  } finally {
+    await registry.close();
   }
 }
 
@@ -3189,24 +3281,38 @@ export const defaultModuleDeps: ModuleToolDeps = {
   async loadBundle(entry, http, lang) {
     // A root the project's registry holds is written as `yakcc emit --target ts --strict` writes it
     // (the steward 12-25 19:45 on #1667): one function makes both texts.
+    const id = `${entry.pkg}/${entry.sourceFile}#${entry.name}`;
+    bundleFrom.delete(id);
     const fetched = await emittedRoot(entry, undefined, true);
-    if (fetched !== null) return lang === "js" ? stripTypes(fetched) : fetched;
+    if (fetched !== null) {
+      bundleFrom.set(id, "closure");
+      return lang === "js" ? stripTypes(fetched) : fetched;
+    }
     const index = await behaviorFor(entry.pkg, http);
     const { bundleStored } = await import("../behavior.js");
     const stored =
       index === null
         ? null
         : bundleStored(index, `${entry.pkg}/${entry.sourceFile}`, entry.name, lang);
-    if (stored !== null) return stored;
+    if (stored !== null) {
+      // The package's own stored files, each file it requires among them: its code alone.
+      bundleFrom.set(id, "other");
+      return stored;
+    }
+    const emitted = await emittedRoot(entry);
+    if (emitted !== null) bundleFrom.set(id, "closure");
     const code =
-      (await emittedRoot(entry)) ??
+      emitted ??
       (indexFromServer && http !== undefined
-        ? await servedCRoot(
-            await defaultModuleDeps.loadIndex(http),
-            `${entry.pkg}/${entry.sourceFile}#${entry.name}`,
-          )
+        ? await servedCRoot(await defaultModuleDeps.loadIndex(http), id)
         : null);
+    if (emitted === null && code !== null) bundleFrom.set(id, "other");
     return code === null ? null : lang === "js" ? stripTypes(code) : code;
+  },
+  async loadPackages(entry) {
+    // Only a closure the project's registry emitted is known part by part.
+    if (bundleFrom.get(`${entry.pkg}/${entry.sourceFile}#${entry.name}`) !== "closure") return [];
+    return closurePackages(entry);
   },
   emittedIfReady(entry) {
     return emittedIfReady(entry);
@@ -4383,23 +4489,26 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         );
       // The package's notice (#2960 row 6): the copied code's header names the package, its
       // licence and each copyright line recorded at its shave, or says none was recorded.
+      // Every package whose code the bundle carries (the steward's decision 3 on #2960 row 6): the
+      // entry's, and those of the closure's other atoms, sorted by name.
       let notices: ModuleNotice[] = [];
       if (bundle && entry) {
         try {
-          notices = [
-            {
-              pkg: entry.pkg,
-              licence: entry.licence ?? null,
-              notice: (await deps.loadNotice?.(entry.pkg)) ?? null,
-            },
-          ];
+          const own: ModuleNotice = {
+            pkg: entry.pkg,
+            licence: entry.licence ?? null,
+            notice: (await deps.loadNotice?.(entry.pkg)) ?? null,
+          };
+          const more = ((await deps.loadPackages?.(entry)) ?? []).filter((n) => n.pkg !== own.pkg);
+          notices = [own, ...more].sort((x, y) => (x.pkg < y.pkg ? -1 : x.pkg > y.pkg ? 1 : 0));
         } catch (err) {
           return error(
             "notice_unreadable",
-            `${a.id}: the registry's record of ${entry.pkg}'s licence and copyright notice could not be read (${String(err).slice(0, 200)}), so nothing was written: a copy must carry them`,
+            `${a.id}: the registry's record of ${entry.pkg}'s licence and copyright notice, or of the packages its module carries, could not be read (${String(err).slice(0, 200)}), so nothing was written: a copy must carry them`,
           );
         }
       }
+      const several = notices.length > 1;
       const header = noticeHeader(notices);
       // Which text was written, and why it is not the strict readable one where it is not (the
       // steward, #1667 12-26 17:45): never silent.
@@ -4448,7 +4557,9 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           );
         if (noticesNext !== null) await writeFile(noticesPath, noticesNext);
         const noticesSaid = {
-          notices: `${NOTICES_FILE} holds ${notices.map((n) => n.pkg).join(", ")}'s licence and copyright notice as recorded at its shave; keep it with the project`,
+          notices: several
+            ? `${NOTICES_FILE} holds the licence and copyright notice of each of ${notices.map((n) => n.pkg).join(", ")}, whose code the module carries, as recorded at its shave; keep it with the project`
+            : `${NOTICES_FILE} holds ${notices.map((n) => n.pkg).join(", ")}'s licence and copyright notice as recorded at its shave; keep it with the project`,
         };
         // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
         // file first, so adding a few lines after the tool wrote the bundle cost a read of the
@@ -4505,7 +4616,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           ...said,
           ...licenceShown(entry),
           ...(notices.length > 0 ? { notice: notices.map(noticeEntry).join("") } : {}),
-          note: `${why}Paste \`bundle\` into your file as it is, its header comments included: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.${notices.length > 0 ? ` Add \`notice\` to ${NOTICES_FILE} at the project root, between the lines ${NOTICES_BEGIN} and ${NOTICES_END} (written with them if the file has none), unless an entry with its heading is already there: the package's licence requires its notice in copies.` : ""}`,
+          note: `${why}Paste \`bundle\` into your file as it is, its header comments included: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.${notices.length > 0 ? ` Add \`notice\` to ${NOTICES_FILE} at the project root, between the lines ${NOTICES_BEGIN} and ${NOTICES_END} (written with them if the file has none), unless an entry with its heading is already there: ${several ? `the module carries code of ${notices.length} packages, and each one's licence requires its notice in copies` : "the package's licence requires its notice in copies"}.` : ""}`,
         });
       return text({ id: a.id, definitions: parts });
     }
