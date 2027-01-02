@@ -3,19 +3,23 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { gateDenials, recordGateDenial } from "../src/gate-state.js";
 import { PROMPT_CONTEXT_MARKER, isPersonsPrompt } from "../src/prompt-context.js";
 import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
   agentTranscriptPath,
-  gateStart,
   isOwnFile,
   isOwnPackage,
   reuseGate,
   shownIds,
 } from "../src/reuse-gate.js";
+import {
+  type SessionEvent,
+  appendSessionEvent,
+  lookupEvent,
+  readSessionEvents,
+} from "../src/session-events.js";
 
 const line = (o: unknown) => JSON.stringify(o);
 const shown = line({
@@ -445,36 +449,150 @@ describe("gentle-gate: cards that are all the project's own code, and any lookup
   });
 });
 
-describe("reuseGate with subagents (#1667 steward 06:20 UTC 01-02, #2957)", () => {
+describe("reuseGate from session events (#2957, DEC-HOOK-SESSION-EVENTS-001)", () => {
+  const cards: SessionEvent = { e: "cards", at: 1, ids: ["pkg@1.0.0/a.js#a"] };
+  const looked = lookupEvent(
+    "yakcc_lookup",
+    { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+    "Decision — none: no candidate passes every example.",
+  );
+  const denial = (decided?: boolean): SessionEvent => ({
+    e: "denied",
+    at: 2,
+    ...(decided ? { decided: true } : {}),
+  });
+  const decide = (events: SessionEvent[], transcript: string[] = [], agentTranscript?: string[]) =>
+    reuseGate({
+      transcript: transcript.join("\n"),
+      filePath: "/p/solution.ts",
+      code,
+      events,
+      ...(agentTranscript !== undefined ? { agentTranscript: agentTranscript.join("\n") } : {}),
+    });
+
+  it("a lookup by any agent after the cards lets the write through; none holds it", () => {
+    expect(decide([cards])).toContain(REUSE_GATE_MARKER);
+    expect(decide([cards, looked])).toBeUndefined();
+    expect(decide([cards, { e: "fetch", at: 3, id: "pkg@1.0.0/a.js#a" }])).toBeUndefined();
+    // A lookup before the request's cards is another request's.
+    expect(decide([looked, cards])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("counts the gate's own denials, at most REUSE_GATE_MAX_DENIALS per request, whoever writes", () => {
+    expect(decide([cards, denial()])).toContain(REUSE_GATE_MARKER);
+    expect(decide([cards, denial(), denial()])).toBeUndefined();
+    // A new request's cards start a new count.
+    expect(decide([cards, denial(), denial(), cards])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("does not count transcript lines that merely quote the gate's words (gap 1)", () => {
+    const quoted = said(`The ${REUSE_GATE_MARKER} said something earlier.`);
+    expect(decide([cards], [shown, quoted, quoted])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("holds a decided module until fetched, and a NONE said in a subagent's reply clears it once held", () => {
+    const decidedLookup = lookupEvent(
+      "yakcc_lookup",
+      { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example.",
+    );
+    expect(decide([cards, decidedLookup])).toContain("your search by need-spec decided");
+    const none = said(`${REUSE_GATE_NONE} it trims only spaces`);
+    expect(decide([cards, decidedLookup, denial(true)], [], [none])).toBeUndefined();
+    expect(decide([cards, decidedLookup, denial(true)], [])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("decides as the transcript does for a single agent: events rebuilt from a transcript agree", () => {
+    const lookupUse = assistant({
+      type: "tool_use",
+      id: "t1",
+      name: "mcp__yakcc__yakcc_lookup",
+      input: { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+    });
+    const result = (text: string) =>
+      line({
+        type: "user",
+        message: { content: [{ type: "tool_result", tool_use_id: "t1", content: text }] },
+      });
+    const d = denied(`${REUSE_GATE_MARKER}: …`);
+    const dd = denied(`${REUSE_GATE_MARKER}: your search by need-spec decided x`);
+    const cases: { t: string[]; ev: SessionEvent[] }[] = [
+      { t: [shown, toolUse("Read")], ev: [cards] },
+      { t: [shown, d], ev: [cards, denial()] },
+      { t: [shown, d, d], ev: [cards, denial(), denial()] },
+      { t: [shown, lookupUse, result("Decision — none: …")], ev: [cards, looked] },
+      {
+        t: [shown, lookupUse, result("Decision — reuse pkg@1.0.0/a.js#trim: …")],
+        ev: [
+          cards,
+          lookupEvent(
+            "yakcc_lookup",
+            { examples: [{ args: [1] }] },
+            "Decision — reuse pkg@1.0.0/a.js#trim: …",
+          ),
+        ],
+      },
+      {
+        t: [
+          shown,
+          lookupUse,
+          result("Decision — reuse pkg@1.0.0/a.js#trim: …"),
+          dd,
+          said(`${REUSE_GATE_NONE} wrong`),
+        ],
+        ev: [
+          cards,
+          lookupEvent(
+            "yakcc_lookup",
+            { examples: [{ args: [1] }] },
+            "Decision — reuse pkg@1.0.0/a.js#trim: …",
+          ),
+          denial(true),
+        ],
+      },
+      { t: [shown, said(`${REUSE_GATE_NONE} none fits`)], ev: [cards] },
+      { t: [shown, toolUse("mcp__yakcc__yakcc_get_module")], ev: [cards, { e: "fetch", at: 3 }] },
+    ];
+    for (const { t, ev } of cases) expect(decide(ev, t)).toEqual(gate(t));
+  });
+
+  it("reads the transcript as before when the events hold no cards", () => {
+    expect(decide([looked], [shown, toolUse("Read")])).toEqual(gate([shown, toolUse("Read")]));
+  });
+
+  it("appends and reads a session's events, skipping a torn line", () => {
+    const dir = mkdtempSync(join(tmpdir(), "session-events-"));
+    try {
+      expect(readSessionEvents("s", dir)).toBeUndefined();
+      appendSessionEvent("s", cards, dir);
+      writeFileSync(join(dir, "s.events.jsonl"), '{"e":"look', { flag: "a" });
+      writeFileSync(join(dir, "s.events.jsonl"), "\n", { flag: "a" });
+      appendSessionEvent("s", looked, dir);
+      expect(readSessionEvents("s", dir)?.map((e) => e.e)).toEqual(["cards", "lookup"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("reuseGate without events: a subagent's own transcript (the fallback, #2957)", () => {
   const lookup = assistant({
     type: "tool_use",
     id: "t1",
     name: "mcp__yakcc__yakcc_lookup",
     input: { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
   });
-  const sub = (lines: string[], priorDenials?: number) =>
+  const sub = (lines: string[]) =>
     reuseGate({
       transcript: [user("write solve"), shown, toolUse("Agent")].join("\n"),
       filePath: "/p/solution.ts",
       code,
       agentTranscript: lines.join("\n"),
-      ...(priorDenials !== undefined ? { priorDenials } : {}),
     });
 
   it("reads the writing subagent's own transcript: its lookup lets its write through", () => {
     expect(sub([user("implement solve"), lookup])).toBeUndefined();
     expect(sub([user("implement solve"), toolUse("Read")])).toContain(REUSE_GATE_MARKER);
-  });
-
-  it("counts a lookup the main agent made after the cards for the subagent too", () => {
-    expect(
-      reuseGate({
-        transcript: [user("write solve"), shown, lookup, toolUse("Agent")].join("\n"),
-        filePath: "/p/solution.ts",
-        code,
-        agentTranscript: user("implement solve"),
-      }),
-    ).toBeUndefined();
   });
 
   it("counts the subagent's denials from its own transcript", () => {
@@ -483,51 +601,10 @@ describe("reuseGate with subagents (#1667 steward 06:20 UTC 01-02, #2957)", () =
     expect(sub([user("implement solve"), d, d])).toBeUndefined();
   });
 
-  it("never denies more than REUSE_GATE_MAX_DENIALS times per request by the hook's own count", () => {
-    expect(sub([user("implement solve")], REUSE_GATE_MAX_DENIALS - 1)).toContain(REUSE_GATE_MARKER);
-    expect(sub([user("implement solve")], REUSE_GATE_MAX_DENIALS)).toBeUndefined();
-    // The main agent too, whatever its transcript shows yet.
-    expect(
-      reuseGate({
-        transcript: [shown, toolUse("Read")].join("\n"),
-        filePath: "/p/solution.ts",
-        code,
-        priorDenials: REUSE_GATE_MAX_DENIALS,
-      }),
-    ).toBeUndefined();
-  });
-
-  it("decides as before for a single agent: no agent transcript and no prior count", () => {
-    for (const t of [
-      [shown, toolUse("Read")],
-      [shown, lookup],
-      [shown, toolUse("mcp__yakcc__yakcc_get_module")],
-    ])
-      expect(
-        reuseGate({ transcript: t.join("\n"), filePath: "/p/solution.ts", code, priorDenials: 0 }),
-      ).toEqual(gate(t));
-  });
-
-  it("finds the subagent's transcript where Claude Code writes it, and the gate's start line", () => {
+  it("finds the subagent's transcript where Claude Code writes it", () => {
     expect(agentTranscriptPath("/h/.claude/projects/p/s1.jsonl", "a1")).toBe(
       join("/h/.claude/projects/p", "s1", "subagents", "agent-a1.jsonl"),
     );
-    expect(gateStart([user("x"), shown, toolUse("Read")].join("\n"))).toBe(shown);
-    expect(gateStart(user("x"))).toBeUndefined();
-  });
-
-  it("keeps the hook's count per request, in the sessions directory", () => {
-    const dir = mkdtempSync(join(tmpdir(), "gate-state-"));
-    try {
-      expect(gateDenials("s", shown, dir)).toBe(0);
-      recordGateDenial("s", shown, dir);
-      recordGateDenial("s", shown, dir);
-      expect(gateDenials("s", shown, dir)).toBe(2);
-      // A new request's cards start a new count.
-      expect(gateDenials("s", `${shown} `, dir)).toBe(0);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 
   it("tells a turn Claude Code started on its own from the person's prompt", () => {

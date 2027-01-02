@@ -10561,63 +10561,36 @@ const STEPS = [
   {
     id: "reuse-gate-subagent",
     part: 2,
-    issue: 1667,
+    issue: 2957,
     needs: ["init"],
-    what: "The reuse gate with a subagent's shape (steward 06:20 UTC 01-02): a lookup made inside the subagent lets its write through; a subagent that never looks is denied at most twice, then let through; a subagent's report arriving between a lookup and a write starts no new gate",
+    what: "The reuse gate decides from the session's events, whichever agent acted (#2957): a subagent's lookup, made through the project's MCP server, lets its write through; a subagent that never looks is denied twice, then let through; transcript lines that merely quote the gate's words do not open it; a subagent's report gets no cards and starts no new gate",
     async run() {
-      // Claude Code 2.1.358, checked in a real session (#1667 comment of 01-02): a subagent's tool
-      // events carry `agent_id` and the main session's `transcript_path`; the subagent's own
-      // transcript is `<dir>/<session>/subagents/agent-<id>.jsonl`; a background subagent's report
-      // arrives as a UserPromptSubmit whose prompt opens `<task-notification>`.
+      // Claude Code gives the hooks `session_id` and stdio MCP servers `CLAUDE_CODE_SESSION_ID`, the
+      // same id for every agent (its env-vars documentation; checked on 2.1.358, #2957). Each case
+      // is a session of its own: its id, its sessions directory.
       const binJs = join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js");
       const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`);
       const content = `export function sum(values: number[]): number {\n${lines.join("\n")}\n  return v0 + v1;\n}\n`;
       const prompt = "Format a number of bytes as a human-readable string like 1.31KB.";
       const jl = (...objs) => objs.map((o) => `${JSON.stringify(o)}\n`).join("");
-      const lookup = (id) => ({
-        type: "assistant",
-        message: {
-          content: [
-            {
-              type: "tool_use",
-              id,
-              name: "mcp__yakcc__yakcc_lookup",
-              input: { need: "format bytes", examples: [{ args: [1337], returns: "1.31KB" }] },
-            },
-          ],
-        },
-      });
-      const answer = (id) => ({
-        type: "user",
-        message: {
-          content: [
-            {
-              type: "tool_result",
-              tool_use_id: id,
-              content: "Decision — none: no candidate passes every example.",
-            },
-          ],
-        },
-      });
-      const shape = (name) => {
+      const session = (name) => {
         const home = join(scratch, `gate-subagent-${name}`);
         mkdirSync(home, { recursive: true });
+        const sid = `ship-gate-subagent-${name}`;
+        const sessions = join(home, "sessions");
         const env = {
           HOME: home,
           USERPROFILE: home,
-          YAKCC_SESSIONS_DIR: join(home, "sessions"),
+          YAKCC_SESSIONS_DIR: sessions,
           YAKCC_TELEMETRY_DIR: join(home, "telemetry"),
         };
         const call = (sub, payload) =>
           run(process.execPath, [binJs, sub], {
             env,
-            input: JSON.stringify({
-              session_id: `ship-gate-subagent-${name}`,
-              cwd: project,
-              ...payload,
-            }),
+            input: JSON.stringify({ session_id: sid, cwd: project, ...payload }),
             timeout: 300_000,
           });
+        // The person's prompt: cards, in the transcript as Claude Code keeps them and in the events.
         const shown = call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt });
         let card = "";
         try {
@@ -10631,8 +10604,6 @@ const STEPS = [
             attachment: { type: "hook_additional_context", content: [card] },
           }),
         );
-        const agentFile = join(home, "main", "subagents", "agent-a1.jsonl");
-        mkdirSync(dirname(agentFile), { recursive: true });
         const write = (agent) =>
           call("hook-intercept", {
             hook_event_name: "PreToolUse",
@@ -10641,58 +10612,182 @@ const STEPS = [
             tool_name: "Write",
             tool_input: { file_path: join(project, "src", `${name}.ts`), content },
           });
+        const lookup = async () => {
+          const entry = lookupEntry(project);
+          return mcpSession(
+            { ...entry, env: { ...entry.env, ...env, CLAUDE_CODE_SESSION_ID: sid } },
+            (request) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_lookup",
+                  arguments: {
+                    need: "format bytes as a human-readable string",
+                    examples: [{ args: [1337], returns: "1.31KB" }],
+                  },
+                  _meta: { "claudecode/toolUseId": "toolu_gate_1" },
+                },
+                300_000,
+              ),
+          );
+        };
         const denied = (r) => /"permissionDecision":\s*"deny"/.test(r.stdout);
-        return { card, call, transcript, agentFile, write, denied };
+        return { card, call, transcript, write, lookup, denied };
       };
       const problems = [];
-      // 1. The lookup is made inside the subagent: its write goes through.
-      const a = shape("looks");
-      writeFileSync(
-        a.agentFile,
-        jl(
-          { type: "user", message: { content: "Write src/looks.ts" } },
-          lookup("t1"),
-          answer("t1"),
-        ),
-      );
+      // 1. A subagent's lookup, through the MCP server; nothing of it in any transcript.
+      const a = session("looks");
       if (a.card === "") problems.push("the prompt showed no modules, so no gate was tested");
-      if (a.denied(a.write(true))) problems.push("a subagent that made a lookup was denied");
-      // The same write from a subagent that has not looked is held: the gate still applies.
-      writeFileSync(a.agentFile, jl({ type: "user", message: { content: "Write src/looks.ts" } }));
-      if (!a.denied(a.write(true))) problems.push("a subagent that made no lookup was not held");
-      // 2. The subagent never looks: denied at most REUSE_GATE_MAX_DENIALS (2) times, then through.
-      // Its denials are left out of every transcript here, the case the transcript count missed.
-      const b = shape("never");
-      writeFileSync(b.agentFile, jl({ type: "user", message: { content: "Write src/never.ts" } }));
+      if (!a.denied(a.write(true)))
+        problems.push("a subagent that had made no lookup was not held");
+      await a.lookup();
+      if (a.denied(a.write(true)))
+        problems.push("a subagent's write after its lookup through the MCP server was denied");
+      // 2. A subagent that never looks: denied twice, then through, with no denial in a transcript.
+      const b = session("never");
       const tries = [b.write(true), b.write(true), b.write(true), b.write(true)].map(b.denied);
-      if (tries.filter(Boolean).length !== 2 || tries[2] || tries[3])
+      if (tries.join() !== "true,true,false,false")
         problems.push(
-          `a subagent that never looked was denied as ${tries.map((d) => (d ? "deny" : "allow")).join(", ")}, not twice then through`,
+          `a subagent that never looked was ${tries.map((d) => (d ? "denied" : "allowed")).join(", ")}, not denied twice then allowed`,
         );
-      // 3. A report arrives between a lookup and a write: no new gate, the write goes through.
-      const c = shape("report");
-      writeFileSync(
-        c.transcript,
-        `${readFileSync(c.transcript, "utf8")}${jl(lookup("t2"), answer("t2"))}`,
-      );
-      const report = c.call("hook-prompt", {
+      // 3. Two transcript lines that quote the gate's words, and no lookup: still held (gap 1).
+      const c = session("quoted");
+      const quote = {
+        type: "assistant",
+        message: { content: [{ type: "text", text: "The yakcc reuse gate held my write." }] },
+      };
+      writeFileSync(c.transcript, `${readFileSync(c.transcript, "utf8")}${jl(quote, quote)}`);
+      if (!c.denied(c.write(false))) problems.push("two lines quoting the gate's words opened it");
+      // 4. A lookup, then a subagent's report, then a write: no cards for the report, the write goes through (gap 2).
+      const d = session("report");
+      await d.lookup();
+      const report = d.call("hook-prompt", {
         hook_event_name: "UserPromptSubmit",
         prompt:
           "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Format a number of bytes as a human-readable string like 1.31KB, written to src/bytes.ts</summary>\n</task-notification>",
       });
       if (report.stdout.trim() !== "")
         problems.push(`a subagent's report was given cards: ${report.stdout.slice(0, 80)}`);
-      writeFileSync(
-        c.transcript,
-        `${readFileSync(c.transcript, "utf8")}${jl({ type: "user", message: { content: "<task-notification>…</task-notification>" } })}`,
-      );
-      if (c.denied(c.write(false)))
+      if (d.denied(d.write(false)))
         problems.push("a write after a lookup and a subagent's report was denied");
       return {
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : "a subagent's lookup let its write through (and no lookup held it); a subagent that never looked was denied twice, then let through; a report between a lookup and a write was given no cards and the write went through",
+          : "a subagent was held, then let through after its lookup through the MCP server; one that never looked was denied twice, then allowed; two quoting lines did not open the gate; a report got no cards and the write after the lookup went through",
+      };
+    },
+  },
+  {
+    id: "session-end-contribute-subagent",
+    part: 2,
+    issue: 2957,
+    needs: ["init"],
+    what: "At a session's end, in a default (global) project, the function a subagent wrote after a lookup the MCP server answered `none` is sent, exactly that function, with its `writtenInsteadOf` link, though nothing of the lookup or the write is in the main transcript; a `local` project sends nothing (the steward, #2957 05:50 UTC 01-02)",
+    async run() {
+      const binJs = join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      const fn = `export function weightedMix(a: number, b: number): number {\n  const x = a * 7;\n  const y = b * 3;\n  return x - y + 11;\n}\n`;
+      const once = (name, initArgs) =>
+        withListener(`end-sub-${name}`, async ({ url, seen, bodies }) => {
+          const dir = join(scratch, `session-end-sub-${name}`);
+          mkdirSync(join(dir, "src"), { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const sid = `ship-gate-end-sub-${name}`;
+          const env = {
+            HOME: dir,
+            USERPROFILE: dir,
+            YAKCC_SESSIONS_DIR: join(dir, "sessions"),
+            YAKCC_COMMONS_URL: url,
+            YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks", ...initArgs], {
+            cwd: dir,
+            env,
+          });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          // The main agent's lookup, answered by the seeded project's MCP server under this session.
+          const entry = lookupEntry(project);
+          const answer = await mcpSession(
+            { ...entry, env: { ...entry.env, ...env, CLAUDE_CODE_SESSION_ID: sid } },
+            (request) =>
+              request(
+                "tools/call",
+                {
+                  name: "yakcc_lookup",
+                  arguments: {
+                    need: "seven times a minus three times b plus eleven",
+                    examples: [
+                      { args: [1, 2], returns: 12 },
+                      { args: [0, 0], returns: 11 },
+                    ],
+                  },
+                  _meta: { "claudecode/toolUseId": "toolu_gate_end" },
+                },
+                300_000,
+              ),
+          );
+          const said = answer?.result?.content?.[0]?.text ?? "";
+          // The subagent's write, through the edit hook; the main transcript holds neither.
+          const transcript = join(dir, "main.jsonl");
+          writeFileSync(transcript, "");
+          const w = run(process.execPath, [binJs, "hook-intercept"], {
+            cwd: dir,
+            env,
+            input: JSON.stringify({
+              session_id: sid,
+              cwd: dir,
+              transcript_path: transcript,
+              agent_id: "a1",
+              agent_type: "general-purpose",
+              hook_event_name: "PreToolUse",
+              tool_name: "Write",
+              tool_input: { file_path: join(dir, "src", "mix.ts"), content: fn },
+            }),
+          });
+          const h = run(bin(), ["hook-end"], {
+            cwd: dir,
+            env,
+            input: JSON.stringify({ session_id: sid, cwd: dir, transcript_path: transcript }),
+          });
+          if (h.code !== 0) return { failed: `hook-end exited ${h.code}: ${tail(h.out, 2)}` };
+          for (let until = Date.now() + 60_000; Date.now() < until; ) {
+            if (seen().some((q) => q === "POST /v1/blocks/submit")) break;
+            await new Promise((r) => setTimeout(r, 1_000));
+          }
+          await new Promise((r) => setTimeout(r, 3_000));
+          const sent = bodies();
+          return {
+            said,
+            write: w,
+            posts: seen().filter((q) => q.startsWith("POST ")),
+            withLinks: sent.filter(
+              (b) => /"writtenInsteadOf":\[\{/.test(b) && b.includes("weightedMix"),
+            ),
+            submits: sent.filter((b) => b.includes('"blockMerkleRoot"')),
+          };
+        });
+      const global = await once("global", []);
+      const local = await once("local", ["--local"]);
+      const problems = [
+        global.failed && `global: ${global.failed}`,
+        local.failed && `local: ${local.failed}`,
+        !global.failed &&
+          !/Decision — none\b/.test(global.said) &&
+          `global: the lookup did not answer none: ${global.said.slice(0, 120)}`,
+        !global.failed &&
+          global.withLinks.length !== 1 &&
+          `global: ${global.withLinks.length} submissions carried the subagent's function with its link (${global.posts.join(", ") || "no posts"})`,
+        !global.failed &&
+          global.submits.length !== 1 &&
+          `global: ${global.submits.length} atom submissions, not 1`,
+        !local.failed && local.posts.length > 0 && `local: sent ${local.posts.join(", ")}`,
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "global: the subagent's `weightedMix`, written after a lookup that answered none, sent once with its link; local: nothing posted",
       };
     },
   },

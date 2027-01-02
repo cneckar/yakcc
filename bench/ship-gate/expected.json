@@ -188,6 +188,7 @@
     "init-clean-home": "pass",
     "hook-entry-identical": "pass",
     "reuse-gate-subagent": "pass",
+    "session-end-contribute-subagent": "pass",
     "model-one-cache": "pass",
     "hook-contribute": "pass",
     "session-end-contribute": "pass",

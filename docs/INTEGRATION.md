@@ -177,15 +177,23 @@ file) is denied until the agent has looked: a `yakcc_lookup` with examples, a `y
 or a search by need-spec. A request is denied at most twice (`REUSE_GATE_MAX_DENIALS`); after
 that its writes go through. What it covers, as it is today:
 
-- **Subagents** (#2957). A write from a subagent is judged on what that subagent did, read from its
-  own transcript (Claude Code gives the hook `agent_id`; the subagent's transcript is
-  `<session dir>/<session id>/subagents/agent-<agent_id>.jsonl`). A lookup the main agent made
-  after the request's modules were shown counts too. If the subagent's transcript cannot be read,
-  the write goes through. The hook keeps its own count of denials per request in
-  `~/.yakcc/sessions/<id>.gate.json`, across every agent, so the limit of two holds whichever agent
-  writes. A turn Claude Code starts on its own, such as a background subagent's report
-  (`<task-notification>`) or another session's message, is shown no modules and starts no new gate.
-  Gate step `reuse-gate-subagent`.
+- **Whichever agent acts** (#2957, DEC-HOOK-SESSION-EVENTS-001). The gate decides from the
+  session's events, not from transcript text: the prompt hook records the cards it showed, the MCP
+  server records each `yakcc_lookup`, `yakcc_find_modules` and `yakcc_get_module`, and the edit hook
+  records each denial, all in `~/.yakcc/sessions/<session id>.events.jsonl` (`YAKCC_SESSIONS_DIR`).
+  Claude Code gives the hooks `session_id` and stdio MCP servers `CLAUDE_CODE_SESSION_ID`, the same
+  id for the main agent and every subagent, so a lookup a subagent makes releases its own write,
+  and the limit of two denials holds whoever writes. Denials are the gate's own events, so text
+  that merely quotes its words does not count. The transcripts (the main one, and a subagent's own
+  at `<session dir>/<session id>/subagents/agent-<agent_id>.jsonl`) are read only for a
+  `yakcc: NONE` the model said in its reply. A turn Claude Code starts on its own, such as a
+  background subagent's report (`<task-notification>`) or another session's message, is shown no
+  modules and starts no new gate. A session begun before this version, with no events, is judged
+  from its transcript as before. Gate step `reuse-gate-subagent`.
+- **Contribution reads the same events.** In a `global` project the edit hook also records each
+  code write it lets through; at the session's end a lookup that answered `none` (or showed
+  candidates and none was fetched) is paired with the writes after it by any agent of the session,
+  under the rules above. Gate step `session-end-contribute-subagent`.
 - **Code written through the shell is not covered.** The hook is installed on `Edit`, `Write` and
   `MultiEdit` only. A file made by a `Bash` command (`cat > src/x.ts`, a generator, `cp`) is not
   seen by the gate, nor advised, nor counted. Whether to cover it is open for 0.10.0.

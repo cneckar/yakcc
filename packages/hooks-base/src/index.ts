@@ -972,11 +972,20 @@ export {
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
   agentTranscriptPath,
-  gateStart,
+  eventsHoldCards,
   reuseGate,
+  shownIds,
   type ReuseGateInput,
 } from "./reuse-gate.js";
-export { gateDenials, recordGateDenial } from "./gate-state.js";
+export {
+  type SessionEvent,
+  answerCandidateIds,
+  appendSessionEvent,
+  eventsSessionId,
+  lookupEvent,
+  readSessionEvents,
+  sessionEventsFile,
+} from "./session-events.js";
 export {
   loadSessionState,
   saveSessionState,

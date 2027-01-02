@@ -75,7 +75,8 @@ Before the fix in cneckar/yakcc#2957 (after `@yakcc/cli@0.9.0-rc.1`), the reuse 
 main session's transcript. A lookup made inside a subagent was not seen, and the subagent's denials
 were not counted, so its writes stayed denied; a background subagent's report also started a new
 gate. On those versions, **make the lookup in the main session** before the subagent writes. From
-the fix on, a subagent's own lookup counts, and no request is denied more than twice
+the fix on, the gate reads what the session recorded (in `~/.yakcc/sessions/<id>.events.jsonl`),
+so a subagent's own lookup counts, and no request is denied more than twice
 ([INTEGRATION.md](INTEGRATION.md#what-happens-before-each-edit)).
 
 ## I cannot find the telemetry files

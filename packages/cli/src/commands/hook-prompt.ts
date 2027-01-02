@@ -21,10 +21,13 @@ import { dirname, join } from "node:path";
 import { sessionHeldOut } from "@yakcc/contracts";
 import {
   type FunnelRecorder,
+  appendSessionEvent,
   contextForPrompt,
+  eventsSessionId,
   funnelRecorder,
   funnelSessionId,
   isPersonsPrompt,
+  shownIds,
 } from "@yakcc/hooks-base";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -148,6 +151,11 @@ export async function hookPrompt(
           hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context },
         }),
       );
+      // The cards start the request's reuse gate (#2957, DEC-HOOK-SESSION-EVENTS-001): recorded
+      // where the edit hook reads them, whichever agent later writes.
+      const eventsId = eventsSessionId(payload.session_id);
+      if (eventsId !== undefined)
+        appendSessionEvent(eventsId, { e: "cards", at: Date.now(), ids: shownIds(context) });
       // Field feedback (#2029): how many cards this request was shown, never its words.
       const recorder =
         options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });

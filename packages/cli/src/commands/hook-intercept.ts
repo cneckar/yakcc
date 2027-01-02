@@ -49,15 +49,16 @@ import {
   REUSE_GATE_NONE,
   adviseForEmission,
   agentTranscriptPath,
+  appendSessionEvent,
   codeLines,
   describeCode,
+  eventsHoldCards,
+  eventsSessionId,
   executeRegistryQueryWithSubstitution,
   funnelRecorder,
   funnelSessionId,
-  gateDenials,
-  gateStart,
   loadSessionState,
-  recordGateDenial,
+  readSessionEvents,
   reuseGate,
   saveSessionState,
   transcriptShowsSearch,
@@ -68,6 +69,7 @@ import { openRegistry, projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
 import { readRc } from "../lib/yakccrc.js";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
+import { projectSends } from "./written-instead-send.js";
 
 // ---------------------------------------------------------------------------
 // Latency budget constants
@@ -412,10 +414,11 @@ export async function hookIntercept(
       // The reuse gate (#1822, DEC-HOOK-REUSE-GATE-001): candidates were shown for the request
       // and none was looked at, so this write waits. A denial is the hook's whole answer.
       //
-      // A subagent's write (#1667, steward 06:20 UTC 01-02): the payload carries `agent_id` and the
-      // main session's transcript, where the request's cards are. What the subagent did is in its
-      // own transcript; if that cannot be read, the gate cannot tell that it looked, and lets the
-      // write through rather than hold it on what another agent did.
+      // What the session did is read from its events (#2957, DEC-HOOK-SESSION-EVENTS-001): the
+      // prompt hook, the MCP server and this hook record there, whichever agent acted, keyed by the
+      // session id every agent of the session shares. The transcripts are read for a NONE in the
+      // model's reply, which only they hold: the main one (its `transcript_path`, the main
+      // session's even inside a subagent) and the writing subagent's own (`agent_id`).
       const mainTranscript = transcriptTail(payload.transcript_path);
       const agentId = typeof payload.agent_id === "string" ? payload.agent_id : undefined;
       const agentFile =
@@ -423,27 +426,36 @@ export async function hookIntercept(
           ? agentTranscriptPath(payload.transcript_path, agentId)
           : undefined;
       const agentTranscript =
-        agentId === undefined
-          ? undefined
-          : agentFile !== undefined && existsSync(agentFile)
-            ? transcriptTail(agentFile)
-            : null;
-      const start = gateStart(mainTranscript);
+        agentFile !== undefined && existsSync(agentFile) ? transcriptTail(agentFile) : undefined;
+      const eventsId = eventsSessionId(payload.session_id);
+      const events =
+        eventsId !== undefined ? readSessionEvents(eventsId, ...sessionDirArgs) : undefined;
+      const filePath = typeof toolInput.file_path === "string" ? toolInput.file_path : undefined;
+      // With no events that hold cards (a session begun before the upgrade), the transcript is
+      // read as before; a subagent whose own transcript cannot be read is then let through.
       const gate =
-        agentTranscript === null
+        !eventsHoldCards(events) && agentId !== undefined && agentTranscript === undefined
           ? undefined
           : reuseGate({
               transcript: mainTranscript,
-              ...(typeof toolInput.file_path === "string" ? { filePath: toolInput.file_path } : {}),
+              ...(filePath !== undefined ? { filePath } : {}),
               code: intentText,
               ...(agentTranscript !== undefined ? { agentTranscript } : {}),
-              ...(start !== undefined
-                ? { priorDenials: gateDenials(sessionId, start, ...sessionDirArgs) }
-                : {}),
+              ...(events !== undefined ? { events } : {}),
             });
       if (gate !== undefined) {
-        if (start !== undefined) recordGateDenial(sessionId, start, ...sessionDirArgs);
-        // Field feedback (#2029): the write was held, and why, as a code.
+        if (eventsId !== undefined)
+          appendSessionEvent(
+            eventsId,
+            {
+              e: "denied",
+              at: Date.now(),
+              ...(agentId !== undefined ? { agent: agentId } : {}),
+              ...(filePath !== undefined ? { file: filePath } : {}),
+              ...(gate.includes(REUSE_GATE_DECIDED_DENIAL) ? { decided: true } : {}),
+            },
+            ...sessionDirArgs,
+          );
         const recorder = funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
         recorder.record("gate.held", {
           why: gate.includes(REUSE_GATE_DECIDED_DENIAL) ? "decided-not-fetched" : "not-searched",
@@ -459,6 +471,34 @@ export async function hookIntercept(
           })}\n`,
         );
         return 0;
+      }
+      // The write, kept for contribution (#2957): what any agent of the session wrote after a
+      // lookup it took no module from is paired from these at the session's end. Only a project
+      // that sends keeps them; the texts stay on this machine unless that pairing sends one.
+      if (
+        eventsId !== undefined &&
+        filePath !== undefined &&
+        projectSends(typeof payload.cwd === "string" ? payload.cwd : process.cwd())
+      ) {
+        const texts = [toolInput.content, toolInput.new_string]
+          .concat(
+            Array.isArray(toolInput.edits)
+              ? (toolInput.edits as { new_string?: unknown }[]).map((e) => e.new_string)
+              : [],
+          )
+          .filter((t): t is string => typeof t === "string" && t.trim() !== "");
+        if (texts.length > 0)
+          appendSessionEvent(
+            eventsId,
+            {
+              e: "write",
+              at: Date.now(),
+              ...(agentId !== undefined ? { agent: agentId } : {}),
+              file: filePath,
+              texts,
+            },
+            ...sessionDirArgs,
+          );
       }
       if (intentText.includes(REUSE_GATE_NONE)) {
         // Field feedback (#2029): code written under a NONE: its size, and a reason only when
@@ -480,9 +520,11 @@ export async function hookIntercept(
           return await adviseForEmission({
             code: intentText,
             ...(lexical !== undefined ? { lookup: lexical } : {}),
-            searched: transcriptShowsSearch(
-              agentTranscript ? `${mainTranscript}\n${agentTranscript}` : mainTranscript,
-            ),
+            searched:
+              transcriptShowsSearch(
+                agentTranscript ? `${mainTranscript}\n${agentTranscript}` : mainTranscript,
+              ) ||
+              (events?.some((e) => e.e === "lookup" || e.e === "fetch") ?? false),
             advisedUnsearched,
             // The no-route arm (#2347): no size floor on the hook's candidates.
             ...(projectArm(undefined, process.env).settings.noRoute ? { routeLines: 0 } : {}),

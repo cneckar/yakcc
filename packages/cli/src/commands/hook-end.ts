@@ -14,17 +14,20 @@ import { transcriptSpend } from "@yakcc/contracts";
 import {
   type FunnelRecorder,
   REUSE_GATE_NONE,
+  type SessionEvent,
   codeLines,
+  eventsSessionId,
   funnelRecorder,
   funnelSessionId,
+  readSessionEvents,
   settleFetches,
 } from "@yakcc/hooks-base";
 import { FUNNEL_FLUSH_MS } from "./hook-prompt.js";
 import {
   type ContributeOptions,
   projectSends,
+  sessionWrittenInstead,
   spawnContribute,
-  writtenInsteadWrites,
 } from "./written-instead-send.js";
 
 /**
@@ -183,6 +186,12 @@ export function sessionRead(transcript: string): {
   };
 }
 
+/** The session's events (#2957), read by its id, when it has any. */
+function sessionEvents(sessionId: unknown): SessionEvent[] | undefined {
+  const id = eventsSessionId(sessionId);
+  return id !== undefined ? readSessionEvents(id) : undefined;
+}
+
 export async function hookEnd(options?: HookEndOptions): Promise<number> {
   try {
     const chunks: Buffer[] = [];
@@ -245,9 +254,8 @@ export async function hookEnd(options?: HookEndOptions): Promise<number> {
     // steward, #1667 14:50 UTC 12-31), from a process of its own: the session's end does not wait
     // for the shave and the sends.
     if (
-      record !== undefined &&
       projectSends(projectRoot) &&
-      writtenInsteadWrites(record.text).length > 0
+      sessionWrittenInstead(record?.text ?? "", sessionEvents(payload.session_id)).length > 0
     )
       (options?.spawnContribute ?? spawnContribute)(payloadText);
   } catch {
@@ -268,7 +276,7 @@ async function contribute(
 ): Promise<void> {
   const projectRoot = typeof payload.cwd === "string" ? payload.cwd : process.cwd();
   if (!projectSends(projectRoot)) return;
-  const writes = writtenInsteadWrites(transcript);
+  const writes = sessionWrittenInstead(transcript, sessionEvents(payload.session_id));
   if (writes.length === 0) return;
   const { contributeWrittenInstead, fittingWrites } = await import("./written-instead-send.js");
   const { projectRegistryPath } = await import("@yakcc/registry");

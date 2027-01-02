@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type BlockMerkleRoot, findProjectRc, modeSends, networkMode } from "@yakcc/contracts";
+import type { SessionEvent } from "@yakcc/hooks-base";
 import type { BlockTripletRow, WrittenInsteadOf } from "@yakcc/registry";
 
 /** Code files, as the reuse gate counts them. */
@@ -161,6 +162,53 @@ export function writtenInsteadWrites(transcript: string): WrittenInsteadWrite[] 
     }
   }
   return out;
+}
+
+/**
+ * The same windows, from the session's events (#2957, DEC-HOOK-SESSION-EVENTS-001): a lookup the
+ * MCP server recorded, the writes the edit hook recorded after it by any agent of the session, a
+ * fetch closing it. A subagent's writes after the main agent's lookup (the owner's session of 01-02)
+ * are paired here; in the main transcript they never were.
+ */
+export function writtenInsteadFromEvents(events: readonly SessionEvent[]): WrittenInsteadWrite[] {
+  let open:
+    | {
+        decision: "none" | "declined";
+        candidates: string[];
+        examples: LookupExample[];
+        lookup: string;
+      }
+    | undefined;
+  const out: WrittenInsteadWrite[] = [];
+  for (const ev of events) {
+    if (ev.e === "lookup") {
+      const examples = statedExamples(
+        ev.examples !== undefined ? { examples: ev.examples } : undefined,
+      );
+      open =
+        (ev.none || ev.candidates.length > 0) && examples.length > 0
+          ? {
+              decision: ev.none ? "none" : "declined",
+              candidates: [...ev.candidates],
+              examples,
+              lookup: ev.toolUseId ?? `lookup@${ev.at}`,
+            }
+          : undefined;
+    } else if (ev.e === "fetch") open = undefined;
+    else if (ev.e === "write" && open !== undefined && CODE_FILE.test(ev.file))
+      for (const code of ev.texts) out.push({ filePath: ev.file, code, ...open });
+  }
+  return out;
+}
+
+/** The session's writes after lookups: from its events when they hold a lookup, else its transcript. */
+export function sessionWrittenInstead(
+  transcript: string,
+  events: readonly SessionEvent[] | undefined,
+): WrittenInsteadWrite[] {
+  return events?.some((e) => e.e === "lookup") === true
+    ? writtenInsteadFromEvents(events)
+    : writtenInsteadWrites(transcript);
 }
 
 /** A write's one function that is sent: pure, reproducing every example of its lookup. */
