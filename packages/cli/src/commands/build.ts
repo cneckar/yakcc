@@ -50,7 +50,7 @@ import {
   parseProjectManifest,
   substitutionMap,
 } from "@yakcc/compile";
-import { assemble } from "@yakcc/compile";
+import { assemble, undefinedNamesRefusal } from "@yakcc/compile";
 import type { SpecYak } from "@yakcc/contracts";
 import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
@@ -153,6 +153,12 @@ export async function build(
         });
       } catch (err) {
         logger.error(`error: assembly failed for ${ref.alias} (${ref.root}): ${String(err)}`);
+        return 1;
+      }
+      // A shaved block that reads what its module gave it cannot run alone (#1667, 04:35 UTC 01-02).
+      const refused = undefinedNamesRefusal(artifact);
+      if (refused !== undefined) {
+        logger.error(`error: ${ref.alias} (${ref.root}): ${refused}`);
         return 1;
       }
 

@@ -147,6 +147,51 @@ function run(cmd, args, options = {}) {
   };
 }
 
+/**
+ * What a documented `compile` or `emit` to TypeScript writes is code a reader runs (#1667, 04:35
+ * UTC 01-02: a guide's `compile` exited 0 and wrote a function reading a name defined nowhere). It
+ * loads, it exports a function, and no export, called on "0", throws a ReferenceError: a name it
+ * reads that nothing defines. Undefined when it holds, or when the command writes no TypeScript.
+ */
+function writtenCodeFails(dir, args) {
+  const valued = new Set(["--out", "-o", "--registry", "-r", "--granularity", "-g", "--target"]);
+  const value = (...flags) => {
+    const i = args.findIndex((a) => flags.includes(a));
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  if (!["compile", "emit"].includes(args[0]) || (value("--target") ?? "ts") !== "ts") return;
+  let file;
+  if (args[0] === "emit") {
+    const out = value("-o", "--out");
+    if (out === undefined) return;
+    file = join(dir, out, "closure.ts");
+  } else {
+    const entry = args.find((a, i) => i > 0 && !a.startsWith("-") && !valued.has(args[i - 1]));
+    const isDir =
+      entry !== undefined && statSync(join(dir, entry), { throwIfNoEntry: false })?.isDirectory();
+    file = join(
+      dir,
+      value("--out", "-o") ?? (isDir ? join(entry, "dist") : "yakcc-out"),
+      "module.ts",
+    );
+  }
+  if (!existsSync(file)) return `no ${relative(dir, file)}`;
+  const script = `const m = await import(${JSON.stringify(pathToFileURL(file).href)});
+    const fns = Object.entries(m).filter(([, f]) => typeof f === "function");
+    if (fns.length === 0) { console.log("exports no function"); process.exit(2); }
+    for (const [name, f] of fns) {
+      try { await f("0"); } catch (e) {
+        if (e instanceof ReferenceError) { console.log(name + ": " + e.message); process.exit(3); }
+      }
+    }`;
+  const r = run(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script],
+    { cwd: dir, timeout: 60_000 },
+  );
+  return r.code === 0 ? undefined : `(${relative(dir, file)}) does not run: ${tail(r.out, 2)}`;
+}
+
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
 const yakcc = (args, options) => run(bin(), args, options);
 const tail = (s, n = 6) => s.trim().split("\n").slice(-n).join("\n");
@@ -12952,7 +12997,7 @@ export function impureSquares(values: readonly number[]): number {
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the one the docs say runs in this repository is named as not run here",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the TypeScript a `compile` or `emit` among them writes loads, exports a function, and no export throws a ReferenceError; the one the docs say runs in this repository is named as not run here",
     async run(ctx) {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -13086,6 +13131,10 @@ export function impureSquares(values: readonly number[]): number {
             env: { ...env, ...npmEnv },
           });
           if (r.code !== 0) failed.push(`${doc}: \`${shown}\` exited ${r.code}: ${tail(r.out, 2)}`);
+          else {
+            const why = writtenCodeFails(dir, args);
+            if (why !== undefined) failed.push(`${doc}: what \`${shown}\` writes ${why}`);
+          }
         }
       } finally {
         server?.kill();

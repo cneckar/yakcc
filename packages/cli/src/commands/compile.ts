@@ -28,7 +28,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { type Artifact, assemble, withGraphSources } from "@yakcc/compile";
+import { type Artifact, assemble, undefinedNamesRefusal, withGraphSources } from "@yakcc/compile";
 import {
   type BlockMerkleRoot,
   type Granularity,
@@ -305,6 +305,16 @@ export async function compile(
       });
     } catch (err) {
       logger.error(`error: assembly failed: ${String(err)}`);
+      return 1;
+    }
+
+    // A block is its source as shaved. A function that reads what its module gave it (a
+    // `require`'s binding, a module constant) reads a name no block here defines, and written
+    // alone it cannot run: refused by name (#1667, 04:35 UTC 01-02). `yakcc emit` of the block's
+    // contract brings what the name is, from the links the shave recorded.
+    const refused = undefinedNamesRefusal(artifact);
+    if (refused !== undefined) {
+      logger.error(`error: ${refused}`);
       return 1;
     }
 

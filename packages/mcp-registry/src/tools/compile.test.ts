@@ -58,7 +58,9 @@ vi.mock("@yakcc/seeds", () => ({
   seedRegistry: vi.fn(),
 }));
 
-vi.mock("@yakcc/compile", () => ({
+// assemble is mocked; the refusal of undefined names is the real one.
+vi.mock("@yakcc/compile", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@yakcc/compile")>()),
   assemble: vi.fn(),
 }));
 
@@ -450,6 +452,39 @@ describe("yakcc_compile — not_found", () => {
     const result = await tool.handler({ atom_id: unknownFullRoot }, STUB_HTTP);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
     expect(parsed.error).toBe("assembly_failed");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A module that reads a name nothing defines (#1667, 04:35 UTC 01-02)
+// ---------------------------------------------------------------------------
+
+describe("yakcc_compile — undefined_names", () => {
+  beforeEach(() => {
+    vi.mocked(seedRegistry).mockResolvedValue({ stored: 0, merkleRoots: [] } as any);
+    const entry = { ...makeArtifact().manifest.entries[0], blockMerkleRoot: ROOT_A };
+    vi.mocked(assemble).mockResolvedValue({
+      source: "export function validate(uuid: string): boolean { return regex_js_1.test(uuid); }",
+      manifest: { entry: ROOT_A, entries: [entry] },
+    } as any);
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("is refused with the name and the emit that writes it, and no source", async () => {
+    const tool = makeTool();
+    const result = await tool.handler({ atom_id: ROOT_A }, STUB_HTTP);
+    const parsed = JSON.parse(result[0]!.text) as {
+      error: string;
+      message: string;
+      source?: string;
+    };
+    expect(parsed.error).toBe("undefined_names");
+    expect(parsed.message).toContain("`regex_js_1`");
+    expect(parsed.message).toContain(`yakcc emit ${SPEC_HASH_A}`);
+    expect(parsed.source).toBeUndefined();
   });
 });
 
