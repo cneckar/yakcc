@@ -3976,7 +3976,18 @@ export function makeFindModulesTool(
             (r) => r.executable === false && r.notRun,
           ).length;
           const ranAny = [...runs.values()].some((r) => r.executable === true);
-          if (decided.decision === "none" && notRun > 0)
+          // Every card shown ran and failed an example (#2793 wave 1, the steward 14:40 UTC 01-02): the
+          // answer says so, with how many ran and how many did not, and does not ask the session to
+          // "decide by reading" cards that have each failed one of its examples. Cards that ran are
+          // shown above those that did not (#2200), so every card shown ran when at least k ran; with
+          // fewer, a card not run is shown, and reading it is still the way to decide.
+          const ran = [...runs.values()].filter((r) => r.executable === true).length;
+          if (decided.decision === "none" && notRun > 0 && ran >= shown) {
+            decided = {
+              decision: "unverified",
+              why: `none of the ${ran} candidate${ran === 1 ? "" : "s"} that ran reproduces your examples; ${notRun} more ${notRun === 1 ? "was" : "were"} not run within the time budget. Write it yourself, or call again with a narrower need`,
+            } as typeof decided;
+          } else if (decided.decision === "none" && notRun > 0)
             decided = {
               decision: "unverified",
               why: `none of the candidates that ran reproduces every example; ${notRun} were not run within the time budget. Decide by reading, or write it yourself`,
