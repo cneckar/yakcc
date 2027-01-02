@@ -311,7 +311,10 @@ if (typeof handedSource === "string") {
   writeFileSync(keptFile, `${handedSource}\nexport const shown = ${calledName}(1337);\n`);
 }
 await client.close();
+// The fetch into src/bytes.ts also wrote the module's notice into THIRD-PARTY-NOTICES.md (#2960 row 6);
+// both are the project's files now, which uninstall keeps, so the check removes them as it wrote them.
 rmSync(join(project, "src"), { recursive: true, force: true });
+rmSync(join(project, "THIRD-PARTY-NOTICES.md"), { force: true });
 
 // The hooks as init wrote them, run as the IDE runs them: through the system's shell, with the
 // user's PATH and no global install (#1667 12-23 16:10 item 3). A bare `yakcc` there exited 127,
