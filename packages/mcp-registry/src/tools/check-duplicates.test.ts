@@ -312,7 +312,9 @@ describe("two atoms the fixed probes cannot tell apart stay two (#2793 dry run)"
     const n = loadFunction(NORMALIZE, "normalizeNewlines");
     // The fault itself: on the fixed probes alone they are the same.
     expect(
-      probeArgs(1).every((a) => call(f, a).key === call(n, a).key || typeof a[0] !== "string"),
+      probeArgs(1)
+        .filter((a) => typeof a[0] === "string")
+        .every((a) => JSON.stringify(call(f, a)) === JSON.stringify(call(n, a))),
     ).toBe(true);
     const seen: (readonly NeighborLink[])[] = [];
     const tool2 = makeCheckDuplicatesTool({
