@@ -97,6 +97,27 @@ export const METRICS: readonly MetricDefinition[] = [
     kind: "share",
     label: "searches that ended in NONE, of searches",
   },
+  // What yakcc costs a session where it has nothing to offer (#2957, the steward 06:30 UTC 01-02):
+  // "it slowed this build down", read from data.
+  {
+    id: "cheaper.holds-per-session",
+    star: "cheaper",
+    kind: "mean",
+    label: "writes the reuse gate held, per session",
+  },
+  {
+    id: "cheaper.none-lookups-per-session",
+    star: "cheaper",
+    kind: "mean",
+    label: "searches answered none, per session",
+  },
+  {
+    id: "cheaper.overhead-seconds-per-session",
+    star: "cheaper",
+    kind: "mean",
+    label:
+      "seconds per session spent on searches answered none and on held writes (from each hold to the session's next event)",
+  },
   {
     id: "less-code.closure-decided",
     star: "less-code",
@@ -291,7 +312,11 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
   // Whether any session recorded a kind at all: a metric over a kind no client emits is null.
   let anyKept = false;
 
+  let holds = 0;
+  let overheadMs = 0;
   for (const s of sessions) {
+    // A hold's cost runs until the session's next event: the turn the agent spent on it.
+    let heldAt: number | undefined;
     let sessionCalls = 0;
     let sessionErrors = 0;
     // Requests of this session: id → what happened in it.
@@ -315,6 +340,10 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     for (const e of s.events) {
       events++;
       bump(counts, e.kind);
+      if (heldAt !== undefined && typeof e.t === "number" && e.t >= heldAt) {
+        overheadMs += e.t - heldAt;
+        heldAt = undefined;
+      }
       const r = req(e.kind === "kept" ? "kept" : requestOf(e));
       switch (e.kind) {
         case "search": {
@@ -328,7 +357,10 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
           sessionCalls++;
           r.searched = true;
           bump(decisions, e.decision);
-          if (e.decision === "none") noneDecided++;
+          if (e.decision === "none") {
+            noneDecided++;
+            overheadMs += num(e.ms) ?? 0;
+          }
           if (e.decision === "ambiguous") ambiguous++;
           if (e.decision === "reuse" && e.own === true) ownDecided++;
           else if (e.decision === "reuse") {
@@ -372,6 +404,8 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
           break;
         case "gate.held":
           bump(gateHeld, e.why);
+          holds++;
+          if (typeof e.t === "number") heldAt = e.t;
           break;
         case "kept":
           anyKept = true;
@@ -406,6 +440,9 @@ export function funnelReport(sessions: readonly FunnelSession[]): FunnelReport {
     "cheaper.fetched-per-request": ratio(requestsFetched, requestsSearched),
     "cheaper.kept-per-fetch": ratio(kept, keptEvents, noKept),
     "cheaper.none-per-search": ratio(noneDecided, searches),
+    "cheaper.holds-per-session": ratio(holds, sessions.length),
+    "cheaper.none-lookups-per-session": ratio(noneDecided, sessions.length),
+    "cheaper.overhead-seconds-per-session": ratio(overheadMs / 1000, sessions.length),
     "less-code.closure-decided": ratio(closureSum, closureCount),
     "less-code.lines-under-none": ratio(noneLines, noneLinesCount),
     "less-code.ambiguous-per-search": ratio(ambiguous, searches),

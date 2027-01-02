@@ -21,9 +21,13 @@ import { dirname, join } from "node:path";
 import { sessionHeldOut } from "@yakcc/contracts";
 import {
   type FunnelRecorder,
+  appendSessionEvent,
   contextForPrompt,
+  eventsSessionId,
   funnelRecorder,
   funnelSessionId,
+  isPersonsPrompt,
+  shownIds,
 } from "@yakcc/hooks-base";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -100,10 +104,15 @@ export async function hookPrompt(
       session_id?: unknown;
     };
     if (typeof payload.prompt !== "string") return 0;
+    // A turn Claude Code started on its own (a subagent's report, another session's message) is
+    // not a new request: no cards, so no new reuse gate (#1667, steward 06:20 UTC 01-02).
+    if (!isPersonsPrompt(payload.prompt)) return 0;
     // A held-out session (#2457) is shown no card and starts no build.
     if (options?.heldOut ?? sessionHeldOut(payload.session_id)) return 0;
     if (options?.search === undefined && !existsSync(registryPath)) return 0;
     let missing = false;
+    // Searched, and nothing near enough to show (the card floor).
+    let nothingNear = false;
     const search =
       options?.search ??
       (async (need: string, k: number) => {
@@ -116,6 +125,7 @@ export async function hookPrompt(
         search: async (need, k) => {
           const hits = await search(need, k);
           if (hits === null) missing = true;
+          else if (hits.length === 0) nothingNear = true;
           return hits ?? [];
         },
       }),
@@ -138,12 +148,24 @@ export async function hookPrompt(
       );
       return 0;
     }
+    // A request the library has nothing near (#2957): it starts no gate, and ends the one an
+    // earlier request's cards started, so those cards hold none of its writes.
+    if (context === undefined && nothingNear) {
+      const eventsId = eventsSessionId(payload.session_id);
+      if (eventsId !== undefined)
+        appendSessionEvent(eventsId, { e: "cards", at: Date.now(), ids: [], shown: false });
+    }
     if (context !== undefined) {
       writeOut(
         JSON.stringify({
           hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context },
         }),
       );
+      // The cards start the request's reuse gate (#2957, DEC-HOOK-SESSION-EVENTS-001): recorded
+      // where the edit hook reads them, whichever agent later writes.
+      const eventsId = eventsSessionId(payload.session_id);
+      if (eventsId !== undefined)
+        appendSessionEvent(eventsId, { e: "cards", at: Date.now(), ids: shownIds(context) });
       // Field feedback (#2029): how many cards this request was shown, never its words.
       const recorder =
         options?.funnel ?? funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });

@@ -9,7 +9,10 @@ import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { type RootNameRow, openRegistry } from "@yakcc/registry";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  PROMPT_CARD_FLOOR,
+  PROMPT_CARD_FLOOR_MODEL,
   buildPromptIndex,
+  cosine,
   readCachedIndex,
   searchForPrompt,
   withOtherBuilds,
@@ -74,6 +77,41 @@ describe("searchForPrompt (#1705)", () => {
   });
 });
 
+describe("the card floor (#2957 gap 5, DEC-MCP-PROMPT-CARD-FLOOR-001)", () => {
+  it("shows no card under the floor on the floor's own model, and every card on another", async () => {
+    const registryPath = join(dir, "floor.sqlite");
+    const reg = await openRegistry(registryPath, { embeddings: createOfflineEmbeddingProvider() });
+    await reg.replaceRootNames("uuid@1.0.0", [
+      row("uuid@1.0.0", "md5", "uuid › md5(bytes)\nComputes the MD5 hash digest of bytes."),
+      row("uuid@1.0.0", "v35", "uuid › v35(version, hash, value, namespace)"),
+    ]);
+    await reg.close();
+    // The toy vocabulary as the floor's model: "md5 digest" is near md5 (cosine 0.82), far from
+    // v35 (0.41); "sort the dates" shares no word with either.
+    const floorEmbed = async (t: string) => ({
+      ...(await embed(t)),
+      model: PROMPT_CARD_FLOOR_MODEL,
+    });
+    const opts = { registryPath, cacheFile: join(dir, "floor.cache.json"), embed: floorEmbed };
+    await buildPromptIndex(opts);
+    const near = await searchForPrompt("md5 digest of a string", 3, opts);
+    expect(near?.map((h) => h.id)).toEqual(["uuid@1.0.0/md5.js#md5"]);
+    expect(await searchForPrompt("sort the dates of a string", 3, opts)).toEqual([]);
+    // Another model has no measured floor: its cards are shown as before.
+    const other = { registryPath, cacheFile: join(dir, "toy.cache.json"), embed };
+    await buildPromptIndex(other);
+    expect((await searchForPrompt("md5 digest of a string", 3, other))?.length).toBe(2);
+  });
+
+  it("measures cosine, not a dot product", () => {
+    const a = Float32Array.from([3, 0]);
+    expect(cosine(a, Float32Array.from([1, 0]))).toBeCloseTo(1);
+    expect(cosine(a, Float32Array.from([1, 1]))).toBeCloseTo(Math.SQRT1_2);
+    expect(cosine(a, Float32Array.from([0, 0]))).toBe(0);
+    expect(PROMPT_CARD_FLOOR).toBe(0.62);
+  });
+});
+
 describe("buildPromptIndex (#2346)", () => {
   it("reports each embedded root, and loads no model for a registry with no catalog", async () => {
     const registryPath = join(dir, "p.sqlite");
@@ -88,7 +126,9 @@ describe("buildPromptIndex (#2346)", () => {
     expect(await buildPromptIndex({ registryPath, cacheFile, embed: counting })).toBe(0);
     expect(calls).toBe(0);
 
-    const again = await openRegistry(registryPath, { embeddings: createOfflineEmbeddingProvider() });
+    const again = await openRegistry(registryPath, {
+      embeddings: createOfflineEmbeddingProvider(),
+    });
     await again.replaceRootNames("semver@1.0.0", [
       row("semver@1.0.0", "satisfies", "semver › satisfies(version, range)"),
       row("semver@1.0.0", "sort", "semver › sort(list)"),

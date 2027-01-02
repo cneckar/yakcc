@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { FunnelRecorder, PROMPT_CONTEXT_MARKER } from "@yakcc/hooks-base";
+import { FunnelRecorder, PROMPT_CONTEXT_MARKER, readSessionEvents } from "@yakcc/hooks-base";
 import { afterAll, describe, expect, it } from "vitest";
 /**
  * `yakcc hook-prompt` (#1705, DEC-CLI-HOOK-PROMPT-001): the UserPromptSubmit hook prints the
@@ -16,6 +16,8 @@ import { hooksClaudeCodeInstall } from "./hooks-install.js";
 
 const dir = mkdtempSync(join(tmpdir(), "yakcc-hook-prompt-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
+// The session events the hook records (#2957) go here, not under the home directory.
+process.env.YAKCC_SESSIONS_DIR = join(dir, "sessions");
 
 const PROMPT = "Write a function that returns the md5 hex digest of a string";
 const stdin = (o: unknown) => Readable.from([Buffer.from(JSON.stringify(o))]);
@@ -58,6 +60,19 @@ describe("yakcc hook-prompt (#1705)", () => {
       '1. uuid › md5(bytes)\nfetch: yakcc_get_module({ id: "uuid/md5.js#md5"',
     );
     expect(r.builds).toEqual([]);
+  });
+
+  it("records the cards in the session's events, and a request with nothing near as shown none (#2957)", async () => {
+    const card = [{ id: "uuid/md5.js#md5", module: "uuid › md5(bytes)" }];
+    await run({ prompt: PROMPT, session_id: "ev1" }, async () => card);
+    await run({ prompt: "build me a cli chess game please", session_id: "ev1" }, async () => []);
+    // A short reply is not a new request: nothing recorded.
+    await run({ prompt: "yes, go on", session_id: "ev1" }, async () => []);
+    const events = readSessionEvents("ev1", join(dir, "sessions"));
+    expect(events?.map((e) => (e.e === "cards" ? [e.ids, e.shown] : e.e))).toEqual([
+      [["uuid/md5.js#md5"], undefined],
+      [[], false],
+    ]);
   });
 
   it("records how many cards were shown, and not the request (#2029)", async () => {

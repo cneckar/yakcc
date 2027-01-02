@@ -41,6 +41,14 @@ section). Each section has one row per metric, in the order of `METRICS`:
   the events it needs. A null is never written as 0.
 - Each section names its sessions in both weeks, and its client and yakcc versions.
 
+## What yakcc costs a session
+
+Three means read it (#2957): `cheaper.holds-per-session` (writes the reuse gate held),
+`cheaper.none-lookups-per-session` (searches answered `none`) and
+`cheaper.overhead-seconds-per-session`. The last is the seconds of the searches answered `none`,
+plus, for each hold, the time from the hold to the session's next event. In a domain the pack
+does not cover, all three should read near zero.
+
 ## The drift rule
 
 A change between two weeks in one segment is called **drift** only when all of these hold:

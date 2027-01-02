@@ -109,6 +109,29 @@ describe("north stars over funnel events (#2032)", () => {
     expect(r.codes.toolErrors).toEqual({ "not-found": 1 });
   });
 
+  it("reads what yakcc cost each session: holds, searches answered none, and their seconds (#2957)", () => {
+    // The owner's chess build in miniature: two holds, each followed by a lookup that answered
+    // none; one session with nothing of yakcc's.
+    const sessions = sessionsFromEnvelopes([
+      envelope("chess", [
+        { t: 1_000, kind: "gate.held", why: "not-searched" },
+        { ...search(9_000, "none"), ms: 2_000 },
+        { t: 20_000, kind: "gate.held", why: "not-searched" },
+        { ...search(24_000, "none"), ms: 1_500 },
+      ]),
+      envelope("quiet", [{ t: 1, kind: "said", about: "candidate", code: "too-large" }]),
+    ]);
+    const r = funnelReport(sessions);
+    expect(r.metrics["cheaper.holds-per-session"]).toEqual({ num: 2, den: 2, value: 1 });
+    expect(r.metrics["cheaper.none-lookups-per-session"]).toEqual({ num: 2, den: 2, value: 1 });
+    // 8 s and 4 s from the holds to the next event, and 2 s and 1.5 s of the two searches.
+    expect(r.metrics["cheaper.overhead-seconds-per-session"]).toEqual({
+      num: 15.5,
+      den: 2,
+      value: 7.75,
+    });
+  });
+
   it("a metric over kept events is null, with the missing kind, until a client records one", () => {
     const without = funnelReport(sessionsFromEnvelopes([envelope("a", [search(1, "reuse")])]));
     expect(without.metrics["cheaper.kept-per-fetch"]).toMatchObject({

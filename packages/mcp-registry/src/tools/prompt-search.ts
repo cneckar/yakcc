@@ -13,6 +13,24 @@
  *   catalog. A request that finds no usable cache gets no context: the hook starts the build
  *   in the background instead, so no request waits for it. The search itself is the find
  *   tool's (dense plus BM25 over the roots' rendered names), the same one the model calls.
+ *
+ * @decision DEC-MCP-PROMPT-CARD-FLOOR-001
+ * @title A card is shown only when it is near the request: cosine at least PROMPT_CARD_FLOOR
+ * @status accepted (#2957 gap 5; the steward, 06:30 UTC 01-02)
+ * @rationale
+ *   The find tool ranks by reciprocal rank, so it always has a top three, however far the library
+ *   is from the request. In a domain the pack does not cover ("build me a cli chess game") the
+ *   cards were FNV hashes and a UUID checker; they armed the reuse gate, which held three writes
+ *   and stopped two builders, for a library with nothing to offer. A card is now shown only when
+ *   the request's embedding and the root's are at cosine PROMPT_CARD_FLOOR or nearer; with none
+ *   left there are no cards, so no gate. The floor was chosen by replay of held-out sets 1 to 7
+ *   (104 prompts) on the starter pack's index (bench/B37-card-floor):
+ *   - every fit task shown its own module's card keeps it (the lowest own card is 0.650);
+ *   - no fit task whose module is in the pack is left with no card at all (at 0.64 one would be);
+ *   - 13 of 40 none tasks, and all three uncovered-domain prompts (top cards 0.517 to 0.555), see
+ *     no cards.
+ *   The cosine is the index's own model's (Xenova/bge-small-en-v1.5); an index built by another
+ *   model has no measured floor, so its cards are shown as before.
  */
 
 import { createHash } from "node:crypto";
@@ -133,6 +151,27 @@ function priorVectors(file: string): { model: string; byText: Map<string, Float3
   }
 }
 
+/** The nearest a card may be and still not be shown, by cosine (DEC-MCP-PROMPT-CARD-FLOOR-001). */
+export const PROMPT_CARD_FLOOR = 0.62;
+
+/** The embedding model the floor was measured on. */
+export const PROMPT_CARD_FLOOR_MODEL = "Xenova/bge-small-en-v1.5";
+
+/** The cosine of two vectors. */
+export function cosine(a: Float32Array, b: Float32Array): number {
+  let dot = 0;
+  let na = 0;
+  let nb = 0;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    dot += x * y;
+    na += x * x;
+    nb += y * y;
+  }
+  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
+}
+
 /** A candidate as the prompt hook shows it. */
 export interface PromptSearchHit {
   readonly id: string;
@@ -154,7 +193,16 @@ export async function searchForPrompt(
   const model = opts.model ?? (await embed("model")).model;
   const index = readCachedIndex(opts.cacheFile, catalogKey(roots, model));
   if (index === null) return null;
-  const tool = makeFindModulesTool({ loadIndex: async () => index, embed });
+  // The request's own vector, as the find tool embeds it, for the floor (DEC-MCP-PROMPT-CARD-FLOOR-001).
+  let query: Float32Array | undefined;
+  const tool = makeFindModulesTool({
+    loadIndex: async () => index,
+    embed: async (text) => {
+      const e = await embed(text);
+      if (text === need) query = e.vector;
+      return e;
+    },
+  });
   const [content] = await tool.handler({ need, k }, undefined as never);
   const r = JSON.parse((content as { text: string }).text) as {
     candidates?: {
@@ -164,13 +212,22 @@ export async function searchForPrompt(
       licence?: string;
     }[];
   };
+  const floored = index.model === PROMPT_CARD_FLOOR_MODEL && query !== undefined;
+  const near = (id: string): boolean => {
+    if (!floored || query === undefined) return true;
+    const i = index.entries.findIndex((e) => e.id === id);
+    const v = index.vectors[i];
+    return v === undefined || cosine(query, v) >= PROMPT_CARD_FLOOR;
+  };
   // The package's licence on the card (#2130 ask 3), when the registry recorded one.
-  return (r.candidates ?? []).map((c) => ({
-    id: c.id,
-    module:
-      withOtherBuilds(c.module, c.otherBuilds) +
-      (c.licence && c.licence !== "unknown" ? `\nlicence: ${c.licence}` : ""),
-  }));
+  return (r.candidates ?? [])
+    .filter((c) => near(c.id))
+    .map((c) => ({
+      id: c.id,
+      module:
+        withOtherBuilds(c.module, c.otherBuilds) +
+        (c.licence && c.licence !== "unknown" ? `\nlicence: ${c.licence}` : ""),
+    }));
 }
 
 /**

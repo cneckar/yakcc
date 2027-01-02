@@ -26,13 +26,19 @@
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
+ *
+ *   Subagents (#1667, steward 06:20 UTC 01-02): a write from a subagent is judged on what that
+ *   agent did, read from its own transcript, with what the main agent did after the cards; the
+ *   hook keeps its own count of denials per request, across agents, so the limit holds for every
+ *   agent; and a turn Claude Code starts on its own (a subagent's report) starts no new gate.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { projectArm } from "@yakcc/contracts";
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
 import { searchCall } from "./search-call.js";
+import type { SessionEvent } from "./session-events.js";
 
 /** The first words of the gate's denial; it counts its own denials by them. */
 export const REUSE_GATE_MARKER = "yakcc reuse gate";
@@ -53,6 +59,34 @@ export interface ReuseGateInput {
   readonly filePath?: string;
   /** The text being written. */
   readonly code: string;
+  /**
+   * The writing agent's own transcript, when the write comes from a subagent (#1667, steward 06:20
+   * UTC 01-02). The request's cards are in the main transcript, where the prompt hook put them; the
+   * subagent's lookups, fetches, NONE and the gate's denials of its writes are only in its own.
+   */
+  readonly agentTranscript?: string;
+  /**
+   * The session's events (#2957, DEC-HOOK-SESSION-EVENTS-001): what the prompt hook, the MCP server
+   * and the edit hook recorded, whichever agent acted. When they hold the prompt hook's cards, the
+   * gate decides from them; the transcripts are then read only for a NONE the model said in its
+   * reply, which only they hold. Without cards in them, the gate reads the transcript as before.
+   */
+  readonly events?: readonly SessionEvent[];
+}
+
+/**
+ * Where a subagent's own transcript is (#1667): `<session dir>/<session id>/subagents/agent-<id>.jsonl`
+ * beside the main one. Claude Code's hooks documentation gives it as `agent_transcript_path` on
+ * SubagentStop only; a tool event inside the subagent carries `agent_id` and the main session's
+ * `transcript_path` (checked on Claude Code 2.1.358, where the file is written as the subagent works).
+ */
+export function agentTranscriptPath(transcriptPath: string, agentId: string): string {
+  return join(
+    dirname(transcriptPath),
+    basename(transcriptPath, ".jsonl"),
+    "subagents",
+    `agent-${agentId.replace(/[^\w.-]/g, "_")}.jsonl`,
+  );
 }
 
 /** The denial's text for the model, or undefined to let the write through. */
@@ -138,22 +172,58 @@ const noMarker = (): boolean => projectArm(undefined, process.env).settings.noMa
 /** The `hold-once` arm (#2346 item 1): one hold per request, and a decline in the reply clears it. */
 const holdOnce = (): boolean => projectArm(undefined, process.env).settings.holdOnce;
 
-export function reuseGate(input: ReuseGateInput): string | undefined {
-  if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
-  if (codeLines(input.code) === 0) return undefined;
-  const lines = input.transcript.split("\n");
-  let start = -1;
+/** What the gate decides from: the same facts whether read from a transcript or from events. */
+interface Observed {
+  /** The ids the request's cards named. */
+  readonly shownIds: readonly string[];
+  /** A module was fetched after the cards. */
+  readonly fetched: boolean;
+  /** The gate's denials since the cards. */
+  readonly denials: number;
+  /** One of them was for a decided module. */
+  readonly decidedDenied: boolean;
+  /** A search that runs candidates was made after the cards. */
+  readonly specSearched: boolean;
+  /** The module such a search decided, with no caveat. */
+  readonly decided: string | undefined;
+  /** The model said NONE, in its reply or in the code. */
+  readonly saidNone: boolean;
+}
+
+/** The transcript lines after the last cards line, or undefined when there are no cards. */
+function afterCards(transcript: string): { start: string; after: string[] } | undefined {
+  const lines = transcript.split("\n");
   for (let i = lines.length - 1; i >= 0; i--)
-    if (lines[i]?.includes(PROMPT_CONTEXT_MARKER)) {
-      start = i;
-      break;
+    if (lines[i]?.includes(PROMPT_CONTEXT_MARKER))
+      return { start: lines[i] as string, after: lines.slice(i + 1) };
+  return undefined;
+}
+
+/** Whether the model said NONE in the text of one of these transcript lines. */
+function noneSaid(lines: readonly string[]): boolean {
+  for (const line of lines) {
+    if (!line.includes(REUSE_GATE_NONE)) continue;
+    try {
+      const msg = JSON.parse(line) as { type?: unknown; message?: { content?: unknown } };
+      if (msg.type !== "assistant" || !Array.isArray(msg.message?.content)) continue;
+      for (const c of msg.message.content as { type?: unknown; text?: unknown }[])
+        if (c.type === "text" && typeof c.text === "string" && c.text.includes(REUSE_GATE_NONE))
+          return true;
+    } catch {
+      // Not a transcript entry.
     }
-  if (start < 0) return undefined;
-  // Cards that are all the project's own code do not hold the write (gentle-gate, ruling 1).
-  if (ownCardsFree()) {
-    const ids = shownIds(lines[start] ?? "");
-    if (ids.length > 0 && ids.every((id) => isOwnPackage(id, input.filePath))) return undefined;
   }
+  return false;
+}
+
+/** The facts from the transcript, as the gate read them before #2957 (the fallback). */
+function observeTranscript(input: ReuseGateInput): Observed | undefined {
+  const found = afterCards(input.transcript);
+  if (found === undefined) return undefined;
+  // After the cards: what the main agent did, then what the writing subagent did in its own
+  // transcript (#2957). For the main agent, agentTranscript is absent and this is what it was.
+  const after = [...found.after];
+  if (input.agentTranscript !== undefined) after.push(...input.agentTranscript.split("\n"));
   let denials = 0;
   // Said in the code itself (#1828): a NONE in the same message as the write is not in the
   // transcript yet when the hook runs, so a comment in the written code counts too.
@@ -163,7 +233,8 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   let specSearched = false;
   let decided: string | undefined;
   let decidedDenied = false;
-  for (const line of lines.slice(start + 1)) {
+  let fetched = false;
+  for (const line of after) {
     if (line.includes(REUSE_GATE_MARKER)) {
       denials++;
       if (line.includes(DECIDED_DENIAL)) decidedDenied = true;
@@ -217,7 +288,7 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         typeof c.name === "string" &&
         c.name.endsWith("yakcc_get_module")
       )
-        return undefined;
+        fetched = true;
       // A search by need-spec (#1854) runs every candidate on the need and decides: looking, even
       // when it decides that none does it.
       if (
@@ -254,6 +325,89 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         saidNone = true;
     }
   }
+  return {
+    shownIds: shownIds(found.start),
+    fetched,
+    denials,
+    decidedDenied,
+    specSearched,
+    decided,
+    saidNone,
+  };
+}
+
+/**
+ * The facts from the session's events (#2957): the last cards, then what any agent did after them.
+ * Denials are the gate's own `denied` events, so text that quotes its words counts for nothing.
+ * The transcripts are read only for a NONE in the model's reply.
+ */
+function observeEvents(
+  input: ReuseGateInput,
+  events: readonly SessionEvent[],
+): Observed | undefined {
+  let start = -1;
+  for (let i = events.length - 1; i >= 0; i--)
+    if (events[i]?.e === "cards") {
+      start = i;
+      break;
+    }
+  if (start < 0) return undefined;
+  const cards = events[start] as { ids?: readonly string[]; shown?: boolean };
+  // A request shown no cards has no gate (gap 4), whatever an earlier request was shown.
+  if (cards.shown === false) return undefined;
+  let fetched = false;
+  let denials = 0;
+  let decidedDenied = false;
+  let specSearched = false;
+  let decided: string | undefined;
+  for (const ev of events.slice(start + 1)) {
+    if (ev.e === "fetch") fetched = true;
+    if (ev.e === "denied") {
+      denials++;
+      if (ev.decided !== undefined) decidedDenied = true;
+    }
+    if (ev.e === "lookup") {
+      if (ev.bySpec || (anyLookupLooks() && ev.tool === "yakcc_lookup")) specSearched = true;
+      if (ev.bySpec && ev.decided !== undefined) decided = ev.decided;
+    }
+  }
+  const said = afterCards(input.transcript);
+  const saidNone =
+    input.code.includes(REUSE_GATE_NONE) ||
+    (said !== undefined && noneSaid(said.after)) ||
+    (input.agentTranscript !== undefined && noneSaid(input.agentTranscript.split("\n")));
+  return {
+    shownIds: Array.isArray(cards.ids) ? cards.ids : [],
+    fetched,
+    denials,
+    decidedDenied,
+    specSearched,
+    decided,
+    saidNone,
+  };
+}
+
+/** Whether these events hold the prompt hook's cards: the gate then decides from them. */
+export function eventsHoldCards(events: readonly SessionEvent[] | undefined): boolean {
+  return events?.some((e) => e.e === "cards") === true;
+}
+
+export function reuseGate(input: ReuseGateInput): string | undefined {
+  if (input.filePath !== undefined && !CODE_FILE.test(input.filePath)) return undefined;
+  if (codeLines(input.code) === 0) return undefined;
+  const seen =
+    input.events !== undefined && eventsHoldCards(input.events)
+      ? observeEvents(input, input.events)
+      : observeTranscript(input);
+  if (seen === undefined) return undefined;
+  // Cards that are all the project's own code do not hold the write (gentle-gate, ruling 1).
+  if (ownCardsFree()) {
+    const ids = seen.shownIds;
+    if (ids.length > 0 && ids.every((id) => isOwnPackage(id, input.filePath))) return undefined;
+  }
+  if (seen.fetched) return undefined;
+  const { denials, decidedDenied, specSearched, saidNone } = seen;
+  let decided = seen.decided;
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
   // The project's own code in the file being written cannot hold that write: it is the code the
   // write changes (#2346 item 5).

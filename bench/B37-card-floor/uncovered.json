@@ -1,0 +1,3 @@
+[["cli-chess-game","build me a cli chess game"],
+ ["todo-react-app","Make a small React to-do list app with add, complete and delete, saved in localStorage."],
+ ["discord-dice-bot","Write a Discord bot in TypeScript that rolls dice when someone types !roll 2d6 and replies with the total."]]
