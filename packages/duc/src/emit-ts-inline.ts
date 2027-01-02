@@ -7449,6 +7449,21 @@ function elseIfChains(project: Project, code: string): string {
 }
 
 /**
+ * A top-level statement of a module stored as its statements that binds one name (#1667): the
+ * graph the shave stored for it, as the shave reads a statement (unitGraph). A try rewrite of it is
+ * taken where the statement then lifts to this graph and did not before (tryReturns).
+ */
+export interface StoredStatement {
+  readonly name: string;
+  readonly graph: DucGraph;
+}
+
+/** The stored statements storedFunctions carries on the list it returns (`statements`). */
+export function storedStatementsOf(stored: readonly StoredFunction[]): readonly StoredStatement[] {
+  return (stored as { readonly statements?: readonly StoredStatement[] }).statements ?? [];
+}
+
+/**
  * A function of the closure as the written file must lift back to it (#2348): its name in the
  * file, its stored graph, and its contract's types, by which the shave chose its operations.
  */
@@ -7857,19 +7872,73 @@ function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<st
 }
 
 /**
+ * The stored statements (StoredStatement) the text writes that do not lift to their stored graphs,
+ * each read as the shave reads a statement (unitGraph), keyed `statement <name>`; a statement the
+ * text does not write as one binding of its name is not counted. Undefined where the text's
+ * statements do not lift.
+ */
+function offStoredStatements(
+  text: string,
+  stored: readonly StoredFunction[],
+  statements: readonly StoredStatement[],
+): Set<string> | undefined {
+  const out = new Set<string>();
+  if (statements.length === 0) return out;
+  const units = statementUnits(text, stored);
+  if (units === undefined) return undefined;
+  for (const s of statements) {
+    const k = units.nodes.findIndex((n) => bindsOnly(n, s.name));
+    if (k === -1) continue;
+    const g = unitGraph(units.units[k] as string);
+    if (g === undefined || graphIdentity(g) !== storedIdentity(s)) out.add(`statement ${s.name}`);
+  }
+  return out;
+}
+
+/** Whether a statement binds exactly the one name: `const x = …;` or `function x() {}`. */
+function bindsOnly(n: Node, name: string): boolean {
+  if (Node.isFunctionDeclaration(n)) return n.getName() === name;
+  if (!Node.isVariableStatement(n)) return false;
+  const ds = n.getDeclarations();
+  return ds.length === 1 && ds[0]?.getName() === name;
+}
+
+/** A stored statement's identity, computed once. */
+const storedIdentities = new WeakMap<StoredStatement, string>();
+function storedIdentity(s: StoredStatement): string {
+  let id = storedIdentities.get(s);
+  if (id === undefined) {
+    id = graphIdentity(s.graph);
+    storedIdentities.set(s, id);
+  }
+  return id;
+}
+
+/**
  * A try statement written with the returns it was lifted from (#2348, tryReturnsWritten), where
  * that is what makes its function lift back to its stored graph: the emitter's `try` (#2124) writes
  * each block's completion to the statement's result, which lifts to a cell, not to the try
  * primitive's call. Taken where no function then fails to lift back that did before, and one that
  * failed does not: the stored graphs decide, not the rewrite.
  */
-export function tryReturns(text: string, stored: readonly StoredFunction[]): string {
+export function tryReturns(
+  text: string,
+  stored: readonly StoredFunction[],
+  statements: readonly StoredStatement[] = [],
+): string {
   const next = tryReturnsWritten(text);
   let before: Set<string> | undefined;
+  // The functions that do not lift back to their stored graphs, and the module's statements that
+  // do not lift to theirs (offStoredStatements); undefined where the text's statements do not lift.
+  const failing = (t: string): Set<string> | undefined => {
+    const off = offStoredStatements(t, stored, statements);
+    return off === undefined ? undefined : new Set([...notLiftingBack(t, stored), ...off]);
+  };
   const better = (candidate: string): boolean => {
-    before ??= notLiftingBack(text, stored);
+    before ??= failing(text) ?? new Set();
     if (before.size === 0) return false;
-    const after = notLiftingBack(candidate, stored);
+    const after = failing(candidate);
+    if (after === undefined) return false;
     const was = before;
     return ![...after].some((n) => !was.has(n)) && after.size < was.size;
   };
