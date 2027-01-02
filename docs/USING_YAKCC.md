@@ -47,7 +47,7 @@ connected one, because contributing back is the point of the project.
 
 | Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model; the commons when the agent's `yakcc_resolve` asks it | new atoms to the commons; hook telemetry |
 | `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
 | `airgapped` | `yakcc init --airgapped`; for one run, `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
@@ -116,22 +116,32 @@ short version to give an agent directly.
 
 By hand:
 
-1. Find an atom:
+1. Find a function:
 
    ```bash
-   yakcc query "validate a UUID string" --atoms
+   yakcc query --roots "validate a UUID string"
    ```
+
+   Each line names a root (`root=<package>@<version>/<file>#<name>`) and its similarity.
 
 2. Read its score against the [bands](REGISTRY.md#score-bands). At 0.85 or above it is a strong
    match; below 0.50, split your need into smaller ones and search again.
 
-3. Get it as source. An agent does this with the `yakcc_compile` tool. From a shell, assemble a
-   module from the `block=` the query printed (its first 12 characters are enough), a contract file,
-   or a directory holding one:
+3. Get it as source. An agent does this with `yakcc_get_module`. From a shell, emit the root
+   the query printed, with everything it reads, as one TypeScript file:
 
    ```bash
-   yakcc compile 495e7e7ced0d --out src/vendor
+   yakcc emit uuid@14.0.3/dist-node/validate.js#validate --target ts -o src/vendor
    ```
+
+   `src/vendor/closure.ts` exports `validate`; `yakcc.lock.json` beside it records what it was
+   written from.
+
+`yakcc compile <block>` assembles a module from atoms as they are stored: a contract file, a
+directory holding one (section 7), or a block's root. A block shaved from a package is its
+function's source as shaved, without what its module gave it (a `require`'s binding, a module
+constant). `compile` refuses such a block, naming each name it reads that no block defines, and
+prints the `yakcc emit` command that brings them.
 
 With Claude Code, the edit hook holds a code write until the agent has looked: fetched a module
 it was shown, or searched by need (DEC-HOOK-REUSE-GATE-001). It never rewrites the write; what
@@ -176,8 +186,9 @@ Copy a teammate's or a team server's:
 yakcc federation mirror --remote http://teammate.local:8787 --registry .yakcc/registry.sqlite
 ```
 
-Every atom received is checked by recomputing its hash. To make a team server the commons a
-`global` project mirrors from and sends new atoms to, set `YAKCC_COMMONS_URL` to it.
+Every atom received is checked by recomputing its hash. `yakcc init --peer <url>` records a team
+server as the project's peer and mirrors from it at setup, within 60 s. To make it the commons a
+`global` project sends new atoms to, set `YAKCC_COMMONS_URL` to it.
 
 Do not put one `registry.sqlite` on a network share for several people. Give each person a local
 file and mirror between them.

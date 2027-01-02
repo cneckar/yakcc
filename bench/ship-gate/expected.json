@@ -147,6 +147,7 @@
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
     "roots-raised": "pass",
+    "doctor": "pass",
     "mode-local": "pass",
     "mode-local-kept": "pass",
     "mode-airgapped": "pass",
@@ -196,6 +197,7 @@
     "model-one-cache": "pass",
     "hook-contribute": "pass",
     "session-end-contribute": "pass",
-    "commons-flush": "pass"
+    "commons-flush": "pass",
+    "what-leaves": "pass"
   }
 }

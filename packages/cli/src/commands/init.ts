@@ -113,10 +113,11 @@ import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
-import { otherYakccOnPath } from "../lib/path-yakcc.js";
+import { otherYakccOnPath, yakccOnPath } from "../lib/path-yakcc.js";
 import { selfCommand } from "../lib/self-command.js";
 import {
   type HookRunner,
+  leftoverHookFiles,
   refreshNpxPin,
   verifyHooks,
   verifyMcpEntry,
@@ -280,6 +281,25 @@ type YakccMode = "local" | "airgapped" | "global";
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+/**
+ * The mirror's report in one line (#1667 01-02 05:45, item 5): what it added and what the project
+ * already held, and whether it stopped at its bound. The report is the JSON object `federation
+ * mirror` prints; anything else is passed on as it was.
+ */
+export function mirrorLine(peer: string, said: string): string {
+  const start = said.indexOf("{");
+  let report: Record<string, unknown> | null = null;
+  try {
+    report = start >= 0 ? (JSON.parse(said.slice(start)) as Record<string, unknown>) : null;
+  } catch {
+    report = null;
+  }
+  const n = (k: string): number => (typeof report?.[k] === "number" ? (report[k] as number) : 0);
+  if (report === null) return `Mirror from ${peer}: ${said.trim().split("\n").at(-1) ?? "done"}`;
+  const stopped = report.complete === false ? ", stopped at its bound" : "";
+  return `Mirror from ${peer}: ${n("blocksInserted")} blocks added, ${n("blocksSkipped")} already held${stopped}.`;
+}
 
 /**
  * Validate a peer URL string: must be http:// or https://.
@@ -821,7 +841,8 @@ export async function init(
   // First, while online, npm's cache learns the pinned version, which the written commands ask it
   // for before the registry (refreshNpxPin, #1667 12-24 17:40). An airgapped init asks nothing.
   if (verify && !isAirgapped) refreshNpxPin(targetDir, opts?.runHook);
-  const hookChecks = verify ? verifyHooks(targetDir, opts?.runHook) : [];
+  // Only the files this run wrote (#1667 01-02 05:45, item 6).
+  const hookChecks = verify ? verifyHooks(targetDir, opts?.runHook, installedHooks) : [];
 
   // Before anything is downloaded into the cache directory: whether yakcc is making its parent.
   noteCacheBase(opts?.overrideHome);
@@ -930,12 +951,14 @@ export async function init(
   // initialized and the peer URL is recorded in .yakccrc.json.
   // -------------------------------------------------------------------------
 
-  const effectivePeerUrl =
-    peerUrl !== undefined
-      ? peerUrl
-      : !isAirgapped && !isLocal
-        ? DEFAULT_REGISTRY_PEER_URL()
-        : undefined;
+  // Only a peer the user named is mirrored (the steward, #1667 01-02 05:45, item 5). A project
+  // needs nothing from the commons at init beyond the pinned seed: the lookup reads the local
+  // registry, the seed is the verified set, and `yakcc_resolve` asks the commons itself when it is
+  // global. The default init's mirror spent its 60 s bound on the owner's machine for 295 blocks of
+  // 212,863 (0.14%), printed its report as raw JSON, and asked the user to run it again. A team's
+  // own peer (`--peer <url>`) is what the user asked for, so it is mirrored, said in one line.
+  // A global project still records the commons as its peer (below) and sends to it.
+  const effectivePeerUrl = peerUrl !== undefined && !isAirgapped ? peerUrl : undefined;
 
   if (effectivePeerUrl !== undefined) {
     // DEC-WPE-DEFAULT-PEER-001 — graceful degradation:
@@ -965,13 +988,21 @@ export async function init(
     // "could not reach" that obscured real reachability errors.
     let mirrorCode: number;
     let mirrorException: unknown = null;
+    const mirrorSaid: string[] = [];
     try {
       mirrorCode = await Promise.race([
         // A mirror that fails is a note here, not an error: init goes on and exits 0, and says
         // so below. The mirror's own `error:` line is passed on as a warning.
+        // The mirror's report (a JSON object) is read here and said in one line, below.
         federationRunner(mirrorArgs, {
-          log: (m: string) => logger.log(m),
-          error: (m: string) => logger.error(m.replace(/^error: /, "warning: ")),
+          log: (m: string) => {
+            mirrorSaid.push(m);
+          },
+          // Its note on stopping at the bound is in that line too.
+          error: (m: string) => {
+            if (!m.startsWith("Note: mirror stopped"))
+              logger.error(m.replace(/^error: /, "warning: "));
+          },
         }),
         new Promise<number>((resolve) =>
           setTimeout(() => resolve(MIRROR_FAIL_TIMEOUT), MIRROR_TIMEOUT_MS + MIRROR_GRACE_MS),
@@ -982,6 +1013,7 @@ export async function init(
       mirrorCode = MIRROR_FAIL_EXCEPTION;
     }
 
+    if (mirrorCode === 0) logger.log(mirrorLine(effectivePeerUrl, mirrorSaid.join("\n")));
     if (mirrorCode !== 0) {
       if (mirrorCode === MIRROR_FAIL_TIMEOUT) {
         logger.error(
@@ -1237,7 +1269,17 @@ export async function init(
   // As hooks-base's telemetry config reads it: "1" turns telemetry off.
   const telemetryOff = process.env.YAKCC_TELEMETRY_DISABLED === "1";
   // How the user runs this CLI again: `yakcc` is not on the PATH after `npx @yakcc/cli init`.
-  const self = selfCommand(process.argv[1], targetDir);
+  // Another `yakcc` first on the PATH (#1667 01-02 05:30): a bare `yakcc` runs it, not this one.
+  // YAKCC_PATH_CHECK=off skips the check (tests).
+  const pathCheck = process.env.YAKCC_PATH_CHECK !== "off";
+  const other = pathCheck ? otherYakccOnPath(pkg.version) : undefined;
+  // A bare `yakcc` is printed only when the `yakcc` on the PATH is this version; otherwise the
+  // pinned npx form (#1667 01-02 05:45, item 6: the owner's PATH had an older one).
+  const bare = selfCommand(process.argv[1], targetDir);
+  const self =
+    bare === "yakcc" && pathCheck && (other !== undefined || yakccOnPath() === undefined)
+      ? `npx @yakcc/cli@${pkg.version}`
+      : bare;
   // Only Claude Code is supported (SUPPORTED_AGENTS); an agent in AGENT_SETUPS is set up by its files, not run; the others' installers write markers
   // and stubs their agents do not read (#2793 P2, lane:c 12-28 16:45 on #1667). Said so, not
   // claimed, until each has its gate step.
@@ -1280,6 +1322,13 @@ export async function init(
     logger.log(
       `Hooks verified: the ${new Set(hookChecks.map((c) => c.command)).size} commands in ${[...new Set(hookChecks.map((c) => c.file))].join(", ")} ran through the shell.`,
     );
+  // Another version's files, or an earlier `init --ide`'s, for agents this run did not set up: named,
+  // not verified or counted (#1667 01-02 05:45, item 6).
+  const leftovers = leftoverHookFiles(targetDir, opts?.overrideHome ?? homedir(), installedHooks);
+  if (leftovers.length > 0)
+    logger.log(
+      `Found yakcc files this run did not write, from another version or an earlier \`init --ide\`: ${leftovers.map((l) => l.file).join(", ")}. This setup does not use them; \`${self} uninstall --ide ${[...new Set(leftovers.map((l) => l.ide))].join(",")}\` removes them.`,
+    );
   if (mcpCheck?.ok)
     logger.log(
       `MCP server verified: \`${mcpCheck.command}\` opened the registry (${mcpCheck.said.replace(/^registry opened: /, "")}).`,
@@ -1310,7 +1359,7 @@ export async function init(
   );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
-    const notice = globalModeNotice(commonsUrl(), { telemetryOff });
+    const notice = globalModeNotice(commonsUrl(), { telemetryOff, self });
     if (envAirgapped)
       notice[0] = `When ${process.env.YAKCC_AIRGAP === "1" ? "YAKCC_AIRGAP" : "YAKCC_AIRGAPPED"} is unset, this project is in global mode and will send:`;
     for (const line of notice) logger.error(line);
@@ -1325,9 +1374,6 @@ export async function init(
     logger.log(
       `Mode: airgapped for this run only (YAKCC_AIRGAP=1 in the environment): nothing was fetched and nothing is sent while it is set. The project stays ${mode} in ${RC_FILENAME}; unset YAKCC_AIRGAP and run \`${self} init\` again to ${mode === "global" ? "fetch the starter pack and peer with the commons" : "fetch the starter pack"}.`,
     );
-  // Another `yakcc` first on the PATH (#1667 01-02 05:30): a bare `yakcc` runs it, not this one.
-  // YAKCC_PATH_CHECK=off skips the check (tests).
-  const other = process.env.YAKCC_PATH_CHECK === "off" ? undefined : otherYakccOnPath(pkg.version);
   if (other !== undefined)
     logger.error(
       `warning: the \`yakcc\` first on your PATH (${other.path}) is version ${other.version}, not ${pkg.version}, which ran this init. A bare \`yakcc\` runs that one. Update it (\`npm install -g @yakcc/cli@${pkg.version}\`) or remove it (\`npm uninstall -g @yakcc/cli\`); this project's hooks run .yakcc/hook.mjs, not the PATH's \`yakcc\`.`,

@@ -172,7 +172,8 @@ SQLite.
   builds it.
 - **A module from the registry, as TypeScript.** `yakcc compile <entry>` resolves an atom's
   composition from the registry and assembles one TypeScript module with a provenance manifest
-  naming every atom used (`assemble`, `resolveComposition` in `@yakcc/compile`).
+  naming every atom used (`assemble`, `resolveComposition` in `@yakcc/compile`). A module that
+  reads a name none of its blocks defines is refused with the name (`undefinedNamesRefusal`).
 
 - **A registry root and its closure, to any backend.** `yakcc emit <root>… --target <t>` (#1651):
 

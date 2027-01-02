@@ -167,7 +167,7 @@ export function identity(x: string): string { return x; }
     expect(contractsImportLines.length).toBe(1);
   });
 
-  it("re-exports the entry function as the module public surface", async () => {
+  it("exports the entry function once, as the module public surface", async () => {
     const implSource = `import type { ContractSpec } from "@yakcc/contracts";
 export const CONTRACT: ContractSpec = { behavior: "Returns a greeting" } as unknown as ContractSpec;
 export function greet(): string { return "hello"; }
@@ -176,7 +176,9 @@ export function greet(): string { return "hello"; }
     const resolution = makeResolution([{ id, source: implSource }]);
     const emitted = await backend.emit(resolution);
 
-    expect(emitted).toContain("export { greet }");
+    // Its own `export function`, and no second export an ES module would refuse to load.
+    expect(emitted.match(/export function greet\b/g)?.length).toBe(1);
+    expect(emitted).not.toContain("export { greet }");
   });
 });
 
@@ -314,8 +316,9 @@ export function tripler(n: number): number { return n * 3; }
     // Both functions must be present for the module to be correct.
     expect(emitted).toContain("function doubler");
     expect(emitted).toContain("function tripler");
-    // Re-export of the entry function (parent = tripler) is present.
-    expect(emitted).toContain("export { tripler }");
+    // The entry function (parent = tripler) is exported once, by its own `export function`.
+    expect(emitted.match(/export function tripler\b/g)?.length).toBe(1);
+    expect(emitted).not.toContain("export { tripler }");
   });
 });
 

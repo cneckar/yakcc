@@ -1379,37 +1379,54 @@ describe("init — auto-detect-through-init: all six IDEs (S7 capstone)", () => 
 // ---------------------------------------------------------------------------
 
 describe("init — runFederation seam: default-peer mirror invocation (DEC-WPE-DEFAULT-PEER-001)", () => {
-  it("default init invokes runFederation(['mirror', '--remote', 'https://registry.yakcc.com', ...])", async () => {
-    // captureMirror records every call to the injected federation runner.
-    // We assert it is called exactly once with the expected mirror args.
+  // A default init mirrors nothing (the steward, #1667 01-02 05:45, item 5): the project needs
+  // nothing from the commons beyond the pinned seed. It still records the commons as its peer.
+  it("default init does not mirror, and records registry.yakcc.com as its peer", async () => {
     const { stub, calls } = captureMirror();
-
     const code = await init(
       ["--target", tmpDir, "--no-seed", "--skip-hooks"],
       new CollectingLogger(),
+      { overrideHome: tmpDir, runFederation: stub },
+    );
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(0);
+    const fed = readRc(tmpDir)?.federation as Record<string, unknown> | undefined;
+    expect((fed?.peers as string[]).includes("https://registry.yakcc.com")).toBe(true);
+  });
+
+  it("--peer <url> mirrors that peer and says what it got in one line, not the raw report", async () => {
+    const calls: string[][] = [];
+    const logger = new CollectingLogger();
+    const code = await init(
+      ["--target", tmpDir, "--no-seed", "--skip-hooks", "--peer", "https://team.example"],
+      logger,
       {
         overrideHome: tmpDir,
-        runFederation: stub,
+        runFederation: async (argv, log) => {
+          calls.push(argv);
+          log.log(
+            JSON.stringify({ blocksInserted: 3, blocksSkipped: 40, complete: false }, null, 2),
+          );
+          log.error(
+            "Note: mirror stopped at 60 s with 3 block(s) added (40 already held); run 'yakcc federation mirror …' again to go on from there.",
+          );
+          return 0;
+        },
       },
     );
-
     expect(code).toBe(0);
-    // Mirror must be called exactly once
     expect(calls).toHaveLength(1);
-    // TypeScript: assert non-undefined before indexing (vitest `toHaveLength` already guarantees this)
-    const mirrorArgv = calls[0] as string[];
-    // First positional must be "mirror"
-    expect(mirrorArgv[0]).toBe("mirror");
-    // --remote must point to the default public registry
-    const remoteIdx = mirrorArgv.indexOf("--remote");
-    expect(remoteIdx).toBeGreaterThanOrEqual(0);
-    expect(mirrorArgv[remoteIdx + 1]).toBe("https://registry.yakcc.com");
-    // --registry must be present (the local sqlite path)
-    expect(mirrorArgv.includes("--registry")).toBe(true);
-    // Default peer must be recorded in .yakccrc.json
-    const rc = readRc(tmpDir);
-    const fed = rc?.federation as Record<string, unknown> | undefined;
-    expect((fed?.peers as string[]).includes("https://registry.yakcc.com")).toBe(true);
+    expect((calls[0] as string[]).slice(0, 3)).toEqual([
+      "mirror",
+      "--remote",
+      "https://team.example",
+    ]);
+    const all = [...logger.logLines, ...logger.errLines].join("\n");
+    expect(logger.logLines).toContain(
+      "Mirror from https://team.example: 3 blocks added, 40 already held, stopped at its bound.",
+    );
+    expect(all).not.toContain("blocksInserted");
+    expect(all).not.toContain("again to go on from there");
   });
 
   it("--local flag skips runFederation entirely (no mirror, no default peer)", async () => {
@@ -1449,6 +1466,32 @@ describe("init — runFederation seam: default-peer mirror invocation (DEC-WPE-D
     const fed = rc?.federation as Record<string, unknown> | undefined;
     const peers = (fed?.peers as string[] | undefined) ?? [];
     expect(peers.includes("https://registry.yakcc.com")).toBe(false);
+  });
+});
+
+describe("init — another version's files (#1667 01-02 05:45, item 6)", () => {
+  it("names yakcc files for agents this run did not set up, with the uninstall that removes them", async () => {
+    mkdirSync(join(tmpDir, ".cursor"), { recursive: true });
+    writeFileSync(
+      join(tmpDir, ".cursor", "settings.json"),
+      JSON.stringify({
+        hooks: { yakcc: { command: "yakcc hook-intercept", _yakcc: "yakcc-hook-v1-cursor" } },
+      }),
+    );
+    writeFileSync(join(tmpDir, ".cursor", "yakcc-cursor-hook.json"), "{}");
+    mkdirSync(join(tmpDir, ".continue"), { recursive: true });
+    writeFileSync(join(tmpDir, ".continue", "yakcc-continue-hook.json"), "{}");
+    const logger = new CollectingLogger();
+    await init(["--target", tmpDir, "--no-seed", "--local", "--ide", "claude-code"], logger, {
+      overrideHome: tmpDir,
+    });
+    const line = logger.logLines.find((l) =>
+      l.startsWith("Found yakcc files this run did not write"),
+    );
+    expect(line).toContain(
+      ".cursor/settings.json, .cursor/yakcc-cursor-hook.json, ~/.continue/yakcc-continue-hook.json",
+    );
+    expect(line).toMatch(/uninstall --ide cursor,continue` removes them\.$/);
   });
 });
 
@@ -2502,14 +2545,18 @@ describe("init — the outside developer's path (#2346)", () => {
     const all = [...logger.logLines, ...logger.errLines].join("\n");
     expect(logger.logLines).toContain("Telemetry: off (YAKCC_TELEMETRY_DISABLED=1).");
     expect(all).toContain("global mode");
-    expect(all).not.toContain("hook telemetry: hashes");
+    expect(all).not.toContain("telemetry, from the hooks and the MCP server");
+    expect(all).toContain("no telemetry (YAKCC_TELEMETRY_DISABLED=1)");
+    expect(all).toContain("A lookup's need and examples stay on this machine");
     expect(all).not.toContain("one session in ten");
     expect(all).not.toContain("<session>.jsonl");
   });
 
   it("passes a mirror's failure on as a warning: init goes on and exits 0", async () => {
     const logger = new CollectingLogger();
-    const code = await init(["--target", tmpDir, "--no-seed", "--skip-hooks"], logger, {
+    // A peer the user named: the default init mirrors nothing (#1667 01-02 05:45, item 5).
+    const flags = ["--no-seed", "--skip-hooks", "--peer", "https://team.example"];
+    const code = await init(["--target", tmpDir, ...flags], logger, {
       overrideHome: tmpDir,
       runFederation: async (_argv: string[], log: Logger) => {
         log.error("error: mirror failed: TypeError: fetch failed (ECONNREFUSED)");

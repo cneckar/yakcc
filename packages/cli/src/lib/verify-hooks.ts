@@ -61,8 +61,16 @@ const readJson = (path: string): Record<string, unknown> | null => {
   }
 };
 
-/** The commands of yakcc's own hook entries, per file, as `init` wrote them. */
-export function writtenHookCommands(targetDir: string): { file: string; command: string }[] {
+/**
+ * The commands of yakcc's own hook entries, per file, as `init` wrote them. With `ides`, only the
+ * files of those agents: what this run wrote (the steward, #1667 01-02 05:45, item 6: an older
+ * version's `.cursor/settings.json` was verified and named as this run's).
+ */
+export function writtenHookCommands(
+  targetDir: string,
+  ides?: readonly string[],
+): { file: string; command: string }[] {
+  const wants = (ide: string) => ides === undefined || ides.includes(ide);
   const out: { file: string; command: string }[] = [];
   const claude = readJson(join(targetDir, ".claude", "settings.json"));
   const hooks = (claude?.hooks ?? {}) as Record<
@@ -72,9 +80,10 @@ export function writtenHookCommands(targetDir: string): { file: string; command:
   for (const entries of Object.values(hooks))
     for (const entry of Array.isArray(entries) ? entries : [])
       for (const h of entry.hooks ?? [])
-        if (typeof h._yakcc === "string" && typeof h.command === "string")
+        if (typeof h._yakcc === "string" && typeof h.command === "string" && wants("claude-code"))
           out.push({ file: ".claude/settings.json", command: h.command });
   for (const dir of [".cursor", ".windsurf"]) {
+    if (!wants(dir.slice(1))) continue;
     const settings = readJson(join(targetDir, dir, "settings.json"));
     const entry = (settings?.hooks as Record<string, { command?: unknown; _yakcc?: unknown }>)
       ?.yakcc;
@@ -157,9 +166,13 @@ export function refreshNpxPin(targetDir: string, run: HookRunner = runInShell): 
 }
 
 /** Runs each written hook command once, as the IDE will, and says which ran. */
-export function verifyHooks(targetDir: string, run: HookRunner = runInShell): HookCheck[] {
+export function verifyHooks(
+  targetDir: string,
+  run: HookRunner = runInShell,
+  ides?: readonly string[],
+): HookCheck[] {
   const seen = new Map<string, Omit<HookCheck, "file">>();
-  return writtenHookCommands(targetDir).map(({ file, command }) => {
+  return writtenHookCommands(targetDir, ides).map(({ file, command }) => {
     let result = seen.get(command);
     if (result === undefined) {
       const why = (r: ReturnType<HookRunner>) =>
@@ -183,4 +196,44 @@ export function verifyHooks(targetDir: string, run: HookRunner = runInShell): Ho
     }
     return { file, ...result };
   });
+}
+
+/**
+ * yakcc's files for agents this run did not set up: another version's, or an earlier `init --ide`'s
+ * (#1667 01-02 05:45, item 6). The owner's machine had `.cursor/settings.json` calling bare
+ * `yakcc hook-intercept`, `.cursor/yakcc-cursor-hook.json`, `~/.config/cline/yakcc-cline-hook.json`
+ * and `~/.continue/yakcc-continue-hook.json` from an older `init`. Each is named with its agent, so
+ * `uninstall --ide <agents>` removes them. Paths under the home are written `~/…`.
+ */
+export function leftoverHookFiles(
+  targetDir: string,
+  home: string,
+  installed: readonly string[],
+): { ide: string; file: string }[] {
+  const out: { ide: string; file: string }[] = [];
+  const add = (ide: string, path: string, shown: string) => {
+    if (!installed.includes(ide) && existsSync(path)) out.push({ ide, file: shown });
+  };
+  for (const ide of ["cursor", "windsurf"]) {
+    const settings = readJson(join(targetDir, `.${ide}`, "settings.json"));
+    const entry = (settings?.hooks as Record<string, { _yakcc?: unknown }> | undefined)?.yakcc;
+    if (typeof entry?._yakcc === "string" && !installed.includes(ide))
+      out.push({ ide, file: `.${ide}/settings.json` });
+    add(
+      ide,
+      join(targetDir, `.${ide}`, `yakcc-${ide}-hook.json`),
+      `.${ide}/yakcc-${ide}-hook.json`,
+    );
+  }
+  add(
+    "cline",
+    join(home, ".config", "cline", "yakcc-cline-hook.json"),
+    "~/.config/cline/yakcc-cline-hook.json",
+  );
+  add(
+    "continue",
+    join(home, ".continue", "yakcc-continue-hook.json"),
+    "~/.continue/yakcc-continue-hook.json",
+  );
+  return out;
 }

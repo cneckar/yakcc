@@ -42,6 +42,7 @@ import { build } from "./commands/build.js";
 import { commons } from "./commands/commons.js";
 import { compileSelf } from "./commands/compile-self.js";
 import { compile } from "./commands/compile.js";
+import { doctor } from "./commands/doctor.js";
 import { emitAtom } from "./commands/emit-atom.js";
 import { emit } from "./commands/emit.js";
 import { exportAtomIndex } from "./commands/export-atom-index.js";
@@ -192,6 +193,9 @@ COMMANDS
              windsurf|aider,...>]
        [--no-seed]                     Skip bootstrap corpus seed
        [--seed-file <file>]            Seed from this registry file (offline installs)
+  doctor [--target <dir>]             Check this install: registry, a second install in a parent
+                                       folder, another yakcc on PATH, the reuse gate as a main
+                                       session and as a subagent
   uninstall [--target <dir>]          Remove yakcc IDE hooks (preserves data)
             [--purge]                 Also remove .yakcc/ and .yakccrc.json
             [--ide <claude-code|      Target specific IDEs only (default: all installed)
@@ -374,6 +378,11 @@ async function dispatchCommand(
       // `yakcc init [--target <dir>] [--peer <url>]`
       const initArgv = subcommand !== undefined ? [subcommand, ...rest] : rest;
       return init(initArgv, logger);
+    }
+
+    case "doctor": {
+      // `yakcc doctor [--target <dir>]`: what is wrong with this install (#2957's install check).
+      return doctor(subcommand !== undefined ? [subcommand, ...rest] : rest, logger);
     }
 
     case "uninstall": {
