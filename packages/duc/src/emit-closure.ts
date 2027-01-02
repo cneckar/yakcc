@@ -604,7 +604,9 @@ export function storedFunctions(closure: GraphClosure): {
   names?: Readonly<Record<string, string>>;
   older?: true;
   bound?: true;
-}[] {
+}[] & {
+  readonly statements: readonly { name: string; graph: DucGraph; meaning?: Signature }[];
+} {
   const out: {
     name: string;
     graph: DucGraph;
@@ -652,7 +654,26 @@ export function storedFunctions(closure: GraphClosure): {
     if (a.module !== undefined || moduleDeclares(a) !== undefined) continue;
     add(a.name, a.graph, a.meaning, a.reads, a.names, a.older);
   }
-  return out;
+  // And, carried on the list, the statements of a module stored as its statements that bind one
+  // name each, stored at the current graph format: what statementsLiftBack checks a written
+  // statement against (the steward, #1667 01-02 03:30). Carried on the list so that every caller
+  // that passes it to readableText checks the same, the emit, the fetch and the seed's texts alike.
+  const statements: { name: string; graph: DucGraph; meaning?: Signature }[] = [];
+  for (const a of closure.atoms)
+    for (const p of a.parts ?? [])
+      if (
+        p.kind === "statement" &&
+        p.declares.length === 1 &&
+        a.older !== true &&
+        p.older !== true &&
+        !storedAtOlderFormat(p.graph)
+      )
+        statements.push({
+          name: p.declares[0] as string,
+          graph: p.graph,
+          ...(p.meaning !== undefined ? { meaning: p.meaning } : {}),
+        });
+  return Object.assign(out, { statements });
 }
 
 /**
