@@ -8233,9 +8233,14 @@ const STEPS = [
     async run(ctx) {
       // The steward's ruling on #2960 row 6: MIT, BSD, ISC and Apache require the copyright notice
       // and the permission notice in copies; six modules shaved from MIT packages were fetched
-      // into a project with neither.
-      const dir = join(project, "vendor-noticed");
+      // into a project with neither. In a project and registry of its own: a public clamp in the
+      // shared registry would be another step's candidate (kept-after-fetch searches for a clamp,
+      // and its events must hold no root's name), and the notices file another step's stray file.
+      const base = join(scratch, "notices");
+      const registry = join(base, ".yakcc", "registry.sqlite");
+      const dir = join(base, "vendor-noticed");
       mkdirSync(dir, { recursive: true });
+      writeFileSync(join(base, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
       writeFileSync(
         join(dir, "package.json"),
         JSON.stringify({
@@ -8253,28 +8258,40 @@ const STEPS = [
         join(dir, "index.js"),
         "/** Clamp a number into the closed range from lo to hi. */\nfunction clampInto(x, lo, hi) {\n  return x < lo ? lo : x > hi ? hi : x;\n}\nmodule.exports = { clampInto };\n",
       );
-      const shaved = yakcc(["shave", "vendor-noticed", "--offline"], { timeout: 900_000 });
+      const shaved = yakcc(["shave", "vendor-noticed", "--offline"], {
+        cwd: base,
+        env: { YAKCC_REGISTRY_PATH: registry },
+        timeout: 900_000,
+      });
       if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
       const id = "noticed-clamp@1.0.0/index.js#clampInto";
       const entry = {
         ...ctx.mcpEntry,
-        env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_READABLE_BUDGET_MS: "600000" },
+        env: {
+          ...(ctx.mcpEntry.env ?? {}),
+          YAKCC_READABLE_BUDGET_MS: "600000",
+          YAKCC_REGISTRY_PATH: registry,
+        },
       };
       const fetch = (request, into) =>
         request("tools/call", { name: "yakcc_get_module", arguments: { id, into } }, 900_000).then(
           (m) => JSON.parse(m.result?.content?.map((c) => c.text ?? "").join("") || "{}"),
         );
-      const noticesFile = join(project, "THIRD-PARTY-NOTICES.md");
+      const noticesFile = join(base, "THIRD-PARTY-NOTICES.md");
       const count = (text, part) => text.split(part).length - 1;
       try {
-        const got = await mcpSession(entry, async (request) => {
-          const first = await fetch(request, "src-notices-a.js");
-          const once = existsSync(noticesFile) ? readFileSync(noticesFile, "utf8") : "";
-          const second = await fetch(request, "src-notices-b.js");
-          return { first, second, once };
-        });
-        const file = existsSync(join(project, "src-notices-a.js"))
-          ? readFileSync(join(project, "src-notices-a.js"), "utf8")
+        const got = await mcpSession(
+          entry,
+          async (request) => {
+            const first = await fetch(request, "src-notices-a.js");
+            const once = existsSync(noticesFile) ? readFileSync(noticesFile, "utf8") : "";
+            const second = await fetch(request, "src-notices-b.js");
+            return { first, second, once };
+          },
+          base,
+        );
+        const file = existsSync(join(base, "src-notices-a.js"))
+          ? readFileSync(join(base, "src-notices-a.js"), "utf8")
           : "";
         const twice = existsSync(noticesFile) ? readFileSync(noticesFile, "utf8") : "";
         const header = `// From noticed-clamp@1.0.0, licence MIT; its notice is in THIRD-PARTY-NOTICES.md.\n// ${copyright}\n`;
