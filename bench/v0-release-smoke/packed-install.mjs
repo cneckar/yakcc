@@ -672,7 +672,9 @@ check(
   "a default init says atoms are sent to the public commons, and how to send nothing",
   globalInit.status === 0 &&
     /This project is in global mode\. yakcc will send:/.test(globalInit.stderr) &&
-    /yakcc init --local/.test(globalInit.stderr),
+    // init names itself as `yakcc`, or pinned as `npx @yakcc/cli@<version>` when the yakcc on PATH
+    // is another version or none (#1667 item 6): both tell the user how to send nothing.
+    /(?:yakcc|npx yakcc|npx @yakcc\/cli@\S+) init --local/.test(globalInit.stderr),
   globalInit.status === 0
     ? (globalInit.stderr.split("\n").find((l) => l.includes("global mode")) ?? "no notice")
     : `exit ${globalInit.status}`,

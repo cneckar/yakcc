@@ -9847,7 +9847,7 @@ const STEPS = [
     part: 2,
     issue: 1862,
     needs: ["init"],
-    what: "`yakcc init` against a peer holding the seed and a few new atoms mirrors just those, inside its bound",
+    what: "`yakcc init --peer <url>` against a peer holding the seed and a few new atoms mirrors just those, inside its bound, and says so in one line",
     async run() {
       // The peer: this project's seeded registry, plus a file of atoms the seed does not hold.
       const peerDir = join(scratch, "peer");
@@ -9878,15 +9878,18 @@ const STEPS = [
       );
       if (r.code !== 0) return { ok: false, detail: `init ${failedWith(r, 4)}` };
       const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
-      const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
+      // One line: `Mirror from <peer>: N blocks added, M already held` (#1667 01-02 05:45).
+      const skipped = Number(/Mirror from .*?(\d+) already held/.exec(r.out)?.[1] ?? "0");
+      const quiet = !/"blocksSkipped"/.test(r.out) && /Mirror from .* blocks added/.test(r.out);
       const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
       const held = await catalogOf(join(joiner, ".yakcc", "registry.sqlite"));
       const missing = added.filter((b) => !held.has(b));
       return {
-        ok: note === undefined && !lock && missing.length === 0,
+        ok: note === undefined && quiet && !lock && missing.length === 0,
         detail: [
           `${added.length - missing.length} of the peer's ${added.length} new block(s) mirrored, ${skipped} held`,
           note ?? "within the bound",
+          quiet ? "" : "the mirror's report was not one line",
           lock ? "write lock left" : "",
         ]
           .filter(Boolean)
@@ -10330,6 +10333,51 @@ const STEPS = [
     },
   },
   {
+    id: "doctor",
+    part: 2,
+    issue: 2957,
+    needs: ["init"],
+    what: "`yakcc doctor` in a set-up project says its registry holds roots, that no other install is in a parent folder, and that the installed reuse gate, driven as Claude Code drives it (the prompt hook, the edit hook, a `yakcc_lookup` through the project's MCP server), holds a code write before a lookup and releases it after one, as the main session and as a subagent (#2957, fixed by #2958); in a folder under a second install, with an empty registry, it names both",
+    async run() {
+      const r = yakcc(["doctor"], { timeout: 600_000 });
+      const has = (re) => re.test(r.out);
+      const seeded = has(/^ok {7}registry .*: \d+ roots$/m);
+      const alone = has(/^ok {7}no other yakcc install in a parent folder$/m);
+      // Since #2958 the gate reads the session's events, whichever agent acts: a subagent's lookup
+      // releases its write, and doctor says `problem` when it does not (the steward, #2961 07:25).
+      const line = (who) =>
+        new RegExp(
+          `^ok {7}the reuse gate, as ${who}: held a code write before a lookup, released it after one through the project's MCP server$`,
+          "m",
+        );
+      const gate = has(line("the main session"));
+      const sub = has(line("a subagent"));
+      // A project under this one, with an empty registry: both are named.
+      const nested = join(project, "nested-doctor");
+      mkdirSync(join(nested, ".yakcc"), { recursive: true });
+      writeFileSync(join(nested, ".yakccrc.json"), '{ "version": 1, "mode": "local" }\n');
+      yakcc(["registry", "init", "--path", join(nested, ".yakcc", "registry.sqlite")]);
+      const n = yakcc(["doctor"], { cwd: nested, timeout: 600_000 });
+      rmSync(nested, { recursive: true, force: true });
+      const empty = /^problem {2}the registry at .* holds no roots/m.test(n.out);
+      const parent = /^problem {2}a second yakcc install in a parent folder: /m.test(n.out);
+      return {
+        ok: seeded && alone && gate && sub && n.code === 1 && empty && parent,
+        detail: !seeded
+          ? `registry: ${tail(r.out, 6)}`
+          : !alone
+            ? "a parent install was reported for the gate's own project"
+            : !gate
+              ? `the main-session gate: ${tail(r.out, 3)}`
+              : !sub
+                ? `the subagent's gate: ${r.out.split("\n").find((l) => l.includes("as a subagent")) ?? tail(r.out, 3)}`
+                : !empty || !parent
+                  ? `nested: empty registry ${empty}, parent install ${parent}`
+                  : "registry seeded, no parent install; the gate held a code write before a lookup and released it after one through the MCP server, as the main session and as a subagent; a nested empty project named both",
+      };
+    },
+  },
+  {
     id: "mode-local",
     part: 2,
     issue: 1661,
@@ -10490,7 +10538,9 @@ const STEPS = [
       const told =
         /global mode/.test(r.init.out) &&
         /public domain/.test(r.init.out) &&
-        /yakcc init --local/.test(r.init.out);
+        // The CLI as the user can run it again: bare `yakcc` only when that is this version on the
+        // PATH, else the pinned npx form (#1667 01-02 05:45, item 6).
+        /(?:yakcc|npx yakcc|npx @yakcc\/cli@\S+) init --local/.test(r.init.out);
       const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
       const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
       const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
@@ -10519,7 +10569,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["init"],
-    what: "With `YAKCC_TELEMETRY_DISABLED=1` in a default (global) project, a session's hooks (prompt, edit, end), a fetch through the MCP server and `commons flush` post no telemetry to a listening collector (the same session with telemetry on posts some); with `YAKCC_AIRGAP=1` in the same project they make no connection at all",
+    what: "With `YAKCC_TELEMETRY_DISABLED=1` in a default (global) project, a session's hooks (prompt, edit, end), a fetch through the MCP server and `commons flush` post no telemetry to a listening collector (the same session with telemetry on posts some); with `YAKCC_AIRGAP=1` in the project with telemetry on they make no connection at all",
     async run() {
       // The steward, #1667 12-26 15:40 item 3: the release notes say the variable sends no
       // telemetry or funnel events, so the gate shows it. It is not airgapped: a global project
@@ -10615,7 +10665,11 @@ const STEPS = [
         });
       const off = await once("off", true);
       const on = await once("on", false);
-      const air = await once("off", true, true);
+      // Airgapped in the project whose session does post (telemetry on): the same calls that
+      // reached the listener there reach nothing under the variable. (The control was the
+      // telemetry-off project until #2961: its init's mirror was the only request it made, and a
+      // default init no longer mirrors, so its zero proved nothing about the variable.)
+      const air = await once("on", false, true);
       const failed = [
         off.failed && `off: ${off.failed}`,
         on.failed && `on: ${on.failed}`,
@@ -10631,13 +10685,12 @@ const STEPS = [
           air.fetched &&
           off.telemetry === 0 &&
           on.telemetry > 0 &&
-          // The same calls without airgap do connect (the flush asks the commons what it holds),
-          // so the airgapped zero is the variable's doing.
-          off.requests.length > 0 &&
+          // The same calls without airgap do connect, so the airgapped zero is the variable's doing.
+          on.requests.length > 0 &&
           air.requests.length === 0,
         detail:
           failed ||
-          `telemetry posts: ${off.telemetry} with YAKCC_TELEMETRY_DISABLED=1, ${on.telemetry} without; commons posts ${off.commons} and ${on.commons}; with YAKCC_AIRGAP=1, ${air.requests.length} requests (${off.requests.length} without)${air.requests.length > 0 ? ` (${[...new Set(air.requests)].slice(0, 3).join(", ")})` : ""}; fetched ${off.fetched}, ${on.fetched} and ${air.fetched}`,
+          `telemetry posts: ${off.telemetry} with YAKCC_TELEMETRY_DISABLED=1, ${on.telemetry} without; commons posts ${off.commons} and ${on.commons}; with YAKCC_AIRGAP=1 and telemetry on, ${air.requests.length} requests (${on.requests.length} without)${air.requests.length > 0 ? ` (${[...new Set(air.requests)].slice(0, 3).join(", ")})` : ""}; fetched ${off.fetched}, ${on.fetched} and ${air.fetched}`,
       };
     },
   },
@@ -11372,7 +11425,7 @@ export function impureSquares(values: readonly number[]): number {
         local.failed && `local: ${local.failed}`,
         air.failed && `airgapped: ${air.failed}`,
         !global.failed &&
-          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `yakcc init --local` sends nothing/.test(
+          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `(?:yakcc|npx yakcc|npx @yakcc\/cli@\S+) init --local` sends nothing/.test(
             global.notice,
           ) &&
           "global: init's output does not say what a session's end sends",

@@ -49,17 +49,18 @@ export function pushDeadline(start = Date.now()): number | undefined {
  */
 export function globalModeNotice(
   url: string = commonsUrl(),
-  opts: { telemetryOff?: boolean } = {},
+  opts: { telemetryOff?: boolean; self?: string } = {},
 ): string[] {
+  const self = opts.self ?? selfCommand();
   const atoms = [
     "This project is in global mode. yakcc will send:",
     "  - each atom you store with shave, emit-atom, seed or bootstrap (its contract, implementation",
     `    and tests) to ${url}, dedicated to the public domain (LICENSE-ATOMS);`,
     "  - a function your agent writes when no existing atom fits, and that passes the examples it searched with,",
     "    is sent to the public commons at the end of the session, with the atoms it was written instead of;",
-    "    nothing else the session writes or edits is sent; `yakcc init --local` sends nothing;",
+    `    nothing else the session writes or edits is sent; \`${self} init --local\` sends nothing;`,
   ];
-  const end = `To send nothing: ${selfCommand()} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
+  const end = `To send nothing: ${self} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
   // path telemetry would be written to), and no session is held out (the holdout, #2463).
   if (opts.telemetryOff === true)

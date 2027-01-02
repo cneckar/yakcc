@@ -147,6 +147,7 @@
     "emit-from-mirror": "pass",
     "emit-found-c": "pass",
     "roots-raised": "pass",
+    "doctor": "pass",
     "mode-local": "pass",
     "mode-local-kept": "pass",
     "mode-airgapped": "pass",

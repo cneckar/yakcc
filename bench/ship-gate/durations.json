@@ -132,6 +132,7 @@
   "emit-found-c": 1,
   "emit-c-ts-memory": 7,
   "roots-raised": 3,
+  "doctor": 40,
   "mode-local": 9,
   "mode-local-kept": 9,
   "mode-airgapped": 20,

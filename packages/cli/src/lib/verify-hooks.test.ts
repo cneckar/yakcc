@@ -64,3 +64,34 @@ describe("verifyHooks", () => {
     if (process.platform !== "win32") expect(prompt?.why).toMatch(/^exited 127: /);
   });
 });
+
+// #1667 01-02 05:45, item 6: only the files of the agents this run set up are verified.
+describe("writtenHookCommands with the agents this run set up", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "written-hooks-"));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("leaves out another agent's file that an older init wrote", () => {
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    writeFileSync(
+      join(dir, ".claude", "settings.json"),
+      JSON.stringify({
+        hooks: { PreToolUse: [{ hooks: [{ command: "node .yakcc/hook.mjs x", _yakcc: "v" }] }] },
+      }),
+    );
+    mkdirSync(join(dir, ".cursor"), { recursive: true });
+    writeFileSync(
+      join(dir, ".cursor", "settings.json"),
+      JSON.stringify({ hooks: { yakcc: { command: "yakcc hook-intercept", _yakcc: "old" } } }),
+    );
+    expect(writtenHookCommands(dir).map((c) => c.file)).toEqual([
+      ".claude/settings.json",
+      ".cursor/settings.json",
+    ]);
+    expect(writtenHookCommands(dir, ["claude-code"]).map((c) => c.file)).toEqual([
+      ".claude/settings.json",
+    ]);
+  });
+});
