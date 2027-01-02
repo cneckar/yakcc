@@ -10851,6 +10851,144 @@ const STEPS = [
     },
   },
   {
+    id: "lookup-no-narrower-equivalent",
+    part: 2,
+    issue: 2960,
+    needs: ["init"],
+    what: 'The no-wrong-reuse rule (#2960 row 1): for "validate a UUID" with one valid v1 UUID, the lookup does not decide the v1-only validator as equivalent to ones that accept every version; it answers ambiguous and names an input on which they differ',
+    async run() {
+      const entry = lookupEntry(project);
+      const r = await mcpSession(entry, (request) =>
+        request(
+          "tools/call",
+          {
+            name: "yakcc_lookup",
+            arguments: {
+              need: "validate a UUID string: true for a well-formed UUID, false otherwise",
+              examples: [
+                { args: ["6ba7b810-9dad-11d1-80b4-00c04fd430c8"], returns: true },
+                { args: ["not-a-uuid"], returns: false },
+                { args: [""], returns: false },
+              ],
+            },
+          },
+          300_000,
+        ),
+      );
+      const text = r?.result?.content?.[0]?.text ?? JSON.stringify(r).slice(0, 300);
+      const head = text.split("\n")[0] ?? "";
+      const problems = [];
+      if (/^Decision — reuse\b/.test(head)) problems.push(`it decided: ${head.slice(0, 160)}`);
+      if (!/^Decision — ambiguous\b/.test(head))
+        problems.push(`not ambiguous: ${head.slice(0, 160)}`);
+      if (!/They differ on: .*is-uuid@[^"]*#v1/.test(text.replace(/\n/g, " ")))
+        problems.push("no input on which the v1-only validator differs is named");
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : `ambiguous, with the difference named: ${head.slice(0, 120)}`,
+      };
+    },
+  },
+  {
+    id: "reuse-gate-released-files",
+    part: 2,
+    issue: 2960,
+    needs: ["init"],
+    what: "The owner's config-linter session (#2960 row 2): after twelve lookups and nine files written, a prompt that asks for no code shows no modules, and none of the nine writes made again is held; nor are they under a later request's cards",
+    async run() {
+      const binJs = join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      const home = join(scratch, "gate-released");
+      mkdirSync(home, { recursive: true });
+      const sid = "ship-gate-released";
+      const env = {
+        HOME: home,
+        USERPROFILE: home,
+        YAKCC_SESSIONS_DIR: join(home, "sessions"),
+        YAKCC_TELEMETRY_DIR: join(home, "telemetry"),
+      };
+      const call = (sub, payload) =>
+        run(process.execPath, [binJs, sub], {
+          env,
+          input: JSON.stringify({ session_id: sid, cwd: project, ...payload }),
+          timeout: 300_000,
+        });
+      const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`);
+      const content = (n) =>
+        `export function rule${n}(values: number[]): number {\n${lines.join("\n")}\n  return v0 + v${n};\n}\n`;
+      const transcript = join(home, "main.jsonl");
+      const prompt = (text) => {
+        const r = call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt: text });
+        let card = "";
+        try {
+          card = JSON.parse(r.stdout).hookSpecificOutput?.additionalContext ?? "";
+        } catch {}
+        if (card)
+          writeFileSync(
+            transcript,
+            `${existsSync(transcript) ? readFileSync(transcript, "utf8") : ""}${JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [card] } })}\n`,
+          );
+        return card;
+      };
+      const writeAll = () =>
+        Array.from({ length: 9 }, (_, n) =>
+          /"permissionDecision":\s*"deny"/.test(
+            call("hook-intercept", {
+              hook_event_name: "PreToolUse",
+              transcript_path: transcript,
+              tool_name: "Write",
+              tool_input: {
+                file_path: join(project, "src", "lint", `rule${n}.ts`),
+                content: content(n),
+              },
+            }).stdout,
+          ),
+        ).filter(Boolean).length;
+      writeFileSync(transcript, "");
+      const problems = [];
+      const covered = "Format a number of bytes as a human-readable string like 1.31KB.";
+      if (!prompt(covered))
+        problems.push("the covered request was shown no modules, so no gate was tested");
+      const entry = lookupEntry(project);
+      await mcpSession(
+        { ...entry, env: { ...entry.env, ...env, CLAUDE_CODE_SESSION_ID: sid } },
+        async (request) => {
+          for (let i = 0; i < 12; i++)
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: "format bytes as a human-readable string",
+                  examples: [{ args: [1337 + i], returns: "x" }],
+                },
+              },
+              300_000,
+            );
+        },
+      );
+      const first = writeAll();
+      if (first > 0) problems.push(`${first} of nine writes after twelve lookups were held`);
+      const offCard = prompt("Turn off the source-write hook");
+      if (offCard)
+        problems.push(
+          `a prompt that asks for no code was shown modules: ${offCard.match(/id: \S+/g)?.join(", ") ?? offCard.slice(0, 80)}`,
+        );
+      const again = writeAll();
+      if (again > 0) problems.push(`${again} of the nine writes made again after it were held`);
+      prompt(covered);
+      const later = writeAll();
+      if (later > 0) problems.push(`${later} of the nine were held under a later request's cards`);
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "twelve lookups, nine writes through; the non-code prompt was shown nothing, and none of the nine made again was held, then or under a later request's cards",
+      };
+    },
+  },
+  {
     id: "session-end-contribute-subagent",
     part: 2,
     issue: 2957,

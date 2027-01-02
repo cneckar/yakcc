@@ -84,7 +84,23 @@ export interface WriteEvent {
   readonly texts: readonly string[];
 }
 
-export type SessionEvent = CardsEvent | LookupEvent | FetchEvent | DeniedEvent | WriteEvent;
+/**
+ * A code file the edit hook let a write to through (#2960 row 2), in every project: a later
+ * request's cards do not hold a write to it again. The file's path only, never its text.
+ */
+export interface ReleasedEvent {
+  readonly e: "released";
+  readonly at: number;
+  readonly file: string;
+}
+
+export type SessionEvent =
+  | CardsEvent
+  | LookupEvent
+  | FetchEvent
+  | DeniedEvent
+  | WriteEvent
+  | ReleasedEvent;
 
 /** The session's events file. The id is made safe for a file name, as the session state's is. */
 export function sessionEventsFile(sessionId: string, dir: string = sessionsDir()): string {

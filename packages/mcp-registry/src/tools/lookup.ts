@@ -112,6 +112,8 @@ interface Run {
   readonly adapter?: string;
   /** Keys the example writes as null where the result holds undefined (modules.ts). */
   readonly undefinedAsNull?: readonly string[];
+  /** Every check it passed is a `throws` example (modules.ts, #2960 row 4). */
+  readonly onlyThrows?: true;
 }
 
 function runLabel(r: Run | undefined, fits: boolean | undefined): string | undefined {
@@ -127,6 +129,9 @@ function runLabel(r: Run | undefined, fits: boolean | undefined): string | undef
     r.undefinedAsNull !== undefined && r.undefinedAsNull.length > 0
       ? `; passes all if ${r.undefinedAsNull.map((k) => `\`${k}\``).join(", ")} ${r.undefinedAsNull.length === 1 ? "is" : "are"} undefined, not null: write { "$type": "undefined" }`
       : "";
+  // Throwing where an example throws is all it reproduces (#2960 row 4): no partial match.
+  if (r.onlyThrows === true)
+    return `throws where ${r.passed} of your ${r.total} examples throw, and reproduces none of the others`;
   return `passes ${r.passed}/${r.total} of your examples${r.adapter !== undefined ? ` behind ${r.adapter}` : ""}${asNull}`;
 }
 
