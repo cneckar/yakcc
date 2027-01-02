@@ -76,7 +76,7 @@ export function globalModeNotice(
   const registry = process.env.YAKCC_REGISTRY_URL || NOTICE_REGISTRY_URL;
   const lookups = [
     "A lookup's need and examples stay on this machine: the module library is searched and run here.",
-    `YAKCC_MCP_TOOLS=all adds tools that send: yakcc_resolve its query text, yakcc_submit_atom an atom's source, to ${registry}.`,
+    `YAKCC_MCP_TOOLS=all adds tools that send: yakcc_resolve its query text when no module here matches, yakcc_submit_atom an atom's source, to ${registry}.`,
   ];
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
   // path telemetry would be written to), and no session is held out (the holdout, #2463).

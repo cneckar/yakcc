@@ -126,7 +126,7 @@ in [REGISTRY.md](REGISTRY.md#federation).
 | `GET /v1/roots/packages` | `{ packages }`: the packages the root catalog holds, so a mirror reads it one package at a time with `?pkg=` (`federation mirror` does; a peer without this route is read whole) |
 | `POST /v1/roots/submit` | Catalog entries for one package, `{ pkg, roots }` as `GET /v1/roots` serves them: added where absent, never replaced; a graph root the registry does not hold is stored as none (DEC-COMMONS-FEED-CATALOGS-001) |
 | `GET /v1/behavior?pkg=`, `POST /v1/behavior/submit` | A package's stored module files and behavior fingerprints: served whole, submitted in parts, added where absent and never replaced (#1885). `yakcc_find_modules` and `yakcc_get_module` read them when the module index is the server's |
-| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it when the local registry misses |
+| `GET /v1/search?q=[&limit=]` | Atoms whose contracts' words match the text (BM25), best first, with trust levels and, where verified, the latest L2 verdict (`l2`). `yakcc_resolve` asks it only when the local registry has no candidate; with one, the query is not sent |
 
 Telemetry, in a `global` project where it is not disabled, is `POST`ed to the URL in
 `YAKCC_TELEMETRY_ENDPOINT`. The reuse funnel's events (searches, decisions, fetches, what was kept) are
