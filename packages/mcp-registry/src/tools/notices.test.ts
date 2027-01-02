@@ -6,19 +6,37 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseModuleIndex } from "@yakcc/discovery-search";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { HttpClient } from "../http-client.js";
-import { type ModuleToolDeps, makeGetModuleTool } from "./modules.js";
+import { type ModuleToolDeps, closurePackages, makeGetModuleTool } from "./modules.js";
 import {
   type BlockNoticeRegistry,
+  type ModuleNotice,
   NOTICES_BEGIN,
   NOTICES_END,
   NO_GRAPH_FOR_BLOCK,
+  NO_IMPLEMENTATION_FOR_GRAPH,
   type RecordedNotice,
   modulePackages,
   noticeEntry,
   withNoticeEntries,
 } from "./notices.js";
+
+// The fetch's closure (closurePackages) is read from the registry these stand in for; each test
+// that reads one sets what they return. The other tests never open a registry.
+const opened = vi.hoisted(() => ({
+  registry: undefined as unknown,
+  closure: undefined as unknown,
+}));
+vi.mock("@yakcc/registry", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  openRegistry: async () => opened.registry,
+}));
+vi.mock("@yakcc/compile", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  resolveGraphRoot: async () => ({ specHash: "s", graphRoot: "gE" }),
+  collectClosure: async () => opened.closure,
+}));
 
 const http = {} as HttpClient;
 const entry = (pkg: string, licence: string | null) => ({
@@ -208,6 +226,170 @@ describe("yakcc_get_module without into hands over the notice (#2960 row 6)", ()
   });
 });
 
+describe("yakcc_get_module credits every package its module carries (decision 3 on #2960 row 6)", () => {
+  // tinyclamp's clamp calls a helper shaved from a second package, `helpers@2.0.0`.
+  const helpers: ModuleNotice = {
+    pkg: "helpers@2.0.0",
+    licence: "ISC",
+    notice: {
+      file: "LICENSE",
+      text: "ISC License\n\nCopyright (c) 2019 Grace Hopper\n",
+      copyright: ["Copyright (c) 2019 Grace Hopper"],
+      author: null,
+    },
+  };
+  const two = (root: string) => deps(root, { loadPackages: async () => [helpers] });
+  const HEADER =
+    "// From helpers@2.0.0, licence ISC; its notice is in THIRD-PARTY-NOTICES.md.\n// Copyright (c) 2019 Grace Hopper\n// From tinyclamp@1.2.3, licence MIT; its notice is in THIRD-PARTY-NOTICES.md.\n// Copyright (c) 2021 Ada Lovelace\n";
+
+  it("with into: the header names both packages, sorted, and THIRD-PARTY-NOTICES.md holds each once", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+    try {
+      const tool = makeGetModuleTool(two(root));
+      const r = await json(tool.handler({ id: "tinyclamp@1.2.3/clamp", into: "src/a.ts" }, http));
+      expect(r.wrote).toBe("src/a.ts");
+      expect(r.notices).toContain("helpers@2.0.0, tinyclamp@1.2.3");
+      expect(readFileSync(join(root, "src/a.ts"), "utf8")).toBe(`${HEADER}${BUNDLE}\n`);
+      const notices = readFileSync(join(root, "THIRD-PARTY-NOTICES.md"), "utf8");
+      expect(notices.split("\n").filter((l) => l.startsWith("### "))).toEqual([
+        "### helpers@2.0.0",
+        "### tinyclamp@1.2.3",
+      ]);
+      expect(count(notices, "ISC License")).toBe(1);
+      expect(count(notices, MIT_TEXT.trimEnd())).toBe(1);
+      // Fetched again, or the helper's package alone already there: nothing is added.
+      await tool.handler({ id: "tinyclamp@1.2.3/clamp", into: "src/b.ts" }, http);
+      expect(readFileSync(join(root, "THIRD-PARTY-NOTICES.md"), "utf8")).toBe(notices);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("without into: the bundle's header and `notice` carry both packages", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+    try {
+      const r = await json(
+        makeGetModuleTool(two(root)).handler({ id: "tinyclamp@1.2.3/clamp", full: true }, http),
+      );
+      expect(r.bundle).toBe(`${HEADER}${BUNDLE}`);
+      expect(r.notice.split("\n").filter((l: string) => l.startsWith("### "))).toEqual([
+        "### helpers@2.0.0",
+        "### tinyclamp@1.2.3",
+      ]);
+      expect(r.notice).toContain("ISC License");
+      expect(r.notice).toContain(MIT_TEXT.trimEnd());
+      expect(r.note).toMatch(/carries code of 2 packages/);
+      expect(existsSync(join(root, "THIRD-PARTY-NOTICES.md"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("a module of one package writes what it wrote before, its own package named again or not", async () => {
+    for (const more of [[], [{ pkg: "tinyclamp@1.2.3", licence: "ISC", notice: null }]]) {
+      const root = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+      try {
+        const tool = makeGetModuleTool(deps(root, { loadPackages: async () => more }));
+        await tool.handler({ id: "tinyclamp@1.2.3/clamp", into: "a.ts" }, http);
+        const r = await json(tool.handler({ id: "tinyclamp@1.2.3/clamp", full: true }, http));
+        const before = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+        try {
+          const old = makeGetModuleTool(deps(before));
+          await old.handler({ id: "tinyclamp@1.2.3/clamp", into: "a.ts" }, http);
+          const was = await json(old.handler({ id: "tinyclamp@1.2.3/clamp", full: true }, http));
+          for (const f of ["a.ts", "THIRD-PARTY-NOTICES.md"])
+            expect(readFileSync(join(root, f))).toEqual(readFileSync(join(before, f)));
+          expect(r).toEqual(was);
+        } finally {
+          rmSync(before, { recursive: true, force: true });
+        }
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("answers an error and writes nothing when the module's packages cannot be read", async () => {
+    const root = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+    try {
+      const tool = makeGetModuleTool(
+        deps(root, {
+          loadPackages: async () => {
+            throw new Error("disk I/O error");
+          },
+        }),
+      );
+      const r = await json(tool.handler({ id: "tinyclamp@1.2.3/clamp", into: "a.ts" }, http));
+      expect(r.error).toBe("notice_unreadable");
+      expect(existsSync(join(root, "a.ts"))).toBe(false);
+      expect(existsSync(join(root, "THIRD-PARTY-NOTICES.md"))).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("closurePackages: the closure's other atoms' packages, a shared graph root crediting each holder, the entry's own by its id", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "yakcc-notices-"));
+    try {
+      const path = join(dir, "registry.sqlite");
+      writeFileSync(path, "");
+      // gE is the entry's graph, which copycat also holds; gH a helper that helpers and
+      // helpers-fork hold with the same code; gO another function of tinyclamp; gS a statement of
+      // a file of `mod`; gN a graph no package is recorded for.
+      const rows = [
+        { pkg: "tinyclamp@1.2.3", id: "index.js#clamp", graphRoot: "gE" },
+        { pkg: "copycat@1.0.0", id: "c.js#clamp", graphRoot: "gE" },
+        { pkg: "helpers@2.0.0", id: "h.js#h", graphRoot: "gH" },
+        { pkg: "helpers-fork@2.0.1", id: "h.js#h", graphRoot: "gH" },
+        { pkg: "tinyclamp@1.2.3", id: "index.js#other", graphRoot: "gO" },
+      ];
+      opened.registry = {
+        listRootNames: async () => rows,
+        getDucImplementation: async (_s: string, g: string) =>
+          g === "gMissing" ? null : { blockMerkleRoot: null, graphIdentity: `i${g}` },
+        listDucImplementations: async () => [],
+        listDucModules: async () => [
+          {
+            moduleRoot: "m",
+            record: JSON.stringify({
+              id: "mod@0.1.0/m.js",
+              statements: [{ identity: "igS", specHash: "s" }],
+            }),
+          },
+        ],
+        listSources: async (pkg?: string) =>
+          [
+            ...rows.map((r) => ({
+              pkg: r.pkg,
+              file: r.id.split("#")[0],
+              version: r.pkg.split("@")[1],
+              licence: "MIT",
+            })),
+            { pkg: "mod@0.1.0", file: "m.js", version: "0.1.0", licence: "BSD-3-Clause" },
+          ].filter((r) => pkg === undefined || r.pkg === pkg),
+        getNotice: async () => null,
+        close: async () => {},
+      };
+      const atom = (graphRoot: string) => ({ specHash: "s", graphRoot });
+      opened.closure = { atoms: ["gH", "gO", "gS", "gN", "gMissing", "gE"].map(atom) };
+      const entry = { pkg: "tinyclamp@1.2.3", sourceFile: "index.js", name: "clamp" };
+      expect((await closurePackages(entry, path)).map((n) => [n.pkg, n.licence])).toEqual([
+        ["helpers-fork@2.0.1", "MIT"],
+        ["helpers@2.0.0", "MIT"],
+        ["mod@0.1.0", "BSD-3-Clause"],
+      ]);
+      // A closure of the entry's own graph alone credits nothing more.
+      opened.closure = { atoms: [atom("gE")] };
+      const alone = { ...entry, name: "alone" };
+      expect(await closurePackages(alone, path)).toEqual([]);
+      // No project registry: nothing is known part by part.
+      expect(await closurePackages(entry, join(dir, "none.sqlite"))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("noticeEntry and withNoticeEntries", () => {
   const n = { pkg: "x@1.0.0", licence: "MIT", notice: recorded["tinyclamp@1.2.3"] ?? null };
 
@@ -289,6 +471,22 @@ describe("the packages an assembled module carries (decision 3 on #2960 row 6)",
       },
     ]);
     expect(catalogReads).toBe(1);
+  });
+
+  it("credits a graph part, known by its contract and graph root, as the block shaved as it", async () => {
+    const got = await modulePackages(
+      registry,
+      [
+        { graphRoot: "gA", specHash: "s" },
+        { graphRoot: "gB", specHash: "s" },
+        { graphRoot: "gA", specHash: "s" },
+      ],
+      "gA",
+    );
+    expect((got as { pkg: string }[]).map((p) => p.pkg)).toEqual(["a@1.0.0", "b@2.0.0"]);
+    expect(await modulePackages(registry, [{ graphRoot: "gZ", specHash: "s" }], "gZ")).toBe(
+      NO_IMPLEMENTATION_FOR_GRAPH,
+    );
   });
 
   it("says why, in the entry's words, when no block has a package", async () => {
