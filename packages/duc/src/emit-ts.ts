@@ -1,3 +1,4 @@
+import { codeLines } from "./code-lines.js";
 import { isHeapLabel } from "./heap-labels.js";
 import { declaredTypeScript } from "./infer-types.js";
 // SPDX-License-Identifier: Apache-2.0
@@ -2049,8 +2050,12 @@ function emitFunction(
         if (slot.member === undefined) {
           const fn = keyNamed.get(value);
           if (fn !== undefined) {
-            const [first, ...rest] = fn.split("\n");
-            lines.push(`  ${key}: ${first}`, ...rest.slice(0, -1).map((l) => `  ${l}`), "  },");
+            const [first, ...rest] = codeLines(fn);
+            lines.push(
+              `  ${key}: ${first?.line}`,
+              ...rest.slice(0, -1).map(({ line, literal }) => (literal ? line : `  ${line}`)),
+              "  },",
+            );
             continue;
           }
           lines.push(slot.spread ? `  ...${ref(value)},` : `  ${key}: ${ref(value)},`);

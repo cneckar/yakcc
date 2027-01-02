@@ -1887,6 +1887,39 @@ function paren(e: Node): string {
 }
 
 /** The statements of `arm` written in place of `st`, a level out. */
+/**
+ * The text from `from` to `to` of `node`'s file, line by line, each with whether it starts inside a
+ * template literal of `node`. Such a line is the string's content: re-indenting it changes the
+ * string, and the lift-back check refuses the function (lane:core, #1667 01-02 11:10).
+ */
+function linesOf(node: Node, from: number, to: number): { line: string; literal: boolean }[] {
+  const text = node.getSourceFile().getFullText().slice(from, to);
+  const spans = text.includes("`")
+    ? [node, ...node.getDescendants()]
+        .filter(
+          (n) =>
+            Node.isNoSubstitutionTemplateLiteral(n) ||
+            Node.isTemplateHead(n) ||
+            Node.isTemplateMiddle(n) ||
+            Node.isTemplateTail(n),
+        )
+        .map((n) => [n.getStart(), n.getEnd()] as const)
+    : [];
+  let at = from;
+  return text.split("\n").map((line) => {
+    const start = at;
+    at += line.length + 1;
+    return { line, literal: spans.some(([s, e]) => start > s && start < e) };
+  });
+}
+
+/** `node`'s text with `f` applied to each line after the first that is not a template's content. */
+function reindented(node: Node, f: (line: string) => string): string {
+  return linesOf(node, node.getStart(), node.getEnd())
+    .map(({ line, literal }, i) => (i === 0 || literal ? line : f(line)))
+    .join("\n");
+}
+
 function unwrapped(text: string, st: Node, arm: Node): string {
   if (!Node.isBlock(arm)) return arm.getText();
   const inner = arm.getStatements();
@@ -1896,10 +1929,10 @@ function unwrapped(text: string, st: Node, arm: Node): string {
   const pad =
     /[ \t]*$/.exec(text.slice(text.lastIndexOf("\n", st.getStart() - 1) + 1, st.getStart()))?.[0] ??
     "";
-  return text
-    .slice(first.getStart(), last.getEnd())
-    .split("\n")
-    .map((line, i) => (i > 0 && line.startsWith(`${pad}  `) ? line.slice(2) : line))
+  return linesOf(arm, first.getStart(), last.getEnd())
+    .map(({ line, literal }, i) =>
+      i > 0 && !literal && line.startsWith(`${pad}  `) ? line.slice(2) : line,
+    )
     .join("\n");
 }
 
@@ -1992,12 +2025,15 @@ function elseAfterExit(project: Project, code: string): string {
       if (indent.trim() !== "") continue;
       let rest: string;
       if (Node.isBlock(other)) {
-        const lines = text.slice(other.getStart() + 1, other.getEnd() - 1).split("\n");
-        while (lines.length > 0 && (lines[0] ?? "").trim() === "") lines.shift();
-        while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") lines.pop();
-        if (lines.length === 0 || lines.some((l) => l.length > 0 && !l.startsWith(`${indent}  `)))
+        const lines = linesOf(other, other.getStart() + 1, other.getEnd() - 1);
+        while (lines.length > 0 && (lines[0]?.line ?? "").trim() === "") lines.shift();
+        while (lines.length > 0 && (lines[lines.length - 1]?.line ?? "").trim() === "") lines.pop();
+        if (
+          lines.length === 0 ||
+          lines.some((l) => !l.literal && l.line.length > 0 && !l.line.startsWith(`${indent}  `))
+        )
           continue;
-        rest = lines.map((l) => l.slice(2)).join("\n");
+        rest = lines.map((l) => (l.literal ? l.line : l.line.slice(2))).join("\n");
       } else rest = `${indent}${other.getText()}`;
       const then = n.getThenStatement();
       byFn.set(enclosingFunction(n), [
@@ -5636,12 +5672,7 @@ function earlyReturns(project: Project, code: string): string {
       const indentOf = (st: Node): string => " ".repeat(st.getStart() - st.getStartLinePos());
       const movedOut = (arm: Node[], indent: string): string =>
         arm
-          .map((st) => {
-            const ls = st.getText().split("\n");
-            return [ls[0], ...ls.slice(1).map((l) => (l.startsWith("  ") ? l.slice(2) : l))].join(
-              "\n",
-            );
-          })
+          .map((st) => reindented(st, (l) => (l.startsWith("  ") ? l.slice(2) : l)))
           .map((t) => `${indent}${t}\n`)
           .join("");
       // A function that ends `if (c) {} else { … }` and returns nothing: `if (c) { return; } …`.
@@ -6254,15 +6285,12 @@ function exhaustiveSwitches(project: Project, code: string): string {
     const lines = (arm: Node[], at: string): string =>
       arm
         .map((st) => {
-          const ls = st.getText().split("\n");
           const base = " ".repeat(st.getStart() - st.getStartLinePos());
-          return ls
-            .map((l, n) =>
-              n === 0
-                ? `${at}${l}`
-                : `${at}${l.startsWith(base) ? l.slice(base.length) : l.trimStart()}`,
-            )
-            .join("\n");
+          const text = reindented(
+            st,
+            (l) => `${at}${l.startsWith(base) ? l.slice(base.length) : l.trimStart()}`,
+          );
+          return `${at}${text}`;
         })
         .join("\n");
     const caseOf = (literal: string, arm: Node[]): string =>
@@ -7406,9 +7434,8 @@ function loopJumps(project: Project, code: string): string {
       const start = list[first] as Node;
       const indent = " ".repeat(start.getStart() - start.getStartLinePos());
       const out = (st: Node, by: number): string => {
-        const ls = st.getText().split("\n");
         const pad = " ".repeat(by);
-        return [ls[0], ...ls.slice(1).map((l) => (l.startsWith(pad) ? l.slice(by) : l))].join("\n");
+        return reindented(st, (l) => (l.startsWith(pad) ? l.slice(by) : l));
       };
       const lines = [
         ...moved.map((st) => out(st, 0)),
@@ -7476,12 +7503,12 @@ function elseIfChains(project: Project, code: string): string {
       // Nothing but the statement in the block: no comment to lose.
       const inside = text.slice(block.getStart() + 1, block.getEnd() - 1);
       if (inside.trim() !== only.getText()) return;
-      const lines = only.getText().split("\n");
-      if (lines.slice(1).some((l) => l.length > 0 && !l.startsWith("  "))) return;
+      const lines = linesOf(only, only.getStart(), only.getEnd()).slice(1);
+      if (lines.some((l) => !l.literal && l.line.length > 0 && !l.line.startsWith("  "))) return;
       edits.push({
         pos: block.getStart(),
         end: block.getEnd(),
-        text: [lines[0], ...lines.slice(1).map((l) => l.slice(2))].join("\n"),
+        text: reindented(only, (l) => l.slice(2)),
       });
       last = block.getEnd();
     });
