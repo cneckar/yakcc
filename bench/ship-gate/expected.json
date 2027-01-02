@@ -112,6 +112,8 @@
     "commons-wanted": "pass",
     "module-licence": "pass",
     "fetch-notices": "pass",
+    "compile-notices": "pass",
+    "build-notices": "pass",
     "find-c-module": "pass",
     "find-c-memory-module": "pass",
     "commons-c-module": "pass",

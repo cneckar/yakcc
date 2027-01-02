@@ -12,7 +12,7 @@ import { type EmitSignature, RUNTIME_MODULE, emitTypeScript, unpackGraph } from 
 import type { BlockTripletRow, Registry } from "@yakcc/registry";
 
 /** The exported function's name in a block's source, as assemble() keys blocks. */
-function exportedName(source: string): string | undefined {
+export function exportedName(source: string): string | undefined {
   for (const line of source.split("\n")) {
     const match = line.match(/^export\s+(?:async\s+)?function\s*\*?\s*(\w+)\s*[(<]/);
     if (match?.[1] !== undefined) return match[1];

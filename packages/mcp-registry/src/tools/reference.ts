@@ -28,10 +28,20 @@
  *       (Sacred Practice #12).
  *
  *   (2) NO IMPLEMENTATION BODY:
- *       Unlike yakcc_compile, this tool NEVER calls assemble(). It uses
+ *       Unlike yakcc_compile, this tool never returns assembled source. It uses
  *       registry.getBlock() to obtain the block row, then derives the symbol,
  *       builds the reference artifact via @yakcc/compile authority functions,
  *       and returns the result. Absence of the impl body is the defining property.
+ *       It calls assemble() for one thing only (#2960 row 6): to learn which blocks the module
+ *       `yakcc build` writes for the root carries, so the answer's `notice` credits every
+ *       package whose code they are (the steward's decision 3); the source is discarded.
+ *
+ *   (2a) THE MODULE'S PACKAGE NOTICES (#2960 row 6):
+ *       The answer (both modes) carries `notice`, the THIRD-PARTY-NOTICES.md entry of each such
+ *       package as recorded at its shave, and `note`, that `yakcc build` writes them there when
+ *       it writes the module; or `notice_not_recorded`, why none is known. The manifest's format
+ *       does not change. A notice the registry cannot read refuses the reference
+ *       (`notice_unreadable`) and, in apply mode, writes nothing, as build would refuse.
  *
  *   (3) SYMBOL DERIVATION — EXTRACT FROM IMPL SOURCE (single authority):
  *       The bound export symbol is extracted from the block's implSource via
@@ -97,17 +107,20 @@
 
 import {
   addReference,
+  assemble,
   emptyManifest,
   generateAtomDts,
   materializedDtsPath,
   parseProjectManifest,
   referenceImportLine,
   serializeProjectManifest,
+  substitutionMap,
 } from "@yakcc/compile";
 import type { BlockMerkleRoot, SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import type { HttpClient } from "../http-client.js";
+import { NOTICES_FILE, moduleNotice, modulePackages, noticeEntry } from "./notices.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -269,18 +282,26 @@ export interface CreateReferenceToolOptions {
  */
 export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModule {
   // Lazy-cached registry + full block roots (opened/enumerated at most once per instance).
-  let registryPromise: Promise<{ registry: Registry; fullRoots: BlockMerkleRoot[] }> | null = null;
+  let registryPromise: Promise<{
+    registry: Registry;
+    fullRoots: BlockMerkleRoot[];
+    seedRoots: readonly BlockMerkleRoot[];
+  }> | null = null;
 
   function getRegistryAndFullRoots(): Promise<{
     registry: Registry;
     fullRoots: BlockMerkleRoot[];
+    seedRoots: readonly BlockMerkleRoot[];
   }> {
     if (registryPromise !== null) return registryPromise;
     const factory = opts?.openRegistry ?? defaultOpenRegistry;
     registryPromise = factory().then(async (registry) => {
       // Seed the registry so seed blocks are present for resolution.
       // seedRegistry is idempotent (INSERT OR IGNORE) — safe on an already-seeded DB.
-      await seedRegistry(registry);
+      // Its roots are what `yakcc build` gives assemble() for its stem index, so the module whose
+      // packages the answer credits is the one build writes.
+      const seeded = await seedRegistry(registry);
+      const seedRoots = seeded?.merkleRoots ?? [];
 
       // Enumerate the FULL registry block root set (DEC-1028-COMPILE-FULL-ROOTS-001).
       // Using seed roots alone misses non-seed atoms returned by yakcc_resolve.
@@ -291,7 +312,7 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
         for (const root of roots) fullRoots.push(root);
       }
 
-      return { registry, fullRoots };
+      return { registry, fullRoots, seedRoots };
     });
     return registryPromise;
   }
@@ -321,11 +342,14 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
       "  - dts_ref.dts:    the .d.ts content to write to dts_ref.path",
       "",
       "After writing import_line, run `yakcc build` to materialise the impl.",
+      "Both modes also return `notice`, the licence notices of the packages the module carries,",
+      "which `yakcc build` writes to THIRD-PARTY-NOTICES.md (`note`), or `notice_not_recorded`.",
       "",
       "Error codes:",
       "  - not_found          → atom not in local registry (seed or fetch first)",
       "  - ambiguous_short_id → prefix matches multiple atoms; use a longer prefix",
       "  - apply_failed       → project_root unwritable or manifest unparseable",
+      "  - notice_unreadable  → a package notice could not be read; nothing was written",
     ].join("\n"),
 
     inputSchema: {
@@ -365,8 +389,9 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
       // --- Open registry + seed + enumerate full roots (lazy, cached) ---
       let registry: Registry;
       let fullRoots: BlockMerkleRoot[];
+      let seedRoots: readonly BlockMerkleRoot[];
       try {
-        ({ registry, fullRoots } = await getRegistryAndFullRoots());
+        ({ registry, fullRoots, seedRoots } = await getRegistryAndFullRoots());
       } catch (err) {
         return [
           {
@@ -484,6 +509,8 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
           symbol,
           spec,
           projectRoot,
+          notice: (substitutions) =>
+            referenceNotice(registry, entryRoot, atomId, seedRoots, substitutions),
         });
       }
 
@@ -516,6 +543,10 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
         ];
       }
 
+      // --- The module's package notices, owed when `yakcc build` writes it (#2960 row 6) ---
+      const notice = await referenceNotice(registry, entryRoot, atomId, seedRoots, undefined);
+      if ("refused" in notice) return notice.refused;
+
       // --- Return the reference artifact (NO implementation body) ---
       return [
         {
@@ -531,6 +562,7 @@ export function createReferenceTool(opts?: CreateReferenceToolOptions): ToolModu
                 path: dts_path,
                 dts: dts_content,
               },
+              ...notice.said,
             },
             null,
             2,
@@ -563,6 +595,10 @@ async function applyMode(opts: {
   symbol: string;
   spec: SpecYak;
   projectRoot: string;
+  /** The module's package notices, with the project's substitutions as `yakcc build` takes them. */
+  notice: (
+    substitutions: ReadonlyMap<BlockMerkleRoot, BlockMerkleRoot> | undefined,
+  ) => Promise<ReferenceNotice>;
 }): Promise<MCPContent[]> {
   const { atomId, entryRoot, symbol, spec, projectRoot } = opts;
 
@@ -589,6 +625,11 @@ async function applyMode(opts: {
 
     const existingManifest =
       existingText !== null ? parseProjectManifest(existingText) : emptyManifest();
+
+    // The module's package notices (#2960 row 6), worked out before anything is written: a notice
+    // the registry cannot read leaves the project unchanged.
+    const notice = await opts.notice(substitutionMap(existingManifest));
+    if ("refused" in notice) return notice.refused;
 
     // 2. addReference is idempotent: re-applying the same root+symbol returns the
     //    existing reference without creating a duplicate entry.
@@ -627,6 +668,7 @@ async function applyMode(opts: {
             applied: true,
             manifest_path: ".yakcc/manifest.json",
             dts_path: relDtsPath,
+            ...notice.said,
           },
           null,
           2,
@@ -639,6 +681,72 @@ async function applyMode(opts: {
       `Failed to apply reference for ${entryRoot.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+}
+
+// ---------------------------------------------------------------------------
+// The module's package notices (#2960 row 6)
+// ---------------------------------------------------------------------------
+
+/** What the answer says of the notices `yakcc build` will write, or the refusal to answer. */
+type ReferenceNotice =
+  | { readonly said: Record<string, string> }
+  | { readonly refused: MCPContent[] };
+
+/**
+ * The licence and copyright notice of each package whose code the module `yakcc build` writes for
+ * this root carries (every block of it, the steward's decision 3): `notice`, their
+ * THIRD-PARTY-NOTICES.md entries, and `note`, that build writes them there; or
+ * `notice_not_recorded`, why none is known. The module is assembled as build assembles it (the
+ * seed roots for the stem index, the project's substitutions), only to learn its blocks: no body
+ * is returned. A notice the registry cannot read refuses the reference (`notice_unreadable`), as
+ * build refuses to write the module.
+ */
+async function referenceNotice(
+  registry: Registry,
+  root: BlockMerkleRoot,
+  atomId: string,
+  seedRoots: readonly BlockMerkleRoot[],
+  substitutions: ReadonlyMap<BlockMerkleRoot, BlockMerkleRoot> | undefined,
+): Promise<ReferenceNotice> {
+  let blocks: readonly { readonly blockMerkleRoot: string; readonly specHash: string }[];
+  let entry: string;
+  try {
+    const artifact = await assemble(root, registry, undefined, {
+      knownMerkleRoots: seedRoots,
+      ...(substitutions !== undefined ? { substitutions } : {}),
+    });
+    blocks = artifact.manifest.entries;
+    entry = artifact.manifest.entry;
+  } catch (err) {
+    return {
+      said: {
+        notice_not_recorded: `not known: the module could not be assembled (${String(err).slice(0, 200)}), so which packages it carries is not known; \`yakcc build\` refuses it as well`,
+      },
+    };
+  }
+  try {
+    const pkgs = await modulePackages(registry, blocks, entry);
+    if (typeof pkgs === "string") return { said: { notice_not_recorded: pkgs } };
+    return {
+      said: {
+        notice: pkgs.map((p) => noticeEntry(moduleNotice(p))).join(""),
+        note: `\`yakcc build\` writes \`notice\` into ${NOTICES_FILE} at the project root when it writes the module: the licence of each package the module carries requires its notice in copies. Nothing to add by hand; commit ${NOTICES_FILE} with the project.`,
+      },
+    };
+  } catch (err) {
+    return {
+      refused: errorContentWith({
+        error: "notice_unreadable",
+        message: `${root.slice(0, 8)}: the registry's record of the licence and copyright notice of a package the module carries could not be read (${String(err).slice(0, 200)}), so nothing was referenced: \`yakcc build\` would refuse to write it`,
+        atom_id: atomId,
+        root,
+      }),
+    };
+  }
+}
+
+function errorContentWith(body: Record<string, string>): MCPContent[] {
+  return [{ type: "text", text: JSON.stringify(body) }];
 }
 
 /** Build a structured error content block (never throw). DEC-MCP-ERROR-AS-CONTENT-004. */

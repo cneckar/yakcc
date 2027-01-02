@@ -37,6 +37,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   addReference,
+  assemble,
   emptyManifest,
   materializedDtsPath,
   materializedModulePath,
@@ -46,10 +47,12 @@ import type { BlockMerkleRoot } from "@yakcc/compile";
 import { createOfflineEmbeddingProvider } from "@yakcc/contracts";
 import { parseBlockTriplet } from "@yakcc/ir";
 import { openRegistry } from "@yakcc/registry";
+import { seedRegistry } from "@yakcc/seeds";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CollectingLogger } from "../index.js";
 import { build } from "./build.js";
+import { shave } from "./shave.js";
 
 // ---------------------------------------------------------------------------
 // Offline embedding provider — prevents any network call in tests.
@@ -446,5 +449,112 @@ describe("build — #1046 EC-DTS-3: .d.ts idempotency", () => {
 
     const secondRun = readFileSync(dtsPath, "utf-8");
     expect(secondRun).toBe(firstRun);
+  }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// #2960 row 6: build writes the notices of the packages the atoms carry, once.
+// ---------------------------------------------------------------------------
+
+describe("build — THIRD-PARTY-NOTICES.md (#2960 row 6)", () => {
+  it("adds each package's entry once, keeps the file's own text, and a second build leaves it byte-identical", async () => {
+    // A package shaved with its LICENSE file.
+    const pkgDir = join(suiteDir, "lic2");
+    mkdirSync(join(pkgDir, "src"), { recursive: true });
+    writeFileSync(
+      join(pkgDir, "package.json"),
+      JSON.stringify({ name: "lic2", version: "1.0.0", license: "MIT", author: "Ada Example" }),
+    );
+    writeFileSync(
+      join(pkgDir, "LICENSE"),
+      "MIT License\n\nCopyright (c) 2021 Grace Example\n\nPermission is hereby granted.\n",
+    );
+    writeFileSync(
+      join(pkgDir, "src", "a.ts"),
+      "/** Add. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n",
+    );
+    expect(
+      await shave([pkgDir, "--offline", "--registry", registryPath], new CollectingLogger(), {
+        embeddings: offlineEmbeddings,
+      }),
+    ).toBe(0);
+    let root: BlockMerkleRoot | undefined;
+    let expectedSource: string;
+    const reg = await openRegistry(registryPath, { embeddings: offlineEmbeddings });
+    try {
+      for (const spec of await reg.enumerateSpecs())
+        for (const r of await reg.selectBlocks(spec)) {
+          const b = await reg.getBlock(r as BlockMerkleRoot);
+          if (b !== null && /export function add\b/.test(b.implSource)) root = r as BlockMerkleRoot;
+        }
+      expect(root).toBeDefined();
+      // What build wrote before it wrote notices: the assembled module.
+      const seeded = await seedRegistry(reg);
+      expectedSource = (
+        await assemble(root as BlockMerkleRoot, reg, undefined, {
+          knownMerkleRoots: seeded.merkleRoots,
+        })
+      ).source;
+    } finally {
+      await reg.close();
+    }
+    // The seed atom (no package recorded) and the shaved one.
+    const { manifest: m1 } = addReference(emptyManifest(), {
+      root: ASCII_CHAR_ROOT,
+      symbol: "asciiChar",
+    });
+    const { manifest } = addReference(m1, { root: root as BlockMerkleRoot, symbol: "add" });
+    writeFileSync(
+      join(projectRoot, ".yakcc", "manifest.json"),
+      serializeProjectManifest(manifest),
+      "utf-8",
+    );
+    // The project's own notices file, whose text is kept.
+    const noticesPath = join(projectRoot, "THIRD-PARTY-NOTICES.md");
+    writeFileSync(noticesPath, "# Notices\n\nOur own text.\n");
+
+    const logger = new CollectingLogger();
+    expect(
+      await build(["--registry", registryPath, projectRoot], logger, {
+        embeddings: offlineEmbeddings,
+      }),
+      logger.errLines.join("\n"),
+    ).toBe(0);
+    const first = readFileSync(noticesPath, "utf8");
+    expect(first.startsWith("# Notices\n\nOur own text.\n\n<!-- yakcc notices: begin -->\n")).toBe(
+      true,
+    );
+    expect(first.match(/^### /gm)).toEqual(["### "]);
+    expect(first).toContain(
+      "### lic2@1.0.0\n\nLicence: MIT\n\n- Copyright (c) 2021 Grace Example\n",
+    );
+    expect(first).toContain("Permission is hereby granted.");
+    expect(first).not.toContain("Ada Example");
+    expect(first.endsWith("<!-- yakcc notices: end -->\n")).toBe(true);
+    // The seed atom's module names no package, and build says so.
+    expect(
+      logger.logLines.some((l) => l.includes(`${ASCII_CHAR_ALIAS}: notice not recorded`)),
+    ).toBe(true);
+    // The atom file's bytes are the assembled module's.
+    const alias = (root as string).slice(0, 12);
+    expect(readFileSync(join(projectRoot, materializedModulePath(alias)), "utf8")).toBe(
+      expectedSource,
+    );
+
+    expect(
+      await build(["--registry", registryPath, projectRoot], new CollectingLogger(), {
+        embeddings: offlineEmbeddings,
+      }),
+    ).toBe(0);
+    expect(readFileSync(noticesPath, "utf8")).toBe(first);
+  }, 300_000);
+
+  it("writes no notices file when no atom's package is recorded", async () => {
+    expect(
+      await build(["--registry", registryPath, projectRoot], new CollectingLogger(), {
+        embeddings: offlineEmbeddings,
+      }),
+    ).toBe(0);
+    expect(existsSync(join(projectRoot, "THIRD-PARTY-NOTICES.md"))).toBe(false);
   }, 60_000);
 });

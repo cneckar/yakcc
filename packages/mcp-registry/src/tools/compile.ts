@@ -59,6 +59,17 @@
  *     Sacred Practice #12                  — single authority for short-id resolution
  *     packages/registry/src/rebuild.ts:104 — canonical enumerateSpecs→selectBlocks pattern
  *
+ *   (6) THE MODULE'S PACKAGE NOTICES (#2960 row 6):
+ *       The answer carries the licence and copyright notice of each package whose code the
+ *       assembled module carries, as `yakcc_get_module` without `into` does: `notice`, each
+ *       package's THIRD-PARTY-NOTICES.md entry, with a sentence to add it there; or
+ *       `notice_not_recorded`, why none is known. Every block of the module counts, not the
+ *       entry's only (the steward's decision 3): a block's graph roots are its DUC
+ *       implementations shaved as it (as withGraphSources finds them), and their packages are the
+ *       root catalog's (`modulePackages` over the manifest's entries, the same reads as
+ *       `yakcc emit`'s lock entry). `source` is unchanged: no licence line is added to the code.
+ *       A notice that cannot be read answers `notice_unreadable`, with no source.
+ *
  * Implements: yakcc#1007, yakcc#1028
  */
 
@@ -68,6 +79,15 @@ import type { BlockMerkleRoot } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import type { HttpClient } from "../http-client.js";
+import {
+  type ModuleNotice,
+  NOTICES_BEGIN,
+  NOTICES_END,
+  NOTICES_FILE,
+  moduleNotice,
+  modulePackages,
+  noticeEntry,
+} from "./notices.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -212,6 +232,9 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
       "",
       "Returns the write-ready `source` string (the compiled TypeScript module).",
       "Write it to the target file with Edit or Write — do NOT copy-paste it manually.",
+      "`notice` is the licence and copyright notice of each package whose code the module carries,",
+      "as recorded at its shave: add it to THIRD-PARTY-NOTICES.md at the project root as `note` says.",
+      "`notice_not_recorded` instead says why none is known.",
       "",
       "Error codes in the response:",
       "  - not_found         → atom not in the local registry (seed or fetch first)",
@@ -334,6 +357,35 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
         ];
       }
 
+      // --- The root's package notice (#2960 row 6): in the answer, never in the source ---
+      let notices: ModuleNotice[] | string;
+      try {
+        const { entries } = artifact.manifest;
+        const pkgs = entries.some((e) => e.blockMerkleRoot === entryRoot)
+          ? await modulePackages(registry, entries, entryRoot)
+          : "not recorded: the assembled module's manifest does not name the root's contract";
+        notices = typeof pkgs === "string" ? pkgs : pkgs.map(moduleNotice);
+      } catch (err) {
+        return [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: "notice_unreadable",
+              message: `${entryRoot.slice(0, 8)}: the registry's record of the licence and copyright notice of a package the module carries could not be read (${String(err).slice(0, 200)}), so no source is returned: a copy must carry them`,
+              atom_id: atomId,
+              root: entryRoot,
+            }),
+          },
+        ];
+      }
+      const noticeSaid =
+        typeof notices === "string"
+          ? { notice_not_recorded: notices }
+          : {
+              notice: notices.map(noticeEntry).join(""),
+              note: `Add \`notice\` to ${NOTICES_FILE} at the project root, between the lines ${NOTICES_BEGIN} and ${NOTICES_END} (written with them if the file has none), unless an entry with its heading is already there: the package's licence requires its notice in copies.`,
+            };
+
       // --- Return the write-ready source + manifest summary ---
       return [
         {
@@ -345,6 +397,7 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
               source: artifact.source,
               block_count: artifact.manifest.entries.length,
               manifest: artifact.manifest,
+              ...noticeSaid,
             },
             null,
             2,

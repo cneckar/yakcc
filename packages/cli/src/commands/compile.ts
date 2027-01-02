@@ -28,7 +28,13 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { type Artifact, assemble, undefinedNamesRefusal, withGraphSources } from "@yakcc/compile";
+import {
+  type Artifact,
+  assemble,
+  exportedName,
+  undefinedNamesRefusal,
+  withGraphSources,
+} from "@yakcc/compile";
 import {
   type BlockMerkleRoot,
   type Granularity,
@@ -40,6 +46,7 @@ import { EMIT_TARGETS } from "@yakcc/duc";
 import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import type { Logger } from "../index.js";
+import { LOCK_FILE, blockProvenance, lockText } from "./emit-provenance.js";
 import { emit } from "./emit.js";
 import { DEFAULT_REGISTRY_PATH } from "./registry-init.js";
 
@@ -137,7 +144,8 @@ async function entryContract(
  *
  * <entry> is a BlockMerkleRoot (64-hex string, or a start of one of 8 or more characters that
  * names one block), a path to a JSON SpecYak file, or a directory path containing spec.yak.
- * Writes <out>/module.ts and <out>/manifest.json.
+ * Writes <out>/module.ts and <out>/manifest.json, and <out>/yakcc.lock.json with module.ts's entry
+ * in `yakcc emit`'s lock format, its root's `notice` crediting every package the module carries.
  *
  * @param argv - Remaining argv after `compile` has been consumed (includes the positional).
  * @param logger - Output sink; defaults to console via the caller.
@@ -318,12 +326,43 @@ export async function compile(
       return 1;
     }
 
+    // The module's lock entry (#2960 row 6), in emit's format: the entry block's provenance, with
+    // the licence and copyright notice of every package whose code a block of the module carries
+    // (the steward's decision 3). Worked out before anything is written: a notice the registry
+    // cannot read writes nothing, as a fetch does. module.ts and manifest.json are unchanged, and
+    // no THIRD-PARTY-NOTICES.md is written here: the out directory is build output.
+    const entrySpec = artifact.manifest.entries.find((e) => e.blockMerkleRoot === entryRoot);
+    if (entrySpec === undefined) {
+      logger.error(`error: the assembled module's manifest does not name its entry ${entryRoot}`);
+      return 1;
+    }
+    let provenance: Awaited<ReturnType<typeof blockProvenance>>;
+    try {
+      provenance = await blockProvenance(
+        registry,
+        entryRoot,
+        entrySpec.specHash,
+        exportedName(entrySpec.source),
+        artifact.manifest.entries,
+      );
+    } catch (err) {
+      logger.error(
+        `error: ${entryRoot.slice(0, 8)}: the module's provenance, with the licence and copyright notice of each package it carries, could not be read from the registry (${String(err).slice(0, 200)}), so nothing was written: a copy must carry them`,
+      );
+      return 1;
+    }
+
     // Write output files.
     mkdirSync(outDir, { recursive: true });
     const modulePath = join(outDir, "module.ts");
     const manifestPath = join(outDir, "manifest.json");
+    const lockPath = join(outDir, LOCK_FILE);
     writeFileSync(modulePath, artifact.source, "utf-8");
     writeFileSync(manifestPath, JSON.stringify(artifact.manifest, null, 2), "utf-8");
+    writeFileSync(
+      lockPath,
+      lockText(lockPath, [{ file: "module.ts", text: artifact.source, roots: [provenance] }]),
+    );
 
     const blockCount = artifact.manifest.entries.length;
     logger.log(`compiled ${blockCount} blocks → ${modulePath}; manifest at ${manifestPath}`);

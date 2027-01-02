@@ -37,6 +37,10 @@
       "import": "./dist/property-tests.js",
       "types": "./dist/property-tests.d.ts"
     },
+    "./notices": {
+      "import": "./dist/tools/notices.js",
+      "types": "./dist/tools/notices.d.ts"
+    },
     "./prompt-search": {
       "import": "./dist/tools/prompt-search.js",
       "types": "./dist/tools/prompt-search.d.ts"

@@ -13,13 +13,33 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { GraphRootRef } from "@yakcc/compile";
+import {
+  type BlockNoticeRegistry,
+  type PackageLockNotice,
+  blockGraphRoots,
+  modulePackages,
+  packageLockNotice,
+  rootNotice,
+} from "@yakcc/mcp-registry/notices";
 import type { BlockMerkleRoot, Registry } from "@yakcc/registry";
+
+// Worked out once, beside the fetch's notices, for emit's and compile's locks, build's notices
+// file and the MCP tools' answers.
+export {
+  type BlockNoticeRegistry,
+  type NoticeRegistry,
+  type PackageLockNotice,
+  modulePackages,
+  rootNotice,
+} from "@yakcc/mcp-registry/notices";
 
 /** What a header and a lock entry say about one root. */
 export interface RootProvenance {
-  /** The root as the command named it. */
+  /** The root as the command named it (`yakcc compile`: the entry block's full root). */
   readonly root: string;
   readonly specHash: string;
+  /** Its graph root; in a `yakcc compile` lock, the first graph shaved as its block, or a
+   * statement (`none: …`) when the registry stores none. */
   readonly graphRoot: string;
   /** The contract in one line: `name(param: type, …): type; effects …; level …`. */
   readonly contract: string;
@@ -30,87 +50,6 @@ export interface RootProvenance {
    * recorded them at the shave (#2960 row 6), or a statement of why none is recorded. In the lock
    * entry only. Absent in a lock written before it. */
   readonly notice?: readonly PackageLockNotice[] | string;
-}
-
-/** What the lock says of one package a root came from: never a made-up copyright line. */
-export type PackageLockNotice =
-  | {
-      /** The package as its catalog names it: `name@version`, or the name when it has no version. */
-      readonly package: string;
-      /** The SPDX expression its package.json declared at the shave; null when none was, or when
-       * its files were recorded with different ones. */
-      readonly licence: string | null;
-      /** The copyright lines its licence and NOTICE files stated, in the order found; empty when
-       * they stated none. Never the package.json author. */
-      readonly copyright: readonly string[];
-      /** The name of its licence file (LICENSE, LICENCE, COPYING), whose text is not copied here;
-       * null when it had none. */
-      readonly licenceFile: string | null;
-    }
-  | {
-      readonly package: string;
-      readonly licence: string | null;
-      /** Why no notice is recorded for the package. */
-      readonly notice: string;
-    };
-
-/** The registry's reads a root's notice needs. */
-export type NoticeRegistry = Pick<Registry, "listRootNames" | "listSources" | "getNotice">;
-
-/**
- * The notice of the package(s) a root came from (#2960 row 6). A catalog id `<pkg>/<file>#<name>`
- * names its package; a hash root's packages are those whose catalog names a definition covered by
- * its graph root. Each package's version and declared licence are its shaved sources'; its licence
- * file and copyright lines are its notice row's. A statement, not a guess, where none is recorded.
- */
-export async function rootNotice(
-  registry: NoticeRegistry,
-  root: string,
-  ref: GraphRootRef,
-): Promise<readonly PackageLockNotice[] | string> {
-  const rows = (await registry.listRootNames()).filter(
-    (r) =>
-      r.graphRoot === ref.graphRoot &&
-      (!root.includes("#") ||
-        `${r.pkg}/${r.id}` === root ||
-        `${r.pkg.replace(/(.)@[^@/]*$/, "$1")}/${r.id}` === root),
-  );
-  const pkgs = [...new Set(rows.map((r) => r.pkg))].sort();
-  if (pkgs.length === 0)
-    return root.includes("#")
-      ? `not recorded: the root catalog names no definition ${root} covered by this graph root`
-      : "not recorded: the root catalog names no definition covered by this graph root, so it names no package";
-  const out: PackageLockNotice[] = [];
-  for (const pkg of pkgs) {
-    const sources = (await registry.listSources?.(pkg)) ?? [];
-    const versions = [...new Set(sources.map((s) => s.version).filter((v) => v != null))];
-    const licences = [...new Set(sources.map((s) => s.licence).filter((l) => l != null))];
-    const only = versions.length === 1 ? (versions[0] as string) : undefined;
-    const name = only !== undefined && !pkg.endsWith(`@${only}`) ? `${pkg}@${only}` : pkg;
-    // Files of one package that declared different licences: which one holds is not ours to say.
-    const licence = licences.length === 1 ? (licences[0] as string) : null;
-    const recorded = registry.getNotice === undefined ? undefined : await registry.getNotice(pkg);
-    if (recorded === undefined)
-      out.push({
-        package: name,
-        licence,
-        notice: "not recorded: this registry does not record package notices",
-      });
-    else if (recorded === null)
-      out.push({
-        package: name,
-        licence,
-        notice: "not recorded: the package has no notice row (shaved before schema 39)",
-      });
-    else
-      out.push({
-        package: name,
-        licence,
-        copyright: [...recorded.copyright],
-        licenceFile: recorded.file,
-      });
-  }
-  return out;
 }
 
 interface ContractJson {
@@ -162,29 +101,84 @@ export async function rootProvenance(
     } catch {
       contract = undefined;
     }
-  // The test runs recorded against its block: how many, and whether each passed; no times.
   const row = await registry.getDucImplementation(ref.specHash, ref.graphRoot);
-  const runs =
-    row?.blockRoot !== undefined && row.blockRoot !== null
-      ? (await registry.getProvenance(row.blockRoot as BlockMerkleRoot)).testHistory
-      : [];
-  const passed = runs.filter((r) => r.passed).length;
-  const tests =
-    runs.length === 0
-      ? "no recorded tests"
-      : `${passed} of ${runs.length} recorded test run(s) passed`;
-  const verdicts = (await registry.getL2RootVerdicts?.(ref.graphRoot, ref.specHash)) ?? [];
-  const l2 =
-    verdicts.length === 0
-      ? "L2 not run"
-      : `L2 ${[...new Set(verdicts.map((v) => v.verdict))].sort().join(", ")}`;
   return {
     root,
     specHash: ref.specHash,
     graphRoot: ref.graphRoot,
     contract: contractLine(name, contract),
-    verification: `${tests}; ${l2}`,
+    verification: await verificationOf(
+      registry,
+      row?.blockRoot !== undefined && row.blockRoot !== null
+        ? (row.blockRoot as BlockMerkleRoot)
+        : undefined,
+      ref.graphRoot,
+      ref.specHash,
+    ),
     notice: await rootNotice(registry, root, ref),
+  };
+}
+
+/** The checks a registry records for a root: its block's test runs (how many, whether each
+ * passed; no times), and its graph's L2 verdict. */
+async function verificationOf(
+  registry: Registry,
+  block: BlockMerkleRoot | undefined,
+  graphRoot: string | undefined,
+  specHash: string,
+): Promise<string> {
+  const runs = block !== undefined ? (await registry.getProvenance(block)).testHistory : [];
+  const passed = runs.filter((r) => r.passed).length;
+  const tests =
+    runs.length === 0
+      ? "no recorded tests"
+      : `${passed} of ${runs.length} recorded test run(s) passed`;
+  const verdicts =
+    graphRoot === undefined
+      ? []
+      : ((await registry.getL2RootVerdicts?.(graphRoot, specHash)) ?? []);
+  const l2 =
+    verdicts.length === 0
+      ? "L2 not run"
+      : `L2 ${[...new Set(verdicts.map((v) => v.verdict))].sort().join(", ")}`;
+  return `${tests}; ${l2}`;
+}
+
+/** What a lock entry says of a block's graph when the registry stores none shaved as it. */
+export const NO_GRAPH = "none: the registry stores no graph shaved as this block";
+
+/**
+ * The provenance of an assembled module's entry block (`yakcc compile --target ts`, #2960 row 6),
+ * in emit's lock format. Its contract line is the block's spec under the name the module exports
+ * it by (`name`; the spec's name when the source exports no function); its graph is the
+ * first graph shaved as it (the one `withGraphSources` serves its code from), or `NO_GRAPH`; its
+ * `notice` credits every package whose code a block of the module carries (`blocks`, the
+ * manifest's entries: the steward's decision 3), not the entry's only.
+ */
+export async function blockProvenance(
+  registry: Registry & BlockNoticeRegistry,
+  root: BlockMerkleRoot,
+  specHash: string,
+  name: string | undefined,
+  blocks: readonly { readonly blockMerkleRoot: string; readonly specHash: string }[],
+): Promise<RootProvenance> {
+  const row = await registry.getBlock(root);
+  let spec: ContractJson | undefined;
+  if (row !== null)
+    try {
+      spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as ContractJson;
+    } catch {
+      spec = undefined;
+    }
+  const graphRoot = (await blockGraphRoots(registry, root, specHash))[0];
+  const pkgs = await modulePackages(registry, blocks, root);
+  return {
+    root,
+    specHash,
+    graphRoot: graphRoot ?? NO_GRAPH,
+    contract: contractLine(name ?? spec?.name ?? "root", spec),
+    verification: await verificationOf(registry, root, graphRoot, specHash),
+    notice: typeof pkgs === "string" ? pkgs : pkgs.map(packageLockNotice),
   };
 }
 
