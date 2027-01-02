@@ -125,7 +125,7 @@ By hand:
    or a directory holding one:
 
    ```bash
-   yakcc compile bd7d553f1117 --out src/vendor
+   yakcc compile 495e7e7ced0d --out src/vendor
    ```
 
 With Claude Code, the edit hook holds a code write until the agent has looked: fetched a module
