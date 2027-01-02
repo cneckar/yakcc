@@ -160,7 +160,7 @@ The paired run after the morning's changes was the one this item waited on, and 
 - more than three generated names (`$` locals): 44 roots;
 - a module replayed whole: 1 root;
 - a top-level value it never reads: 4 roots;
-- a module value written as `let X; X = void 0; { X = … }`: 8 roots.
+- a module value written as `let X; X = void 0; { X = … }`: 7 roots.
 
 A root is counted under each cause it has. The causes are how the lowering writes control flow (flags, and joins the source never named) and module values. A loop's exit form is kept in the graph's identity, so a flag cannot be turned back into a `break` without a change of graph format. They stay in the pack. **The share is a floor, 60%, held by `bench/starter-pack/readable-mark.test.mjs`.** The floor was 75% on the morning of 12-31, against a mark that counted only generated names and module replays, which read 195 of 252 (77.4%). After the steward's read of ten readable roots refused three for the other shapes, the mark counts them too, and the steward set the floor at 60% (17:42 UTC 12-31). The next release is held to 90% (cneckar/yakcc#2896).
 

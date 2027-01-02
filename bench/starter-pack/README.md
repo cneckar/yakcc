@@ -3220,16 +3220,16 @@ The first attempt ran the stages again on every root and **missed** the `csCzChe
 main's (138.2, 143.6 and 138.8 seconds against 103.4, 96.1 and 95.0), with its text byte for byte
 the same, since that closure spends the budget in the first run. As agreed on #1667 (the steward,
 20:28 UTC 01-01), the revised attempt kept the same bars and skips the second run where the budget
-was reached. Measured over the 252:
-- `canonicalizeSimpleSegmentText` moves to readable (`$` locals 6 to 2), 198 to 199 of 252 (79.0%),
+was reached. It opened after graph format 9 (cneckar/yakcc#2932) and was measured there, on the
+format-9 seed's main (198 of 252):
+- `canonicalizeSimpleSegmentText` moves to readable (`$` locals 7 to 2), 198 to 199 of 252 (79.0%),
   **met**; no other root crosses the mark;
-- 33 roots' texts change: `$` locals 1,476 to 1,443, locals 4,727 to 4,599, lines 17,575 to 17,163;
-  no column is worse on any root. The three roots of the first attempt that reached the budget
-  (magic-bytes' `filetypename`, pure-xxhash's `xxh64` and `xxh64Pair`) keep their text;
-- 33 locks move and none is refused;
-- the admission check on the 20 packages of the 33 roots: 112 of 112 admitted again;
-- `csCzCheck`: 84.8, 87.8 and 99.0 seconds against 80.6, 91.8 and 92.6 on the build of
-  cneckar/yakcc#2939 (the base every row of the evening was timed against), 1.02 times by mean, **met**; its text is the same.
+- 20 roots' texts change: `$` locals 1,484 to 1,440, locals 4,612 to 4,563, lines 16,967 to 16,891;
+  no column is worse on any root. The roots that reach the budget in the first run keep their text;
+- 20 locks move and none is refused;
+- the admission check on the 14 packages of the 20 roots: 78 of 78 admitted again;
+- `csCzCheck`: 82.4, 83.6 and 84.0 seconds against 86.1, 81.9 and 83.5 on main, 0.99 times by
+  mean, **met**; its text is the same.
 
 ## Recall by a description (#1309)
 
