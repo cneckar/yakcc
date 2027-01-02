@@ -383,7 +383,8 @@ Each piece works without the others:
 
 - **Only discovery in your agent:** run `yakcc mcp` and add the system prompt.
 - **Only search from scripts:** `yakcc query` or `Registry.findCandidatesByQuery`.
-- **Only measurement:** install the hook and read `yakcc stats`; it changes nothing the agent does.
+- **Only measurement:** install the hook and read `yakcc stats` (`--hooks` for what the edit hook
+  found at each write); it changes nothing the agent does.
 - **Your own adapter:** `@yakcc/hooks-base` exports the query, substitution, atomizing and
   enforcement functions the Claude Code path uses.
 

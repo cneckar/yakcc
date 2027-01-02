@@ -243,8 +243,13 @@ The registry is SQLite in write-ahead-log mode.
 yakcc stats
 ```
 
-summarizes hook activity: how many edits were seen, how many matched the registry, how many atoms
-were created. `yakcc telemetry` lists the raw session files in `~/.yakcc/telemetry/`.
+shows the reuse funnel of the project you are in, one row per session and a total: lookups by
+decision (reuse, ambiguous, none, other), modules fetched, how many were still in the code when the
+session ended, writes the reuse gate held, and overrides of a recommendation. Benchmark and ship-gate
+runs are listed apart and left out of the total. `--all` counts every project on this machine;
+`--hooks` shows what the edit hook found at each file write instead; `--funnel` gives the north
+stars ([FIELD-REPORT.md](FIELD-REPORT.md)). `yakcc telemetry` lists the raw session files in
+`~/.yakcc/telemetry/`.
 
 ## 11. Remove yakcc
 
