@@ -11,7 +11,13 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { HOLDOUT_ANSWER, sessionHeldOut } from "@yakcc/contracts";
-import { FunnelRecorder, settleFetches } from "@yakcc/hooks-base";
+import {
+  FunnelRecorder,
+  appendSessionEvent,
+  eventsSessionId,
+  lookupEvent,
+  settleFetches,
+} from "@yakcc/hooks-base";
 import { eventForCall } from "./funnel-events.js";
 import { type HttpClient, createHttpClient } from "./http-client.js";
 import { listedTools, servedTools } from "./tool-list.js";
@@ -98,6 +104,39 @@ export function listenForEnd(
   onSignal: (signal: NodeJS.Signals) => Promise<void>,
 ): void {
   for (const sig of ["SIGTERM", "SIGINT"] as const) proc.on(sig, (s) => void onSignal(s));
+}
+
+/**
+ * The session's events (#2957, DEC-HOOK-SESSION-EVENTS-001): each search and fetch is recorded
+ * where the reuse gate and contribution read it, keyed by `CLAUDE_CODE_SESSION_ID`, which Claude
+ * Code gives every stdio MCP server and which is the hooks' `session_id`. The server cannot tell
+ * which agent called it; the gate does not need to.
+ */
+export function recordSessionEvent(
+  name: string,
+  args: Record<string, unknown>,
+  content: readonly { type: string; text?: string }[] | undefined,
+  params?: { _meta?: Record<string, unknown> | undefined },
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  try {
+    const sessionId = eventsSessionId(undefined, env);
+    if (sessionId === undefined) return;
+    const text = content?.[0]?.type === "text" ? (content[0].text ?? "") : "";
+    const meta = params?._meta?.["claudecode/toolUseId"];
+    const toolUseId = typeof meta === "string" ? meta : undefined;
+    if (name === "yakcc_lookup" || name === "yakcc_find_modules")
+      appendSessionEvent(sessionId, lookupEvent(name, args, text, toolUseId));
+    else if (name === "yakcc_get_module")
+      appendSessionEvent(sessionId, {
+        e: "fetch",
+        at: Date.now(),
+        ...(typeof args.id === "string" ? { id: args.id } : {}),
+        ...(typeof args.into === "string" ? { into: args.into } : {}),
+      });
+  } catch {
+    // Recording never fails a tool call.
+  }
 }
 
 /** The first content block's JSON, when it is JSON. */
@@ -307,6 +346,7 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     callsRunning++;
     try {
       const content = await tool.handler(args, http);
+      recordSessionEvent(tool.name, args, content as { type: string; text?: string }[], req.params);
       await follow(tool.name, args, started, {
         content: content as { type: string; text?: string }[],
       });

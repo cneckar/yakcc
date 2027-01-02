@@ -3,16 +3,23 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
+import { PROMPT_CONTEXT_MARKER, isPersonsPrompt } from "../src/prompt-context.js";
 import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
+  agentTranscriptPath,
   isOwnFile,
   isOwnPackage,
   reuseGate,
   shownIds,
 } from "../src/reuse-gate.js";
+import {
+  type SessionEvent,
+  appendSessionEvent,
+  lookupEvent,
+  readSessionEvents,
+} from "../src/session-events.js";
 
 const line = (o: unknown) => JSON.stringify(o);
 const shown = line({
@@ -439,5 +446,275 @@ describe("gentle-gate: cards that are all the project's own code, and any lookup
     expect(withArm(undefined, () => gate([shown, lookup]))).toContain(REUSE_GATE_MARKER);
     expect(withArm("gentle-gate", () => gate([shown, lookup]))).toBe(undefined);
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("reuseGate from session events (#2957, DEC-HOOK-SESSION-EVENTS-001)", () => {
+  const cards: SessionEvent = { e: "cards", at: 1, ids: ["pkg@1.0.0/a.js#a"] };
+  const looked = lookupEvent(
+    "yakcc_lookup",
+    { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+    "Decision — none: no candidate passes every example.",
+  );
+  const denial = (decided?: boolean): SessionEvent => ({
+    e: "denied",
+    at: 2,
+    ...(decided ? { decided: true } : {}),
+  });
+  const decide = (events: SessionEvent[], transcript: string[] = [], agentTranscript?: string[]) =>
+    reuseGate({
+      transcript: transcript.join("\n"),
+      filePath: "/p/solution.ts",
+      code,
+      events,
+      ...(agentTranscript !== undefined ? { agentTranscript: agentTranscript.join("\n") } : {}),
+    });
+
+  it("a lookup by any agent after the cards lets the write through; none holds it", () => {
+    expect(decide([cards])).toContain(REUSE_GATE_MARKER);
+    expect(decide([cards, looked])).toBeUndefined();
+    expect(decide([cards, { e: "fetch", at: 3, id: "pkg@1.0.0/a.js#a" }])).toBeUndefined();
+    // A lookup before the request's cards is another request's.
+    expect(decide([looked, cards])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("a later request shown nothing near has no gate, whatever an earlier request was shown", () => {
+    const nothingNear: SessionEvent = { e: "cards", at: 5, ids: [], shown: false };
+    expect(decide([cards, nothingNear], [shown])).toBeUndefined();
+    // A request after it that is shown cards has its gate again.
+    expect(decide([cards, nothingNear, cards], [shown])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("counts the gate's own denials, at most REUSE_GATE_MAX_DENIALS per request, whoever writes", () => {
+    expect(decide([cards, denial()])).toContain(REUSE_GATE_MARKER);
+    expect(decide([cards, denial(), denial()])).toBeUndefined();
+    // A new request's cards start a new count.
+    expect(decide([cards, denial(), denial(), cards])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("does not count transcript lines that merely quote the gate's words (gap 1)", () => {
+    const quoted = said(`The ${REUSE_GATE_MARKER} said something earlier.`);
+    expect(decide([cards], [shown, quoted, quoted])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("holds a decided module until fetched, and a NONE said in a subagent's reply clears it once held", () => {
+    const decidedLookup = lookupEvent(
+      "yakcc_lookup",
+      { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example.",
+    );
+    expect(decide([cards, decidedLookup])).toContain("your search by need-spec decided");
+    const none = said(`${REUSE_GATE_NONE} it trims only spaces`);
+    expect(decide([cards, decidedLookup, denial(true)], [], [none])).toBeUndefined();
+    expect(decide([cards, decidedLookup, denial(true)], [])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("decides as the transcript does for a single agent: events rebuilt from a transcript agree", () => {
+    const lookupUse = assistant({
+      type: "tool_use",
+      id: "t1",
+      name: "mcp__yakcc__yakcc_lookup",
+      input: { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+    });
+    const result = (text: string) =>
+      line({
+        type: "user",
+        message: { content: [{ type: "tool_result", tool_use_id: "t1", content: text }] },
+      });
+    const d = denied(`${REUSE_GATE_MARKER}: …`);
+    const dd = denied(`${REUSE_GATE_MARKER}: your search by need-spec decided x`);
+    const cases: { t: string[]; ev: SessionEvent[] }[] = [
+      { t: [shown, toolUse("Read")], ev: [cards] },
+      { t: [shown, d], ev: [cards, denial()] },
+      { t: [shown, d, d], ev: [cards, denial(), denial()] },
+      { t: [shown, lookupUse, result("Decision — none: …")], ev: [cards, looked] },
+      {
+        t: [shown, lookupUse, result("Decision — reuse pkg@1.0.0/a.js#trim: …")],
+        ev: [
+          cards,
+          lookupEvent(
+            "yakcc_lookup",
+            { examples: [{ args: [1] }] },
+            "Decision — reuse pkg@1.0.0/a.js#trim: …",
+          ),
+        ],
+      },
+      {
+        t: [
+          shown,
+          lookupUse,
+          result("Decision — reuse pkg@1.0.0/a.js#trim: …"),
+          dd,
+          said(`${REUSE_GATE_NONE} wrong`),
+        ],
+        ev: [
+          cards,
+          lookupEvent(
+            "yakcc_lookup",
+            { examples: [{ args: [1] }] },
+            "Decision — reuse pkg@1.0.0/a.js#trim: …",
+          ),
+          denial(true),
+        ],
+      },
+      { t: [shown, said(`${REUSE_GATE_NONE} none fits`)], ev: [cards] },
+      { t: [shown, toolUse("mcp__yakcc__yakcc_get_module")], ev: [cards, { e: "fetch", at: 3 }] },
+    ];
+    for (const { t, ev } of cases) expect(decide(ev, t)).toEqual(gate(t));
+  });
+
+  it("reads the transcript as before when the events hold no cards", () => {
+    expect(decide([looked], [shown, toolUse("Read")])).toEqual(gate([shown, toolUse("Read")]));
+  });
+
+  it("appends and reads a session's events, skipping a torn line", () => {
+    const dir = mkdtempSync(join(tmpdir(), "session-events-"));
+    try {
+      expect(readSessionEvents("s", dir)).toBeUndefined();
+      appendSessionEvent("s", cards, dir);
+      writeFileSync(join(dir, "s.events.jsonl"), '{"e":"look', { flag: "a" });
+      writeFileSync(join(dir, "s.events.jsonl"), "\n", { flag: "a" });
+      appendSessionEvent("s", looked, dir);
+      expect(readSessionEvents("s", dir)?.map((e) => e.e)).toEqual(["cards", "lookup"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the single-agent replay: events and transcript decide alike (#2957 bar 3)", () => {
+  // Random single-agent sessions, built step by step as Claude Code and yakcc would record them:
+  // each step goes into the transcript and, as the hooks and the MCP server would record it, into
+  // the events. At every write both paths must decide alike; a denial is the gate's own answer.
+  it("agrees at every write of 3000 random sessions, held writes included", () => {
+    let seed = 2957;
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const results = [
+      "Decision — none: no candidate passes every example.",
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example.",
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example. Caveat: depends on the time zone.",
+      '{"decision":"reuse","id":"pkg@1.0.0/a.js#trim"}',
+      '{"decision":"none"}',
+      "1. pkg › trim\n   id: pkg@1.0.0/a.js#trim",
+    ];
+    let writes = 0;
+    let disagreements = 0;
+    let held = 0;
+    for (let n = 0; n < 3000; n++) {
+      const t: string[] = [user("write solve"), shown];
+      const ev: SessionEvent[] = [{ e: "cards", at: 0, ids: [] }];
+      for (let step = 0, steps = 1 + rand(12); step < steps; step++) {
+        const k = rand(10);
+        const id = `t${n}-${step}`;
+        if (k === 0) {
+          t.push(shown);
+          ev.push({ e: "cards", at: step, ids: [] });
+        } else if (k === 1) t.push(toolUse("Read"));
+        else if (k === 2 || k === 3) {
+          const args =
+            rand(3) === 0
+              ? { need: "trim" }
+              : { need: "trim", examples: [{ args: [" a "], returns: "a" }] };
+          const text = results[rand(results.length)] as string;
+          t.push(
+            assistant({ type: "tool_use", id, name: "mcp__yakcc__yakcc_lookup", input: args }),
+          );
+          t.push(
+            line({
+              type: "user",
+              message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] },
+            }),
+          );
+          ev.push(lookupEvent("yakcc_lookup", args, text, id, step));
+        } else if (k === 4) {
+          const args = rand(2) === 0 ? { query: "trim" } : { spec: { behavior: "trim" } };
+          const text = results[rand(results.length)] as string;
+          t.push(
+            assistant({
+              type: "tool_use",
+              id,
+              name: "mcp__yakcc__yakcc_find_modules",
+              input: args,
+            }),
+          );
+          t.push(
+            line({
+              type: "user",
+              message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] },
+            }),
+          );
+          ev.push(lookupEvent("yakcc_find_modules", args, text, id, step));
+        } else if (k === 5) {
+          t.push(toolUse("mcp__yakcc__yakcc_get_module"));
+          ev.push({ e: "fetch", at: step });
+        } else if (k === 6) t.push(said(`${REUSE_GATE_NONE} none fits`));
+        else {
+          writes++;
+          const before = gate(t);
+          const after = reuseGate({
+            transcript: t.join("\n"),
+            filePath: "/p/solution.ts",
+            code,
+            events: ev,
+          });
+          // A session with no cards in its events is judged from its transcript: the same call.
+          if (before !== after) disagreements++;
+          if (before !== undefined) {
+            held++;
+            t.push(denied(before));
+            ev.push({
+              e: "denied",
+              at: step,
+              ...(before.includes("your search by need-spec decided") ? { decided: true } : {}),
+            });
+          }
+        }
+      }
+    }
+    expect(writes).toBeGreaterThan(2500);
+    expect(held).toBeGreaterThan(500);
+    expect(disagreements).toBe(0);
+  });
+});
+
+describe("reuseGate without events: a subagent's own transcript (the fallback, #2957)", () => {
+  const lookup = assistant({
+    type: "tool_use",
+    id: "t1",
+    name: "mcp__yakcc__yakcc_lookup",
+    input: { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+  });
+  const sub = (lines: string[]) =>
+    reuseGate({
+      transcript: [user("write solve"), shown, toolUse("Agent")].join("\n"),
+      filePath: "/p/solution.ts",
+      code,
+      agentTranscript: lines.join("\n"),
+    });
+
+  it("reads the writing subagent's own transcript: its lookup lets its write through", () => {
+    expect(sub([user("implement solve"), lookup])).toBeUndefined();
+    expect(sub([user("implement solve"), toolUse("Read")])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("counts the subagent's denials from its own transcript", () => {
+    const d = denied(`${REUSE_GATE_MARKER}: …`);
+    expect(sub([user("implement solve"), d])).toContain(REUSE_GATE_MARKER);
+    expect(sub([user("implement solve"), d, d])).toBeUndefined();
+  });
+
+  it("finds the subagent's transcript where Claude Code writes it", () => {
+    expect(agentTranscriptPath("/h/.claude/projects/p/s1.jsonl", "a1")).toBe(
+      join("/h/.claude/projects/p", "s1", "subagents", "agent-a1.jsonl"),
+    );
+  });
+
+  it("tells a turn Claude Code started on its own from the person's prompt", () => {
+    expect(isPersonsPrompt("Write a function that formats bytes")).toBe(true);
+    expect(isPersonsPrompt("<task-notification>\n<task-id>a1</task-id>")).toBe(false);
+    expect(isPersonsPrompt('<cross-session-message from-session="s">hi')).toBe(false);
   });
 });

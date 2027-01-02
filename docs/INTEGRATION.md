@@ -171,6 +171,41 @@ The catalog's index is cached in `module-index.cache.json` next to the registry
 4. Delivers that as `hookSpecificOutput.additionalContext` on Claude Code's `PreToolUse`. It sets
    no permission decision: the edit is never blocked or rewritten. On a timeout it says nothing.
 
+**The reuse gate** (DEC-HOOK-REUSE-GATE-001) is the one case where the foreground does deny a
+write. After the prompt hook showed modules for a request, a write of code (a `.js`/`.ts`-family
+file) is denied until the agent has looked: a `yakcc_lookup` with examples, a `yakcc_get_module`,
+or a search by need-spec. A request is denied at most twice (`REUSE_GATE_MAX_DENIALS`); after
+that its writes go through. What it covers, as it is today:
+
+- **No cards far from the request** (#2957, DEC-MCP-PROMPT-CARD-FLOOR-001). A module is shown
+  with a request only when its cosine to the request is at least 0.62, a floor chosen by replay
+  of held-out sets 1 to 7 (`bench/B37-card-floor`): no fit task lost its own module's card, and
+  requests in domains the pack does not cover (a CLI chess game, a React to-do app, a Discord
+  bot) are shown nothing. With no cards there is no gate, so such a session pays nothing.
+  Gate step `prompt-cards-uncovered`.
+- **Whichever agent acts** (#2957, DEC-HOOK-SESSION-EVENTS-001). The gate decides from the
+  session's events, not from transcript text: the prompt hook records the cards it showed, the MCP
+  server records each `yakcc_lookup`, `yakcc_find_modules` and `yakcc_get_module`, and the edit hook
+  records each denial, all in `~/.yakcc/sessions/<session id>.events.jsonl` (`YAKCC_SESSIONS_DIR`).
+  Claude Code gives the hooks `session_id` and stdio MCP servers `CLAUDE_CODE_SESSION_ID`, the same
+  id for the main agent and every subagent, so a lookup a subagent makes releases its own write,
+  and the limit of two denials holds whoever writes. Denials are the gate's own events, so text
+  that merely quotes its words does not count. The transcripts (the main one, and a subagent's own
+  at `<session dir>/<session id>/subagents/agent-<agent_id>.jsonl`) are read only for a
+  `yakcc: NONE` the model said in its reply. A turn Claude Code starts on its own, such as a
+  background subagent's report (`<task-notification>`) or another session's message, is shown no
+  modules and starts no new gate. A session begun before this version, with no events, is judged
+  from its transcript as before. Gate step `reuse-gate-subagent`.
+- **Contribution reads the same events.** In a `global` project the edit hook also records each
+  code write it lets through; at the session's end a lookup that answered `none` (or showed
+  candidates and none was fetched) is paired with the writes after it by any agent of the session,
+  under the rules above. Gate step `session-end-contribute-subagent`.
+- **Code written through the shell is not covered.** The hook is installed on `Edit`, `Write` and
+  `MultiEdit` only. A file made by a `Bash` command (`cat > src/x.ts`, a generator, `cp`) is not
+  seen by the gate, nor advised, nor counted. Whether to cover it is open for 0.10.0.
+- **Other files are not covered:** the gate applies to code files only, so package files,
+  configuration and documentation are never held.
+
 **In the background**, a detached `yakcc hook-intercept --background` runs the full substrate on
 the same payload, where the embedding model has time to load:
 

@@ -962,6 +962,7 @@ export {
   PROMPT_CONTEXT_MARKER,
   PROMPT_MIN_WORDS,
   contextForPrompt,
+  isPersonsPrompt,
   type PromptCandidate,
   type PromptContextInput,
 } from "./prompt-context.js";
@@ -970,9 +971,21 @@ export {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
+  agentTranscriptPath,
+  eventsHoldCards,
   reuseGate,
+  shownIds,
   type ReuseGateInput,
 } from "./reuse-gate.js";
+export {
+  type SessionEvent,
+  answerCandidateIds,
+  appendSessionEvent,
+  eventsSessionId,
+  lookupEvent,
+  readSessionEvents,
+  sessionEventsFile,
+} from "./session-events.js";
 export {
   loadSessionState,
   saveSessionState,
