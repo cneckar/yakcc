@@ -34,6 +34,7 @@ import {
   SyntaxKind,
   type VariableDeclaration,
   VariableDeclarationKind,
+  type VariableDeclarationList,
   type VariableStatement,
   ts,
 } from "ts-morph";
@@ -7247,18 +7248,24 @@ function cellNames(scope: Node): Set<string> {
       nested.push(wrappedNode(sf, d));
   });
   if (nested.length === 0) return new Set();
+  // The ancestor tests read the compiler's parents: wrapping each ancestor of each declaration and
+  // assignment was a third of this function on a large closure (validator's `csCzCheck`).
   const insideNested = (n: Node): boolean => {
-    for (const a of n.getAncestors()) {
-      if (a.compilerNode === scope.compilerNode) return false;
-      if (isFunctionLikeNode(a) || Node.isClassStaticBlockDeclaration(a) || fieldInit(a))
+    for (let a = n.compilerNode.parent; a !== undefined; a = a.parent) {
+      if (a === scope.compilerNode) return false;
+      if (
+        FUNCTION_LIKE_KINDS.has(a.kind) ||
+        a.kind === SyntaxKind.ClassStaticBlockDeclaration ||
+        (ts.isPropertyDeclaration(a) && a.initializer !== undefined)
+      )
         return true;
     }
     return false;
   };
   const inLoop = (n: Node): boolean => {
-    for (const a of n.getAncestors()) {
-      if (a.compilerNode === scope.compilerNode) return false;
-      if (isLoopStatement(a)) return true;
+    for (let a = n.compilerNode.parent; a !== undefined; a = a.parent) {
+      if (a === scope.compilerNode) return false;
+      if (LOOP_KINDS.has(a.kind)) return true;
     }
     return false;
   };
@@ -7335,26 +7342,21 @@ function cellNames(scope: Node): Set<string> {
       })
       .map((d) => d.getNameNode()),
   ];
-  const inLoopOf = (n: Node): boolean => {
-    for (const a of n.getAncestors()) {
-      if (a.compilerNode === scope.compilerNode) return false;
-      if (isLoopStatement(a)) return true;
-    }
-    return false;
-  };
   for (const fn of nested) {
     if (!isFunctionLikeNode(fn)) continue;
     const locals = closureLocals(fn);
+    // Only a name the scope declares is asked about below: others are not tested (the tests are
+    // most of this function on a large closure).
     const reads = new Set(
       identifiersIn(fn)
-        .filter((id) => isValueRead(id) && !declaredWithin(id, fn))
+        .filter((id) => declared.has(id.getText()) && isValueRead(id) && !declaredWithin(id, fn))
         .map((id) => id.getText()),
     );
     for (const t of scopeAssignments) {
       const before =
         !Node.isFunctionDeclaration(fn) &&
         t.getEnd() <= fn.getStart() &&
-        !inLoopOf(fn) &&
+        !inLoop(fn) &&
         !insideNested(fn.getParent() ?? fn);
       if (before) continue;
       for (const id of targetNames(t)) {
@@ -9575,57 +9577,78 @@ function insideOpaque(ret: Node, root: Node, loweredTries = false): boolean {
  */
 function nestedVarNames(body: Node, onlyInLoops = false): string[] {
   const names: string[] = [];
-  const topLevel = new Set(
+  const topLevel = new Set<ts.Node>(
     (Node.isBlock(body) || Node.isSourceFile(body) ? body.getStatements() : []).map(
       (st) => st.compilerNode,
     ),
   );
-  const visit = (node: Node): void => {
-    for (const child of node.getChildren()) {
-      // A try's own lowering carries the names its blocks declare out of them (#1276). A `var` is a
-      // statement, and none is inside an expression but in a function or class, which are skipped:
-      // an expression is not walked (#1370: a comma expression of thousands of operands, nested
-      // that deep, overflowed the stack).
+  const sf = body.getSourceFile();
+  const add = (list: VariableDeclarationList): void => {
+    for (const decl of list.getDeclarations())
+      for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
+  };
+  // Walked on the compiler's nodes, into only the nodes a statement can be under, wrapping only the
+  // statements it keeps: wrapping every child and token was most of a hoist (validator's
+  // `csCzCheck`, 2.6 s of its emit's lifts). A try's own lowering carries the names its blocks
+  // declare out of them (#1276). A `var` is a statement, and none is inside an expression but in a
+  // function or class, which are skipped: an expression is not walked (#1370: a comma expression of
+  // thousands of operands, nested that deep, overflowed the stack).
+  const visit = (node: ts.Node): void => {
+    ts.forEachChild(node, (child) => {
       if (
-        Node.isExpression(child) ||
-        isFunctionLikeNode(child) ||
-        Node.isClassDeclaration(child) ||
-        Node.isClassExpression(child) ||
-        Node.isTryStatement(child)
-      )
-        continue;
-      if (
-        Node.isVariableStatement(child) &&
-        !topLevel.has(child.compilerNode) &&
-        child.getDeclarationKind() === VariableDeclarationKind.Var &&
+        child.kind === SyntaxKind.VariableStatement &&
+        !topLevel.has(child) &&
+        ((child as ts.VariableStatement).declarationList.flags & ts.NodeFlags.BlockScoped) === 0 &&
         (inLoop || !onlyInLoops)
-      ) {
-        for (const decl of child.getDeclarations())
-          for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
-      }
+      )
+        add((wrappedNode(sf, child) as VariableStatement).getDeclarationList());
+      const loop = LOOP_KINDS.has(child.kind);
       // A loop header's `var` inside another loop (#1370): the outer loop carries it, so a read
       // after that loop sees it. One outside any loop is bound by its own loop's lowering.
       if (
-        (Node.isForStatement(child) ||
-          Node.isForInStatement(child) ||
-          Node.isForOfStatement(child)) &&
+        loop &&
+        child.kind !== SyntaxKind.WhileStatement &&
+        child.kind !== SyntaxKind.DoStatement &&
         inLoop
       ) {
-        const list = Node.isForStatement(child) ? child.getInitializer() : child.getInitializer();
-        if (Node.isVariableDeclarationList(list) && list.getDeclarationKind() === "var")
-          for (const decl of list.getDeclarations())
-            for (const n of patternNames(decl.getNameNode())) if (!names.includes(n)) names.push(n);
+        const init = (child as ts.ForStatement | ts.ForInStatement | ts.ForOfStatement).initializer;
+        if (
+          init !== undefined &&
+          ts.isVariableDeclarationList(init) &&
+          (init.flags & ts.NodeFlags.BlockScoped) === 0
+        )
+          add(wrappedNode(sf, init) as VariableDeclarationList);
       }
+      if (!STATEMENT_HOLDERS.has(child.kind)) return;
       const was = inLoop;
-      if (isLoopStatement(child)) inLoop = true;
+      if (loop) inLoop = true;
       visit(child);
       inLoop = was;
-    }
+    });
   };
   let inLoop = false;
-  visit(body);
+  visit(body.compilerNode);
   return names;
 }
+
+/**
+ * The nodes a statement can be under without a function, a class, a try or an expression between
+ * them (nestedVarNames): a block, a statement with a statement in it, a switch's clauses and a
+ * namespace.
+ */
+const STATEMENT_HOLDERS: ReadonlySet<SyntaxKind> = new Set([
+  ...LOOP_KINDS,
+  SyntaxKind.Block,
+  SyntaxKind.IfStatement,
+  SyntaxKind.LabeledStatement,
+  SyntaxKind.WithStatement,
+  SyntaxKind.SwitchStatement,
+  SyntaxKind.CaseBlock,
+  SyntaxKind.CaseClause,
+  SyntaxKind.DefaultClause,
+  SyntaxKind.ModuleDeclaration,
+  SyntaxKind.ModuleBlock,
+]);
 
 /**
  * The names a `var` declares in the blocks of a try statement of `body` that has a statement other
