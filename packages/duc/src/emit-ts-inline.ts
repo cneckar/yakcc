@@ -2594,6 +2594,75 @@ function updateOn(st: Node, t: string, v: string): string | undefined {
   return undefined;
 }
 
+/**
+ * Whether the name `y` holds the value of the name `v` where `st` is (copiedUpdates): going out
+ * from `st` through blocks and the branches of `if`s only, an earlier statement of a block is
+ * `let y = v;` or `y = v;`, and no statement passed over, nor the test of an `if` gone out of,
+ * writes `y` or `v` (writesNames). The lift decides in the end (keptByLift).
+ */
+function heldCopy(st: Node, y: string, v: string): boolean {
+  const names = new Set([y, v]);
+  let cur: Node = st;
+  for (;;) {
+    const parent = cur.getParent();
+    if (parent === undefined) return false;
+    if (Node.isBlock(parent)) {
+      const sts = parent.getStatements();
+      for (let i = sts.indexOf(cur as Statement) - 1; i >= 0; i--) {
+        const p = sts[i] as Node;
+        if (copies(p, y, v)) return true;
+        if (writesNames(p, names)) return false;
+      }
+    } else if (Node.isIfStatement(parent)) {
+      if (writesNames(parent.getExpression(), names)) return false;
+    } else return false;
+    cur = parent;
+  }
+}
+
+/** Whether a statement is `let y = v;` or `y = v;`. */
+function copies(p: Node, y: string, v: string): boolean {
+  if (Node.isVariableStatement(p)) {
+    const ds = p.getDeclarations();
+    return ds.length === 1 && ds[0]?.getName() === y && ds[0]?.getInitializer()?.getText() === v;
+  }
+  if (!Node.isExpressionStatement(p)) return false;
+  const e = p.getExpression();
+  return (
+    Node.isBinaryExpression(e) &&
+    e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+    e.getLeft().getText() === y &&
+    e.getRight().getText() === v
+  );
+}
+
+/**
+ * Whether a node assigns or updates one of the names, or holds a function that names one (which
+ * may write it when called).
+ */
+function writesNames(node: Node, names: ReadonlySet<string>): boolean {
+  return [node, ...node.getDescendants()].some((n) => {
+    if (isFunctionNode(n))
+      return n.getDescendantsOfKind(ts.SyntaxKind.Identifier).some((i) => names.has(i.getText()));
+    if (Node.isBinaryExpression(n)) {
+      const kk = n.getOperatorToken().getKind();
+      return (
+        kk >= ts.SyntaxKind.FirstAssignment &&
+        kk <= ts.SyntaxKind.LastAssignment &&
+        names.has(bare(n.getLeft()).getText())
+      );
+    }
+    if (Node.isPostfixUnaryExpression(n) || Node.isPrefixUnaryExpression(n)) {
+      const op = n.getOperatorToken();
+      return (
+        (op === ts.SyntaxKind.PlusPlusToken || op === ts.SyntaxKind.MinusMinusToken) &&
+        names.has(bare(n.getOperand()).getText())
+      );
+    }
+    return false;
+  });
+}
+
 function copiedUpdatesIn(project: Project, code: string): string {
   const file = project.createSourceFile("emitted.ts", code, { overwrite: true });
   const byFn = new Map<Node, Checked[]>();
@@ -2633,8 +2702,11 @@ function copiedUpdatesIn(project: Project, code: string): string {
         updates.push({ st: list[k] as Node, text });
       }
       if (updates.length === 0) continue;
-      // The write-back `V = T;`.
+      // The write-back `V = T;`, or `Y = T;` onto a name `Y` that holds `V` there (heldCopy:
+      // semver-ts's `format`, `let fullVersion = version; if (…) { let $v = version; $v += E;
+      // fullVersion = $v; }`, the source's `fullVersion += E`).
       let back = -1;
+      let onto = v;
       for (let j = k; j < list.length; j++) {
         const w = list[j] as Node;
         if (Node.isExpressionStatement(w)) {
@@ -2642,16 +2714,22 @@ function copiedUpdatesIn(project: Project, code: string): string {
           if (
             Node.isBinaryExpression(e) &&
             e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
-            e.getLeft().getText() === v &&
-            e.getRight().getText() === t
+            e.getRight().getText() === t &&
+            (e.getLeft().getText() === v ||
+              (!member &&
+                Node.isIdentifier(e.getLeft()) &&
+                !e.getLeft().getText().startsWith("$") &&
+                heldCopy(st, e.getLeft().getText(), v)))
           ) {
             back = j;
+            onto = e.getLeft().getText();
             break;
           }
         }
         if (member) break;
       }
       if (back < 0) continue;
+      if (onto !== v) for (const u of updates) u.text = updateOn(u.st, t, onto) as string;
       const between = list.slice(k, back);
       // `T` named only by its declaration, its updates and its write-back.
       if (identifiersNamed(fn, t).length !== 2 + updates.length) continue;
@@ -2661,6 +2739,7 @@ function copiedUpdatesIn(project: Project, code: string): string {
           .filter((n) => Node.isIdentifier(n))
           .map((n) => n.getText()),
       );
+      names.add(onto);
       const writesV = between.some((b) =>
         [b, ...b.getDescendants()].some((n) => {
           if (isFunctionNode(n))
