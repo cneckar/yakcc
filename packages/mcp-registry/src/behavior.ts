@@ -518,6 +518,30 @@ export function outputKey(v: Tagged): string {
 
 let codecContext: vm.Context | undefined;
 
+let rejectionGuard = false;
+
+/**
+ * A fresh context for sandboxed code. A promise the code makes and drops can reject after `call`
+ * has returned: the job runs in the host's microtask queue, and a `vm` context shares the
+ * isolate's rejection tracking, so Node would end the process for it. core-js@2's Promise
+ * internals do this, probed by the shave's fingerprints, after the shave has stored everything
+ * (#1667, 07:00 UTC 01-02). `microtaskMode: "afterEvaluate"` does not prevent it.
+ *
+ * So the first sandbox installs one listener. It drops a rejection of a promise made in another
+ * realm: only a sandbox makes one. It rethrows the host's own rejections, which is what Node does
+ * by default, unless another listener is installed and handles them.
+ */
+function sandboxContext(): vm.Context {
+  if (!rejectionGuard) {
+    rejectionGuard = true;
+    process.on("unhandledRejection", (reason, promise) => {
+      if (Object.getPrototypeOf(promise) !== Promise.prototype) return;
+      if (process.listenerCount("unhandledRejection") === 1) throw reason;
+    });
+  }
+  return vm.createContext({});
+}
+
 /**
  * The comparison key of a plain JSON value, encoded as a call's output is (#1569): an example's
  * expected result, compared with what a candidate returns.
@@ -530,7 +554,7 @@ export function valueKey(value: unknown): string {
 export function valueTagged(value: unknown): Tagged {
   if (value === undefined) return { $type: "undefined" } as Tagged;
   if (codecContext === undefined) {
-    codecContext = vm.createContext({});
+    codecContext = sandboxContext();
     vm.runInContext(CODEC, codecContext);
   }
   const json = JSON.stringify(value);
@@ -743,7 +767,8 @@ export function loadFunction(
     throw new Error("the code must be self-contained: no imports");
   // A dynamic import() reaches outside the sandbox. An async function is loaded: `call` reports
   // its promise as the failure `async` and catches its rejection (#2023). A promise dropped inside
-  // the code is not caught there: find_modules does not run code that reaches one (#2024).
+  // the code is not caught there. Its rejection is dropped by `sandboxContext`'s listener, so it
+  // cannot end the host, and find_modules does not run code that reaches one (#2024).
   if (/\bimport\s*\(/.test(code))
     throw new Error("it loads code with import(), which the sandbox does not run");
   const typed = /:\s*\w|<\w|\binterface\b|\btype\s+\w+\s*=/.test(code);
@@ -753,7 +778,7 @@ export function loadFunction(
     /\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)|\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/.exec(js);
   const pick = name ?? declared?.[1] ?? declared?.[2];
   if (!pick || !/^[A-Za-z_$][\w$]*$/.test(pick)) throw new Error("no function found in the code");
-  const context = vm.createContext({});
+  const context = sandboxContext();
   vm.runInContext(CODEC, context);
   vm.runInContext(SHIMS, context);
   // A C closure's memory helpers, for the C adapter (#2130): bytes in, bytes out.
@@ -1353,7 +1378,7 @@ export function loadStored(index: BehaviorIndex, sourceFile: string, name: strin
   if (!cache.has(sourceFile)) {
     let picked: Record<string, unknown> | null = null;
     try {
-      const context = vm.createContext({});
+      const context = sandboxContext();
       vm.runInContext(CODEC, context);
       vm.runInContext(SHIMS, context);
       const loaded = new Map<string, { exports: unknown; __picked?: Record<string, unknown> }>();
