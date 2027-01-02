@@ -103,7 +103,12 @@ export {
   storedAtOlderFormat,
   unpackGraph,
 } from "./store.js";
-export { canonicalizeGraph, graphIdentity } from "./canonical.js";
+export {
+  canonicalizeGraph,
+  graphIdentity,
+  rulesFormatOf,
+  underFormatRules,
+} from "./canonical.js";
 
 export type { DiamondSupport, InfluenceIndex, NodeSummary, WitnessTerm } from "./influence.js";
 export {

@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { constants, brotliCompress, brotliCompressSync, brotliDecompressSync } from "node:zlib";
+import { readAtFormat } from "./canonical.js";
 import { type CompactGraph, decodeGraph, encodeGraph } from "./compact.js";
 // The atom library gives operation references their roots (root.ts) as it loads.
 import "./operations.js";
@@ -235,7 +236,12 @@ export function unpackGraph(
       ? (JSON.parse(decompress(packed.annotations)) as Annotations)
       : undefined;
   const graph = attach(structure, links, notes);
-  if (packed.formatVersion !== GRAPH_FORMAT_VERSION) olderFormat.add(graph);
+  if (packed.formatVersion !== GRAPH_FORMAT_VERSION) {
+    olderFormat.add(graph);
+    // Identified by its own format's canonical rules, so a receiver recomputes the identity it was
+    // stored under (#2896: format 9's exit rules do not apply to a graph stored before it).
+    readAtFormat(graph, packed.formatVersion);
+  }
   return graph;
 }
 
