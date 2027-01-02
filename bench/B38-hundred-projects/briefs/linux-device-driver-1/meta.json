@@ -1,0 +1,6 @@
+{
+  "title": "Core logic of a character device driver",
+  "language": "c",
+  "entryPoints": ["drv_field_get", "drv_field_set", "drv_fifo_init", "drv_fifo_push", "drv_fifo_pop", "drv_read_at", "drv_parse_u32", "drv_ioc", "drv_ioctl", "drv_irq_handle", "drv_clk_divider"],
+  "files": ["src/core.h", "src/core.c"]
+}

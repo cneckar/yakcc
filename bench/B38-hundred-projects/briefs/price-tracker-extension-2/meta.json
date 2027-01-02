@@ -1,0 +1,6 @@
+{
+  "title": "Price tracker extension: the logic behind the watchlist",
+  "language": "typescript",
+  "entryPoints": ["canonicalizeProductUrl", "extractOffer", "unitPrice", "compactHistory", "nextCheckTime", "mergeWatchlists"],
+  "files": ["src/index.ts"]
+}

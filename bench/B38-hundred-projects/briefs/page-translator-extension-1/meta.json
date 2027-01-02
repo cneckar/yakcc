@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for an inline page translation extension",
+  "language": "typescript",
+  "entryPoints": ["collectSegments", "applyTranslations", "extractSelection", "protectTokens", "restoreTokens", "splitText", "planBatches", "needsTranslation"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Tower defense core logic",
+  "language": "typescript",
+  "entryPoints": ["positionOnPath", "canPlaceTower", "selectTarget", "applyHit", "buildSpawnSchedule", "upgradeTower", "sellValue", "stepCooldown"],
+  "files": ["src/index.ts"]
+}

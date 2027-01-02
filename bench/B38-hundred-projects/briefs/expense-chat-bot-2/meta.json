@@ -1,0 +1,6 @@
+{
+  "title": "Expense chat bot core: dates, corrections, splits, budgets, recurrences, duplicates, export",
+  "language": "typescript",
+  "entryPoints": ["resolveDate", "applyCommands", "splitAmount", "budgetStatus", "expandRecurring", "findDuplicates", "toCsv"],
+  "files": ["src/index.ts"]
+}

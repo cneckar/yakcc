@@ -1,0 +1,1 @@
+{ "title": "Tab session core: moving, closing, comparing, restoring, exporting and pruning", "language": "typescript", "entryPoints": ["moveTabs", "pushClosed", "reopenClosed", "diffSessions", "planRestore", "exportText", "importText", "pruneBackups"], "files": ["src/index.ts"] }

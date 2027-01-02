@@ -1,0 +1,1 @@
+{ "title": "Mock API server core: choosing and shaping the fake response", "language": "typescript", "entryPoints": ["parsePrefer", "negotiate", "exampleFromSchema", "renderTemplate", "pickFromSequence", "redactExchange"], "files": ["src/index.ts"] }

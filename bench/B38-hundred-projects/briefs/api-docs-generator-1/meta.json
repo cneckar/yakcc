@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for an API documentation generator",
+  "language": "typescript",
+  "entryPoints": ["parseDocComment", "extractExports", "formatType", "formatSignature", "assignAnchors", "resolveLinks", "groupSymbols"],
+  "files": ["src/index.ts"]
+}

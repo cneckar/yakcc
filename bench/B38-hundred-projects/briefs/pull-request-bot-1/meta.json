@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a pull request automation bot",
+  "language": "typescript",
+  "entryPoints": ["verifySignature", "matchGlob", "computeLabels", "selectReviewers", "summarizeReviews", "evaluateMerge", "parseCommands"],
+  "files": ["src/index.ts"]
+}

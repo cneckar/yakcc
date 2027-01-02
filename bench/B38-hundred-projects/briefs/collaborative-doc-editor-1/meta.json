@@ -1,0 +1,1 @@
+{ "title": "Core logic for a collaborative rich-text editor", "language": "typescript", "entryPoints": ["applyOp", "invertOp", "transformOp", "transformSelection", "toggleMark", "adjustMarks", "toSegments"], "files": ["src/index.ts"] }

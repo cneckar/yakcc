@@ -1,0 +1,6 @@
+{
+  "title": "Realtime server core: frames, rate limits, presence and delivery",
+  "language": "typescript",
+  "entryPoints": ["parseFrame", "consumeToken", "aggregatePresence", "diffPresence", "typingUsers", "enqueueOutbound", "replaySince"],
+  "files": ["src/index.ts"]
+}

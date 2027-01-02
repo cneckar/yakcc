@@ -1,0 +1,6 @@
+{
+  "title": "Core logic of an embedded key-value store: log, memtable, reads, compaction, index",
+  "language": "rust",
+  "entryPoints": ["encode_record", "replay", "build_memtable", "get", "scan", "compact", "build_index", "index_range", "pick_compaction"],
+  "files": ["Cargo.toml", "src/lib.rs"]
+}

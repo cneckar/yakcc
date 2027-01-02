@@ -1,0 +1,6 @@
+{
+  "title": "Booking changes: conflicts, holds, rescheduling and availability updates",
+  "language": "typescript",
+  "entryPoints": ["findConflicts", "checkReschedule", "placeHold", "diffSlots", "suggestAlternatives", "formatTimeUntil"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,31 @@
+You are writing one programming brief for an experiment on how coding agents build projects. Work only in this folder. Do not read anything outside it, do not search the web, and install nothing.
+
+The project type:
+  name: Static blog generator
+  description: Turns Markdown posts into a static site with tags, pagination and feeds.
+  language: typescript
+This is brief 1 of 2 for this type. Choose the pieces of logic a typical project of this type needs most.
+
+WHAT A BRIEF IS. It asks for the core of that kind of project, not a whole application: the five to eight pieces of logic that every project of this type ends up writing (for a dashboard: bucketing a time series, formatting figures, filtering and sorting rows, paging; for a CLI: parsing arguments, formatting a table, reading a config with defaults). No UI, no network, no database, no files on disk, no clock or randomness unless passed in as arguments: pure logic that takes values and returns values, so that hidden tests can check behaviour. It is written for a developer who will implement it from the brief alone.
+
+THE BRIEF MUST:
+- describe in plain prose what each piece of logic does, its rules and its edge cases, precisely enough that two careful developers would produce code that passes the same tests;
+- give the exported entry points the tests call: their names, parameters, return values and error behaviour (names and signatures only for the entry points; do not name helper functions, libraries or algorithms to use, and do not show code);
+- show at least two worked examples (inputs and the exact expected output) for each entry point;
+- be self-contained: no dependencies beyond the language's standard library.
+
+FILES TO WRITE (exactly this layout; the layout depends on the language):
+brief.md
+reference/src/index.ts   (the entry points are exported from src/index.ts; other files under reference/src/ are allowed)
+hidden/brief.test.ts     (node:test and node:assert/strict; import from "../src/index.ts")
+meta.json
+
+- brief.md: the brief, as the developer will see it. Start with a one-line title. Say which file(s) the developer must create and that only the standard library may be used. Do not mention tests being hidden, this experiment, or any tool.
+- reference/: your own complete solution, in the layout the developer must use.
+- hidden/: behaviour tests on the entry points, 20 to 40 assertions in total, covering every rule and edge case the brief states and nothing the brief does not state. Every expected value must follow from the brief's text.
+- meta.json: { "title": "...", "language": "typescript", "entryPoints": ["..."], "files": ["<the file paths the developer creates>"] }
+
+CHECK YOUR WORK with the command below, run from this folder. It copies reference/ and hidden/ into a scratch project and runs the tests. All tests must pass on your reference. Fix the brief, the tests or the reference until they do, and make sure the brief still states every rule the tests check.
+  bash check.sh
+
+Reply with one line: the number of tests and whether all passed.

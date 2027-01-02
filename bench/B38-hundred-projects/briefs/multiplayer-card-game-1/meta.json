@@ -1,0 +1,1 @@
+{ "title": "Crazy Eights: server-side game rules", "language": "typescript", "entryPoints": ["createDeck", "shuffle", "deal", "canPlay", "applyMove", "scoreRound", "viewFor"], "files": ["src/index.ts"] }

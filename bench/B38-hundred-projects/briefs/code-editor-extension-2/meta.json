@@ -1,0 +1,6 @@
+{
+  "title": "Editor extension core: positions, edits, comments, snippets and enablement conditions",
+  "language": "typescript",
+  "entryPoints": ["positionAt", "offsetAt", "applyEdits", "adjustRange", "toggleLineComment", "expandSnippet", "evaluateWhen"],
+  "files": ["src/index.ts"]
+}

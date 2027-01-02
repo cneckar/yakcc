@@ -1,0 +1,6 @@
+{
+  "title": "Storefront core: variants, cart upkeep, checkout checks and order status",
+  "language": "typescript",
+  "entryPoints": ["optionStates", "mergeCarts", "revalidateCart", "validateAddress", "checkCard", "allocateDiscount", "applyOrderEvent"],
+  "files": ["src/index.ts"]
+}

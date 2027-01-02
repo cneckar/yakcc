@@ -1,0 +1,1 @@
+{ "title": "Feature flag SDK: the evaluation core", "language": "typescript", "entryPoints": ["bucketOf", "matchesCondition", "pickVariation", "evaluateFlag", "cacheStatus", "applyUpdates"], "files": ["src/index.ts"] }

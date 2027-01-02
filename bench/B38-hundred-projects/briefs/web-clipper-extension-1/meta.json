@@ -1,0 +1,6 @@
+{
+  "title": "Web clipper: core logic",
+  "language": "typescript",
+  "entryPoints": ["cleanUrl", "pickTitle", "extractMainContent", "toMarkdown", "normalizeTags", "makeExcerpt", "splitNote"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Static blog generator: core logic",
+  "language": "typescript",
+  "entryPoints": ["parseFrontMatter", "slugify", "uniqueSlugs", "renderMarkdown", "makeExcerpt", "publishedPosts", "buildTagIndex", "paginate", "renderRssFeed"],
+  "files": ["src/index.ts"]
+}

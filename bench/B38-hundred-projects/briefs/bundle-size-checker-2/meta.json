@@ -1,0 +1,1 @@
+{ "title": "Bundle size checker: budgets, groups, baselines and comments", "language": "typescript", "entryPoints": ["parseSize", "normalizeFileName", "matchGlob", "groupAssets", "attributePackages", "selectBaseline", "planComment"], "files": ["src/index.ts"] }

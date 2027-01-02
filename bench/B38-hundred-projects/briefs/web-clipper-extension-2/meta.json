@@ -1,0 +1,6 @@
+{
+  "title": "Web clipper: preparing a clip for the notes service",
+  "language": "typescript",
+  "entryPoints": ["canonicalizeUrl", "cleanTitle", "normalizeTags", "renderTemplate", "splitNote", "mergeHighlights"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a per-stage environment secrets CLI",
+  "language": "typescript",
+  "entryPoints": ["resolveStage", "buildChildEnv", "expandArgs", "redactOutput", "replayHistory", "planRollback"],
+  "files": ["src/index.ts"]
+}

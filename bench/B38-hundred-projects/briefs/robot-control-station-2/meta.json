@@ -1,0 +1,6 @@
+{
+  "title": "Robot control station: link and safety core",
+  "language": "typescript",
+  "entryPoints": ["encodeFrame", "decodeFrames", "trackSequence", "linkStatus", "stepCommands", "evaluateAlarm", "resolveControl"],
+  "files": ["src/index.ts"]
+}

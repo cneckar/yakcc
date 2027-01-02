@@ -1,0 +1,1 @@
+{ "title": "Incident and on-call bot: core logic", "language": "typescript", "entryPoints": ["onCallAt", "groupAlerts", "duePages", "replayIncident", "incidentStats", "formatDuration", "parseCommand"], "files": ["src/index.ts"] }

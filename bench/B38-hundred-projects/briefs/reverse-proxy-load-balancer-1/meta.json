@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a reverse proxy and load balancer",
+  "language": "go",
+  "entryPoints": ["MatchRoute", "PickWeighted", "PickLeastConn", "NextHealth", "RetryDelay", "Allow", "ForwardHeaders"],
+  "files": ["core/core.go"]
+}

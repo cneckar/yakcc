@@ -1,0 +1,1 @@
+{ "title": "LED light controller: link, timing, input, power and settings core", "language": "typescript", "entryPoints": ["extractFrames", "advanceTimer", "debounce", "limitPower", "fadeColor", "encodeSettings", "decodeSettings"], "files": ["src/index.ts"] }

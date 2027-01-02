@@ -1,0 +1,1 @@
+{ "title": "Digital signage player: cache, download and playback core", "language": "typescript", "entryPoints": ["planSync", "planEviction", "retryDelay", "missingRanges", "fitMedia", "summarizePlays", "selectPlayable"], "files": ["src/index.ts"] }

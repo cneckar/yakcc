@@ -1,0 +1,1 @@
+{ "title": "Daily word puzzle: rules, sharing and statistics", "language": "typescript", "entryPoints": ["validateGuess", "checkHardMode", "keyboardState", "formatShare", "summarizeResults", "timeUntilNextPuzzle", "mergeResults"], "files": ["src/index.ts"] }

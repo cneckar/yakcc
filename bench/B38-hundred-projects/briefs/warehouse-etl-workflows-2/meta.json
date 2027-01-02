@@ -1,0 +1,6 @@
+{
+  "title": "Warehouse load core: incremental extract, transform and load logic",
+  "language": "python",
+  "entryPoints": ["select_incremental", "coerce_row", "dedupe_latest", "plan_upsert", "apply_scd2", "make_batches"],
+  "files": ["src/core.py"]
+}

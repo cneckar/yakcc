@@ -1,0 +1,6 @@
+{
+  "title": "Multiplayer card game: lobby, hidden information and state sync",
+  "language": "typescript",
+  "entryPoints": ["lobbyCommand", "viewFor", "checkAction", "chargeTurn", "diffState", "applyPatch", "catchUp"],
+  "files": ["src/index.ts"]
+}

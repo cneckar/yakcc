@@ -1,0 +1,6 @@
+{
+  "title": "Roguelike core: dungeon layout, sight, pathfinding, combat, inventory and turns",
+  "language": "typescript",
+  "entryPoints": ["placeRooms", "carveMap", "findPath", "visibleTiles", "resolveAttack", "addItem", "takeTurn"],
+  "files": ["src/index.ts"]
+}

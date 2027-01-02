@@ -1,0 +1,6 @@
+{
+  "title": "Platformer rules: camera, moving platforms, patrols, contacts, scoring, jumping and animation",
+  "language": "typescript",
+  "entryPoints": ["followCamera", "platformPosition", "patrol", "resolveContact", "applyEvents", "jumpFrames", "animationFrame"],
+  "files": ["src/index.ts"]
+}

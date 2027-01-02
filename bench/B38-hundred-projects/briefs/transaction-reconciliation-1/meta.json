@@ -1,0 +1,1 @@
+{ "title": "Bank statement reconciliation: core logic", "language": "typescript", "entryPoints": ["parseAmount", "daysBetween", "normalizeReference", "findDuplicates", "matchTransactions", "buildReport"], "files": ["src/index.ts"] }

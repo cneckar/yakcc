@@ -1,0 +1,6 @@
+{
+  "title": "Community moderation bot: moderator commands and enforcement core",
+  "language": "typescript",
+  "entryPoints": ["parseDuration", "parseModCommand", "checkModeration", "activeSanctions", "selectForPurge", "detectRaids"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a 3D product configurator",
+  "language": "typescript",
+  "entryPoints": ["resolveSelection", "getAvailability", "priceSelection", "applyOrbit", "orbitToPosition", "fitCameraDistance", "encodeSelection", "decodeSelection", "buildScene"],
+  "files": ["src/index.ts"]
+}

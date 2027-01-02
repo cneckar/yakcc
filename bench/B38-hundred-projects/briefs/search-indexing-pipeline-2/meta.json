@@ -1,0 +1,6 @@
+{
+  "title": "Keeping a search index in sync: the core logic",
+  "language": "typescript",
+  "entryPoints": ["coalesceChanges", "canonicalize", "planSync", "chunkText", "buildBatches", "classifyBulkResults", "advanceCheckpoint"],
+  "files": ["src/index.ts"]
+}

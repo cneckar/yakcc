@@ -1,0 +1,1 @@
+{ "title": "The core logic of a test runner", "language": "typescript", "entryPoints": ["discoverFiles", "shardFiles", "selectTests", "runTests", "summarize", "diffLines", "formatReport"], "files": ["src/index.ts"] }

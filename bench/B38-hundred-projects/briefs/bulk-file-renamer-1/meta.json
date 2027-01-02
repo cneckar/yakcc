@@ -1,0 +1,1 @@
+{ "title": "Core logic for a bulk file renaming CLI", "language": "typescript", "entryPoints": ["splitName", "matchGlob", "convertCase", "expandTemplate", "findConflicts", "orderRenames", "undoSteps", "formatPreview"], "files": ["src/index.ts"] }

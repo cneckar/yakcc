@@ -1,0 +1,4651 @@
+{
+ "count": 200,
+ "briefs": [
+  {
+   "id": "admin-crud-panel-1",
+   "type": "admin-crud-panel",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for an internal admin panel",
+   "entryPoints": [
+    "can",
+    "searchRecords",
+    "sortRecords",
+    "paginate",
+    "applyEdit",
+    "bulkUpdate"
+   ],
+   "files": {
+    "brief.md": "076173ba540c09180f6cdc789d82b43a4753f25f0fe70fa5c2f8ad0e0adc710e",
+    "hidden/brief.test.ts": "91b9e1cceb3821453f0601bc852fd217b23620c510e8c9722ff5ae7290b5b9b5",
+    "meta.json": "ac33535286792d19f2667b8b8eaf923e616913715ab0b216625bbee56f04f785",
+    "prompt.txt": "e983172db2276ac811177faf0124931368a65b78b6e4c5bb43c5df5a86e717b6",
+    "reference/src/index.ts": "19efeb40b6d67264763180b56501e8c3ce520bce233619e3a03e05da95c90cee"
+   }
+  },
+  {
+   "id": "admin-crud-panel-2",
+   "type": "admin-crud-panel",
+   "family": 1,
+   "language": "typescript",
+   "title": "Record editing and bulk updates for an admin panel",
+   "entryPoints": [
+    "parseFieldValue",
+    "diffRecords",
+    "resolveAccess",
+    "mergeEdit",
+    "planBulkUpdate",
+    "buildUndo"
+   ],
+   "files": {
+    "brief.md": "65a2321416330101460c5c246b171d22f787727b4db22e1471c596b85fa1653f",
+    "hidden/brief.test.ts": "d12e04b40730456c3154936a0da545a26c8508c6c23985d430a776f9f922ddc2",
+    "meta.json": "e1803a66d42b6cf0c833ce5237d20167888ab460cfb97f466ccd0c581f5479ea",
+    "prompt.txt": "91b06ca1791b627c30ff5003a7f5517a9810e0dcdd32638898ec757fe148e863",
+    "reference/src/index.ts": "32e222d7f2489a3183f148d53d2b2d7d68011dceaf4327423d49702e59279373"
+   }
+  },
+  {
+   "id": "analytics-dashboard-1",
+   "type": "analytics-dashboard",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a time-series analytics dashboard",
+   "entryPoints": [
+    "resolveRange",
+    "previousPeriod",
+    "bucketSeries",
+    "filterPoints",
+    "breakdown",
+    "drillDown",
+    "formatMetric"
+   ],
+   "files": {
+    "brief.md": "1ff08c129c61de6c33c2a9b99d03a3357f2d1ab5dc2b00f7f42ebd0703eecc2f",
+    "hidden/brief.test.ts": "59f9a132611ab81430fbcff5c2c360f9496d069fa6d25eba4f5c7eff7ff5997b",
+    "meta.json": "f21413bd025e310a97bca6c2997dcaee49e4c4e9a978dce4982f3a0ad2db793e",
+    "prompt.txt": "92a442a38ad785c68fb4b82b7b2d8eac09e3297c8bc4aeef037faaff773b947a",
+    "reference/src/index.ts": "202a34b7ec51eda312f1a796615b4e2ea40719917cd1580e177537663d06957f"
+   }
+  },
+  {
+   "id": "analytics-dashboard-2",
+   "type": "analytics-dashboard",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a time-series dashboard: ranges, rates, axes, series, breaches and drill-down",
+   "entryPoints": [
+    "resolveRange",
+    "counterRates",
+    "niceTicks",
+    "topSeries",
+    "findBreaches",
+    "drillInto"
+   ],
+   "files": {
+    "brief.md": "3d7d211a3e76aa0d8e168f7b27f351b64da476fc5f32940995a5d3948a9fee05",
+    "hidden/brief.test.ts": "a798a9ff243ec9f4833454037ac6abb7d0c897bd67d10b589bca74c222e66b08",
+    "meta.json": "d1877049359f86b609662ee7961c806e885fb673ea51d5426ef64603bb38a562",
+    "prompt.txt": "5139ff91d57968feda5847996ce20ac12dd19232710b707a401bb74e52ce4728",
+    "reference/src/index.ts": "319835317687d79af1c7a650f11817e6f187ebe96270b7c3731abf577b463e95"
+   }
+  },
+  {
+   "id": "api-client-cli-1",
+   "type": "api-client-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a web service command-line client",
+   "entryPoints": [
+    "parseArgs",
+    "resolveConfig",
+    "buildUrl",
+    "collectPages",
+    "formatTable",
+    "renderOutput",
+    "authStatus"
+   ],
+   "files": {
+    "brief.md": "33f9dda787c6889f43c3d3ceb27e43b1fe43eed1cc30a2ae6354f6c478bc7509",
+    "hidden/brief.test.ts": "2692c87f10d29d9f48e9c708fe7a3ccd63eb448e960e70a7de4c10f70649234f",
+    "meta.json": "711ea409db3cd6cd361fb23c52a6afd1e59e0fc6b18e95c105f21e9237b2f420",
+    "prompt.txt": "63455ed19e2ab98a726c07d3b6021e965ca445e9e20ccf57f46e0050177a773d",
+    "reference/src/index.ts": "81591e79a69bdf19e7a1efae5c93d049528b5895beabd143f84ab6635fa76299"
+   }
+  },
+  {
+   "id": "api-client-cli-2",
+   "type": "api-client-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core request and response logic for a web-service CLI",
+   "entryPoints": [
+    "buildUrl",
+    "parseLinkHeader",
+    "retryDelay",
+    "authState",
+    "describeError",
+    "selectFields"
+   ],
+   "files": {
+    "brief.md": "9e7bf41074d7c8a89fedf30c0835999936a23d47d2572673cb13fc54afc49b68",
+    "hidden/brief.test.ts": "b8031530d620db3aa79351f6730c56abdfe4e3f9a2f219ead5169c4c253bfa2e",
+    "meta.json": "c8280a0bf89598a0f57364eaf721134276d419a09ac1a8751dea72f1b8e38362",
+    "prompt.txt": "484c6627592c275e86c60a08c618a6326ea16fe2c0a3c9f77fe6f51c9b31c451",
+    "reference/src/index.ts": "6f9cf8d9a56e16316f7cd724d717679b06e1166d1719844aff82bac43c478ca2"
+   }
+  },
+  {
+   "id": "api-client-generator-1",
+   "type": "api-client-generator",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for a TypeScript API client generator",
+   "entryPoints": [
+    "toPascalCase",
+    "toCamelCase",
+    "resolveRef",
+    "schemaToType",
+    "emitDeclaration",
+    "operationName",
+    "uniqueNames",
+    "buildPathExpression",
+    "mergeParameters",
+    "orderSchemas"
+   ],
+   "files": {
+    "brief.md": "6f5b21adf71fc905f15ce52e31baec7f75d42656fa261564436366af984ee369",
+    "hidden/brief.test.ts": "27f02f35123fa12b10edf98be1db2010dfdfd19cacad5e14d6ae445d267c1e28",
+    "meta.json": "0296ec649cfb2bfc68f7e72b536352459618b98d8b8759517e57c5ada025e7cc",
+    "prompt.txt": "29c98764de08a599b940825bf5255183070507c494683c221d5c1e0b84ca4a46",
+    "reference/src/index.ts": "67e2d029f4b0b04e8b09b67cc5d4f5ae933ff5445ea775539f76de6f374dcb75"
+   }
+  },
+  {
+   "id": "api-client-generator-2",
+   "type": "api-client-generator",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for a typed API client generator",
+   "entryPoints": [
+    "serializeQuery",
+    "selectMediaType",
+    "classifyResponses",
+    "mergeAllOf",
+    "discriminatedUnion",
+    "orderSchemas",
+    "formatDocComment"
+   ],
+   "files": {
+    "brief.md": "439e9833acfaad5f4551b7282a2a4fd9d692f4fa8ecab410b4b0f9894aead712",
+    "hidden/brief.test.ts": "2cc8e019470491585618ed3645abf24f7a8b1c159cfa778bd604126377f32b2c",
+    "meta.json": "fa4d345072335298cafe5517b2c458b4bb335a4375fd06e1760adb099c106120",
+    "prompt.txt": "8b26a5eaa17d4d185fb1987ccc2798ce14076104de24cdcb2c35888b587c6031",
+    "reference/src/index.ts": "b41abf1b81729b59f83c3e980ab70d73c2cb7b68df98ba219f8aa3bb90334ec4"
+   }
+  },
+  {
+   "id": "api-docs-generator-1",
+   "type": "api-docs-generator",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for an API documentation generator",
+   "entryPoints": [
+    "parseDocComment",
+    "extractExports",
+    "formatType",
+    "formatSignature",
+    "assignAnchors",
+    "resolveLinks",
+    "groupSymbols"
+   ],
+   "files": {
+    "brief.md": "f32d7972fb18437543017741e2c490dca4f9b9c10885f586497bb5cc841fbd32",
+    "hidden/brief.test.ts": "2bab5ff466850568ee64455096f267ca7d6ed590d4dc2fdc9555be0c58794b3a",
+    "meta.json": "4c51fa274415bdf9410c089b551c81167c61e810d64b16b2fe0ba23ee9479aa4",
+    "prompt.txt": "e2ce6620ef7272c096b55e0422a3c13dbecc864fb814bcebaf425285b2d527b7",
+    "reference/src/index.ts": "472d4f4b77fd413fdd7dabc86890264432690d1a9833462f5e80ea1924c7e3b7"
+   }
+  },
+  {
+   "id": "api-docs-generator-2",
+   "type": "api-docs-generator",
+   "family": 5,
+   "language": "typescript",
+   "title": "API docs generator core: linking, inheritance, navigation and search",
+   "entryPoints": [
+    "assignAnchors",
+    "resolveReference",
+    "renderLinks",
+    "listMembers",
+    "buildSidebar",
+    "searchSymbols"
+   ],
+   "files": {
+    "brief.md": "3589f34b4f40c9e59c30cf13c2bfcdea5817f22d48be548f42ec287d6f9067d8",
+    "hidden/brief.test.ts": "0d953a71d7572cdfb108b1de186bba9ae3c48af143feb287f8045aac0cc3899a",
+    "meta.json": "bfde50f920024043ac2e9273a58690eb0e9e11403bf2ff43c741859516f3c807",
+    "prompt.txt": "ac0b46221d5f6f89947019524ea9ec8f6328053361556b827828d069262fa71a",
+    "reference/src/index.ts": "47a3c39cd4cda717c94c03ff3d5c93a59e3cb926304f1063c2c8399c9404e1d0"
+   }
+  },
+  {
+   "id": "api-migration-codemod-1",
+   "type": "api-migration-codemod",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for an API-migration codemod",
+   "entryPoints": [
+    "maskNonCode",
+    "offsetToPosition",
+    "applyEdits",
+    "splitArguments",
+    "findCalls",
+    "callsToOptions",
+    "migrateImports"
+   ],
+   "files": {
+    "brief.md": "a63cba967945a212a4642d9cc0f274f9b1aa2863a25e66807ecae7794a068c5a",
+    "hidden/brief.test.ts": "499283ea51fde12cda1d815ffe78f8c45eb0cf9376f6bb906072999b80171d14",
+    "meta.json": "2cac83a7b0e30ef911ce4842f4328fb4bb12483aa952115481d4b2e9a868d7e6",
+    "prompt.txt": "ef53bd1e0bff295923356e447d794380bcc1f9d108008fe01a5c4133dd9347e6",
+    "reference/src/index.ts": "1fccc0970e5408f0ddabb24c789c9d7222934e79b0ce9458f591fc0145dcfb20"
+   }
+  },
+  {
+   "id": "api-migration-codemod-2",
+   "type": "api-migration-codemod",
+   "family": 5,
+   "language": "typescript",
+   "title": "Codemod core: safe edits, suppression, templates and run reports",
+   "entryPoints": [
+    "positionAt",
+    "applyEdits",
+    "partitionEdits",
+    "reindent",
+    "fillTemplate",
+    "planMigrations",
+    "summarizeRun"
+   ],
+   "files": {
+    "brief.md": "14cec7e1b130b98700d5c1e572e493252e01bdd22fff8557c7644ae990bd3305",
+    "hidden/brief.test.ts": "72ea93bdd5ed793cc09f021c7329a9da104ab3e43092d52c9730f71f45ab4690",
+    "meta.json": "e04bdc79af5e331d06cf6d36e1b20a4e23cbd24de5e75d698c64851de52bc5b0",
+    "prompt.txt": "9016a4eb878125391dbcfbaff228f325a6c7eda10f8786faf85461a6340e6c93",
+    "reference/src/index.ts": "8b73b1092f37ebd4d452382557a8bd5ed0c4668eef6fa9d8d3fd67a2bcb49752"
+   }
+  },
+  {
+   "id": "audio-visualizer-1",
+   "type": "audio-visualizer",
+   "family": 8,
+   "language": "typescript",
+   "title": "Audio-reactive visualizer: core logic",
+   "entryPoints": [
+    "magnitudeSpectrum",
+    "bandLevels",
+    "normalizeLevel",
+    "smoothLevels",
+    "detectBeats",
+    "estimateTempo",
+    "stepParticles",
+    "sampleGradient"
+   ],
+   "files": {
+    "brief.md": "5e48192ba6a617968e3da2ca88253962e71d3849190cd882fca223b2409385bc",
+    "hidden/brief.test.ts": "b7e1e27b04932b53cb10e66a3b0b03fc851872a626222f8191761c09203d084f",
+    "meta.json": "781ccf8959ad6a10787c8d34107bcef2d5f8b3f5196d7b4556ee51dd59ee2e0d",
+    "prompt.txt": "2ced43a8f53512fbf12b494391ff07397749b5d81e547ada891fb0dd2ec32a27",
+    "reference/src/index.ts": "219e47f2ea2abd1644f7c42de4fecc1c0f6d7dc0b68a88c06ee8d5c7517b2ff1"
+   }
+  },
+  {
+   "id": "audio-visualizer-2",
+   "type": "audio-visualizer",
+   "family": 8,
+   "language": "typescript",
+   "title": "Audio-reactive visualizer: scope, meters, tempo and particle core",
+   "entryPoints": [
+    "waveformColumns",
+    "findTrigger",
+    "autoGain",
+    "updatePeaks",
+    "estimateTempo",
+    "sampleGradient",
+    "stepParticles"
+   ],
+   "files": {
+    "brief.md": "613ddb215c4f7fd4e958bde86f7d4041fb4a12f2eb088c886ef1193bca1ac261",
+    "hidden/brief.test.ts": "686fa278bc91ab76a8d9842d8631c181665a8bdac83667d2513f8f67fdcffbba",
+    "meta.json": "38b3714a960e6d651e7c96df0f6c0bbf79c5523e4dab47ea2f4d713d24313f8d",
+    "prompt.txt": "cb791d9ec27e117b348ff3c94819450cbd02fadaf35ca4015e4d4ccbd7ee7839",
+    "reference/src/index.ts": "d5320a8fd99481691f83c79178ceb6d87aaab7868ceb06ece0a247f34c47cebf"
+   }
+  },
+  {
+   "id": "auth-service-1",
+   "type": "auth-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Authentication and session core logic",
+   "entryPoints": [
+    "normalizeEmail",
+    "checkPassword",
+    "attemptLogin",
+    "redeemResetToken",
+    "rotateRefreshToken",
+    "sessionStatus",
+    "resolveOAuthLogin"
+   ],
+   "files": {
+    "brief.md": "b13509f5439e6e4f58187af46d970e42cd3fa04d4d64e45967d091b0da7ad03f",
+    "hidden/brief.test.ts": "1b781bb1eee4fadb05a69150060fd3e683f298a7c2b25e072b39290b6fb40373",
+    "meta.json": "473a509e560b75bdc6082073d40caa0bd26d6329473b34e3dc42d3c0128b2456",
+    "prompt.txt": "b3c2c0ad059a93e11708560cca39dc472be49c8fab88307a50f3456736da7b38",
+    "reference/src/index.ts": "7b7b175688d7be873904f9c739b311db2874348782521839e0a39d8be86c8122"
+   }
+  },
+  {
+   "id": "auth-service-2",
+   "type": "auth-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "OAuth sign-in and account security core",
+   "entryPoints": [
+    "safeReturnPath",
+    "matchRedirectUri",
+    "resolveScopes",
+    "checkCallback",
+    "resolveIdentity",
+    "unlinkProvider",
+    "limitSessions"
+   ],
+   "files": {
+    "brief.md": "8ec7d9e94a2891ba8649c96e76bf75a1dd298de16279d3c83b3c100e74d1fb3d",
+    "hidden/brief.test.ts": "4bce49b82c93db7030ecd8e0cdc8e2ab9f6c4ff20a6afb34492b81d2663e07fe",
+    "meta.json": "6728e3e9f709df697b130c0712a2c5692ed33b5c91fc52fd2cc600d19bca54f3",
+    "prompt.txt": "c79a903a01477bc326e5ac190926f5582aa4ee918017838c2dbb84ed1f7e6bd3",
+    "reference/src/index.ts": "5abc9ab0b4ee7892af8f0ea50518cd295c3258db815313763e5200db701a39e5"
+   }
+  },
+  {
+   "id": "bare-metal-sensor-firmware-1",
+   "type": "bare-metal-sensor-firmware",
+   "family": 10,
+   "language": "c",
+   "title": "Sensor node firmware core",
+   "entryPoints": [
+    "ring_init",
+    "ring_push",
+    "ring_pop",
+    "ring_count",
+    "median_filter",
+    "ema_init",
+    "ema_update",
+    "calib_convert",
+    "frame_encode",
+    "report_init",
+    "report_should_send",
+    "power_plan"
+   ],
+   "files": {
+    "brief.md": "930d1c5b6fc03f9729647976a123e0bf1fd7b14f11fcfe40c7205cb2f353bc66",
+    "ex.c": "207358931581e55898d965852e5ab6f157c1501bf6bf8c6ffd1d2d0c8ac6b4f6",
+    "hidden/test.c": "52f78c1738c8d01bfc383d9d553ba009be896b1e0f8dfd3104cc47bc7f11c808",
+    "meta.json": "e18fda25f3551a183156c5735a40c02b01a4e90e76855669ff37046259b00182",
+    "prompt.txt": "ebea383358b8542f651eecd4a3e9b3a913144b0c48ef4f2ab300efea1eb63fb2",
+    "reference/src/core.c": "370028d3a9176eed9431e3a0da62b54398cafd8ed658521f679c60936f734cb8",
+    "reference/src/core.h": "f7c460a3bccb6e298affbc3b599cc217a5130327784197a1acd18b184c0a4dbd"
+   }
+  },
+  {
+   "id": "bare-metal-sensor-firmware-2",
+   "type": "bare-metal-sensor-firmware",
+   "family": 10,
+   "language": "c",
+   "title": "Sensor node core: calibration, alarms, reporting, sleep and framing",
+   "entryPoints": [
+    "calib_apply",
+    "alarm_update",
+    "report_check",
+    "sched_next_wake",
+    "sleep_select",
+    "battery_percent",
+    "frame_pack"
+   ],
+   "files": {
+    "brief.md": "816b2ff1be8331f2e24ebd2d054da55b4405832200b7e4f55f360a33c15ffd17",
+    "hidden/test.c": "e03bf0d7d8614693b448d79b5435f0a68872a8cf18ff0ceace1befabbfb9d787",
+    "meta.json": "3d481e15c75bb457e9cf2bd367e4e059a0b5f3aaafae050703f90e1e7071fd3f",
+    "prompt.txt": "959b0cda9249f5052bcb306a2bbd33c1d46fb1db7a0fcefd99d1aafeab485349",
+    "reference/src/core.c": "590df335287810ec705fb5eb69422e36795116f17acd1ac8743a6910489b4b84",
+    "reference/src/core.h": "f3be1d7df26dc544736dd6ff186780a445db3edde66fdd6f4d19a2fe2697abf3"
+   }
+  },
+  {
+   "id": "ble-wearable-companion-1",
+   "type": "ble-wearable-companion",
+   "family": 9,
+   "language": "typescript",
+   "title": "Core logic for a Bluetooth wearable companion app",
+   "entryPoints": [
+    "parseHeartRate",
+    "assembleMessage",
+    "mergeSamples",
+    "dailySteps",
+    "heartRateZones",
+    "connectionReducer",
+    "reconnectDelay",
+    "formatLastSync"
+   ],
+   "files": {
+    "brief.md": "50c38226d4c7aab928c1a2e71c21904284d3ba5111846103c9809c2a968420ab",
+    "hidden/brief.test.ts": "a4e8a02fdd47f87b2b9f49eaad5c2ffff4c2cd7ea263890399516040416c3b3b",
+    "meta.json": "09ed130f6809e91c73749d742596372b3ed1ae357218a49be9420e5bf55f85e3",
+    "prompt.txt": "16e10157baf68590cee97087ca3d6df3b50dd38d18c8038cfa8d5b32b43d0027",
+    "reference/src/index.ts": "d203235f31bcbe7952a1d575c45d92288fd433c51edb4bea3f4bbfde0acbd8f4"
+   }
+  },
+  {
+   "id": "ble-wearable-companion-2",
+   "type": "ble-wearable-companion",
+   "family": 9,
+   "language": "typescript",
+   "title": "Wearable companion core: discovery, connection, updates and messaging",
+   "entryPoints": [
+    "rankDevices",
+    "reconnectDelay",
+    "connectionReducer",
+    "checkFirmware",
+    "chunkPayload",
+    "mergeSettings",
+    "formatNotification"
+   ],
+   "files": {
+    "brief.md": "9c2e8130b54b9573a235398dfb8d16332c07e221d10ad32b134ce4dc3c315c9a",
+    "hidden/brief.test.ts": "3cc4d3f8b634253f9733f2a8e3cf059b5815ed94ebf5a820746def4cfd8fddb8",
+    "meta.json": "247541e4007eb417c06f825778d565ebf54c159f4d686e40e286cc66ac7f4699",
+    "prompt.txt": "279b52165afcb0969715a30499ac897f247be45ff0b70c0ef1b33a0febd8a59d",
+    "reference/src/index.ts": "05a30c1dfaae92f1cf7f1b54329f01c81159d841bf9592b48e0780bc00673a9e"
+   }
+  },
+  {
+   "id": "booking-calendar-ui-1",
+   "type": "booking-calendar-ui",
+   "family": 1,
+   "language": "typescript",
+   "title": "Booking core: time zones, slots and rescheduling",
+   "entryPoints": [
+    "toLocal",
+    "toInstant",
+    "generateSlots",
+    "availableSlots",
+    "groupByDay",
+    "formatSlot",
+    "checkReschedule"
+   ],
+   "files": {
+    "brief.md": "6c69483ed961ef6f152dbfb5b3a966f5c054e8777b7db604b50fc4f2654bf1f4",
+    "hidden/brief.test.ts": "069cdf2743e008bc274d45a0c58cf1ee8cc2e602117f1bf08e18ed4647561eb9",
+    "meta.json": "a7dc8e33d5595ee657f15b58ff912ec9a34544e07e428a4da120beeb5e8a3d7a",
+    "prompt.txt": "591da77de0b3b2a0722368a11081eff0ebe1923e553451a5e23f316b2d3ba707",
+    "reference/src/index.ts": "fe0bb096735d977d09f5a0b35883cbf4e1515a67e241af6bed0b4ea5f6ec282d"
+   }
+  },
+  {
+   "id": "booking-calendar-ui-2",
+   "type": "booking-calendar-ui",
+   "family": 1,
+   "language": "typescript",
+   "title": "Booking changes: conflicts, holds, rescheduling and availability updates",
+   "entryPoints": [
+    "findConflicts",
+    "checkReschedule",
+    "placeHold",
+    "diffSlots",
+    "suggestAlternatives",
+    "formatTimeUntil"
+   ],
+   "files": {
+    "brief.md": "381e529e411582a280c65750a20c3380e3d357f344ebd940fa62f6de3792d11e",
+    "hidden/brief.test.ts": "1385c6fd73cd3ba4bc73d1e74c393ddad122a5462c8f265dc0792c25abf31b20",
+    "meta.json": "4a99d97232c725a5a1049a02c9e55d8be1537e65c4e88d07e8f2bf4f2ac05ddd",
+    "prompt.txt": "416af7785967196b4ef8dba3b758b241855fa3f0dca26a5132d62816a1c139ea",
+    "reference/src/index.ts": "af623f6bcd60c9424ee67f8d3def4ef7c208f37863df48b71ca78b379245f920"
+   }
+  },
+  {
+   "id": "bulk-file-renamer-1",
+   "type": "bulk-file-renamer",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a bulk file renaming CLI",
+   "entryPoints": [
+    "splitName",
+    "matchGlob",
+    "convertCase",
+    "expandTemplate",
+    "findConflicts",
+    "orderRenames",
+    "undoSteps",
+    "formatPreview"
+   ],
+   "files": {
+    "brief.md": "84b8d5b343d6b6990f22fd117930b66002af96e3e81945b9c43c4b280d20a2f4",
+    "hidden/brief.test.ts": "a03191e772c22080cad894f648d4f9cb35d83544daa1915e031ddffc0b430331",
+    "meta.json": "3d7c062b7a61a6e916a0b6ecb97a9131410278c4e0a9bddf571951218438d9ad",
+    "prompt.txt": "6ac4b528fa3793e8192d8d2aaab24e74685ada05028584cd029263606df57382",
+    "reference/src/index.ts": "31eda63e8d7a2ec980e89b63910566c06d7eddf0aac3f2e5a42252458b99fa9b"
+   }
+  },
+  {
+   "id": "bulk-file-renamer-2",
+   "type": "bulk-file-renamer",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a bulk file renamer: sorting, selecting, cleaning, ordering and undoing",
+   "entryPoints": [
+    "splitName",
+    "compareNatural",
+    "matchGlob",
+    "convertCase",
+    "sanitizeName",
+    "orderRenames",
+    "planUndo"
+   ],
+   "files": {
+    "brief.md": "653d02914bb253cc1236ce79e5326edf7a2ef7f0368f7ba880667048fe3cdd9b",
+    "hidden/brief.test.ts": "d5c5d145561b67410f3041c59cff52f34e314c82d105f5e726102b51db6eae4f",
+    "meta.json": "195d7a0ef5879ddd87c29e21c18fe0983843bd9f649914e0693e1df4dd2b6583",
+    "prompt.txt": "d1fb2676fba2227bdbc7ad4c452d4565de7d567bdb741e590fc0106639e8eda8",
+    "reference/src/index.ts": "c03734034004ed3a392e752ecf7610b39c83e4c78bf185814af58b5af5808bfa"
+   }
+  },
+  {
+   "id": "bundle-size-checker-1",
+   "type": "bundle-size-checker",
+   "family": 5,
+   "language": "typescript",
+   "title": "Bundle size regression checker: core logic",
+   "entryPoints": [
+    "parseSize",
+    "formatSize",
+    "stripHash",
+    "measureBundles",
+    "compareSizes",
+    "checkLimits",
+    "renderComment",
+    "planComment"
+   ],
+   "files": {
+    "brief.md": "a7f29dcfbf332f6067a46563d9f15d2b21bf219a0660bd4f1cf5215fbbac6cb4",
+    "hidden/brief.test.ts": "724529a74fe5dab85555da3f14f383f18c4168853120b2a13952c4fcdf2bd93f",
+    "meta.json": "1bc669a34f75c13630b8e1f26f800cf112dd328ddeefa0f9fa8d455f003d8a60",
+    "prompt.txt": "24f1977c5486307e797900f7e40eb44fd9734fc0e211d4af5757dc292e44c79e",
+    "reference/src/index.ts": "161e43814d222feab1ba243d2b9697e53a23bf28e2805eb0d3b8a5442ff57bf6"
+   }
+  },
+  {
+   "id": "bundle-size-checker-2",
+   "type": "bundle-size-checker",
+   "family": 5,
+   "language": "typescript",
+   "title": "Bundle size checker: budgets, groups, baselines and comments",
+   "entryPoints": [
+    "parseSize",
+    "normalizeFileName",
+    "matchGlob",
+    "groupAssets",
+    "attributePackages",
+    "selectBaseline",
+    "planComment"
+   ],
+   "files": {
+    "brief.md": "ac462278317698f54b9a232dba0896b56535c29f83903875981c6e5319a23fa7",
+    "hidden/brief.test.ts": "52595adfe252830d2443b77b6021565af9b62a14a3ebe314a677d5d058355035",
+    "meta.json": "0a54d0a7b0e3a40c8c521482e8e6ed088da3d1ef88b5ce0769321dc517e718c3",
+    "prompt.txt": "d76be8114661c95cfb626442c2039f5c0f1d5bc7a53c4eba902ff9bb9c7437e6",
+    "reference/src/index.ts": "8270293b472b4754102ab4cbcb5de889a1e869f307b726ccd555f8ac0bd42c84"
+   }
+  },
+  {
+   "id": "bundler-plugin-1",
+   "type": "bundler-plugin",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for a bundler transform plugin",
+   "entryPoints": [
+    "parseModuleId",
+    "createFilter",
+    "resolveAlias",
+    "formatFileName",
+    "applyEdits",
+    "offsetToPosition",
+    "replaceDefines",
+    "runTransforms"
+   ],
+   "files": {
+    "brief.md": "64f11886473b0c8c2b8b8f5b058e677a058ff1c08db731276d9452221ada1dac",
+    "hidden/brief.test.ts": "b1c84dbca515ca68adbbae0343089da63d1ebfd8c0c0df160f7b016843ec99e2",
+    "meta.json": "d567a904729098f11c1f9512126fdc73b0e0db0a18f011608bc656f0377d46ea",
+    "prompt.txt": "c9016ec9444f8d1b62cf4de08cae4138a39f20faf4e64241e15c065793a33adb",
+    "reference/src/index.ts": "511adc71a3f541f4c17cb7d1b81c31d9825d43d800c9f7d749c72fd7938561ff"
+   }
+  },
+  {
+   "id": "bundler-plugin-2",
+   "type": "bundler-plugin",
+   "family": 5,
+   "language": "typescript",
+   "title": "Bundler plugin internals: ordering, code edits, hot updates, manifests and size budgets",
+   "entryPoints": [
+    "orderPlugins",
+    "applyEdits",
+    "originalOffset",
+    "computeHmrUpdate",
+    "collectEntryAssets",
+    "checkSizeBudgets"
+   ],
+   "files": {
+    "brief.md": "8617b07672f73400b056d7e95661ec4af3367e32c5ef9dcd330a2ff2b96f1028",
+    "hidden/brief.test.ts": "890cf39bca33958c643d1303636b17fdf197f6fe64b0fe3148dcf5f8afab93d3",
+    "meta.json": "412e53b401088191405ea47d8300569cdbda0816a413efb9f42b83c4853faf25",
+    "prompt.txt": "f80ceb5978ec32743cd0b789ba6c92456d60b17196710d7c0c3036c592d05c1d",
+    "reference/src/index.ts": "0d8fcba2a629c508d7427a24b4a67196a6fa27445b73f50e094e098343de2c51"
+   }
+  },
+  {
+   "id": "chat-web-client-1",
+   "type": "chat-web-client",
+   "family": 1,
+   "language": "typescript",
+   "title": "Chat client core: messages, unread counts, typing and attachments",
+   "entryPoints": [
+    "mergeMessages",
+    "unreadInfo",
+    "formatBadge",
+    "typingLabel",
+    "groupMessages",
+    "formatFileSize",
+    "validateAttachments",
+    "summarizeConversations"
+   ],
+   "files": {
+    "brief.md": "182466254910903c5d60353e716a1ee45d7aeeefebd42232fcf32a8c62f6a65d",
+    "hidden/brief.test.ts": "290a9c28f09d02a9fd7cd54f1964790ec05f26dfe3b0fc0c55cb9d3c24f78ba8",
+    "meta.json": "2e5c3484f904a519c450010c216cb223f993ed7590e9861f98ccd86bb224adf8",
+    "prompt.txt": "2268325ece1b24cee7c03cfa12ea165045d211b477b7b2c95cc6fba4d8df4104",
+    "reference/src/index.ts": "d3c6794a6eebae6d430873eee6248b2c8edeb10450ca647e574d5aa0c1ffa0a4"
+   }
+  },
+  {
+   "id": "chat-web-client-2",
+   "type": "chat-web-client",
+   "family": 1,
+   "language": "typescript",
+   "title": "Web chat client core: composing, sending and summarising messages",
+   "entryPoints": [
+    "tokenizeMessage",
+    "findMentionQuery",
+    "suggestMentions",
+    "applyOutboxEvent",
+    "validateAttachments",
+    "summarizeReactions",
+    "conversationPreview"
+   ],
+   "files": {
+    "brief.md": "0892d39d14dedc4a5058823111f8ac2002c5be8b44162739b538868032346600",
+    "hidden/brief.test.ts": "de5cffa97925657e478192b9eae47168ecf70737939a589cf35acb3310ab654d",
+    "meta.json": "4e431fb53f2d539a3f8b4bc529200fcc6f1d02f773f98ccdf77d044628526745",
+    "prompt.txt": "538a031383d0a285efb7afdfc88807b43b9d6894c088d2be3c74f00467fc266d",
+    "reference/src/index.ts": "d1e7cf650d1cabddfd6b6f7f624bb9ff4ce623a8ec0d65642db0dbe8ce9542e8"
+   }
+  },
+  {
+   "id": "clickstream-ingestion-1",
+   "type": "clickstream-ingestion",
+   "family": 4,
+   "language": "typescript",
+   "title": "Clickstream event ingestion: core logic",
+   "entryPoints": [
+    "validateEvent",
+    "deduplicate",
+    "flattenProperties",
+    "partitionEvents",
+    "batchRows",
+    "retryDelay"
+   ],
+   "files": {
+    "brief.md": "fac3f6891b497a4bcf35e81238402dd9f9b7ac5b91b87ebe2be3754f4d80dbdb",
+    "hidden/brief.test.ts": "1770dd4185a5edc8b778da7d18520e736dbedae84ebe633b450b3f3ad73f0ba3",
+    "meta.json": "ab82b0a12d26baee1216b07180c019802ed3eddef52a8c24a1139d47a9498c87",
+    "prompt.txt": "70786b486472f2f3018459bdcd0ae2c5ebe8d1ef8c43e7e3118fa0089ec0b9c7",
+    "reference/src/index.ts": "f54f9c8b343f79c9fb27da9e5224be4e29b03957b66552683bd0b79ef7e0603f"
+   }
+  },
+  {
+   "id": "clickstream-ingestion-2",
+   "type": "clickstream-ingestion",
+   "family": 4,
+   "language": "typescript",
+   "title": "Clickstream ingestion: shaping accepted events for the warehouse",
+   "entryPoints": [
+    "correctTimestamp",
+    "flattenProperties",
+    "evolveSchema",
+    "coerceRow",
+    "partitionPath",
+    "sessionize",
+    "stitchIdentities"
+   ],
+   "files": {
+    "brief.md": "259e172e62ff848bc4baaad3f1190b3a3770d993a2fb45e8db098b199ab8637f",
+    "hidden/brief.test.ts": "3f2026f3d25182c164058c11c5bac0920a065666baf82f50c5283e8e3c4b5525",
+    "meta.json": "5e8fc1251752724b991d1d342d75e488b64fbe0217d92ab3e32ebe3516b6f600",
+    "prompt.txt": "4819b7e61a2ad5195d3aa1adda5f0fe97189988128fa2492d4033f04314a12d6",
+    "reference/src/index.ts": "65a2f03bc7af71a67ce2901d752d164ce2ee2779dbe3b604dc99614b4056565e"
+   }
+  },
+  {
+   "id": "code-editor-extension-1",
+   "type": "code-editor-extension",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for a code-tidying editor extension",
+   "entryPoints": [
+    "positionAt",
+    "offsetAt",
+    "applyEdits",
+    "toggleLineComment",
+    "getCompletions",
+    "expandSnippet",
+    "findDiagnostics",
+    "resolveSettings"
+   ],
+   "files": {
+    "brief.md": "41d8d36314da39876bcb145992983fc4b7904dfe5eb8e4669ac0b4e933cc0ba1",
+    "hidden/brief.test.ts": "be7d6dc771ebd6204d8b75dab43e91dd83cf7825658747e292bf51f04c4ac87b",
+    "meta.json": "4d3d2635f9816b7677b4462e5360448b136c44d81b53870aae53af0b31bc31b9",
+    "prompt.txt": "f41cc1155d8184968b89a1186a51df2d9b71a216bd00ca949f7192bce54d9877",
+    "reference/src/index.ts": "6deff38a714603e476deca51bd4ce8328eab3db99f4f1750d430f46d2b017458"
+   }
+  },
+  {
+   "id": "code-editor-extension-2",
+   "type": "code-editor-extension",
+   "family": 5,
+   "language": "typescript",
+   "title": "Editor extension core: positions, edits, comments, snippets and enablement conditions",
+   "entryPoints": [
+    "positionAt",
+    "offsetAt",
+    "applyEdits",
+    "adjustRange",
+    "toggleLineComment",
+    "expandSnippet",
+    "evaluateWhen"
+   ],
+   "files": {
+    "brief.md": "a9ffa5b039ed149d4b01132e9fe0783b2d36a4a7d0fba8dac73ffee9f6f3a459",
+    "hidden/brief.test.ts": "923d494bc4cb3761f6e91d8b9f50c081643675614209064f3aa2173ae0005388",
+    "meta.json": "07449a0db5fb3040ac7c724f66c90375ba0b97e7ed2728632fe0095ac965586a",
+    "prompt.txt": "ccd120c0aef88cce5000e6f8ac81921179dc1b9d1dad532c993b672968c05787",
+    "reference/src/index.ts": "2c9cc2fde8d32879184dc05f7e09d5d3b8662057bd091c7bf89750de30550b9d"
+   }
+  },
+  {
+   "id": "collaborative-doc-editor-1",
+   "type": "collaborative-doc-editor",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a collaborative rich-text editor",
+   "entryPoints": [
+    "applyOp",
+    "invertOp",
+    "transformOp",
+    "transformSelection",
+    "toggleMark",
+    "adjustMarks",
+    "toSegments"
+   ],
+   "files": {
+    "brief.md": "44d1c9a9adefe42a878e1e9ee8cf61f449187d23bab10ed81a8d3945b4dfcc4d",
+    "hidden/brief.test.ts": "1067b9867c91464279199e593485c8a62f21dfd7adafde6168876e6f846a1183",
+    "meta.json": "d22fe22df050d992d7bd761b58c2d5ad8fdbffa69bbbe735883aff6ae8bb245a",
+    "prompt.txt": "9488619a7393024259789ed8f28f61d704604c4d794ba7ac33db22ae467fa31e",
+    "reference/src/index.ts": "ec03d5e0ac023c0fb7e80088ec5eb77351cc282e214884f92cb8e2cef4be79d7"
+   }
+  },
+  {
+   "id": "collaborative-doc-editor-2",
+   "type": "collaborative-doc-editor",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a collaborative rich-text editor: formatting, blocks, outline, history and presence",
+   "entryPoints": [
+    "toggleMark",
+    "toRuns",
+    "splitBlock",
+    "mergeBackward",
+    "buildOutline",
+    "groupHistory",
+    "listPresence"
+   ],
+   "files": {
+    "brief.md": "220b40cf137dc37e68968494f80b6143a5713e37d6ea22f3acf713e2513bbc5c",
+    "hidden/brief.test.ts": "6ec4fec2bacae87314f6ab87d7f97cf56a845f3496f6f7a6a56d8e6a763afedc",
+    "meta.json": "5e4e136a12eba01e45e442ece2dc4f2d2ce57d119f9029bb1711c679a95abe35",
+    "prompt.txt": "7c93a8a15362b8a03152917dd61c01cbf6905b2e6046b066fcd2b4cd21c92378",
+    "reference/src/index.ts": "1a5b0823d5db6b263e45633f9b9c47e24ab2926e3c75133a71d1adb47ce7a0a7"
+   }
+  },
+  {
+   "id": "community-moderation-bot-1",
+   "type": "community-moderation-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Community moderation bot: core logic",
+   "entryPoints": [
+    "parseDuration",
+    "formatDuration",
+    "parseCommand",
+    "findBannedWords",
+    "findBlockedLinks",
+    "detectSpam",
+    "nextSanction",
+    "checkPermission",
+    "formatLogEntry"
+   ],
+   "files": {
+    "brief.md": "9dfeebc8461f774a6360894dd45e74b26be1db24b552c59a4d1332eee85c6e4a",
+    "hidden/brief.test.ts": "cb802ba24226ac0fe057fc14a839ffac313f4847280ed0d58598ed0cbc4c3832",
+    "meta.json": "8b23c49505e4bb2c2db22f9f1816d339efc2b320b4a2179d2d18bfd759417244",
+    "prompt.txt": "332b361fb887bdf6bda1f495ec09fbbb1d27e02469264781b39171f19c08a1e9",
+    "reference/src/index.ts": "8d5b785f314ec1f09c37f6d30941e945a35ccee4ea08cb59e871603c0da60c2f"
+   }
+  },
+  {
+   "id": "community-moderation-bot-2",
+   "type": "community-moderation-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Community moderation bot: moderator commands and enforcement core",
+   "entryPoints": [
+    "parseDuration",
+    "parseModCommand",
+    "checkModeration",
+    "activeSanctions",
+    "selectForPurge",
+    "detectRaids"
+   ],
+   "files": {
+    "brief.md": "afb6ef14ebf042404fe38f0dab154c0fee9298cd1155211ec260010863537e4b",
+    "hidden/brief.test.ts": "8fd4288ae0e25b77501c57ca908bee73bcfa31217c6ad4c622e91d106ff7fc22",
+    "meta.json": "003d3e70fd90ca689504e5ed1bc3c988d9eb67998c763be855acc7dd6000daec",
+    "prompt.txt": "4486deea260f8c591c5b16cecf33fcb32919b9740f2bc601510e18252985a4a6",
+    "reference/src/index.ts": "8aa74afed559e2bc485beed2b20a7573950de78e160928840664d2ae1ad4581d"
+   }
+  },
+  {
+   "id": "content-blocker-extension-1",
+   "type": "content-blocker-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a content blocker extension",
+   "entryPoints": [
+    "parseFilterList",
+    "matchesPattern",
+    "matchesRequest",
+    "decideRequest",
+    "getCosmeticSelectors",
+    "normalizeSite",
+    "toggleSite",
+    "isSiteAllowed"
+   ],
+   "files": {
+    "brief.md": "478ce4085f8a83c64a481db891d20fee93e98826f3fb5f2a69244c3b3ced9a4a",
+    "hidden/brief.test.ts": "ec0ab3d39a93ae38ed05fd1ccd3f6eaeda99d7e97644d1a6ac69556cd1765307",
+    "meta.json": "e63c28a0ffbcaff1e48942893bfbb7a341fc29a978f074dec2dafb5016b059f0",
+    "prompt.txt": "0d685cba6182e8d6499ddff806d43a36778827c20fcac0018dd6cf0fa7fa29d9",
+    "reference/src/index.ts": "2e1f17452a0a23a281674ade2fad1429cc00cf1662045eb4695ae4cddb75d0de"
+   }
+  },
+  {
+   "id": "content-blocker-extension-2",
+   "type": "content-blocker-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Content blocker core: site exceptions, element hiding and list upkeep",
+   "entryPoints": [
+    "normalizeSite",
+    "isSiteAllowed",
+    "setSiteAllowed",
+    "parseCosmeticRule",
+    "selectorsForHost",
+    "buildStylesheet",
+    "parseListMetadata",
+    "isListDue",
+    "formatBadge"
+   ],
+   "files": {
+    "brief.md": "ed94fc033e607c23aac644f2e44f53f26db10be98ecb616e4da0231e5b1f3716",
+    "hidden/brief.test.ts": "8099dd578daefc4820d88224c5ff124239f4b5b312e577dcb683b7f842f375ca",
+    "meta.json": "26d4dd407c6e0dab35f0afac7f945c7a82535d1a5dcbe22876b6d2de63343178",
+    "prompt.txt": "af5bade277c9058e3146a5910f73b9b7431791f008eabe640cdcf89c2f09dcd8",
+    "reference/src/index.ts": "80d873da71abe41f4daaccdbc05ee7d3b56e29c342cb2d1f38698f25cce7e385"
+   }
+  },
+  {
+   "id": "crm-record-sync-1",
+   "type": "crm-record-sync",
+   "family": 4,
+   "language": "typescript",
+   "title": "Contact sync core: CRM ↔ second system",
+   "entryPoints": [
+    "normalizeContact",
+    "selectChanges",
+    "coalesceChanges",
+    "mergeContact",
+    "matchContacts",
+    "planSync"
+   ],
+   "files": {
+    "brief.md": "fcb135e81944ea6384164c0f738c1db1192ce12e2b813850d6831db1cd68eacf",
+    "hidden/brief.test.ts": "01761e5e2c53693fd59ad7431e6219d3863e7583eaabf0a602c7ae593cf60ab7",
+    "meta.json": "e0816eaec7f8df05865534a6c028f4aa645c6e41bb33b39ad8df300af14e130a",
+    "prompt.txt": "ab9e9db7f849f70398e35411b8bea90a8f1bd8ca566b5ead706d46a25d8b43ab",
+    "reference/src/index.ts": "ee825d523bee98d5da9504dc1581e0a12becf250b4b8dcfa66cdbecb16241688"
+   }
+  },
+  {
+   "id": "crm-record-sync-2",
+   "type": "crm-record-sync",
+   "family": 4,
+   "language": "typescript",
+   "title": "Contact sync plumbing: mapping, batching, echoes, pairing and retries",
+   "entryPoints": [
+    "toRemote",
+    "fromRemote",
+    "coalesceChanges",
+    "nextBatch",
+    "filterEchoes",
+    "pairRecords",
+    "planRetry"
+   ],
+   "files": {
+    "brief.md": "95cd3e12d6445caac1d580bfc3e2af94214ba1602d05de91ab71fe1eae2a1578",
+    "hidden/brief.test.ts": "b8ddf9969f402183e1f14ed36e89c6b8cafae9527c0cb74eea5d5937703e6505",
+    "meta.json": "438bba536788ff2ee9a9f999fd5dd2fdf8e50dee9c7adf0a1152eb932523395c",
+    "prompt.txt": "d4064ab48446458cb6a951c371dd8b867737cd487a5a67856379c01e6d5bb214",
+    "reference/src/index.ts": "192efdc4bfd7af1f89d90aab2efb5c0c3e7a327f780aaab4799c1dcce7c966b8"
+   }
+  },
+  {
+   "id": "csv-import-pipeline-1",
+   "type": "csv-import-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "CSV import and validation pipeline: core logic",
+   "entryPoints": [
+    "parseCsv",
+    "mapColumns",
+    "parseValue",
+    "validateRows",
+    "dedupeRows",
+    "formatErrorReport",
+    "importCsv"
+   ],
+   "files": {
+    "brief.md": "588c5b4803a1f6c641107e396e9080159235f07d2d5916eeba8d241291b05670",
+    "hidden/brief.test.ts": "615380438ecdda5263bf05657bbd78fecc595e4b5bf6b54dd213d7a0280a82c6",
+    "meta.json": "9e0590aad87eb1e315f9d273eba73eb75e9313f2700ba1b563a9d6e92bc05b76",
+    "prompt.txt": "3ee482231487bc589a12bd83b58ff3f3c095f25cddbbb405c7e74f3a448e5dfd",
+    "reference/src/index.ts": "fda8f6501fe7f0d3a419a1c158c6d337bbd13a2a2f669ef326f56cf99994b62f"
+   }
+  },
+  {
+   "id": "csv-import-pipeline-2",
+   "type": "csv-import-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "CSV import: delimiter detection, de-duplication, load planning and error export",
+   "entryPoints": [
+    "detectDelimiter",
+    "dedupeRows",
+    "planUpsert",
+    "orderByParent",
+    "chunkRows",
+    "buildErrorCsv"
+   ],
+   "files": {
+    "brief.md": "d24ce6064991ecb55299895705eccc23061d649ffb3f39f19a3504b3dc66b988",
+    "hidden/brief.test.ts": "bf9db1a46ce22a826a0a73846947b442d8541b554e2115a107eaa7c72bfd41c0",
+    "meta.json": "2ec531945d41ddc0e53c3f67452cf2325f7053c28245d1887f30a888feb7f28e",
+    "prompt.txt": "6455564c851ea6c74263b491d17b55aff29ec747b8dcba4f5fc4ee6678667325",
+    "reference/src/index.ts": "752fc759c762df62e83a7b7ee29cd4a4c50e7a2db65bc1bb43ad2dc515fc75c6"
+   }
+  },
+  {
+   "id": "daily-word-puzzle-1",
+   "type": "daily-word-puzzle",
+   "family": 8,
+   "language": "typescript",
+   "title": "Core logic for a daily word puzzle game",
+   "entryPoints": [
+    "getDailyPuzzle",
+    "scoreGuess",
+    "validateGuess",
+    "checkHardMode",
+    "keyboardState",
+    "recordResult",
+    "activeStreak",
+    "shareText"
+   ],
+   "files": {
+    "brief.md": "0005cbea36e7a4e070c75c9aeebd55403262028b08bc5e9d4aadab82d6e08716",
+    "hidden/brief.test.ts": "ddbc120aa9f564b900595031007722bc7e156e0b458a87256b419b4f73742196",
+    "meta.json": "7193fd19eecb973133b960d6fc7de6e2c454cf335a7fd8350386c34be4f0c8d6",
+    "prompt.txt": "2535c820416bb000f24032f26cf3b3e0d186d73bfb33befba73b736c90fd03ce",
+    "reference/src/index.ts": "90a8c82d1a28099e459fb1a55392ea8f381db944ed88ce06328638b31385db42"
+   }
+  },
+  {
+   "id": "daily-word-puzzle-2",
+   "type": "daily-word-puzzle",
+   "family": 8,
+   "language": "typescript",
+   "title": "Daily word puzzle: rules, sharing and statistics",
+   "entryPoints": [
+    "validateGuess",
+    "checkHardMode",
+    "keyboardState",
+    "formatShare",
+    "summarizeResults",
+    "timeUntilNextPuzzle",
+    "mergeResults"
+   ],
+   "files": {
+    "brief.md": "17e1d0057d5d2a53e5831c15c94eb3834c42fc0cf5aca7490db165466e6f57ff",
+    "hidden/brief.test.ts": "f5914d790729e6417f7b808f345f0abd767ed2c1e85250171cbb22f1b5e8bdcb",
+    "meta.json": "f16eac4b1ad7ebb3d622a9581f96f5499035e576b2732dba67f56fcd7985a7e5",
+    "prompt.txt": "c0ff690500931aea217f3cfe5381bfc7614324efe8584e47db45ad6deaeb1268",
+    "reference/src/index.ts": "a75bb5d1474892c21f5c86910131ca217bf7b7b05edb51b255121ed8be086c58"
+   }
+  },
+  {
+   "id": "dark-mode-extension-1",
+   "type": "dark-mode-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a dark mode and page restyling extension",
+   "entryPoints": [
+    "parseColor",
+    "transformColor",
+    "contrastRatio",
+    "rewriteDeclarations",
+    "matchesPattern",
+    "resolveSettings",
+    "buildStylesheet",
+    "isScheduleActive"
+   ],
+   "files": {
+    "brief.md": "b781ff70d30b516c78ef90bc0e91bd6a7919d5f88e1015d31a93659690a562d5",
+    "hidden/brief.test.ts": "766f2533c83216a7c307a8a7fa201ac2bad5a4efad72e859efac21bd9433fc23",
+    "meta.json": "0a5814c100250644a6aef522e1f17cc131122ed427eb6b609367d56db6f4b631",
+    "prompt.txt": "f6c760a2dfb2f89a371d0880efe2ac70ee6bca8a09b94ed02ff64b2eae94558d",
+    "reference/src/index.ts": "12ece797738c7c03a031c83281e575dff7fefe09e235d3f6c4c932c1f4e38774"
+   }
+  },
+  {
+   "id": "dark-mode-extension-2",
+   "type": "dark-mode-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Site rules and style resolution for a dark mode extension",
+   "entryPoints": [
+    "matchesPattern",
+    "isDarkModeEnabled",
+    "toggleSite",
+    "resolveTheme",
+    "buildFilter",
+    "isScheduleActive",
+    "composeUserCss"
+   ],
+   "files": {
+    "brief.md": "0495159bbb2d341089cbba84a86aa6cd4c3915263c9980d7c5f370b15f3b1680",
+    "hidden/brief.test.ts": "3b74c92a3724982cf084306e97d08db6d53ebe3b0d8a123a3d12bb5289bd798c",
+    "meta.json": "8f4afb203e2d39d495b32e4505f6edc17bd6072683fb6dd7fbb7fe416f051f96",
+    "prompt.txt": "32ee4954d948b2908575b181fb7938d6b42c8bc896768f6e64c373e5c917b30c",
+    "reference/src/index.ts": "58baaff578ace8fc9672b0425fb97c0c3cc096528f274221f06d68102b49e4c3"
+   }
+  },
+  {
+   "id": "db-migration-cli-1",
+   "type": "db-migration-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a database migration runner",
+   "entryPoints": [
+    "createMigrationFilename",
+    "parseMigrationFilename",
+    "parseMigration",
+    "checksum",
+    "splitStatements",
+    "getStatus",
+    "planUp",
+    "planDown",
+    "MigrationError"
+   ],
+   "files": {
+    "brief.md": "7eb02a269d05291572232c0ee435619e9779d4e9e701c2b0fdc52c8632cab81e",
+    "hidden/brief.test.ts": "ac3d87216e1b931b461ae4d77e5a2fd4a15a4f079f0d66aae14c39f19fa92742",
+    "meta.json": "9b4dcdea99064fa66aa1b49bc5fb091e2b5b3b3531ee8f25da14448f91ed888f",
+    "prompt.txt": "09e98af4a8174809d015636fa0ef9086480103341d420ade34ff05b455deacaf",
+    "reference/src/index.ts": "6ebfdc344f51d9c5f2b8e85aeeab84c9d163b7484d8544300c13372d1438fd50"
+   }
+  },
+  {
+   "id": "db-migration-cli-2",
+   "type": "db-migration-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a SQL database migration runner",
+   "entryPoints": [
+    "migrationFilename",
+    "parseMigration",
+    "splitStatements",
+    "substituteVariables",
+    "replayHistory",
+    "planExecution"
+   ],
+   "files": {
+    "brief.md": "f47720515d3c660951d8eb57562def53e7cb5ac2d03ca507af7d84588d44de80",
+    "hidden/brief.test.ts": "a77c21f48f1cb9611b1d96923d355ab99065611cd654419eaa303e3679292d2c",
+    "meta.json": "f7701cb2c4d9dda25eb9f2d6e978e782ee5cc5dff8683157e906777863e6a5c1",
+    "prompt.txt": "bcaec76d185da0bd30b8256c0767577b0bb3ab4746af42fa1d15deade90269ff",
+    "reference/src/index.ts": "7d6c84ee3000d8be0858c127eaa6a0616d539d73c5b337aa8f74bc5b9c03f60a"
+   }
+  },
+  {
+   "id": "deploy-cli-1",
+   "type": "deploy-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a deployment CLI",
+   "entryPoints": [
+    "DeployError",
+    "parseArgs",
+    "resolveConfig",
+    "selectArtifacts",
+    "planUpload",
+    "makeReleaseId",
+    "selectRollbackTarget",
+    "releasesToPrune",
+    "formatReleaseTable"
+   ],
+   "files": {
+    "brief.md": "5418587e040d7ff3727170f1d054259a9c93c612a25c7d2f2d343e465ecf5909",
+    "hidden/brief.test.ts": "c9a1731e014f38dd6ecf3cd83c6cb99131ac44fae8b24cc00c0632530256c75e",
+    "meta.json": "e2a3a34733d9d669a3abe6ea6eb8d64a81264c1c254fb69f69fed1f6ae7d43e6",
+    "prompt.txt": "22c825ce19aa57869d59156e3c94755c87211081a17f3811296469906266555f",
+    "reference/src/index.ts": "0ebc558bf45dcceeb0e203af4da8222e6c49e6b1fbcdd434d11bd3c7767049b4"
+   }
+  },
+  {
+   "id": "deploy-cli-2",
+   "type": "deploy-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Deployment CLI core: artifacts, build steps, templates, logs, uploads and health checks",
+   "entryPoints": [
+    "selectArtifacts",
+    "orderSteps",
+    "expandTemplate",
+    "redactSecrets",
+    "planBatches",
+    "evaluateHealth"
+   ],
+   "files": {
+    "brief.md": "f676815bf00ad8a4d7ebef9491cf2c6d9941e6569595aad1b3af30d5e26d83e2",
+    "hidden/brief.test.ts": "8d76be90775468e88bb67ba0f11074dfac9119740d006ad175abcb15f189110e",
+    "meta.json": "ca71b46e98ff82313f94aac05de64fb09913ba17ff6280673c418c40aaef2e4f",
+    "prompt.txt": "eb37f621e451ccf8e105be13ab135b5bc08e8935c56d745c6eaf6db4740ea61a",
+    "reference/src/index.ts": "bdff351c002bef6737eef22ebb62684637b1ada79d662523f596143833cda02e"
+   }
+  },
+  {
+   "id": "device-fleet-manager-1",
+   "type": "device-fleet-manager",
+   "family": 9,
+   "language": "typescript",
+   "title": "Device fleet provisioning: core logic",
+   "entryPoints": [
+    "registerDevice",
+    "mergeConfig",
+    "diffConfig",
+    "renderTemplate",
+    "evaluateHealth",
+    "summarizeFleet",
+    "planRollout"
+   ],
+   "files": {
+    "brief.md": "efb8f671cb15fe04858af6b781fd281a18ad7c15d7c4eb1e67dcd203edacebe8",
+    "hidden/brief.test.ts": "e3d662e1dab33d9c8fe0f706560e3749e080939d7a3ffc45c4639b4368de9a73",
+    "meta.json": "4a5728d944195378c0702c03a33ccff7474d4905ddf3032f52b2d7315a92f452",
+    "prompt.txt": "2e5eff445dbbea0e26949e3225e6e69f09496ebb8de47557a8fc112ed9a40261",
+    "reference/src/index.ts": "6748e346ff1453eabcd670bb2a5645328becd641033c0322419efa46ec57baae"
+   }
+  },
+  {
+   "id": "device-fleet-manager-2",
+   "type": "device-fleet-manager",
+   "family": 9,
+   "language": "typescript",
+   "title": "Device fleet provisioning: rollout and monitoring core",
+   "entryPoints": [
+    "compareVersions",
+    "matchesSelector",
+    "planRollout",
+    "diffConfig",
+    "isInMaintenanceWindow",
+    "evaluateAlert"
+   ],
+   "files": {
+    "brief.md": "1af355af87086812662b404c2cd2226fdae1d180629c7872705b4abcb6941f35",
+    "hidden/brief.test.ts": "bf89714fe6a729b734dc6a952622735d0d357f758ba7ccee69e3400ae8aff7ad",
+    "meta.json": "33bca3d8a4b6d6c93f354556bd0fa3d907994e77925e91f0a24d9ade4618419b",
+    "prompt.txt": "f442fca44d15740ff27d06c408de2baa2bc5b6477b51e9bba025bbd6f88f2eb2",
+    "reference/src/index.ts": "46878ccd7441da23c81c61a077b9a41b6c3db2db3b08f49625cbcfe3b724257d"
+   }
+  },
+  {
+   "id": "digital-signage-player-1",
+   "type": "digital-signage-player",
+   "family": 9,
+   "language": "typescript",
+   "title": "Digital signage player: core playback and sync logic",
+   "entryPoints": [
+    "isScheduled",
+    "selectPlaylist",
+    "playableItems",
+    "positionAt",
+    "planSync",
+    "retryDelay"
+   ],
+   "files": {
+    "brief.md": "213b98a4d7ac7106f3156bd6853539debe89af387c9406affc0e99a7fb4de7db",
+    "hidden/brief.test.ts": "5b9734f639e404704c401ef4b1dcbbdcbd18f12217fccf204f027dee86559ce4",
+    "meta.json": "2f2864cdb47af39ca46e885fb7dd4f4381cdf3afd0a0d59bb0da720c5f8e698e",
+    "prompt.txt": "29d7a9007d33b171cec4bca3f036299be9b9d130dcd8d1604028d11e5487c8fb",
+    "reference/src/index.ts": "fa69ca2df50c881315ef3b95c8a1f196c3540c66d8f784d7ea54aa5b6c8c6e76"
+   }
+  },
+  {
+   "id": "digital-signage-player-2",
+   "type": "digital-signage-player",
+   "family": 9,
+   "language": "typescript",
+   "title": "Digital signage player: cache, download and playback core",
+   "entryPoints": [
+    "planSync",
+    "planEviction",
+    "retryDelay",
+    "missingRanges",
+    "fitMedia",
+    "summarizePlays",
+    "selectPlayable"
+   ],
+   "files": {
+    "brief.md": "660cd6af394e4102c4933974045a28c48c3c23008a950f439bfc15a86abbe6fe",
+    "hidden/brief.test.ts": "c0ec95cd1d88a237c50f313d00cd06e52dd636b3eb18520999b4ef783da0313e",
+    "meta.json": "db20cbc55163d0f9a69b0f9d960c418d11bcac72b65235b25a6a72caa5fcce6c",
+    "prompt.txt": "ae9eb01e0a26a8761fa32778f918efe7157443edc7ae9760efc53d05e5b6a4b5",
+    "reference/src/index.ts": "d93bcea393d3e805581ed68bdf0814ef67928044bdcec05c49a464107b7ff91f"
+   }
+  },
+  {
+   "id": "ecommerce-storefront-1",
+   "type": "ecommerce-storefront",
+   "family": 1,
+   "language": "typescript",
+   "title": "Storefront core logic: catalog, cart and checkout",
+   "entryPoints": [
+    "formatPrice",
+    "searchProducts",
+    "paginate",
+    "addToCart",
+    "setQuantity",
+    "calculateTotals",
+    "validateCheckout"
+   ],
+   "files": {
+    "brief.md": "58ff7cc29546a969edd3098e0459996847e1c50730b65618f76880c79f67cfe6",
+    "hidden/brief.test.ts": "1ad50e422d211449b25b21ed8e14d0cd351126c9735e319d0a4271affe67efe3",
+    "meta.json": "2c22feb05a73a9a5ea8f0cce98d6f03e5b3fd507d27175edc70c27c73515fc94",
+    "prompt.txt": "9da6ec9eca358aa5d763423a280bd367a7b6af78294a9d9a8a7779889dc94794",
+    "reference/src/index.ts": "f452053fae32f26d651d0976858ae60957fce38f3a00b0abaf078bd22cee2ce3"
+   }
+  },
+  {
+   "id": "ecommerce-storefront-2",
+   "type": "ecommerce-storefront",
+   "family": 1,
+   "language": "typescript",
+   "title": "Storefront core: variants, cart upkeep, checkout checks and order status",
+   "entryPoints": [
+    "optionStates",
+    "mergeCarts",
+    "revalidateCart",
+    "validateAddress",
+    "checkCard",
+    "allocateDiscount",
+    "applyOrderEvent"
+   ],
+   "files": {
+    "brief.md": "1dfa46b3977e6f6e45c0c774df0af8859a30047e9629a149cd459402cf62bded",
+    "hidden/brief.test.ts": "58362db546bdfd776fc31524c19e6a536f18505898445b53ed924f92ad046fe0",
+    "meta.json": "443dc91b9f36ce0e1b635d87f7776d3b09332c540c041a19f4c41e9d5b21c1f7",
+    "prompt.txt": "3a107cb623da8f3639dfbe7020490183615a7989faacc04304242f2a7283ee76",
+    "reference/src/index.ts": "8628226fea2f686eae0e022b90f006d17e22cd431964257cb60d956d41fa2225"
+   }
+  },
+  {
+   "id": "embedding-ingestion-pipeline-1",
+   "type": "embedding-ingestion-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Document embedding pipeline: core logic",
+   "entryPoints": [
+    "normalizeText",
+    "chunkText",
+    "buildRecords",
+    "planSync",
+    "batchTexts",
+    "normalizeVector",
+    "retryDelay"
+   ],
+   "files": {
+    "brief.md": "10a8bc87ceae362847c2634dc8cb3ac24acd04fe9fcdd16e9bb4915df26c7625",
+    "hidden/brief.test.ts": "e3b4841103fd1ccd4aa444aaf8b9d1625a16ec6b8a3be5fb4e82a91dd8fe09ee",
+    "meta.json": "e2717061de2fd2a7eceba9aa8e1245a495188ecc08c1259119c7b6958856233b",
+    "prompt.txt": "24209d331f3a4140af4cd04f038cc13680a2f7c358d0d3ff6cdb120719e3dca8",
+    "reference/src/index.ts": "e457d2122bd06b17799addb35ad6842c29ef282b34618ee0ada4d0bbd921c93d"
+   }
+  },
+  {
+   "id": "embedding-ingestion-pipeline-2",
+   "type": "embedding-ingestion-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Incremental indexing core for a document embedding pipeline",
+   "entryPoints": [
+    "planSync",
+    "dedupeTexts",
+    "expandVectors",
+    "packBatches",
+    "retryDelay",
+    "prepareVector",
+    "flattenMetadata"
+   ],
+   "files": {
+    "brief.md": "ecd903ed1e75e2ca1a4be4a7ba3a2edc6c0d81be1df2d0a0bd9b2222224151b1",
+    "hidden/brief.test.ts": "ea3974f3274de150d54fd119940fcd8c46815bef438e9a6dc4c84d1b0d15f501",
+    "meta.json": "ed4c4290c34d2513cd61ba4a7ea28ff6acc8571904396c40da67e13e70521605",
+    "prompt.txt": "52a36bc942ddd0d94cd459f7c1570949085f460f14294a3f2f8304330e82f00c",
+    "reference/src/index.ts": "7655b0b458d90daef9c3271954e427f292cf0362da5a5c078cc5a1145ab14feb"
+   }
+  },
+  {
+   "id": "env-secrets-cli-1",
+   "type": "env-secrets-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for an environment secrets manager CLI",
+   "entryPoints": [
+    "parseDotenv",
+    "formatDotenv",
+    "encryptSecret",
+    "decryptSecret",
+    "resolveStage",
+    "interpolate",
+    "parseArgs",
+    "buildEnv",
+    "formatList"
+   ],
+   "files": {
+    "brief.md": "3f76e450da437d7c52cbe2f968a0871acc52c56033e70febcfc152ef0f8baf97",
+    "hidden/brief.test.ts": "5eff7d49ed7ac963d8dbdf126568c0a31ed7619c1f4cb313a2a2de6b301b4f75",
+    "meta.json": "b72cebe638d23d179e26d9467a0be832b7a495c362aefa44bd00e8e91a45ae8d",
+    "prompt.txt": "4c69ba907c1bb42dd2d797f947e27bead9c0aa51ae5f72d2bd1e37b9273dbc57",
+    "reference/src/index.ts": "261ac3288b7f27b99d4479352af7f334a17ba3b359271906f21b61a62deaac8f"
+   }
+  },
+  {
+   "id": "env-secrets-cli-2",
+   "type": "env-secrets-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a per-stage environment secrets CLI",
+   "entryPoints": [
+    "resolveStage",
+    "buildChildEnv",
+    "expandArgs",
+    "redactOutput",
+    "replayHistory",
+    "planRollback"
+   ],
+   "files": {
+    "brief.md": "f6220a419a6ed5e1e89f8868aaf1c162edd01694db5f59ee896036a408371241",
+    "hidden/brief.test.ts": "afd905b883702be9d20b7bfd98b4e2bf54559fba3111dcc5e1d2744c9c9d03db",
+    "meta.json": "3a8e792472efa8c8c0ad854b699f50937e02c3c44fe51915a873fc8f8cef6452",
+    "prompt.txt": "17dd5754f32507bf32d11f262f4d680d2e0165c3b5c1fd85dcd8502a07880358",
+    "reference/src/index.ts": "99f33f16d5b10fa77831e30c0bd607e5b48b0ad45b312f78623adeec74f1917e"
+   }
+  },
+  {
+   "id": "expense-chat-bot-1",
+   "type": "expense-chat-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for an expense tracking chat bot",
+   "entryPoints": [
+    "parseAmount",
+    "categorize",
+    "parseMessage",
+    "periodRange",
+    "summarize",
+    "formatReport",
+    "undoLast"
+   ],
+   "files": {
+    "brief.md": "0f7cde66ddafb801d711c7dbfa7ec2b383eeda59b3192fef131699e1c86be5fd",
+    "hidden/brief.test.ts": "fb90ef21785ab88b70ddd548e6c30e11973f45fd2bb5dd2fdac78039c4bf7f61",
+    "meta.json": "ed0aade109e06e624963afd4fd0551584450f9cd2d57cd00fab1bc4b578bb1fd",
+    "prompt.txt": "592cef3d24ac87582342797ac5eb569a87d045af8b6c8ae45ebb0298916e2051",
+    "reference/src/index.ts": "68616d832ceeb29ba16cf1cb755acb435621d2caea42195ca8a568dbf729d791"
+   }
+  },
+  {
+   "id": "expense-chat-bot-2",
+   "type": "expense-chat-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Expense chat bot core: dates, corrections, splits, budgets, recurrences, duplicates, export",
+   "entryPoints": [
+    "resolveDate",
+    "applyCommands",
+    "splitAmount",
+    "budgetStatus",
+    "expandRecurring",
+    "findDuplicates",
+    "toCsv"
+   ],
+   "files": {
+    "brief.md": "1cc39bbaeb6a1acd83ec7be376bde871d73c5886a9e31418bd9bf315a062593a",
+    "hidden/brief.test.ts": "126f77ae0dbfb44d159675d713f2f70b8d169a9445d1dc444fc33dbda635844c",
+    "meta.json": "50781b7495348bcb3b5bc69a60cbba52c2521375339ce4d12c73fb8d9ac9faea",
+    "prompt.txt": "40955328601f8934cc3004dc3f58bbec659efcaabc48a215d971e9368add1304",
+    "reference/src/index.ts": "cdeb35f1cdcf4240c098f92832eed287bc54602e193056b44c5b29797096a833"
+   }
+  },
+  {
+   "id": "feature-flag-sdk-1",
+   "type": "feature-flag-sdk",
+   "family": 5,
+   "language": "typescript",
+   "title": "Feature flag SDK: the evaluation core",
+   "entryPoints": [
+    "bucketOf",
+    "matchesCondition",
+    "pickVariation",
+    "evaluateFlag",
+    "cacheStatus",
+    "applyUpdates"
+   ],
+   "files": {
+    "brief.md": "56a97293b5db867096c51a65a5b40988e4e99ac0bcd53a2268963b9796a8bdc0",
+    "hidden/brief.test.ts": "d5245080da0ff03b577c19c0e692b03bfa62a1cd0138fb03c27410e3b7390b62",
+    "meta.json": "540eef6a94cff390695f1dd65008f35ceb8672305d7224fd89ac4c446faabb60",
+    "prompt.txt": "df20724e757bdff38f18d8280c80cb7557f9bb0b41739bf8ad91a9a76ad380d8",
+    "reference/src/index.ts": "2b1eceb189da448ff92380cbebeb5121edcf1d7024236c180ab2c266e4dd3ff4"
+   }
+  },
+  {
+   "id": "feature-flag-sdk-2",
+   "type": "feature-flag-sdk",
+   "family": 5,
+   "language": "typescript",
+   "title": "Feature flag SDK core: updates, caching, polling and reporting",
+   "entryPoints": [
+    "applyUpdates",
+    "diffFlags",
+    "readFlag",
+    "contextKey",
+    "loadCache",
+    "nextPollDelay",
+    "summarizeExposures"
+   ],
+   "files": {
+    "brief.md": "3f7e6941b54a32827c9d322d0e9ab5fc8e545b931ec71d6851c8510009183cf5",
+    "hidden/brief.test.ts": "f6863870b6a81646bbc533d9a41b876ad729645322779cf039ddbd8d06b1b9a1",
+    "meta.json": "5c1ededa018f7285f21fb3d50c7ad7416e9e01689a24f68b0cfdc534385be7e6",
+    "prompt.txt": "27ea999058218f8474d67c86a31c543e8ed5ca3f333100d0feb1aa66c071e1ad",
+    "reference/src/index.ts": "13a140cb85b3b15c8063632b2d8b501ada7515dad78ec1497ee1672a5f635807"
+   }
+  },
+  {
+   "id": "file-upload-service-1",
+   "type": "file-upload-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for a file upload and media service",
+   "entryPoints": [
+    "planChunks",
+    "parseContentRange",
+    "addRange",
+    "detectFileType",
+    "sanitizeFilename",
+    "fitThumbnail",
+    "createSignedLink",
+    "verifySignedLink"
+   ],
+   "files": {
+    "brief.md": "bccae0f175e7334e3db4f902efcff5df405199ad0dc8fdbb57406830dce79bdf",
+    "hidden/brief.test.ts": "b5424a1ceb29c3fa316b282ccfedd63f01a4cb9aa45b18e2b7f4b0a8b934ddf3",
+    "meta.json": "fc92de4aaae7e40ffff96708c2bcd6f3566e302133bd663e85ad034b6b409f2d",
+    "prompt.txt": "c6011b808a130ec1df00c30805b4b468cd62f828a3ffee3d1c550036003a81f2",
+    "reference/src/index.ts": "2c29005ca3c1043e742c316452bff8a4a49f0ba3ccad84066413667937b5448d"
+   }
+  },
+  {
+   "id": "file-upload-service-2",
+   "type": "file-upload-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "File service core: naming, type detection, download headers and thumbnail planning",
+   "entryPoints": [
+    "sanitizeFilename",
+    "dedupeFilename",
+    "detectType",
+    "parseRange",
+    "contentDisposition",
+    "planThumbnail"
+   ],
+   "files": {
+    "brief.md": "6daa2cfbc18cfc3a64003def27432c4b93df7df79ed4228c6c28b4d98b7818af",
+    "hidden/brief.test.ts": "874e094dc5b368e00bc76e0275e3efee4dbb276e95d007d3b4d917b054bf24d0",
+    "meta.json": "ba3532380af42ca0cd57943bdbd44bf8ca84ff1ad8bcd38b6fe3bb39495d0c74",
+    "prompt.txt": "7337def1cd9beb4acb9d29081986b4d6fb99c3a04392a1a9ee84f8b4f3662cb2",
+    "reference/src/index.ts": "87eed1c2798c92797d997fa1b7cb77ab469dd4f0972bc5fedd5621ac388945b7"
+   }
+  },
+  {
+   "id": "firmware-updater-1",
+   "type": "firmware-updater",
+   "family": 9,
+   "language": "typescript",
+   "title": "Firmware update tool: core logic",
+   "entryPoints": [
+    "crc32",
+    "splitImage",
+    "compareVersions",
+    "checkEligibility",
+    "chunksToSend",
+    "retryDelay",
+    "createTransfer",
+    "transferStep"
+   ],
+   "files": {
+    "brief.md": "18e6551379cb8ea89985e607824d46394621aa4ceebedf8063281f449acecd79",
+    "hidden/brief.test.ts": "d738ee1e5b4281f59213c8d18648cb91a689bd9f9c3d5a9c28eb7e1cfb1f4a6e",
+    "meta.json": "9cfc4647f9e3feb4367c3312bbdd34a7b2a1ad0f3bf4c46abf5d060913be4537",
+    "prompt.txt": "8deb63e0040eb990d8792cd5c13d4b139304f0c359a40fe649102590cd20f342",
+    "reference/src/index.ts": "68610e2f601ac154b4a338a2b4f98e52dec1d0287c2f9867626633f8a807ee12"
+   }
+  },
+  {
+   "id": "firmware-updater-2",
+   "type": "firmware-updater",
+   "family": 9,
+   "language": "typescript",
+   "title": "Firmware update core: image headers, upgrade paths, flash plans, boot slots and resume",
+   "entryPoints": [
+    "parseImageHeader",
+    "planUpgradePath",
+    "planFlashWrites",
+    "chooseBootSlot",
+    "resumeRequests",
+    "checkEligibility"
+   ],
+   "files": {
+    "brief.md": "13a85720a25828d474432abd5a9c6e818f99d8bb860c29540f23938b368f62d7",
+    "hidden/brief.test.ts": "89b34af35560bef1170e31539e753f754da9bdcf026c5360a8da231d021636f1",
+    "meta.json": "587674c4e3f5aad87c58b5d0ca097c2f3dd982304290875ba3e70cdf33d0c16a",
+    "prompt.txt": "b915c693de0717acf4c511f5074d8f080e4be6a889b1adb47be0cdec4ef3aec0",
+    "reference/src/index.ts": "8be54d4ae705a29fcf8f814fc149ebe9a35bffeea22cb0d069e0f908ea9e010b"
+   }
+  },
+  {
+   "id": "focus-site-blocker-1",
+   "type": "focus-site-blocker",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a focus and time-limit browser extension",
+   "entryPoints": [
+    "parseSite",
+    "matchSite",
+    "isScheduleActive",
+    "buildSessions",
+    "dailyTotals",
+    "checkAccess",
+    "topSites"
+   ],
+   "files": {
+    "brief.md": "81dd40a89fe71c186f10fff18d2ab04330cc82c0bf78ee1045fa90c866624b55",
+    "hidden/brief.test.ts": "94d1f17177d018b537574f8a4844216a9616c1575511a222dfc258a16f64ec79",
+    "meta.json": "6dae9a41a3141e8dca5429c18ea8a9d2efe90c4da084e687a41014a5bebd9b5d",
+    "prompt.txt": "348b7e84cef2dd9c795edaa20be8c417ff218ed8d5555a4634cd1fb53a5fa767",
+    "reference/src/index.ts": "1ac2ff023d76a4cfc86e981564981b20bcd429b970b739bed06a0c78c3dbe5ca"
+   }
+  },
+  {
+   "id": "focus-site-blocker-2",
+   "type": "focus-site-blocker",
+   "family": 6,
+   "language": "typescript",
+   "title": "Focus extension core: sessions, reports, breaks, snoozes and strict mode",
+   "entryPoints": [
+    "buildSessions",
+    "dailyTotals",
+    "parseBlockList",
+    "focusPhase",
+    "requestSnooze",
+    "findWeakenings",
+    "formatBadge"
+   ],
+   "files": {
+    "brief.md": "8f5cc91965c205834a70db497faa11309eedb93ef2501854000f1ea10477d7b5",
+    "hidden/brief.test.ts": "33be2fdcf05ea3d6000153c345cc18fc983db235f5ace8f930110c9bca23bebe",
+    "meta.json": "781bd3644a3f006265ee37e8af0408b3f396626021608ab6a54297818819f2fb",
+    "prompt.txt": "2f382812d3f783b811fbe7300fa0f8e84fe7163c64d2311b0f12d4723e154a77",
+    "reference/src/index.ts": "b04b60089555c511c075c53a2120666bff107a9d1491502e3295c1b19066a65c"
+   }
+  },
+  {
+   "id": "git-release-cli-1",
+   "type": "git-release-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a release and changelog CLI",
+   "entryPoints": [
+    "parseCommit",
+    "findLatestTag",
+    "determineBump",
+    "bumpVersion",
+    "renderRelease",
+    "updateChangelog",
+    "parseArgs"
+   ],
+   "files": {
+    "brief.md": "79c6f52fb66232647b006a56845c6f52a9525e446aa4554f9978e4a1d7bbc403",
+    "hidden/brief.test.ts": "746b3b9a1ce74edcc3348437d628fa510002ac3d3c7c50fc68fe47edea3fecfa",
+    "meta.json": "285beeed3a00448c1ec4a01f14afbd549f5d0679d16a0cff900502ef21af405f",
+    "prompt.txt": "5a7e430432e011a9ab1b48c327fe204aa9e76b68b756a31b44426c8a59f93064",
+    "reference/src/index.ts": "1fa9e098d7d5ad6573c8fbd99222a5babcc37a76703974ffd5c14fcedf51fd92"
+   }
+  },
+  {
+   "id": "git-release-cli-2",
+   "type": "git-release-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Release CLI core: log parsing, reverts, versions, changelog and manifest updates",
+   "entryPoints": [
+    "parseLog",
+    "cancelReverts",
+    "latestRelease",
+    "nextVersion",
+    "insertRelease",
+    "setManifestVersion"
+   ],
+   "files": {
+    "brief.md": "55611040c7f75d57dcd7415c0a3c68b706bc12f5772dc4f37f83e61af1d88cc6",
+    "hidden/brief.test.ts": "ba62c8b23612adc266e9b18a3b821826a631d282c2a6e79a7dd063f274465d1e",
+    "meta.json": "0a2a684b67980a98bdc2df9991ae7e079d7a850d108cefe5adaa2523355bfd56",
+    "prompt.txt": "adb3b04f3b69277aee91ae189b1e5ad6e75c900932610174cacbf64cda5a77ba",
+    "reference/src/index.ts": "2166e2ddb80c8ee36f00df2dfba43bd0513bb7cf790e3629fa3c615d6006c537"
+   }
+  },
+  {
+   "id": "graphql-gateway-1",
+   "type": "graphql-gateway",
+   "family": 2,
+   "language": "typescript",
+   "title": "The core logic of a GraphQL gateway",
+   "entryPoints": [
+    "composeSchema",
+    "planQuery",
+    "planBatches",
+    "distributeResults",
+    "cacheKey",
+    "cachePolicy",
+    "createCache",
+    "stitch"
+   ],
+   "files": {
+    "brief.md": "d87c51bbc71091d58477a98763c135c2f9d0bac1ec439e1f38b4c640656fe540",
+    "hidden/brief.test.ts": "2c58cad7397513de2a43c0ef41e1cb5f3742df1e56db7fbb0abf4eae84b4f00c",
+    "meta.json": "84ed93707e6ee3008bd826e0c7d45a19d6bff96c97470dc6ba4f977c241a4c3a",
+    "prompt.txt": "a797a0d7016cb445a3cb1eb75a451fcbe37ead2a671948ee2e7d6409a6955184",
+    "reference/src/index.ts": "0af98c3f5b6b7eae2d301790f08831db3e3795356fb46de560e40f22739adf3a"
+   }
+  },
+  {
+   "id": "graphql-gateway-2",
+   "type": "graphql-gateway",
+   "family": 2,
+   "language": "typescript",
+   "title": "GraphQL gateway core: cache keys, cache policy, limits, and result assembly",
+   "entryPoints": [
+    "cacheKey",
+    "cachePolicy",
+    "checkLimits",
+    "mergeEntities",
+    "remapErrors",
+    "completeResult"
+   ],
+   "files": {
+    "brief.md": "d50d9ca495ebb9047e7139ffdf306901659f56088ade4a914dc3f5a328ae4fd2",
+    "hidden/brief.test.ts": "0265867147f5c42f216e7c3d2d0c1c569b9dc406e941b559247873ff925aa4c7",
+    "meta.json": "d1778f3df04a01616811a029343189a318562b99bd0e4be94851468dda2c0308",
+    "prompt.txt": "df91c80f49cabcae934f3ebc3378c5ec0960c805b861ad9e638b5c72c932f392",
+    "reference/src/index.ts": "293fba3140909b951db1f8cf1754b65db061de620ce3022fff9c741818e873b9"
+   }
+  },
+  {
+   "id": "home-automation-hub-1",
+   "type": "home-automation-hub",
+   "family": 9,
+   "language": "typescript",
+   "title": "Home automation controller: core rules and scheduling logic",
+   "entryPoints": [
+    "applyUpdate",
+    "evaluateCondition",
+    "matchesTrigger",
+    "nextRunTime",
+    "validateCommand",
+    "resolveCommands",
+    "runRules"
+   ],
+   "files": {
+    "brief.md": "669de0ffbbe99ad98b7738651711289856a811bb1a7828fd6b1a6bbfb0320d3e",
+    "hidden/brief.test.ts": "21c786068655bb3d9d5e9f888dc1615013f921fc8540a7ef720450bf7275e7f2",
+    "meta.json": "b3bb4c29169b0b7abe020ea44f340b154609b6097f784ac76e8e49555e6c53d4",
+    "prompt.txt": "5dc0b98eef068197bff764b49f0a59903e92814aec802923202f2d4a49c87d3b",
+    "reference/src/index.ts": "1543dbff549d869a4dfef22bb6cd2f7ecbee42411b98e1661ee6b66e7a5b1856"
+   }
+  },
+  {
+   "id": "home-automation-hub-2",
+   "type": "home-automation-hub",
+   "family": 9,
+   "language": "typescript",
+   "title": "Home automation controller: signal and command logic",
+   "entryPoints": [
+    "topicMatches",
+    "debounce",
+    "hysteresis",
+    "arbitrate",
+    "rampSteps",
+    "energyUsage"
+   ],
+   "files": {
+    "brief.md": "27a066ee7e7938c7139442ab3e3dc6c30c6e827a362d612bddbeb51b06059533",
+    "hidden/brief.test.ts": "4029f495d433e4a32942d4b2f49a82c3fa99055b9dd9aefcc717ffd7454619e0",
+    "meta.json": "bac56f6226f24c50297690c526aaaf207a9b0625d0530ad9333e98787fbac491",
+    "prompt.txt": "6b617289dc7cc080f0494bd361c3302ce98e7dfe00856176181e3995dc675b7a",
+    "reference/src/index.ts": "1421de9b79707dd13c09a0e72b5b0e104f1c59f9e8c33dac621903e3acd846c1"
+   }
+  },
+  {
+   "id": "image-optimizer-cli-1",
+   "type": "image-optimizer-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a batch image optimization CLI",
+   "entryPoints": [
+    "parseArgs",
+    "resolveConfig",
+    "computeResize",
+    "filterFiles",
+    "planOutputs",
+    "formatBytes",
+    "summarize"
+   ],
+   "files": {
+    "brief.md": "75adfaa5bb9abc1e176a20987374ffff69b18af357ef5746af3f120027f3ea46",
+    "hidden/brief.test.ts": "dceaa4cf6bc172130b07acae0b581ffb28f7bb902bcfa6f35eb2a104b0c500a8",
+    "meta.json": "f91c019ad1952ddaa47a986344ab017fc27c3f89a612742798787655beae33ec",
+    "prompt.txt": "68368ff172ff4b1bb71974bd1211947f3c6c2f36aaac1fb71bee1ce04f5fe580",
+    "reference/src/index.ts": "937d3d82ddb725988be37ee80d0eb76c820902943cb70dd3a700ca5eb37706be"
+   }
+  },
+  {
+   "id": "image-optimizer-cli-2",
+   "type": "image-optimizer-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a batch image optimization CLI",
+   "entryPoints": [
+    "sniffImage",
+    "selectFiles",
+    "planVariants",
+    "findQuality",
+    "planIncremental",
+    "scheduleBatch"
+   ],
+   "files": {
+    "brief.md": "e5f77fb496163bf8cabeae8a977167df9bc15f786499869e229d9a620c809c3a",
+    "hidden/brief.test.ts": "837f68fe0ea9905af390a847370fafc66a1a46edac2fcfce26d80a0490fd22f8",
+    "meta.json": "9367cf7efcc818e784982c562c3967be4f0b90f9668024f4661511f94bb7fec7",
+    "prompt.txt": "37360d1e1bbfeb143e4ffda0d32d7043d483a35475bd811cd846c2070dce12ae",
+    "reference/src/index.ts": "c2628a6401e2994f360117b69ee950e8740b340ae2667e624a15e36fad6d71e2"
+   }
+  },
+  {
+   "id": "infra-monitoring-agent-1",
+   "type": "infra-monitoring-agent",
+   "family": 10,
+   "language": "go",
+   "title": "Core logic for an infrastructure monitoring agent",
+   "entryPoints": [
+    "CPUUsage",
+    "CounterRate",
+    "ParseMemInfo",
+    "FilterNames",
+    "FormatMetric",
+    "EvaluateAlert",
+    "Backoff"
+   ],
+   "files": {
+    "brief.md": "2ab1259f78d2f22ea21092657e24dd8d357ada92cf4d16c5ffb5f52023644ee4",
+    "hidden/hidden_test.go": "523311d3000faf649c4bc378b5c690ce613b585d647a08051cbb85f585bc5c41",
+    "meta.json": "8f80da4f59708c4edecd85b86ecc67a870341a50d603db44619d4a6e30175921",
+    "prompt.txt": "d6d562831ebe0ebe55402489ab9d0d1d7a339373a944e9c5d91fd2375e5e2f0a",
+    "reference/core/core.go": "449953e9074ed66eaff5637fc5f495bb7b3743450fb6970d29af87389ec31f15",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "infra-monitoring-agent-2",
+   "type": "infra-monitoring-agent",
+   "family": 10,
+   "language": "go",
+   "title": "Monitoring agent: metric shipping and alerting core",
+   "entryPoints": [
+    "SanitizeName",
+    "FormatSample",
+    "Allowed",
+    "Batch",
+    "Enqueue",
+    "RetryDelay",
+    "EvaluateAlert"
+   ],
+   "files": {
+    "brief.md": "200cf1941abc4bbfffccfc698f790c52c66855d42077dc52d7eb3bf82a05a0bc",
+    "hidden/hidden_test.go": "480c7a857ebf39f425ab547545a86bd38279b714019a1c8485188ab4623c31b0",
+    "meta.json": "82fe1be7f5f1ad98f1ffb360e21132224861f370af59b8c16b1da183b74b850b",
+    "prompt.txt": "802e2012cc8d4be94a1f0c29ef35705c6fb3a901164b04b6caf7130be6fa6ed3",
+    "reference/core/core.go": "6e7930e22729210c431c7810435949a729bc388b8a63dee8d7871025e6a00436",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "inventory-order-backend-1",
+   "type": "inventory-order-backend",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for an order and inventory backend",
+   "entryPoints": [
+    "reserveStock",
+    "settleReservation",
+    "transitionOrder",
+    "calculateOrderTotal",
+    "allocateShipment",
+    "reorderSuggestions",
+    "expireReservations"
+   ],
+   "files": {
+    "brief.md": "ec6358119e1b4fb3215981fd1ae46707fef1195b5433f8ebd79d67c75e11e6cb",
+    "hidden/brief.test.ts": "bf1cf439c0fb33cd402066762856f5e6cef23348bf2061d815307dc6acade4d1",
+    "meta.json": "ebc832413d35a73143d59abe6d71b811cbe2696559099c653f1cd362b895c90f",
+    "prompt.txt": "99a63477d1b2ac7e8620e03f9374cf9de000bb5e3370c4624ec2806460e4905b",
+    "reference/src/index.ts": "d7b95eb78db7baff278245579e78d18718766e9fda2f36c10b92b772e8eac88f"
+   }
+  },
+  {
+   "id": "inventory-order-backend-2",
+   "type": "inventory-order-backend",
+   "family": 2,
+   "language": "typescript",
+   "title": "Warehouse operations core: lot picking, holds, backorders, reordering and stock counts",
+   "entryPoints": [
+    "pickLots",
+    "releaseExpired",
+    "fillBackorders",
+    "orderStatus",
+    "reorderPlan",
+    "reconcileCount"
+   ],
+   "files": {
+    "brief.md": "5bb4de9aa4cecb8b6bfae8f5e41e9efe92bd4b647e82e3e75c18d91d9634c43d",
+    "hidden/brief.test.ts": "40f15af8e59f0449cc3df451b13472b9535f1628e23da3656fc31b0910c2f08c",
+    "meta.json": "ba113df49bbb55f0a45884e56a971e3e599fa7e954725df5ee8559a79fe5f23f",
+    "prompt.txt": "065ae68db1bc3ad440cc86cd205c3c609e824beba538c557b1dad1be04a1e8a9",
+    "reference/src/index.ts": "9a78466efe4c8797e5aa91934547f2fd1f65c1385c1c0b56a28e7e5972f12ab2"
+   }
+  },
+  {
+   "id": "issue-tracker-sync-1",
+   "type": "issue-tracker-sync",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for mirroring issues and comments between two trackers",
+   "entryPoints": [
+    "mapStatus",
+    "mapLabels",
+    "translateMentions",
+    "formatMirroredBody",
+    "parseMirrorMarker",
+    "planCommentSync",
+    "mergeIssue"
+   ],
+   "files": {
+    "brief.md": "412aa2fe78006b684842dd08dfc8594b4e1f049f1e67c55ec6b38d5d2e261048",
+    "hidden/brief.test.ts": "205b72e0cd9ca1cfff28055041ed62ee762d9a1aa99d97fb6bedc9b32d898675",
+    "meta.json": "2703c628f8683990074ded99732d1b42a48c0889a58e21d7e3e09623f91995a9",
+    "prompt.txt": "9e4270cc8782c3d338e2b5bd7077679a2cb986276ca14c61f679e6867420a7ff",
+    "reference/src/index.ts": "5d8ef5c1f91fd39002eb27a1ac9b9637d5f60ac8461f84a7580dfcb3c79d4ab1"
+   }
+  },
+  {
+   "id": "issue-tracker-sync-2",
+   "type": "issue-tracker-sync",
+   "family": 7,
+   "language": "typescript",
+   "title": "Issue tracker sync: the plumbing around mirroring",
+   "entryPoints": [
+    "readStamp",
+    "stampComment",
+    "rewriteReferences",
+    "orderByParent",
+    "retryDelayMs",
+    "coalesceEvents",
+    "advanceCursor"
+   ],
+   "files": {
+    "brief.md": "cf2386a5711ace8334b3d2e006036aab2f37cca755b0bec35b26759e35cef5a7",
+    "hidden/brief.test.ts": "23ac081216894a379f1de639451ddeab3ba2b3399a3048860aa509172cc7e4c6",
+    "meta.json": "8f9f1af3b178126aed9b1924c62e5dc7b172a8e4cb8a5c46184188f85b2a8555",
+    "prompt.txt": "fcd5cb23f90823a593dbce8a60f1f0404e57b92a0275da20cec39f7805e9692c",
+    "reference/src/index.ts": "264e117a2e022ff51c53c11496709b074699902d2dbbb6ed2b04d5f502083efe"
+   }
+  },
+  {
+   "id": "job-queue-service-1",
+   "type": "job-queue-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for a background job queue",
+   "entryPoints": [
+    "backoffDelay",
+    "createJob",
+    "selectJobs",
+    "failJob",
+    "recoverStalled",
+    "nextCronTime",
+    "summarizeJobs"
+   ],
+   "files": {
+    "brief.md": "6e080eebbd20ae6e1545a3dc8e46da5f6669e9d540d685f747981fe08de29e7a",
+    "hidden/brief.test.ts": "60e147ac635abd3d20185c512001fe7b53399cffab49fcc188f5229afedb2e6c",
+    "meta.json": "1ba0e6058df2d884a44ce45f8ea1a142b0a9021433b1d02b1796e082bd2527cc",
+    "prompt.txt": "01637fd4a0e702e6c95e3a291d338f06b13d5dc57ac7b0ba0663a89c546ba636",
+    "reference/src/index.ts": "ee3558512feb31806f4915a81fabb3f84a9b23bb0d7f3dd3940d8246483d960b"
+   }
+  },
+  {
+   "id": "job-queue-service-2",
+   "type": "job-queue-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Job queue core: schedules, recovery, uniqueness, dependencies and reporting",
+   "entryPoints": [
+    "parseCron",
+    "nextCronTime",
+    "dueRuns",
+    "recoverStalled",
+    "enqueueUnique",
+    "resolveDependencies",
+    "queueReport"
+   ],
+   "files": {
+    "brief.md": "13a90bd2c98f7457b23c40ab6a7da71fe36609d65e423c5d42e1829ac50f845e",
+    "hidden/brief.test.ts": "581960b5aebfbcfcab1809a5d2b044026f13e84247f1dc1dda5ed5fb3a069f78",
+    "meta.json": "13871fef72b98a57de76f2b6f433fd3508c879b8619db27f1687906226da4bb7",
+    "prompt.txt": "99031edf0e92bf7d9f1ca3ceea47b72e362b88da2d2d03ad7a336ec82e9731ab",
+    "reference/src/index.ts": "b49080cf08c9a412f2a8dc2614cd501523be434ebc8a14f464748020ce48f9b5"
+   }
+  },
+  {
+   "id": "kanban-board-1",
+   "type": "kanban-board",
+   "family": 1,
+   "language": "typescript",
+   "title": "Kanban board core logic",
+   "entryPoints": [
+    "sortColumn",
+    "positionForIndex",
+    "moveCard",
+    "dropIndex",
+    "applyEvents",
+    "filterCards",
+    "columnSummaries"
+   ],
+   "files": {
+    "brief.md": "71ad5402b61cd7c2416cf0367b1d2c76bb0dbf4dfab34113304c48aaa7314c4e",
+    "hidden/brief.test.ts": "4e0ebbe9358904da7b7f84dcb41cd4d9d758d666bbf04b0782b28e9d3137142c",
+    "meta.json": "661f927ff195b811944fb5748cf3dcd3d4c5bfe5f280238e79fca60bf210ec28",
+    "prompt.txt": "91474f21ec688c8a124ce6c1586d7c991a902e1f065da2f15c1cb6095e4df70d",
+    "reference/src/index.ts": "5690c93e18f8d2296cdaa64e92a637e3dfc4bd88a0248c406616d66bab145b48"
+   }
+  },
+  {
+   "id": "kanban-board-2",
+   "type": "kanban-board",
+   "family": 1,
+   "language": "typescript",
+   "title": "Kanban board core: quick add, drop targets, live sync and card timing",
+   "entryPoints": [
+    "parseQuickAdd",
+    "dropTarget",
+    "applyEvents",
+    "timeInColumns",
+    "dueStatus",
+    "groupActivity"
+   ],
+   "files": {
+    "brief.md": "a52e0c38d84539beba2015df5cbda87b4050ff0058fdd9be0be49be0b02a9c44",
+    "hidden/brief.test.ts": "0475a581c58f9c61e2fb4dc58eab3b562b4b0f00673c6bab944d2e984cdd1e17",
+    "meta.json": "672c63e9a8465cda224d159492689c4e6ff2c530ecb659f606f599953f794062",
+    "prompt.txt": "6355c07a17f09f1f61c56a6505cd72784d0fd8ecf9075d79d0ad3857d18383e9",
+    "reference/src/index.ts": "2310349126c82606bd39215236436fa2b13741a43e51a895eb9c2c1957b970f1"
+   }
+  },
+  {
+   "id": "kiosk-terminal-app-1",
+   "type": "kiosk-terminal-app",
+   "family": 9,
+   "language": "typescript",
+   "title": "Core logic for a self-service kiosk terminal",
+   "entryPoints": [
+    "formatMoney",
+    "computeTotals",
+    "renderReceipt",
+    "parseTrack2",
+    "stepSession",
+    "decodePrinterStatus"
+   ],
+   "files": {
+    "brief.md": "9d3f936c7846373b43c085e73d3e9f92b6fa03e35f670b0a9baa08956aa42620",
+    "hidden/brief.test.ts": "0cfbef74c2efc9586fac6bb3de8092d7c5949ddb81c8f90f595eab6cd04d71a4",
+    "meta.json": "ae4c50e8f961ee0756246025aabea29d5ca922ea8f8c9eb732768bc0da24202d",
+    "prompt.txt": "2254a6f16d0215b930c4536d715283185e6762406cbe3e539f3d7f068dc2b735",
+    "reference/src/index.ts": "fa75df05abebe4307456be9ad6ab4cde8dc47ed3891be11fe580ff4bb0860b83"
+   }
+  },
+  {
+   "id": "kiosk-terminal-app-2",
+   "type": "kiosk-terminal-app",
+   "family": 9,
+   "language": "typescript",
+   "title": "Kiosk terminal core: card reader, printer and session logic",
+   "entryPoints": [
+    "decodeFrames",
+    "parseTrack2",
+    "maskPan",
+    "isExpired",
+    "decodePrinterStatus",
+    "kioskMode",
+    "enterAmount",
+    "sessionState"
+   ],
+   "files": {
+    "brief.md": "28b8f0eca201d2238ca1819e18f8592ffc315c36820209d52de574705ca5607a",
+    "hidden/brief.test.ts": "3a16662a1d6944d31e82ecf09702e2065b33e5d4e39aa526bdfc82be52b95077",
+    "meta.json": "036287e19bab2dc1fc989974a0746c17c08f929c2010e78e561ac5bf05898e6f",
+    "prompt.txt": "d5a80a4389ecc525d4d9c8b99ab23b749dc4b06ca13fac21e5ea8470b5591628",
+    "reference/src/index.ts": "292c20c3eba89090a9f91de78b9034df40fe9a8336dfefc30131026dbe296375"
+   }
+  },
+  {
+   "id": "knowledge-qa-bot-1",
+   "type": "knowledge-qa-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for a team-chat knowledge base Q&A bot",
+   "entryPoints": [
+    "parseMessage",
+    "chunkDocument",
+    "searchChunks",
+    "buildPrompt",
+    "formatReply",
+    "checkRateLimit"
+   ],
+   "files": {
+    "brief.md": "1d36b6a3b17955dce874f7aafa44d20b7dbd82cea18b312838ee1446a1baa966",
+    "hidden/brief.test.ts": "182fd1537a6a4c527615737843858355429153320b88f14a7c77fda823f25296",
+    "meta.json": "fcfea9af9c74117d5e488d675e8ef7fe93778b82c867ea9a665ebff8ea6fc38a",
+    "prompt.txt": "87898129d8266741e1040afab0843c9be61b61325dc7319c619e20ea7472624f",
+    "reference/src/index.ts": "7c792d38a152bfd69c2c2e99112c9a9fbfa8f12f63fc3034c781724decea3d96"
+   }
+  },
+  {
+   "id": "knowledge-qa-bot-2",
+   "type": "knowledge-qa-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Knowledge base Q&A bot: chat-side core logic",
+   "entryPoints": [
+    "parseMessage",
+    "filterAccessible",
+    "checkRateLimit",
+    "selectHistory",
+    "cacheKey",
+    "findCached",
+    "splitReply",
+    "summarizeFeedback"
+   ],
+   "files": {
+    "brief.md": "4e215175477938bc344023640a8a0d44fc6943d56a57fe3976604604de4105f1",
+    "hidden/brief.test.ts": "70a64c00ccb4f35279ca4d7400bd618f43f2d2c896f41bcee17f200887e03d48",
+    "meta.json": "e035b49e3f6d208f25fa84ed6844e7e102b5ea96738d443f9cff1ba1fbc9f289",
+    "prompt.txt": "6f28de4f4551a455e718f83b49a090c0c7b2680fb3d7db0744f88b5e27f69b4c",
+    "reference/src/index.ts": "baac82bc0b2dd27ac10c59d2626e45bc1bf39a3073881491ec5d91a4e0f11915"
+   }
+  },
+  {
+   "id": "kubernetes-operator-1",
+   "type": "kubernetes-operator",
+   "family": 10,
+   "language": "go",
+   "title": "Core reconciliation logic for a Kubernetes operator",
+   "entryPoints": [
+    "SetCondition",
+    "MatchesSelector",
+    "AddFinalizer",
+    "RemoveFinalizer",
+    "NextStep",
+    "SetControllerOwner",
+    "PlanChildren",
+    "Backoff",
+    "Readiness"
+   ],
+   "files": {
+    "brief.md": "bb6aa2ea35c7000a6cd1b21020161e1d625947dc54bb3c080525905dab7e5afb",
+    "hidden/hidden_test.go": "acbcfa8bb46f53a96e15ac5eb5b15e744388421fd766edbfeed821117b27fab9",
+    "meta.json": "382fd8ce13ad2e5bf792c792a522eb1458005e991d8c38904c64bcc87a82164d",
+    "prompt.txt": "9d2a638160b9941a1c8087e5781f334758075d49e1f82c50d00d527f8f16812a",
+    "reference/core/core.go": "f8d61f137ab7e7bcd4a82aeaefc343e11143dc65d78fbd03ee2d606e01e9d8cf",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "kubernetes-operator-2",
+   "type": "kubernetes-operator",
+   "family": 10,
+   "language": "go",
+   "title": "Operator core: selectors, ownership, finalizers, rollouts, work queue, revision history",
+   "entryPoints": [
+    "Matches",
+    "ClaimChildren",
+    "Finalize",
+    "RolloutStep",
+    "NewQueue",
+    "Queue.Add",
+    "Queue.AddAfter",
+    "Queue.AddRateLimited",
+    "Queue.Forget",
+    "Queue.Failures",
+    "Queue.Get",
+    "Queue.Done",
+    "Queue.Len",
+    "PruneRevisions"
+   ],
+   "files": {
+    "brief.md": "698e20ea10c68ada55f80d5f1f058c8b5d5231c19f5360986405d40b3f2d9c59",
+    "hidden/hidden_test.go": "66cb6f488312c5b8bc4a93b7ebbff09500ef79092d3e305680a88e14dafa7184",
+    "meta.json": "66c1959c4d03014bd31b361b754370648bf931db9f79ca902e6b2dfa588ddef6",
+    "prompt.txt": "7a43be24b9105ab248b2fc4280fb00189cf6b449cd620907b705586b7bc8a4e2",
+    "reference/core/core.go": "60f96ad8cb07909951919dd05445bcb66fc0c1ffd04643d53b56c0cc29b95d6b",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "kv-storage-engine-1",
+   "type": "kv-storage-engine",
+   "family": 10,
+   "language": "rust",
+   "title": "Core logic of an embedded key-value store: log, memtable, reads, compaction, index",
+   "entryPoints": [
+    "encode_record",
+    "replay",
+    "build_memtable",
+    "get",
+    "scan",
+    "compact",
+    "build_index",
+    "index_range",
+    "pick_compaction"
+   ],
+   "files": {
+    "brief.md": "c056dc660776d2a86ffef35b23630d286375b06fedb66848e57fdec8f0c90437",
+    "hidden/hidden.rs": "47dd64599286c2ffab099581d2be1875cfe7f3b89f5164c4190eb3b98e31607e",
+    "meta.json": "676756a5dc6b43628a0ce7cd29eb978b3ef522504acd054bfbcb4a59dbbdb110",
+    "prompt.txt": "601685d5bf5683c855366fa9a6bb56ea1d47ab8b4777a04d4e4df509e4de7adb",
+    "reference/Cargo.toml": "989b3906fc486753a1603cc3f2d9df4cda86675536ea26062796272fd5a7475b",
+    "reference/src/lib.rs": "4d4178b8d72bdb0648407701a4f75e970ac21dc7670a1a6015442d981de22cf0"
+   }
+  },
+  {
+   "id": "kv-storage-engine-2",
+   "type": "kv-storage-engine",
+   "family": 10,
+   "language": "rust",
+   "title": "Storage engine internals: blocks, filters, versions, manifest and compaction",
+   "entryPoints": [
+    "encode_block",
+    "decode_block",
+    "build_filter",
+    "may_contain",
+    "gc_versions",
+    "replay_manifest",
+    "files_for_key",
+    "pick_tiered"
+   ],
+   "files": {
+    "brief.md": "0a93826c0b3d2bed111ea77f9c1c006350b4352b094db506a1409a2ada5f3faf",
+    "hidden/hidden.rs": "728c525cd482a8054b9774302850ff308accf40aab47c5c35c57b690972f07c4",
+    "meta.json": "f11bd2e2d84bcbe5ada5797b01d6e1d496190e32c3ac65659cfcd34919f47faa",
+    "prompt.txt": "7006cc655a3931e5e42499170db1335415c6deb0823dbe07018ca0c00426c71f",
+    "reference/Cargo.toml": "989b3906fc486753a1603cc3f2d9df4cda86675536ea26062796272fd5a7475b",
+    "reference/src/lib.rs": "64a9f5d0c462314944028ac828211e8d6c431b348d02557b7451e26345d73211"
+   }
+  },
+  {
+   "id": "led-light-controller-1",
+   "type": "led-light-controller",
+   "family": 9,
+   "language": "typescript",
+   "title": "LED controller core: commands, patterns and power limiting",
+   "entryPoints": [
+    "feedSerial",
+    "parseCommand",
+    "applyCommand",
+    "hsvToRgb",
+    "renderFrame",
+    "limitPower"
+   ],
+   "files": {
+    "brief.md": "c99429cda73c505a2c93a2d92d4889d78afef97822b49bf3a4a233a290c5c414",
+    "hidden/brief.test.ts": "d8b9f0d4eb81ac001ce30db1e2113448c33b654733674a97080b66e9317cac92",
+    "meta.json": "04f6293125330bbbf8e6aee3dfe9d9f08d831007faa7b97323e2a424e7733b0d",
+    "prompt.txt": "63567d9fa29476a760dfdf945853f1be9cb71b4652afe65deaf25d894315764d",
+    "reference/src/index.ts": "86b452a45d1a55c30acc2d2057057140479551fa2bf6d0f6680a8f445cbf9d44"
+   }
+  },
+  {
+   "id": "led-light-controller-2",
+   "type": "led-light-controller",
+   "family": 9,
+   "language": "typescript",
+   "title": "LED light controller: link, timing, input, power and settings core",
+   "entryPoints": [
+    "extractFrames",
+    "advanceTimer",
+    "debounce",
+    "limitPower",
+    "fadeColor",
+    "encodeSettings",
+    "decodeSettings"
+   ],
+   "files": {
+    "brief.md": "37ef6ff31fe92aac751aa8202f6dc2b8162c0aac7aa980db605cc1622fee55d7",
+    "hidden/brief.test.ts": "077b96f93ac855dc47e9cce999eaaa90522ab362d64fd7fdd85727855a86f7b9",
+    "meta.json": "2a0a147f138209df6817b637ea1b7048101f2387b56a795c020e6cd790e1175e",
+    "prompt.txt": "1a2fca607584d43195bf691b9ff0051d15056b8f583f45e39326485bea32fa02",
+    "reference/src/index.ts": "7a1e75f7198cdc727c20cf30a462449f8a5fc1d55ce758557dd00eda94e6db74"
+   }
+  },
+  {
+   "id": "link-checker-cli-1",
+   "type": "link-checker-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a Markdown documentation broken link checker",
+   "entryPoints": [
+    "extractLinks",
+    "collectAnchors",
+    "resolveLink",
+    "matchesIgnore",
+    "findBrokenLinks",
+    "judgeResponse",
+    "formatReport"
+   ],
+   "files": {
+    "brief.md": "9a5cc4d4bd96359dbc6912b35fc0ef9103dff357796ef718a4f5948faf3ea319",
+    "hidden/brief.test.ts": "5127a5408d4c1a10fa098d83372061871ef67897d3a25ae814e3f89c8a172163",
+    "meta.json": "8d6cb3d109a3da23bdac75323f50e94cf9fe0d61cb06fbecc6342d565489a6ce",
+    "prompt.txt": "912be0b14b316f440460fb5d88bfbdfca130d79f8708e7348cbaefac44d0bbd3",
+    "reference/src/index.ts": "44e06b37eb0b325fa492eadddbdfca6b6e1be5875bd71b020b6405241b341ec6"
+   }
+  },
+  {
+   "id": "link-checker-cli-2",
+   "type": "link-checker-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Broken link checker: crawl policy and reporting core",
+   "entryPoints": [
+    "isIgnored",
+    "isAllowedByRobots",
+    "traceRedirects",
+    "retryDelay",
+    "planCrawl",
+    "compareReports",
+    "suggestPath"
+   ],
+   "files": {
+    "brief.md": "1539e4a20182fb7be148858fcebb754ce0e396db3091e66a3593986d4a3ef966",
+    "hidden/brief.test.ts": "42479322df56cb8407cd85102c949c21196c0ee713bd06d0e0abdb013da855ba",
+    "meta.json": "67af2697b4f4c4827c88da34989b70e548502df60ac0bafec710d7a19e716aca",
+    "prompt.txt": "0336fb9d85ba951e1805397049b317e42630344b657585b8c856b24f4fdf95e3",
+    "reference/src/index.ts": "7df13ce10f3e2a35b6663409fff7e576f2a09677d26935387be006d7d3cf3222"
+   }
+  },
+  {
+   "id": "lint-rule-plugin-1",
+   "type": "lint-rule-plugin",
+   "family": 5,
+   "language": "typescript",
+   "title": "Core logic for a custom lint rule set",
+   "entryPoints": [
+    "traverse",
+    "positionAt",
+    "resolveConfig",
+    "lint",
+    "filterSuppressed",
+    "applyFixes",
+    "formatReport"
+   ],
+   "files": {
+    "brief.md": "35dd734ee6bdd04a4febaecf830c433491c2996e26ac46a43906964c0ec9c132",
+    "hidden/brief.test.ts": "3f3b9b490ea4574d81508bd28f825d4a255d6e094fdd49dc1f6e5de1682e02c1",
+    "meta.json": "9f51ef8721efedb1374da52c62f51d732cb4db96a555fdd65492744af02c53fd",
+    "prompt.txt": "702a04815f1570b01b18fbdd6d357294bc354916170fd43bca29096b6493fadd",
+    "reference/src/index.ts": "536dd18d098c3c2c85a8ae3f18b065c3b29e393dc608a3f8511daf76fb4f9dba"
+   }
+  },
+  {
+   "id": "lint-rule-plugin-2",
+   "type": "lint-rule-plugin",
+   "family": 5,
+   "language": "typescript",
+   "title": "Lint engine support logic: positions, messages, configuration, suppressions and results",
+   "entryPoints": [
+    "locate",
+    "formatMessage",
+    "matchGlob",
+    "resolveConfig",
+    "parseDirective",
+    "applySuppressions",
+    "applyBaseline",
+    "summarize"
+   ],
+   "files": {
+    "brief.md": "b1a30961484999517db542709f77fddaa9301926e78951362e363d4b2214e95c",
+    "hidden/brief.test.ts": "27295ec065a5f810f9a714aae1aa1b62344428d088f7f4d6ff4aa220aa134c47",
+    "meta.json": "09b55a52d4944e3a4f7bcfea3bc3b289e64760f3fd2de4605f7d1aaad2a75093",
+    "prompt.txt": "d7f05b1320c6ebdfae903da71608e6987179d66cac08135518f7285ce5c39aeb",
+    "reference/src/index.ts": "d649d82fb2bb46fdfb438b92d48e3665f6900db34857ddb0d3dc50a710e7d54d"
+   }
+  },
+  {
+   "id": "linux-device-driver-1",
+   "type": "linux-device-driver",
+   "family": 10,
+   "language": "c",
+   "title": "Core logic of a character device driver",
+   "entryPoints": [
+    "drv_field_get",
+    "drv_field_set",
+    "drv_fifo_init",
+    "drv_fifo_push",
+    "drv_fifo_pop",
+    "drv_read_at",
+    "drv_parse_u32",
+    "drv_ioc",
+    "drv_ioctl",
+    "drv_irq_handle",
+    "drv_clk_divider"
+   ],
+   "files": {
+    "brief.md": "dd4034f1783bf0a8aff72f3ba863d72c0d09496335bdeedb2b3e688749fc10de",
+    "hidden/test.c": "ba81834d6ef7e1cf9ab7d6bbb0bf59b2421b68992e2ace1f601cc4f6b0ce04ce",
+    "meta.json": "a938282939bbb22e5739cba489d09c0a33e74e6add4f225dabee594da7f34067",
+    "prompt.txt": "ccfedc797ebb3c6984dbfbd52ca43f73c40767638b27f119bfe522c263a5c993",
+    "reference/src/core.c": "9c29b0ce2eed5cd07b6814de241bb5d613d9d1475df67819ea9130d38143c250",
+    "reference/src/core.h": "a1de88833a5769664c3dcf426cb6b4bf8ea28c7fc6294675cfb8de94b06cb6e9"
+   }
+  },
+  {
+   "id": "linux-device-driver-2",
+   "type": "linux-device-driver",
+   "family": 10,
+   "language": "c",
+   "title": "Device driver core: registers, attributes, clocks, interrupts and DMA",
+   "entryPoints": [
+    "drv_field_update",
+    "drv_parse_u32",
+    "drv_temp_millic",
+    "drv_clk_divider",
+    "drv_irq_handle",
+    "drv_dma_split"
+   ],
+   "files": {
+    "brief.md": "cdd5bbb095256f0ace66efcb10c9341033966da3ade6858b427e3f4607934a69",
+    "hidden/test.c": "b2e1f45cfc9887b1cf607915619c0fcbbf94ab3eb963cecfe2c65d2d493d6ed3",
+    "meta.json": "f3996b263ce0d0b5d49c31cc2e60549e5ac4dbf21049e6f10e16a2955caf7e82",
+    "prompt.txt": "2159e9b67c7d7cddcad02b44c57aac703d1b2d9765a5a2dc5edfc7dbea3afee8",
+    "reference/src/core.c": "18c9e02070af4e82ddd752cee7eaac77c5969e2daa23b0c387194d5cc1c55095",
+    "reference/src/core.h": "32c7c8393d89a33e37c1bff41ed25007767216f10f46deeb90ef6aba05d2124a"
+   }
+  },
+  {
+   "id": "log-aggregation-pipeline-1",
+   "type": "log-aggregation-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Log parsing and aggregation core",
+   "entryPoints": [
+    "parseLine",
+    "parseLog",
+    "normalizePath",
+    "filterRecords",
+    "percentile",
+    "rollupByTime",
+    "topEndpoints"
+   ],
+   "files": {
+    "brief.md": "06612779154989cb0bd1e9943e57814ba9d642992b0e62320f17909342890eee",
+    "hidden/brief.test.ts": "5a7837779e9c38e2e41d7ce017209bf3ca5fb35d914093ce61e28d0163b1620b",
+    "meta.json": "c895835cf37da985d5905adf64e7adff67c3ab5c3d6643eaac4a62cec27a54ca",
+    "prompt.txt": "9ebea78b4b533eb72296b3cfaef4fab25c2a81c63641e6d89cf5921141daf42d",
+    "reference/src/index.ts": "c7459d2a1f4c2cab7958780a96416e0a226604f9735df53840f77c1d00f69a7b"
+   }
+  },
+  {
+   "id": "log-aggregation-pipeline-2",
+   "type": "log-aggregation-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Log pipeline core: logfmt, multiline entries, templates, sessions, rollup merging and reordering",
+   "entryPoints": [
+    "parseLogfmt",
+    "groupMultiline",
+    "fingerprint",
+    "sessionize",
+    "mergeRollups",
+    "reorder"
+   ],
+   "files": {
+    "brief.md": "6868f68ecaa13a5f2db550988ab11ca52be29ac53252dd59de15501cfce2e8ef",
+    "hidden/brief.test.ts": "0126e1fe63fba3b814829e124a82eece40dbcd00b9784e742271bc2b89a3db9b",
+    "meta.json": "2931a3c0a0557dc337cf52bfa072761c1c7eccbd884ccd72c4a0698aa7a8e175",
+    "prompt.txt": "dd14555db5c8bc82e17de980766c71be0d809d9eef8a0414a43efc5f4d18a655",
+    "reference/src/index.ts": "2da597594ebb9083077b1e67289dc0c6968215c9f10d573463a55081424daf4a"
+   }
+  },
+  {
+   "id": "map-store-locator-1",
+   "type": "map-store-locator",
+   "family": 1,
+   "language": "typescript",
+   "title": "Location finder core logic",
+   "entryPoints": [
+    "distanceKm",
+    "formatDistance",
+    "searchPlaces",
+    "filterPlaces",
+    "sortByDistance",
+    "placesInBounds",
+    "boundsOf",
+    "clusterPlaces"
+   ],
+   "files": {
+    "brief.md": "31009880c5e2fb27ebd2e68a235a426c612304dcf2279c9ffc160154e9fa29be",
+    "hidden/brief.test.ts": "3d6e1723cc3dc1cd4661e6ccfc1041757a321fe81b11b55c38c98714e724cbc5",
+    "meta.json": "90c3b0b264ade035902aadc38bf92fed6b2f9aadbb275b667c680585f059d6a7",
+    "prompt.txt": "7db2a746e2170d78c44e402b7bf1743b0dfc6267e0e5b2f4c71988ed09758f06",
+    "reference/src/index.ts": "d264e0e87497c404479f7d390139f776036cd3fc6c428452141bf83bbcfcce0e"
+   }
+  },
+  {
+   "id": "map-store-locator-2",
+   "type": "map-store-locator",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a map-based location finder",
+   "entryPoints": [
+    "parseCoordinates",
+    "openStatus",
+    "filterByViewport",
+    "fitView",
+    "formatDistance",
+    "countFacets",
+    "encodeViewState",
+    "decodeViewState"
+   ],
+   "files": {
+    "brief.md": "2ef8e9b1ac3851fc04812b137974595f776d4476816e71f2e166ef1b58b5c5e3",
+    "hidden/brief.test.ts": "0012a2596a0aa5dd48fd9babb41d28647072a8f407d91d2150427abaef51a009",
+    "meta.json": "a59553c27bb861e1f87df927055f1a99169daaeffd512bfcb953c501f6cc1ed6",
+    "prompt.txt": "b926be06878b89f757eb878c34ace30fd24e167dbebdd61ebf1b6a70cc7931fd",
+    "reference/src/index.ts": "e477da8954ccea5770499749300b09f77e9490b8b949a42606fc9589497ea18b"
+   }
+  },
+  {
+   "id": "meeting-scheduler-bot-1",
+   "type": "meeting-scheduler-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for a meeting scheduling bot",
+   "entryPoints": [
+    "parseRequest",
+    "resolveWindow",
+    "mergeIntervals",
+    "workingIntervals",
+    "findCommonFree",
+    "proposeSlots",
+    "bookMeeting",
+    "formatSlot"
+   ],
+   "files": {
+    "brief.md": "7e096935a8de065656144f7c36a9cc93d393b8b541e66e53a903e4c1b1441ed4",
+    "hidden/brief.test.ts": "2594bb7e6f45d9595d9a1f4f3b95996ee55fa3942031c127c3b2672a798a5f9c",
+    "meta.json": "d47dfbd8c173fbc6687336619e8081a5b02e0b7063f7eea3281dc0f678def3a8",
+    "prompt.txt": "6144d1663e578174db512b216d63188a214712d12813a9a4ca708aa5a9685395",
+    "reference/src/index.ts": "a8b8c1640993f7fcd2cfc7d56fc19dd76095a04358112642f99c46c28a0ab2c4"
+   }
+  },
+  {
+   "id": "meeting-scheduler-bot-2",
+   "type": "meeting-scheduler-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Meeting scheduling bot: from chat request to booking",
+   "entryPoints": [
+    "parseDuration",
+    "parseRequest",
+    "resolveAttendees",
+    "rankSlots",
+    "formatSlot",
+    "parseReply",
+    "pickRoom"
+   ],
+   "files": {
+    "brief.md": "ce4363f1133c955df7650050783af76db2d160530c1fb0f4c8d4c29e97c28283",
+    "hidden/brief.test.ts": "4e796d4a6bccbd7c27f2ee3a9a56fe570c24b8fa46030c630181a9fbbe18a491",
+    "meta.json": "46fe20f3e5c98d76e8aad84b41a7ff539c25b7068fef4b4e0b0de03b324e6c82",
+    "prompt.txt": "678b6b4b7f7d6c026e33c72821f24cf63b35e290ae71cc69c70d4ecb6f0a3c16",
+    "reference/src/index.ts": "a681712d39ba371df931a06802843bb4d216b46ad492eccb440186f01b990cc4"
+   }
+  },
+  {
+   "id": "ml-training-pipeline-1",
+   "type": "ml-training-pipeline",
+   "family": 10,
+   "language": "python",
+   "title": "Core logic for a model training and evaluation pipeline",
+   "entryPoints": [
+    "stratified_split",
+    "fit_scaler",
+    "transform",
+    "classification_report",
+    "early_stopping",
+    "config_fingerprint",
+    "next_version"
+   ],
+   "files": {
+    "brief.md": "7c41f1f2961dfa07c5cfb16e8ed5e7b52936232b927df22e8f12ed771146be37",
+    "hidden/test_brief.py": "5db66ca892f6c7e75447b6b0b54cf7bfde8da91583358ad33c9e5d2fe3606183",
+    "meta.json": "451031a0035675f6fdbc4291a5398b3d45fe7bd17547060602bdf82ab186eb8c",
+    "prompt.txt": "113fc9f7fbcb78c0ffe3cba090a91ccd357df277ecf91865af6a305bcb6e1d8b",
+    "reference/src/core.py": "d9c391338459749de1d7318aeb6ca5fc3b12843719e04ff8b8dfc31681d922ba"
+   }
+  },
+  {
+   "id": "ml-training-pipeline-2",
+   "type": "ml-training-pipeline",
+   "family": 10,
+   "language": "python",
+   "title": "Training run control: schedules, stopping, checkpoints, thresholds and versions",
+   "entryPoints": [
+    "learning_rate",
+    "early_stopping",
+    "checkpoints_to_delete",
+    "best_threshold",
+    "config_fingerprint",
+    "next_version"
+   ],
+   "files": {
+    "brief.md": "178c7925c474569cb6fc58230f7a7ac2142df260cd1c6e05074022a4512e3d5e",
+    "hidden/test_brief.py": "6bfb608639dd4773b92ce3e0411e880e841138dd1d377abf127a16ee6b5f67d4",
+    "meta.json": "134d550e01958fc3a48e74ff4dff4395ea707827de253a5c589fc5fc01c3e0ed",
+    "prompt.txt": "e4b1275618def284094e4a70c2f530871ee6a6a2e4cd35647482ca2dc313c3a6",
+    "reference/src/core.py": "c374bfd509dfdef952d24a4bf1a0a0a2e367b66469950a5f21e57f5650c3c61d"
+   }
+  },
+  {
+   "id": "mock-api-server-1",
+   "type": "mock-api-server",
+   "family": 5,
+   "language": "typescript",
+   "title": "Mock API server: the core logic",
+   "entryPoints": [
+    "parseRequestUrl",
+    "matchPath",
+    "findRoute",
+    "matchesRequest",
+    "renderTemplate",
+    "exampleFromSchema",
+    "nextResponse"
+   ],
+   "files": {
+    "brief.md": "ff79df6608f3d1a40127443bf11ea0b304bc33c06923f718164c7171f64b4aa4",
+    "hidden/brief.test.ts": "b5c898f1d9f68c11882d9d5103bd4872da5ac4aa091ed3c89d2017e70402aaca",
+    "meta.json": "d4b4fce4905c281f761b69611b7ac307dd327db78f357b4b56e4be7cc734c4cd",
+    "prompt.txt": "bdab303dababc0c6df3557ad8698e01e9585b509f87f59602bb7a116b183874a",
+    "reference/src/index.ts": "76f2dfcea94f1d3fe022e8908b1af3d2435d4f73ec80fd45a9390b4ca8bbd169"
+   }
+  },
+  {
+   "id": "mock-api-server-2",
+   "type": "mock-api-server",
+   "family": 5,
+   "language": "typescript",
+   "title": "Mock API server core: choosing and shaping the fake response",
+   "entryPoints": [
+    "parsePrefer",
+    "negotiate",
+    "exampleFromSchema",
+    "renderTemplate",
+    "pickFromSequence",
+    "redactExchange"
+   ],
+   "files": {
+    "brief.md": "a777027beaacb79e68155f046d87e82fe0c2b879fb82e45df483eabba2ce03b1",
+    "hidden/brief.test.ts": "4dec28f5ae789d2e2657678c7b994284a8810ede1a5faf76fde23c9cb42575d4",
+    "meta.json": "9f7d634e8a8f22aab4787e57ed3e588a93e1cb78a400ceea35d6648766823035",
+    "prompt.txt": "14be250de28f433c0314221f714538a89ecaa2211d8bc1069f1d82b06e5f3818",
+    "reference/src/index.ts": "5eb3e55311850551ce9d1a64441a89883c847b034505cd086991223ec4ae3b72"
+   }
+  },
+  {
+   "id": "multi-step-form-wizard-1",
+   "type": "multi-step-form-wizard",
+   "family": 1,
+   "language": "typescript",
+   "title": "Core logic for a multi-step, branching application form",
+   "entryPoints": [
+    "validateField",
+    "getVisibleSteps",
+    "validateForm",
+    "getNavigation",
+    "saveDraft",
+    "loadDraft",
+    "buildReview"
+   ],
+   "files": {
+    "brief.md": "3d865f264ff612a2f3b3bdc14f1237d60f79ffe45f94bad8e96de9cd1a8e67db",
+    "hidden/brief.test.ts": "e519c5c6a78ddff1207c4cd768984653f78c8791b4f97ce8f448adebe16c9aa9",
+    "meta.json": "7ecb0fc4665fc753519cfd81ef9f29b0a772e491851ac6dadf0164900282e5eb",
+    "prompt.txt": "d17c1a02a9910550d7907c20b5189a3bb0c0a07223c927c0fa07b1496757bc42",
+    "reference/src/index.ts": "8b856135484fffaa74f5d886bacf02e4831d39c6dab1e04f959d1f7a5e15873d"
+   }
+  },
+  {
+   "id": "multi-step-form-wizard-2",
+   "type": "multi-step-form-wizard",
+   "family": 1,
+   "language": "typescript",
+   "title": "Application form: answers, review, submission and drafts",
+   "entryPoints": [
+    "normalizeAnswers",
+    "buildSubmission",
+    "buildReview",
+    "diffAnswers",
+    "mergeDrafts",
+    "restoreDraft",
+    "planAutosave"
+   ],
+   "files": {
+    "brief.md": "70a6f7190ca9c782c099c7a69978d893ab3dfec6c5c3ba31ab4af4ee3061072b",
+    "hidden/brief.test.ts": "1e8e16914b4a815cdf064d3a2b46de0b38378153a1ccac45412c0a2e878b5c8d",
+    "meta.json": "532c9d01531dffa320077a93745138761dfbc268f3086e513f38dc5c3f14cc86",
+    "prompt.txt": "085007b78bfec64c83122ac391003ab88a14dc315a7fcb93661aa138952c5ca4",
+    "reference/src/index.ts": "4a542b7480b53d710dcc814740cae050b5d689b54cc5024941f39d995748de0d"
+   }
+  },
+  {
+   "id": "multi-tenant-rest-api-1",
+   "type": "multi-tenant-rest-api",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for a multi-tenant resource API",
+   "entryPoints": [
+    "ApiError",
+    "parseBearerToken",
+    "authenticate",
+    "authorize",
+    "validateResourceInput",
+    "parsePageQuery",
+    "listResources",
+    "checkRateLimit"
+   ],
+   "files": {
+    "brief.md": "750f35fa1b61a401f3066d2a248611d13330071f51b5065f4db287baedd07510",
+    "hidden/brief.test.ts": "e75571d05dcc0cb88b83021ce832c2163b2919f7116356f000bc8a433d58451b",
+    "meta.json": "fff48adb17ded401ce95edb2ef40c2ebc01b1c3353672ec701e1cf396e00152d",
+    "prompt.txt": "e2d5d04246c023a8b4ac61565c16fcdb0e47ac82cbfe389e64b465b636298b72",
+    "reference/src/index.ts": "4d0b33d3d3d8a289e4e0cbdfd9529e69f14707880dfc5ce0d2554088d9768409"
+   }
+  },
+  {
+   "id": "multi-tenant-rest-api-2",
+   "type": "multi-tenant-rest-api",
+   "family": 2,
+   "language": "typescript",
+   "title": "Request-handling core for a multi-tenant SaaS REST API",
+   "entryPoints": [
+    "resolveTenant",
+    "consumeRateLimit",
+    "checkIdempotency",
+    "evaluatePreconditions",
+    "applyPatch",
+    "checkQuota"
+   ],
+   "files": {
+    "brief.md": "146a85a50d24813265be61f65e596cbdff91e0413b69773f636f7c116ad557de",
+    "hidden/brief.test.ts": "d8c240ecce6e26cfbfae1d63c74e8ad14e2090bf3dd72a31aaa946299e29f708",
+    "meta.json": "a6e58bbe99c2753e9897c973d71bde175a7078d97f31fc07feb3ae85415f926c",
+    "prompt.txt": "ba706ab6a7508d49cc22215388b5f5f1a94e50655f37400ea19494a3ff140e10",
+    "reference/src/index.ts": "25327680bcd8e083f01aa4649e8a5dcee1b954a8aff15341ba9e6f611171bf61"
+   }
+  },
+  {
+   "id": "multiplayer-card-game-1",
+   "type": "multiplayer-card-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Crazy Eights: server-side game rules",
+   "entryPoints": [
+    "createDeck",
+    "shuffle",
+    "deal",
+    "canPlay",
+    "applyMove",
+    "scoreRound",
+    "viewFor"
+   ],
+   "files": {
+    "brief.md": "573160a89c42b8aa8fc3b4575dbf7d1ef36d68a7e408a10dd2d82b2672f94870",
+    "hidden/brief.test.ts": "5ff34db08a46e3a21dca3dd52732c60087b91cac5b5e8c7a7b1c0f888d0510c0",
+    "meta.json": "5c829078834132c0c2d6d1e120cad71561ba54d009c05cf4fedd3770ec3775de",
+    "prompt.txt": "7ed820ab40bf495a56a1bbe20737e7c39ffe7e7040ea07ed6ed1e866f1978d61",
+    "reference/src/index.ts": "da4fa914a107b9ec64f8328ea37bee9f6100c640e3da33300460420b789fb525"
+   }
+  },
+  {
+   "id": "multiplayer-card-game-2",
+   "type": "multiplayer-card-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Multiplayer card game: lobby, hidden information and state sync",
+   "entryPoints": [
+    "lobbyCommand",
+    "viewFor",
+    "checkAction",
+    "chargeTurn",
+    "diffState",
+    "applyPatch",
+    "catchUp"
+   ],
+   "files": {
+    "brief.md": "bc8e3029169751f235d5c8abfcf443a738014e1a34543fc5d93146882f6f29e2",
+    "hidden/brief.test.ts": "f2ebc3ece7e06880e5da871df89e4df77f85658fac9ef218faa0796b30495cd5",
+    "meta.json": "59c241451d117ea39e864ec9491f88783ca30d5e08c8a68103d1d303e8b80826",
+    "prompt.txt": "631190cc0b51949f75e4447664b02b28373034df78d697315a32d3808abcb5cc",
+    "reference/src/index.ts": "8f68b589f211685eea766d5c3a038ff5b56362a508e57e912610e704e1de9a6e"
+   }
+  },
+  {
+   "id": "news-feed-aggregator-1",
+   "type": "news-feed-aggregator",
+   "family": 4,
+   "language": "typescript",
+   "title": "News feed aggregator: core logic",
+   "entryPoints": [
+    "canonicalizeUrl",
+    "cleanText",
+    "parseDate",
+    "dedupeArticles",
+    "categorize",
+    "nextPollDelay"
+   ],
+   "files": {
+    "brief.md": "f71e05e6d75694ff175928adf4b4345f76a6f07145dd425dcd8dfda993b62072",
+    "hidden/brief.test.ts": "5061acc71e8533927b89656a7ed063f9f68f9203146b607b3c7aa1ccc4e2dfdc",
+    "meta.json": "49c1ad57a55b74d1ad070f29b8a515c4625a90186b6abc37a8f120433f0a03d7",
+    "prompt.txt": "d135a506d9dde75941954fb7a91e190b3398bbbcc80b1480e75f1720c717c2c0",
+    "reference/src/index.ts": "a06bdd1b4143f8a81a9734fadd241f51b6188d0371580a39c483454cb36189f7"
+   }
+  },
+  {
+   "id": "news-feed-aggregator-2",
+   "type": "news-feed-aggregator",
+   "family": 4,
+   "language": "typescript",
+   "title": "News feed aggregator core: polling, ingestion and the reading timeline",
+   "entryPoints": [
+    "nextPoll",
+    "selectDueFeeds",
+    "makeExcerpt",
+    "mergeArticles",
+    "pruneArticles",
+    "buildTimeline",
+    "pageAfter"
+   ],
+   "files": {
+    "brief.md": "45e133fe30b739cdc54d2b5452996e3d7a45fd4038beadf49242def62bf018b3",
+    "hidden/brief.test.ts": "779267ba9cc72910dfc379d5c4e4f8190a7c5e61a2d7d7c31e82c36c511b3c79",
+    "meta.json": "111526e5bcbf5bc91265ea62ff5b077fcc8e1daf6f0093e3a02a21b923fc9ade",
+    "prompt.txt": "3591cf4da8b0b38f5a4b6e768fc42eca401b6c8299b542a3ea73fc2a90b216ef",
+    "reference/src/index.ts": "915a8009ca7351889b7c7a22e44d73c5edf7f0dc15abb1e1f8ea9b9872c905cd"
+   }
+  },
+  {
+   "id": "notification-service-1",
+   "type": "notification-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for a notification delivery service",
+   "entryPoints": [
+    "renderTemplate",
+    "smsInfo",
+    "normalizeRecipient",
+    "selectChannels",
+    "deferForQuietHours",
+    "checkRateLimit",
+    "nextAttempt"
+   ],
+   "files": {
+    "brief.md": "d83653ddd7f24e0d86c32c434396150434b9a2208e77af105073da82f169743c",
+    "hidden/brief.test.ts": "ffaad9a7e1395f20cc365c409cc06f8ad52d6cbac9a3d73ac30a5d646e097ba6",
+    "meta.json": "d0af65cba5aafe4c5b186718477cbe7ab6d1767907cfc14b48b2b8ff94c1c98a",
+    "prompt.txt": "a4af3f6011d6a8720ea62ad7260626273f175a82e8df063722ff39afd6a15024",
+    "reference/src/index.ts": "e30a35e525f35b61eae5fdaee20ef8537951ad1af6d180dbe2bf2476a9c3ed9b"
+   }
+  },
+  {
+   "id": "notification-service-2",
+   "type": "notification-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Notification delivery: core logic",
+   "entryPoints": [
+    "normalizeRecipient",
+    "smsSegments",
+    "nextSendTime",
+    "retryDecision",
+    "applyDeliveryEvent",
+    "buildDigests"
+   ],
+   "files": {
+    "brief.md": "ed7bbfa232826702cb52f87f6960bd53688cdcbfa29339c86e2df781433bc3fc",
+    "hidden/brief.test.ts": "33f98d36d6bf079d6da96e1e15a661d72e37069010d7acb39947739d9022765e",
+    "meta.json": "788f6727a5d354634fb57f435c11388ad40fd42d1b8be104c5960dd1aabc4d24",
+    "prompt.txt": "a64eb9934f1bde2f793943c89b16d83e2bd55ac5fef3272ae5c9a654271e756c",
+    "reference/src/index.ts": "aeeb388abf3e9db4e6a25dd9140345d061084f97b9b5e81600a23aab5048987e"
+   }
+  },
+  {
+   "id": "oncall-incident-bot-1",
+   "type": "oncall-incident-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Incident and on-call bot: core logic",
+   "entryPoints": [
+    "onCallAt",
+    "groupAlerts",
+    "duePages",
+    "replayIncident",
+    "incidentStats",
+    "formatDuration",
+    "parseCommand"
+   ],
+   "files": {
+    "brief.md": "0a403925c1b5923f86ffd210214443d37ba400165ab8df86d3517dfa342984e2",
+    "hidden/brief.test.ts": "3daefd3a3a14886f46bf3e23a1751e8c7e7912435799d2a9c52785d61c937757",
+    "meta.json": "9fb2424eed30631d4776b495719c86600e8fb6c76e583e7a5579d7ec9b2b062a",
+    "prompt.txt": "f767bc05cbcace24923b910177ebaf789ffa436e9abd2c9ae92db95a414e6fc1",
+    "reference/src/index.ts": "81d5ee668aefebd8291231c46bd692bfe16023d43f3126be995f53184ad1994d"
+   }
+  },
+  {
+   "id": "oncall-incident-bot-2",
+   "type": "oncall-incident-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Incident bot core: commands, lifecycle, timeline and reporting",
+   "entryPoints": [
+    "parseCommand",
+    "classifySeverity",
+    "applyEvent",
+    "formatDuration",
+    "buildTimeline",
+    "computeMetrics",
+    "renderPage"
+   ],
+   "files": {
+    "brief.md": "190327c8a184803f94b0f0c9d4ff0e1f67dfdb7808590dbcbaa29cc4507debbc",
+    "hidden/brief.test.ts": "7a6c5d97739eb75585535bc18c8e746467bbf32504c8780d3db7c0a29945ec88",
+    "meta.json": "2a3f7b57e9992bd3fae2d286ddc7b720e5630d1b5f397e86415a03fbce6c7c4f",
+    "prompt.txt": "b7000cf78afc15eaa7253792065cccbc49b1f74210633db9b4e89f570f19156f",
+    "reference/src/index.ts": "c1a1a8c3d3919dd6337b90e30829189e3577e2267f59f83c73ea04fb83facd6f"
+   }
+  },
+  {
+   "id": "page-translator-extension-1",
+   "type": "page-translator-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for an inline page translation extension",
+   "entryPoints": [
+    "collectSegments",
+    "applyTranslations",
+    "extractSelection",
+    "protectTokens",
+    "restoreTokens",
+    "splitText",
+    "planBatches",
+    "needsTranslation"
+   ],
+   "files": {
+    "brief.md": "c4e408e25e6ca157b0aed389b26cad339b2702c6b4d587c0dad27dd673ed372f",
+    "hidden/brief.test.ts": "15cfb63af38ea8fb46458943bcdd0e937b015232f9a45fa8e1db2ed3c87738d6",
+    "meta.json": "5f7d5751f2b4df8cce72041400357e4c4812301375536c8583eb9ef79259c39c",
+    "prompt.txt": "7230db5c062d7f236c306e9502c868c43708a7cbeafbf4257fba9b81fb1ad7eb",
+    "reference/src/index.ts": "4a35eed6c8cffd6006fa36463d12f4a94352ad79fbe400cbd1ef40ffb1ae00a0"
+   }
+  },
+  {
+   "id": "page-translator-extension-2",
+   "type": "page-translator-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "In-place page translator: document and selection core",
+   "entryPoints": [
+    "collectBlocks",
+    "encodeRuns",
+    "decodeRuns",
+    "applyTranslations",
+    "restoreOriginals",
+    "sliceSelection",
+    "placePopup",
+    "resolveSiteRule"
+   ],
+   "files": {
+    "brief.md": "7e5d0fab08126bd2264c0e0d7b28ccbe454420cc6190fb4bdd61acfe3ca45eec",
+    "hidden/brief.test.ts": "a9fa845050e18a9c24e4ab9634154278b4f6e785d75028f67a27a0e1a864eecf",
+    "meta.json": "8a1d15a705da60d30de0c3e045f839e99b6f643039ca03c382e3da631b97099c",
+    "prompt.txt": "e3b64b3d2b80629da9a9e44e4a07c71139149dbf38f5f108515fc810f6109e46",
+    "reference/src/index.ts": "c4c2d8ad36bf7b9c9368692abc326cae507aba59c202f5c2f5190efd4445c093"
+   }
+  },
+  {
+   "id": "password-manager-extension-1",
+   "type": "password-manager-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Password manager extension: core logic",
+   "entryPoints": [
+    "parseSite",
+    "matchCredentials",
+    "analyzeForm",
+    "decideSave",
+    "generatePassword",
+    "auditPasswords"
+   ],
+   "files": {
+    "brief.md": "83772c69b0ad747b801881d6cae9016b83536f69c80a490ebf5fe873de2ec89d",
+    "hidden/brief.test.ts": "7dad7c9cc51d8f24eb0f9336d985a2733dc571cd4ce188c479835898d909e74d",
+    "meta.json": "4a2d699358de98724bd9e404a562fec968297386b17a81e0ec020313cb09e6b8",
+    "prompt.txt": "f55e5049e2d7cc0a38304d33829e405f8513217c8ebb6c265baf8f71584ef261",
+    "reference/src/index.ts": "e1d785fd08ba9611a87b5ad1276e418abe9cbd0a707b7e6d88411ee4d3afd468"
+   }
+  },
+  {
+   "id": "password-manager-extension-2",
+   "type": "password-manager-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Password manager extension: vault core logic",
+   "entryPoints": [
+    "generatePassword",
+    "lockStatus",
+    "searchEntries",
+    "auditVault",
+    "parseImportCsv",
+    "mergeVaults"
+   ],
+   "files": {
+    "brief.md": "f2d13c1b98acf8f747b6bb3bf5103992a8601c1b400cae4abfa0f567adb1cffc",
+    "hidden/brief.test.ts": "554828d4ff01d678e3056d5b2329b98694bef39dbd7a3d96934cc550967b57fb",
+    "meta.json": "43b141296a2b41e08dc3a4df417d4f239251593d289a17e28c18b09e15f17d58",
+    "prompt.txt": "7a3559ef9e9d86cf1f6a07bc350ff3777c8af14d8ffaf3761b755e49151d97d8",
+    "reference/src/index.ts": "a7b18355fc6c9615607ddff281d8cc92a89d1b17746ec04f8c9349c2a265fc21"
+   }
+  },
+  {
+   "id": "photo-filter-editor-1",
+   "type": "photo-filter-editor",
+   "family": 8,
+   "language": "typescript",
+   "title": "Browser photo editor: core image logic",
+   "entryPoints": [
+    "cropImage",
+    "orientImage",
+    "adjustImage",
+    "applyFilter",
+    "convolve",
+    "fitDimensions",
+    "createHistory",
+    "pushEdit",
+    "undoEdit",
+    "redoEdit"
+   ],
+   "files": {
+    "brief.md": "3b937b0262ecb8e72e2018e6dd35526487e20feb4459d5b379b813da4154f0a4",
+    "hidden/brief.test.ts": "1a651b238891b77f51c430b5a747606e6ce1e9640bef1e8f45087ead2b520137",
+    "meta.json": "05d1ae886b2618b35aa55901e9bd690bd0d589c57dbcdf2bcd20c1d0ec8a604e",
+    "prompt.txt": "d91abe05f562e216df72da21b0912fa0ecde8660746ccc42f952a9ad08cfe71f",
+    "reference/src/index.ts": "83ae4ed2f12527a4a4b5959e4f9a8dde928a38662f79e22b22aaa5ea8608b6c6"
+   }
+  },
+  {
+   "id": "photo-filter-editor-2",
+   "type": "photo-filter-editor",
+   "family": 8,
+   "language": "typescript",
+   "title": "Photo editor core: cropping, orientation, history, presets and export",
+   "entryPoints": [
+    "cropFromDrag",
+    "combineOrientation",
+    "exportSize",
+    "exportFileName",
+    "createHistory",
+    "setValue",
+    "commit",
+    "undo",
+    "redo",
+    "parsePreset",
+    "autoLevels"
+   ],
+   "files": {
+    "brief.md": "0d8a8396c6b211e1c554a89033495592e4648e9196c6005e9d712254a6894fe9",
+    "hidden/brief.test.ts": "550752b2c1b7ab0f82b78104561aed4936d49732ca40edc56fdb8a35577cb023",
+    "meta.json": "32a00b2f946c9861e66dd0c18ce1469641aff30613feb283fe9c16045d839b26",
+    "prompt.txt": "d3b61ad16ba6d1a087ba1cb106da9899fbcab230f3ea1eec168473fa8a784c78",
+    "reference/src/index.ts": "fb14511b2606d9693adda4eeeafaa71feade182a97b8e038fe2587d682fbee2f"
+   }
+  },
+  {
+   "id": "platformer-game-1",
+   "type": "platformer-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Core logic for a side-scrolling 2D platformer",
+   "entryPoints": [
+    "parseLevel",
+    "stepVelocity",
+    "updateJump",
+    "moveBody",
+    "updateWalker",
+    "checkContact",
+    "followCamera"
+   ],
+   "files": {
+    "brief.md": "f7770b325d2deba2290e3df6a6f9e180dfe8f7f1b0bab04f23cf1547f7288375",
+    "hidden/brief.test.ts": "1e2b5fc0e5bcb661bc532d46d6dc67636cefc00a1e40e81028ccf9e761c3ed91",
+    "meta.json": "1b3605f792c108d2410ef4902510d053a1d56ea67e7dbd1dd2179a18119633a9",
+    "prompt.txt": "b68919bf2d3fe5ee48e0f7fa22c639b549a9635b1691edcb2c42cddb2f18bc50",
+    "reference/src/index.ts": "cc4e4a3a796a0bfbb2f1e65c443abc7a0a67fa28a1a58dff4e228fbcb5ccdbba"
+   }
+  },
+  {
+   "id": "platformer-game-2",
+   "type": "platformer-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Platformer rules: camera, moving platforms, patrols, contacts, scoring, jumping and animation",
+   "entryPoints": [
+    "followCamera",
+    "platformPosition",
+    "patrol",
+    "resolveContact",
+    "applyEvents",
+    "jumpFrames",
+    "animationFrame"
+   ],
+   "files": {
+    "brief.md": "8186dfbe4f677ab089d2cb2fd2e3c8975ef43f32909385433ad607a179e6bfee",
+    "hidden/brief.test.ts": "bf93f319823ac7d8efcb2a990b634ba6631829699855e2ff1e9afceda7cc5f10",
+    "meta.json": "cee03117b1c3aa8381edc9ae489968973f7a83106bafbdf431711b812807ef7b",
+    "prompt.txt": "61c5bd00ffa34ad6c37a4675e521387ea5aa59c8562c1413a16840db9aec3549",
+    "reference/src/index.ts": "8ab8387e02ed1e23cd2dd008f6f3edc0557f8e24d28d70393f13c9abea74f420"
+   }
+  },
+  {
+   "id": "pr-page-enhancer-1",
+   "type": "pr-page-enhancer",
+   "family": 6,
+   "language": "typescript",
+   "title": "Pull request page enhancer: core logic",
+   "entryPoints": [
+    "parsePullRequestUrl",
+    "parsePatch",
+    "summarizeDiff",
+    "summarizeReviews",
+    "taskProgress",
+    "formatAge"
+   ],
+   "files": {
+    "brief.md": "d592615ebb7dc8122baa2b63bc02b919ceb5c1d64e00a003cbdbcdb5b703224a",
+    "hidden/brief.test.ts": "db07d87324799eb41271c7674024ab499f9c65a54e3f0891489a4f63b4e73e17",
+    "meta.json": "3ce592e9f72e89fe33adb06d876b43a8829cde40dc1d6ed7c1752b3b274b3b60",
+    "prompt.txt": "bd43adcb11aac1e21dd9747c9bcd5fce61a88db65bfe8520385ad1bf50a340c7",
+    "reference/src/index.ts": "fc6bec0869a5b6f726334224c0e68036759a11bea39a137109c73f88047879b5"
+   }
+  },
+  {
+   "id": "pr-page-enhancer-2",
+   "type": "pr-page-enhancer",
+   "family": 6,
+   "language": "typescript",
+   "title": "Pull request page enhancer: review status core logic",
+   "entryPoints": [
+    "summarizeReviews",
+    "findOwners",
+    "taskProgress",
+    "linkifyReferences",
+    "summarizeThreads",
+    "planWidgets"
+   ],
+   "files": {
+    "brief.md": "a0523b70980b22a6e6733408b14a40761e7109b3d436125d8dee41628e1d7c8f",
+    "hidden/brief.test.ts": "ec346bd67511396970daab19e1e18e790d978eff44da07fca0bf00b2e3c61ccd",
+    "meta.json": "a00fb8f355c197b8de4509144742a75519e3416b8378b9a951876d29e09965de",
+    "prompt.txt": "fe055b79dddb81ee30fc0571e9c32a087304d25b497a790e21858f63d43bab17",
+    "reference/src/index.ts": "1486bdf512b12ec6819424fe557f20990e6df98122e74e9d567ff51281cd1dbd"
+   }
+  },
+  {
+   "id": "price-monitoring-scraper-1",
+   "type": "price-monitoring-scraper",
+   "family": 4,
+   "language": "typescript",
+   "title": "Price monitoring scraper: core logic",
+   "entryPoints": [
+    "parsePrice",
+    "extractPrice",
+    "normalizeUrl",
+    "detectChange",
+    "recordObservation",
+    "nextRunAt",
+    "selectDueJobs"
+   ],
+   "files": {
+    "brief.md": "cbdd3e5fcb68ff8be91b084c4f8be3da4f279be3314f9dffcef679047b70cc38",
+    "hidden/brief.test.ts": "ebb63be377fd1974db3741565d2c57bfc4d957524f484f205a7b33502261f3e8",
+    "meta.json": "9bff763dd8c50f8b780c06690fcda8debfdb0cd77879fe73afb87c291e67c7ea",
+    "prompt.txt": "98cfc072c662f57b7794d3c5a4adefdbd97a5d342e27ef6562f2b4ba7f1bf949",
+    "reference/src/index.ts": "1265f38b085a4ac07aaadbf8ec6d0c65e258278d1dec5a8fced63699d0a53075"
+   }
+  },
+  {
+   "id": "price-monitoring-scraper-2",
+   "type": "price-monitoring-scraper",
+   "family": 4,
+   "language": "typescript",
+   "title": "Price monitor core: crawl politely, schedule checks, keep price history",
+   "entryPoints": [
+    "canonicalizeUrl",
+    "isPathAllowed",
+    "scheduleNext",
+    "planBatch",
+    "recordPrice",
+    "summarizeWindow"
+   ],
+   "files": {
+    "brief.md": "86706c79a8de5c82bb2a2b1b9398aaffde308bef0354e6de5ecde094af019dda",
+    "hidden/brief.test.ts": "3779b6046fbf6b751a721e1c38e7aa3d69f12033c981926f0435eea2f5d9d861",
+    "meta.json": "6b5c0b3c60cbd12eb69b4803cef42de2b015ceda49a4682cbbf7782ecfab06ae",
+    "prompt.txt": "8dc011a61f9780fa7cd8015ec5eb0504573798f4ffbd81971bea5901254686d9",
+    "reference/src/index.ts": "d39403e00650119eced83eb82fe1a3947b7ed84ae3b2fe660dc6794c3adec35d"
+   }
+  },
+  {
+   "id": "price-tracker-extension-1",
+   "type": "price-tracker-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a shopping price tracker extension",
+   "entryPoints": [
+    "parsePrice",
+    "selectPrice",
+    "productKey",
+    "addObservation",
+    "historyStats",
+    "checkAlerts",
+    "formatPrice"
+   ],
+   "files": {
+    "brief.md": "01216c804cb13c166ece09668cf82703dd09390ecf70af8317e509982d01e0b8",
+    "hidden/brief.test.ts": "331486c8613b5293245840c3a9b49bc55cffef7546b1c387be214adb8a3892f3",
+    "meta.json": "165309e168581cfa1d02b48371d3608e20969b8d7b7d4b700d6d96673cb414d6",
+    "prompt.txt": "6aaaa7fa6b385159513b42dfab9191108e2009b937d3401b8c5759fef087d19a",
+    "reference/src/index.ts": "74eba965f15679c7f3fa684f6e2c260768d17169ed82cf872fe59d928e840095"
+   }
+  },
+  {
+   "id": "price-tracker-extension-2",
+   "type": "price-tracker-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Price tracker extension: the logic behind the watchlist",
+   "entryPoints": [
+    "canonicalizeProductUrl",
+    "extractOffer",
+    "unitPrice",
+    "compactHistory",
+    "nextCheckTime",
+    "mergeWatchlists"
+   ],
+   "files": {
+    "brief.md": "9ef6f7b8b5675284f9097ccc249e7a852100199deaf19ff403bb15f2fa7a6ab8",
+    "hidden/brief.test.ts": "efffb07ae255a1701e4e8a46e031857cacd2e4d70e35f1bf01bc440d73587c3d",
+    "meta.json": "a4824594f7a1b871b40bc5bc20403308c2d98eeae43cb1912fddf5b2780cf7be",
+    "prompt.txt": "e0e7fc4d97438e739368dcbba60a01c888c3582e0e4916ffffb5da6a0f182eca",
+    "reference/src/index.ts": "89a732fc77ea26b40283496d63a079fed53468be3315ba39d4b225aa4751bcb9"
+   }
+  },
+  {
+   "id": "product-configurator-3d-1",
+   "type": "product-configurator-3d",
+   "family": 8,
+   "language": "typescript",
+   "title": "Core logic for a 3D product configurator",
+   "entryPoints": [
+    "resolveSelection",
+    "getAvailability",
+    "priceSelection",
+    "applyOrbit",
+    "orbitToPosition",
+    "fitCameraDistance",
+    "encodeSelection",
+    "decodeSelection",
+    "buildScene"
+   ],
+   "files": {
+    "brief.md": "53640c26c90d678c94feb206f4edbba127efc3ee1ba66547ee53f62232b06c79",
+    "hidden/brief.test.ts": "1b64e4cb56ff901b682bc92e23d81bb370db677e6da989ddc9af872035849f03",
+    "meta.json": "e9999d29ab92c550e17ba22ea3899430c94ab8ebbcd9a65ce6ddea733201ddbc",
+    "prompt.txt": "c17db82261448be7f5d43cf8ff8ff79241af8e24d8d6e16b134ab28a4c398fb3",
+    "reference/src/index.ts": "d0c8d015fc96b27c73fb7407f11eab6615d63aceef4f9cf0fe83f5dd92565928"
+   }
+  },
+  {
+   "id": "product-configurator-3d-2",
+   "type": "product-configurator-3d",
+   "family": 8,
+   "language": "typescript",
+   "title": "3D product configurator core: framing, picking, hotspots, view transitions, materials and history",
+   "entryPoints": [
+    "computeBounds",
+    "fitDistance",
+    "pickPart",
+    "projectPoint",
+    "interpolateView",
+    "resolveMaterials",
+    "updateHistory"
+   ],
+   "files": {
+    "brief.md": "76c0dcda897c7dcdae85c7db24fd0c35b9b3013b62d5999a34b74eafca9c1aa1",
+    "hidden/brief.test.ts": "959b6ce4515841899b0a14447e5faa838577e540eac90eb05be3168a6b1d1f60",
+    "meta.json": "64737baf9ad65cfd4e684fa6dfc6bfd82a4d8553a039c312649405d93616193e",
+    "prompt.txt": "08248a0863675c36414f5826ca7a10b0497ed687dafe6e88fb6016553088b283",
+    "reference/src/index.ts": "6272c6a1bd4bb164433f5ef0560497b088b69ad618e37c8355b32a98a3b34e24"
+   }
+  },
+  {
+   "id": "project-scaffolder-cli-1",
+   "type": "project-scaffolder-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a project scaffolding CLI",
+   "entryPoints": [
+    "parseArgs",
+    "toCases",
+    "validatePackageName",
+    "renderTemplate",
+    "resolveAnswers",
+    "planFiles",
+    "mergePackageJson"
+   ],
+   "files": {
+    "brief.md": "ca42585aef37c8a5834e94967e33e1aa8f163e3e8b777aebb81060180d09fdf4",
+    "hidden/brief.test.ts": "60160df7de2fbd0ccb564fe51256391ac6865744e63576248cadd009e702bc7d",
+    "meta.json": "099fba0c21aa77dc28d49a671251b2e73d7f110c71688d9ce60903cfa51d9435",
+    "prompt.txt": "c7718565e4a69dc5d765b1edad551ab1c95a123febc93968f84a587812717ea7",
+    "reference/src/index.ts": "967785defc3937c494c65e455ac4a9b8698bd0c3019cec14a61f6ce8e69bc174"
+   }
+  },
+  {
+   "id": "project-scaffolder-cli-2",
+   "type": "project-scaffolder-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Project scaffolder: the logic between the templates and the disk",
+   "entryPoints": [
+    "detectPackageManager",
+    "mapTemplatePath",
+    "mergePackageJson",
+    "mergeIgnoreFile",
+    "planWrites",
+    "renderTree",
+    "nextSteps"
+   ],
+   "files": {
+    "brief.md": "dc59fd76c66657d5f14e16b89414df003eda20dd96ce588259ecb07418a2c31a",
+    "hidden/brief.test.ts": "b03c56340fd004c0b685ecd9c2e91344125f24ca9d672b50860b329e504608b1",
+    "meta.json": "e7913a43b9dcd075a777928c523304e14d96859ae616c2c018c026af342a9e83",
+    "prompt.txt": "ba5f7eaf891d1dfa83d64f823cba3f889160af38626273994abbc8d86620be83",
+    "reference/src/index.ts": "24c0697fa2d15ffb0886d94de009031f0f06f947ac359f8d5c7e40de4c26dc29"
+   }
+  },
+  {
+   "id": "pull-request-bot-1",
+   "type": "pull-request-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for a pull request automation bot",
+   "entryPoints": [
+    "verifySignature",
+    "matchGlob",
+    "computeLabels",
+    "selectReviewers",
+    "summarizeReviews",
+    "evaluateMerge",
+    "parseCommands"
+   ],
+   "files": {
+    "brief.md": "998dbcf894e7220c5d308bd4e19c12c954e185e5971c59bb60f6a432fe3dffd0",
+    "hidden/brief.test.ts": "53368895d79e12ee08193fca04c74741cc1dbb61f42ca59bc4442b4b260469d0",
+    "meta.json": "3e1f38a86361b866247691e3fcfe31d19138272d71398ff00d2d3f93d1aac1da",
+    "prompt.txt": "0c2f0382c1212962f650f2b4a33f3330dc88373fd319b9933f7f76c5d54d22c0",
+    "reference/src/index.ts": "43a7769743adcfcb407b15ec1fa24f6549fac0fefe93a0902d5a5838eb28a084"
+   }
+  },
+  {
+   "id": "pull-request-bot-2",
+   "type": "pull-request-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "PR bot core: comment commands, linked issues, merge messages and webhook housekeeping",
+   "entryPoints": [
+    "parseCommands",
+    "authorizeCommand",
+    "linkedIssues",
+    "squashMessage",
+    "recordDelivery",
+    "retryDelay",
+    "planStickyComment"
+   ],
+   "files": {
+    "brief.md": "b5ab86da5036951f1bf5eb8234787f984cf4fc8a448e0ded4569402cc0f75ae7",
+    "hidden/brief.test.ts": "b5153150ebfcb473a1e242b10ddd2eda3576a7cef115c3ae3651e51cffb5d1ef",
+    "meta.json": "05d783f96954e24e5ac378744305c242c254b808b492df0f6fefe779b51cd60d",
+    "prompt.txt": "af0324063950b422d420ac05c88152cbb7b828f4421ed1752aa6f4c7fe347770",
+    "reference/src/index.ts": "b52fccfc221e4d13f7a2a034c2440ddec3cd7664c1488926de0607c6f47147be"
+   }
+  },
+  {
+   "id": "realtime-messaging-server-1",
+   "type": "realtime-messaging-server",
+   "family": 2,
+   "language": "typescript",
+   "title": "Core logic for a realtime presence and messaging server",
+   "entryPoints": [
+    "parseClientMessage",
+    "joinRoom",
+    "leaveRoom",
+    "leaveAllRooms",
+    "recipientsFor",
+    "userStatus",
+    "findStaleConnections",
+    "consumeToken",
+    "appendMessage",
+    "messagesSince"
+   ],
+   "files": {
+    "brief.md": "061caf7a0ea34188acd4096fc247922d32edf092c8c03b1cb39eb06ff1e7efb1",
+    "hidden/brief.test.ts": "d85c156b643eac401b87c0cf4817887006d37db32879459b723fd8c418687324",
+    "meta.json": "5aed16368aed1b67dc7e94acc961c84fec873c2dce1192f68ee2115b7630185d",
+    "prompt.txt": "32f70fb76cafb9dc02f1562f2aaf2a3064c0c85a64d50557e93047d8a81433c5",
+    "reference/src/index.ts": "feca995f2d83093db38127c001ecb43bdc2afd240f74a24d84c1504d3a38a868"
+   }
+  },
+  {
+   "id": "realtime-messaging-server-2",
+   "type": "realtime-messaging-server",
+   "family": 2,
+   "language": "typescript",
+   "title": "Realtime server core: frames, rate limits, presence and delivery",
+   "entryPoints": [
+    "parseFrame",
+    "consumeToken",
+    "aggregatePresence",
+    "diffPresence",
+    "typingUsers",
+    "enqueueOutbound",
+    "replaySince"
+   ],
+   "files": {
+    "brief.md": "d88b3bc4dc03ec93cb75196ed298900b349a5744f88c1cc9e118b8a12bcd62a3",
+    "hidden/brief.test.ts": "04261928e31a73f1fab11b6ddfe78032f32996f1e8076b71ef67094464747085",
+    "meta.json": "d7721f873362ddfcd9298952545e80b214f51ea48bb58c024ca310e2e4d60a7e",
+    "prompt.txt": "86adbd25646013eb23de969a28bb8e086a068b661ba87f92ae01c14ffd07d1ee",
+    "reference/src/index.ts": "0143f584313820f3f2a16e4047b0d7f4e05171d72bca44674b9d7998bf60f100"
+   }
+  },
+  {
+   "id": "reverse-proxy-load-balancer-1",
+   "type": "reverse-proxy-load-balancer",
+   "family": 10,
+   "language": "go",
+   "title": "Core logic for a reverse proxy and load balancer",
+   "entryPoints": [
+    "MatchRoute",
+    "PickWeighted",
+    "PickLeastConn",
+    "NextHealth",
+    "RetryDelay",
+    "Allow",
+    "ForwardHeaders"
+   ],
+   "files": {
+    "brief.md": "4904ba72f2c546c551e117d476ba4d5e2b5bcab313f306def745d76362e5c338",
+    "hidden/hidden_test.go": "d9ad489a010a1c58e140b9a03c26a28e78f18bf67a673d3e8121fdc7eba3793a",
+    "meta.json": "0267a13d625d706fe738238506a7fc3fd044ebc417a661a487c4c94473a58843",
+    "prompt.txt": "63bbaea26e40955c027e3b98c039063ec725231ac15fa96c8c68dd1553ddad98",
+    "reference/core/core.go": "725a4a9baf6e36e34a0da3affc2e73cb215b7117934d7f16ad4ab0723ec2b16d",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "reverse-proxy-load-balancer-2",
+   "type": "reverse-proxy-load-balancer",
+   "family": 10,
+   "language": "go",
+   "title": "Reverse proxy core: headers, client address, routing and retries",
+   "entryPoints": [
+    "CleanHeaders",
+    "ForwardHeaders",
+    "ClientIP",
+    "MatchRoute",
+    "RewritePath",
+    "ShouldRetry",
+    "RetryDelay"
+   ],
+   "files": {
+    "brief.md": "3cd54bb897d73cf37b3e18032228a1498244239d9b9f38cc7b0e083a4971cd72",
+    "hidden/hidden_test.go": "5cd574d99d2eae2a4fa9d05d1833ed4614fffc46ec4e0cc5f53ad3015c08e459",
+    "meta.json": "15452992b349457e57460f0325d65cf65d89e2c88e27502ccdaec34c0806bc3f",
+    "prompt.txt": "3ffac122c2b96b1558928a307c78d7f5de5a8008c0ac26d558daee7dd40b75d9",
+    "reference/core/core.go": "394fd355597cf52799bf810e125a50279f1091a89c7696998ae9699b6a4178bf",
+    "reference/go.mod": "3999129e3abcc5ddfd297597b6c6fa31dcef662b8efd3331ebd1e5cfdbac38bb"
+   }
+  },
+  {
+   "id": "robot-control-station-1",
+   "type": "robot-control-station",
+   "family": 9,
+   "language": "typescript",
+   "title": "Core logic for a robot control station",
+   "entryPoints": [
+    "mapJoystick",
+    "encodeCommand",
+    "parseTelemetry",
+    "linkStatus",
+    "batteryAlarm",
+    "headingError",
+    "checkPending"
+   ],
+   "files": {
+    "brief.md": "3f6c2ca1cff7ca4c5249eb19a87604645db703f604e496221c1d14cda1d861b8",
+    "hidden/brief.test.ts": "7194fe9665276a45edfa0423ff15db1c1907c581be446ae4dd93d497108d903a",
+    "meta.json": "c75b919e60622af65a899dde1ce35514c6ddcf96f582de6fdaf26c57597a6380",
+    "prompt.txt": "75bece3629513547a542688988c2931497d84aaf9fbacb9b317ee1815efe75ab",
+    "reference/src/index.ts": "27b3f56e0b7fea4bd1257d0c698e7eea853da5f84f3d84a5c1cf224428f813d2"
+   }
+  },
+  {
+   "id": "robot-control-station-2",
+   "type": "robot-control-station",
+   "family": 9,
+   "language": "typescript",
+   "title": "Robot control station: link and safety core",
+   "entryPoints": [
+    "encodeFrame",
+    "decodeFrames",
+    "trackSequence",
+    "linkStatus",
+    "stepCommands",
+    "evaluateAlarm",
+    "resolveControl"
+   ],
+   "files": {
+    "brief.md": "9921c137940af7967fa560f473e1fb2de8653b09b50eb6de6eb1f314444515d4",
+    "hidden/brief.test.ts": "a337612438ac84f4f1d84fcac9c6fbf73a7b33ffec80a8abdb832385cda4c0db",
+    "meta.json": "33e315c000ccd19600034c6defde37e304746e7da7db12612425f2b9c7ea0496",
+    "prompt.txt": "1473fcad60c517ad60577a7b13fef32c7b2e01c35e4c9294e4d6b7e06c6aded7",
+    "reference/src/index.ts": "ce48b77604573068228f7dd87e3f0bc1375d7db70dd69e65fd14900c0e01f5ac"
+   }
+  },
+  {
+   "id": "roguelike-game-1",
+   "type": "roguelike-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Roguelike core: dungeon layout, sight, pathfinding, combat, inventory and turns",
+   "entryPoints": [
+    "placeRooms",
+    "carveMap",
+    "findPath",
+    "visibleTiles",
+    "resolveAttack",
+    "addItem",
+    "takeTurn"
+   ],
+   "files": {
+    "brief.md": "444b4cec7d314244b97d3e454d8b68b262282f811f9eb4849ff25043998cbf60",
+    "hidden/brief.test.ts": "c6d544eb404bf85e6f3c7d75bfd9b96db054b0441d1a604597f6e21b7cacdaf0",
+    "meta.json": "4da66c5ba412ef85c8717090487881e182d5d370d38c4344484d69280008f3d6",
+    "prompt.txt": "8588ca5191a300664f2d546b63a88dbaed8c27f6acf1be3a9a31176d7b135879",
+    "reference/src/index.ts": "1384e0116a074abaa71c569d6d21fca702b21ec0b4df98a86a1792f8841676da"
+   }
+  },
+  {
+   "id": "roguelike-game-2",
+   "type": "roguelike-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Roguelike core: packs, gear, turns, growth and the graveyard",
+   "entryPoints": [
+    "addToInventory",
+    "effectiveStats",
+    "tickStatuses",
+    "turnOrder",
+    "gainExperience",
+    "displayName",
+    "recordRun"
+   ],
+   "files": {
+    "brief.md": "b8688153aa25196f0412bf1355a24bbe09ef49ae41da35c4f4fc9862863f1f81",
+    "hidden/brief.test.ts": "138bc1bc105abbff47b36434df5bc7b7b8e76df0a81e7cabd9ac8f2697a4b5c4",
+    "meta.json": "74e6b429fe50dfb00409222f4739b16c2c6de26c2311a41e606e4a9cef06055a",
+    "prompt.txt": "6fa96a1f1b11c961ae9bb3979b208509127226a0df937cb983e77f61d8b7a5ad",
+    "reference/src/index.ts": "81804cc19058ba30797e01bd82bf960646bb524589000ffe4f4040618f9da434"
+   }
+  },
+  {
+   "id": "scheduled-report-generator-1",
+   "type": "scheduled-report-generator",
+   "family": 4,
+   "language": "typescript",
+   "title": "Core logic for a scheduled report generator",
+   "entryPoints": [
+    "nextRun",
+    "reportPeriod",
+    "summarize",
+    "formatValue",
+    "toCsv",
+    "renderTemplate",
+    "parseRecipients"
+   ],
+   "files": {
+    "brief.md": "a95e3f73bbfbe116676332c73f8952b6da0f9ef190944187bbc737b77d04fd8b",
+    "hidden/brief.test.ts": "433af87348c3b03f3881e29dfd79ce7a7262f54508b7c9e815f8d8266accb27c",
+    "meta.json": "a322c9dc918b1aacd111f2c59d4a8ccf8f8fd5fef2f7fbc192d1da5bcfe17673",
+    "prompt.txt": "1e48b3678d9f921a4cfb01604077c091d79dd696dae8ccbeb97764b1c2dc0a1d",
+    "reference/src/index.ts": "162473b2de5337b2732a94214bedc69de98ddb1bc26131ca4fab463329861ba2"
+   }
+  },
+  {
+   "id": "scheduled-report-generator-2",
+   "type": "scheduled-report-generator",
+   "family": 4,
+   "language": "typescript",
+   "title": "Report packaging and delivery core for a scheduled report generator",
+   "entryPoints": [
+    "paginate",
+    "toCsv",
+    "sheetNames",
+    "resolveRecipients",
+    "renderTemplate",
+    "batchAttachments",
+    "nextRetryAt"
+   ],
+   "files": {
+    "brief.md": "383b10f90c982b77e3cd5457ff0786cd4701bd4ee0437f98812066eeaa537f76",
+    "hidden/brief.test.ts": "4beeed0d6d18f2cac0dfc5988cee4db38f76c157ebf4a556d914055cc38f5aff",
+    "meta.json": "330be8d1e4a1b3a41f00711fe8502a0eb451e3ec7ea575a230450d5dc635ac09",
+    "prompt.txt": "84d5fe2c305b00c41dd9655b3295da5410d4bd84982d09a6d02c01ecf60a0496",
+    "reference/src/index.ts": "1684fd0dabcf56663eb1876f9f3ead1da3fbbd75764a3adf98711f377a5be94b"
+   }
+  },
+  {
+   "id": "scientific-analysis-library-1",
+   "type": "scientific-analysis-library",
+   "family": 10,
+   "language": "python",
+   "title": "Core logic for a scientific data analysis library",
+   "entryPoints": [
+    "parse_table",
+    "describe",
+    "flag_outliers",
+    "linear_fit",
+    "moving_average",
+    "histogram",
+    "nice_ticks",
+    "format_measurement"
+   ],
+   "files": {
+    "brief.md": "edf4ce8b2f3ea75306e9019772637c3acdaeb9e35dc0f8540df870b36ba8df54",
+    "hidden/test_brief.py": "0a43e20bf6b8b2c76d3100133141f296a5c64bb4b4ebf3740f85dd4cf4e6320a",
+    "meta.json": "a2453195b7e33b214f09ddef93e2fc75928620c4e41a0b65f0248c9e2dab8edb",
+    "prompt.txt": "7568510e42dc2a8d12a870484e6642634a4cfb5f3efb0071cc5763a01365239d",
+    "reference/src/core.py": "c8df8bfdc221a1f7136db80b270d5623172b642ddd6dc64c942a697fd2f0e9ff"
+   }
+  },
+  {
+   "id": "scientific-analysis-library-2",
+   "type": "scientific-analysis-library",
+   "family": 10,
+   "language": "python",
+   "title": "Instrument trace processing: calibration, peaks, areas and reporting",
+   "entryPoints": [
+    "calibrate",
+    "median_filter",
+    "subtract_baseline",
+    "find_peaks",
+    "integrate",
+    "combine_measurements",
+    "format_measurement"
+   ],
+   "files": {
+    "brief.md": "c91a87d23cb8c99b1c28f2fad9707b54bd4955705b1db82c94b6ec0c60b7a753",
+    "hidden/test_brief.py": "d8b14bce20b4f3949e12e6fd85635ba50f120f531881a1c648f43fc174466b85",
+    "meta.json": "68afde0855b40c43dd780a4954fcf294896f3ef74de4ad680a25d6624aaa2c12",
+    "prompt.txt": "e1b52ea40c766a8cd4d3d57dc3158add31c516c7d4f642a04e2d7c6870809fc1",
+    "reference/src/core.py": "c2aaf2bb465a598e46c9bef6f3b1087c6c123a5d26c3df43d4402c01fd308bc6"
+   }
+  },
+  {
+   "id": "screenshot-annotator-1",
+   "type": "screenshot-annotator",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a screenshot and annotation extension",
+   "entryPoints": [
+    "planCapture",
+    "selectionToPixels",
+    "arrowHead",
+    "hitTest",
+    "createHistory",
+    "commit",
+    "undo",
+    "redo",
+    "pixelate",
+    "buildFilename"
+   ],
+   "files": {
+    "brief.md": "c40aee57028c520a2b9700d8ea0ca8b5aa56ed843425fb0e9ca4ab319ecb731c",
+    "hidden/brief.test.ts": "f48969966a261b544005bb0103cfdbacd425b2a13bf6ca8eb218bcec593696b0",
+    "meta.json": "267760d01a971b3c701bc9d81b898416881da9144690002b5803a865714bb3a5",
+    "prompt.txt": "0f01c5efb7ee605e4f91049f735f59280c17442a97a5435d1f7782acd2127eba",
+    "reference/src/index.ts": "9a9f3b92fe3b5cb3e84ca38ab2711812b21ad501e0ad4c979f7e765d9f68b7f5"
+   }
+  },
+  {
+   "id": "screenshot-annotator-2",
+   "type": "screenshot-annotator",
+   "family": 6,
+   "language": "typescript",
+   "title": "Screenshot annotator: naming, shortcuts, export sizing, labels and library cleanup",
+   "entryPoints": [
+    "buildFilename",
+    "normalizeShortcut",
+    "fitExportSize",
+    "labelTextColor",
+    "wrapLabel",
+    "numberSteps",
+    "pruneLibrary"
+   ],
+   "files": {
+    "brief.md": "7e1fda71a7636b4e5d8a42c69eb3867f55bf4ab84daf2b54a1744402a77c4ce9",
+    "hidden/brief.test.ts": "c3f08c04b13c67e81f37c142e5e3b16b18ee3c9c1127ac5670096bed98aca0cf",
+    "meta.json": "c31ac0a2ec12543349f8188aec6725d7ad900df0ee991ca3268f45c52c9b2e5d",
+    "prompt.txt": "48be007a9e60cfb338593b969c785faa35ef1486feb5b185d0fd91d2f77ab401",
+    "reference/src/index.ts": "710b7b193470b956483997a9a720a662abeac853d25ac54ee1fd4f73504e67dc"
+   }
+  },
+  {
+   "id": "scripting-interpreter-1",
+   "type": "scripting-interpreter",
+   "family": 10,
+   "language": "rust",
+   "title": "Pebble: a small scripting language interpreter",
+   "entryPoints": [
+    "tokenize",
+    "parse",
+    "format_value",
+    "apply_binary",
+    "Env",
+    "run"
+   ],
+   "files": {
+    "brief.md": "04f77099942b9fdc5b96ba8c91cd34d8d8646a837868e4d75d9e0adf224fa8f1",
+    "hidden/hidden.rs": "e627af6e898844b1afd6dda861707d5398f55cb1983a59a15270f3e8eb47b1a6",
+    "meta.json": "aa1e34d19266b3d45b8011d5cfc0a774baccfe942907bc03b9a253d15b0edbb8",
+    "prompt.txt": "cdee22f9c608f0a1e19741c039fa7ba132dafc530148d03b318916c88634284a",
+    "reference/Cargo.toml": "989b3906fc486753a1603cc3f2d9df4cda86675536ea26062796272fd5a7475b",
+    "reference/src/interp.rs": "0dfd08d3bfc1af672bd68cffc7a2983d3d9b61e566fbd907ec1af2c12c364e07",
+    "reference/src/lexer.rs": "8f1a9d64e5d39dac29e1ac75fdaf95449af15b071a9bc43c3ecf2de34005b263",
+    "reference/src/lib.rs": "1c56886fc5f1c288e988fc9996c6a85e0f39efa934e517c5f5343af56c38c5de",
+    "reference/src/parser.rs": "f63c0f8fdb1af6bbf7a160f03873bb49331e30bbf3b087de5b21b000fc562fea"
+   }
+  },
+  {
+   "id": "scripting-interpreter-2",
+   "type": "scripting-interpreter",
+   "family": 10,
+   "language": "rust",
+   "title": "Runtime support core for a small embeddable scripting language",
+   "entryPoints": [
+    "render_diagnostic",
+    "unescape",
+    "display",
+    "binary_op",
+    "slice_indices",
+    "bind_args",
+    "resolve"
+   ],
+   "files": {
+    "brief.md": "e3806d26e16990fa3458d2aa2eea935920b16621060e940b0bcd844a5cb6a90a",
+    "hidden/hidden.rs": "8582dc23637d883329f6f4dfc68d074fff4c92493651b21f5b1c701257f7ad39",
+    "meta.json": "7c0e3dc53c8cff7289dc267155d8bacd3be26b400188bc3dfdbbbae4e32a2707",
+    "prompt.txt": "cae16fe831a7870ca56a80c28f1c405d550fe18b5da62229129e05a63a45cfff",
+    "reference/Cargo.toml": "989b3906fc486753a1603cc3f2d9df4cda86675536ea26062796272fd5a7475b",
+    "reference/src/lib.rs": "499a630d1bb4a8e67401a26c552fc4bee2ffffd824ab27a918a356a94d8c2870"
+   }
+  },
+  {
+   "id": "search-indexing-pipeline-1",
+   "type": "search-indexing-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Core logic for a search indexing pipeline",
+   "entryPoints": [
+    "extractText",
+    "tokenize",
+    "chunkText",
+    "coalesceChanges",
+    "planSync",
+    "batchOperations",
+    "applyToIndex",
+    "search"
+   ],
+   "files": {
+    "brief.md": "9d545bc889cc2091431691936fd681d97d1b1ba4b9950d64773ee5059733952a",
+    "hidden/brief.test.ts": "8ae76ddb9139211b428f26c7e32ee62f25a7e79a6836225b68ee1d234d3ce1b0",
+    "meta.json": "020714149fbd47e88760717d50e2c42397c8b980105ea2347625466b3016b09e",
+    "prompt.txt": "7646e506ca4176abf563f52e43eb66a67667c224b9b6b36caa00eb7b84f29f9d",
+    "reference/src/index.ts": "cbbfe43307f80a64dca0c892990e5e8bb0f2e79d766a88c4a71a9de73dd9901d"
+   }
+  },
+  {
+   "id": "search-indexing-pipeline-2",
+   "type": "search-indexing-pipeline",
+   "family": 4,
+   "language": "typescript",
+   "title": "Keeping a search index in sync: the core logic",
+   "entryPoints": [
+    "coalesceChanges",
+    "canonicalize",
+    "planSync",
+    "chunkText",
+    "buildBatches",
+    "classifyBulkResults",
+    "advanceCheckpoint"
+   ],
+   "files": {
+    "brief.md": "e2371a90df37f051bcac0a8b5a1020585576a3c7123b5b50f58579434d37bcb7",
+    "hidden/brief.test.ts": "eb1f02f6e1b9d99f98971cf9df78f1617805fb3a61bd6e7812191033c2db5357",
+    "meta.json": "729dd61bec70abe1dcb18af0d7b27fd73d5d222006dc6f073600244a75e387c5",
+    "prompt.txt": "d45b0ce65f37770d2bc5deb88e28d6aa3d6806441d5d868e6f9fb738da8a2f7a",
+    "reference/src/index.ts": "bc4741018ed1b66666caa63813bd754dd1bb206bc1dce37257f2f69a5c3299ad"
+   }
+  },
+  {
+   "id": "sensor-telemetry-agent-1",
+   "type": "sensor-telemetry-agent",
+   "family": 9,
+   "language": "typescript",
+   "title": "Core logic for a sensor telemetry agent",
+   "entryPoints": [
+    "calibrate",
+    "aggregate",
+    "applyDeadband",
+    "enqueue",
+    "buildBatches",
+    "buildTopic",
+    "backoffDelay"
+   ],
+   "files": {
+    "brief.md": "840a3fadc21b389b395615827c429e7037b8ddccabcfe2cac678d5f6446d03e4",
+    "hidden/brief.test.ts": "108ea86474a15e56ef5637bc0abb79f6c229e2b8ed3c0c95c55542656e50fb04",
+    "meta.json": "4d316dd4c8b65a5f0f8cf281205fbd97c6b4447faad07f311800e3abead4da82",
+    "prompt.txt": "b8a19ad3293a8bde78a936f50b66417ca88e6ee5be4fcfd73187235ee527a16a",
+    "reference/src/index.ts": "59fa359ca5ef0377421c7021748aa00c7dcfc51a32daec52df1e0bd0e93fc60a"
+   }
+  },
+  {
+   "id": "sensor-telemetry-agent-2",
+   "type": "sensor-telemetry-agent",
+   "family": 9,
+   "language": "typescript",
+   "title": "Sensor telemetry agent: topics, scheduling, reporting and commands",
+   "entryPoints": [
+    "buildTopic",
+    "topicMatches",
+    "dueSensors",
+    "applyDeadband",
+    "nextHealth",
+    "parseCommand",
+    "packBatches"
+   ],
+   "files": {
+    "brief.md": "a4f39d5f7d1986e1d1630eb3dac60f0ba965ceb41f7789c53927b428b66dc0e2",
+    "hidden/brief.test.ts": "524964b41d99a4b8ceb414f955b0b53a82f81ae6cf57863e1b705e89ebc7a8d7",
+    "meta.json": "1013ba5b169c0099240b8aa8364fa3613829d8795ff1283dd1026e9d85bf513e",
+    "prompt.txt": "6f1c96d2d2d5bdd5e33edb3f6c794aafa912b5c12020425bea54f1ffcc60d7bf",
+    "reference/src/index.ts": "a928b3e1ad0455ccc1618f07e64f3f82741cb887673da28b25803a72b34c8f8f"
+   }
+  },
+  {
+   "id": "serial-device-configurator-1",
+   "type": "serial-device-configurator",
+   "family": 9,
+   "language": "typescript",
+   "title": "Serial device configurator: core logic",
+   "entryPoints": [
+    "encodeFrame",
+    "parseFrames",
+    "decodeValue",
+    "parseSetting",
+    "planWrites",
+    "stepRequest"
+   ],
+   "files": {
+    "brief.md": "99214c3d3edbc88c9cf9406450c02d9d0ffc40e3c56bfbf10f9ac2cf6cf49312",
+    "hidden/brief.test.ts": "10a21f28a34cfe888986f10e7ee4f31ee203b5b3ceaef07ea3efa7b739a52325",
+    "meta.json": "998cddde59190cf59e218c768ae3a77cd302e5b4fa4afc7789dfc3a76b2a583f",
+    "prompt.txt": "06c8e1e6a7934621774044c61540d074f498a12fd9a9447bd59a3af967fe27f5",
+    "reference/src/index.ts": "2735e6089bf3eadc438e76866f288ffea7ab3b295a7e3e6718d9e83c705650be"
+   }
+  },
+  {
+   "id": "serial-device-configurator-2",
+   "type": "serial-device-configurator",
+   "family": 9,
+   "language": "typescript",
+   "title": "Serial device configurator: connection and live-data core",
+   "entryPoints": [
+    "createLineBuffer",
+    "feedLines",
+    "rankPorts",
+    "duePolls",
+    "createRequest",
+    "stepRequest",
+    "planWrites",
+    "summarizeSamples"
+   ],
+   "files": {
+    "brief.md": "da2976422ba82d5dac1609d96defdf0dd0f1f5a4e0b1dc0a3e0c1b682ce9d4a1",
+    "hidden/brief.test.ts": "5c6b3d1508e1d870117b8779bc29b5faee4c2e091daf6731b2799dfe6c8cd651",
+    "meta.json": "563726fee28d3121470fd76c0096f594659d3a423be3333ad6ac86ff213bb59a",
+    "prompt.txt": "7b819940102c89ed37b5ad61247a4f63bb5ee63ae0eefde80fbff1cfa82ba8f0",
+    "reference/src/index.ts": "1d5275cd5019b48139e2922cdf3180443e584600d3f8cdd0f7b4e0dab79b0627"
+   }
+  },
+  {
+   "id": "standup-bot-1",
+   "type": "standup-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Standup collection bot: core logic",
+   "entryPoints": [
+    "parseUpdate",
+    "localDateTime",
+    "membersToPrompt",
+    "collectUpdates",
+    "submissionStreak",
+    "formatSummary",
+    "splitMessage"
+   ],
+   "files": {
+    "brief.md": "dfb60b887a109e822a80b29842cd6b22ce80cd5a02c79b00f8d73cbebf14f32d",
+    "hidden/brief.test.ts": "2f236bd00079f66cd86ca180aac50ce343b6996b75b6e75dd424f35b83bcde60",
+    "meta.json": "a555158aab9d2d4ca48cb80fa05bfc8fc6ed9d8787d2d2a7c7fa2926d96f0926",
+    "prompt.txt": "a45923604ea28f643422718a34cc011dbad03654e54463ecdf0bf04525dfe95c",
+    "reference/src/index.ts": "e68eca1d64cda7e0b9cbd9d63bb53262f2cedc8d452812457c9e5538dda6e960"
+   }
+  },
+  {
+   "id": "standup-bot-2",
+   "type": "standup-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Standup bot core: scheduling, reminders, streaks and blockers",
+   "entryPoints": [
+    "toLocal",
+    "isExpected",
+    "nextAction",
+    "assignSubmission",
+    "streaks",
+    "openBlockers"
+   ],
+   "files": {
+    "brief.md": "561e6953bdf8fa0b1473ae03950acac39c0553d97e794b8bc8600766b199cc5f",
+    "hidden/brief.test.ts": "761a074ceff1008b74024f735def0947561fe15f8d204b6c7250a9b4607f8f61",
+    "meta.json": "5ee4a0f9ca0051f39c066edd58fad2ab5ec85e7e0fd9a803045286dafdcd85c3",
+    "prompt.txt": "031cd3bb42f76d069179625aa216e1d6e7c3bcd3ef20f3717f8dc4680853e697",
+    "reference/src/index.ts": "218f1edc6a3498f815b4e7a2188967fe8b54dbafb77fa260832469d6bb086f27"
+   }
+  },
+  {
+   "id": "static-blog-generator-1",
+   "type": "static-blog-generator",
+   "family": 1,
+   "language": "typescript",
+   "title": "Static blog generator: core logic",
+   "entryPoints": [
+    "parseFrontMatter",
+    "slugify",
+    "uniqueSlugs",
+    "renderMarkdown",
+    "makeExcerpt",
+    "publishedPosts",
+    "buildTagIndex",
+    "paginate",
+    "renderRssFeed"
+   ],
+   "files": {
+    "brief.md": "1d9120cab8ac8adfac8991c3a87606fbc36b69b5e589566def99566a5453a467",
+    "hidden/brief.test.ts": "4351cfa9bf22ef67d84c71bd99df034554113bba0762dbeed4b9aa004f8a5dbf",
+    "meta.json": "bd4e99f48b8d4eb5e2626568de402a94ae717c8627c3ed2ead411aaeab659f85",
+    "prompt.txt": "a80691c625f31ea1aecc8e6e679d4980efdcd8b54c5f7258db94abf7ac58abba",
+    "reference/src/index.ts": "e9af8461b87ccc528c497d39124cb70556b7a0c9fd9213f882a4555fedb90079"
+   }
+  },
+  {
+   "id": "static-blog-generator-2",
+   "type": "static-blog-generator",
+   "family": 1,
+   "language": "typescript",
+   "title": "Static blog generator core: publishing, URLs, archives, related posts, contents and feed links",
+   "entryPoints": [
+    "selectPublished",
+    "assignPermalinks",
+    "buildArchive",
+    "relatedPosts",
+    "buildToc",
+    "absolutizeUrls"
+   ],
+   "files": {
+    "brief.md": "82e75d2085ff0a82cb3bf41a91834020578eb27a87521f101198812b7b259dbe",
+    "hidden/brief.test.ts": "1ed528b7665668dbd6bd2dd8833affd96b431bb037ae275ca0ec7e607b496a37",
+    "meta.json": "cb14dc3e59fae08bf3dd3fa082a6fd593f521b41f547a2541e3f13b57e78712b",
+    "prompt.txt": "e154cf9b8efa9ff4e2d15b93ab1444d418aa089e982f395a8e57190b868eb4ae",
+    "reference/src/index.ts": "8a04abeb67f1e93961c365e2739f5a8f10dab86e1416ada5b01fda5ad365b183"
+   }
+  },
+  {
+   "id": "store-accounting-connector-1",
+   "type": "store-accounting-connector",
+   "family": 7,
+   "language": "typescript",
+   "title": "Store-to-accounting connector: core logic",
+   "entryPoints": [
+    "parseAmount",
+    "allocate",
+    "splitTax",
+    "buildOrderEntry",
+    "buildRefundEntry",
+    "planSync"
+   ],
+   "files": {
+    "brief.md": "65901ead9d10c7608e992eb73816990ca8ee9049bd9034b48df74c15b4b57e17",
+    "hidden/brief.test.ts": "a5500c3e1a0ad4ec7bc977043f9a1ab0d2ea69c7451d5f6765e7a7da4b988f70",
+    "meta.json": "6d11431b0c650af10a1ddf1cbf5284e7a20c327d4edb420fc93efae90f41e10c",
+    "prompt.txt": "93fdd4ddff7fd7aca39441fa8537809fad3e6c2c95747f9f1164a3d51dce2069",
+    "reference/src/index.ts": "898b7764f10be7df0dded98b6e87cdef268632e61af999dd38643c5eb3600e16"
+   }
+  },
+  {
+   "id": "store-accounting-connector-2",
+   "type": "store-accounting-connector",
+   "family": 7,
+   "language": "typescript",
+   "title": "Core logic for a store-to-accounting sync",
+   "entryPoints": [
+    "parseAmount",
+    "allocate",
+    "convertAmount",
+    "resolveAccount",
+    "bookingDate",
+    "planSync"
+   ],
+   "files": {
+    "brief.md": "22f09e67fbace857b2067655b7c4918e9e2255736caf766b5138a41172e22f3b",
+    "hidden/brief.test.ts": "ab149de06d0dce175b7867b528897a66115bf88578fb3b5510b4db7ef748179e",
+    "meta.json": "9308c9bcc43b7cca6f33594ebfe6d7085bfd4ca4de05bb7ba6f304fa58d8545f",
+    "prompt.txt": "0b6a9dd8c0cad0c99a5213eef86f476c3b99a4479a97db29e5f1d22b7086e2c1",
+    "reference/src/index.ts": "f37fcba0a8dd93e5f5ea3863ea4d6e23dde47c9dada922e04ebcb0723d0e825f"
+   }
+  },
+  {
+   "id": "subscription-billing-service-1",
+   "type": "subscription-billing-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Subscription billing core",
+   "entryPoints": [
+    "billingPeriod",
+    "prorate",
+    "buildInvoice",
+    "verifyWebhook",
+    "applyEvent",
+    "dunningStep"
+   ],
+   "files": {
+    "brief.md": "b1a9d9101617e2879995b5fd9fb51482f125272c9051db6f14b5b4430f8dd1b1",
+    "hidden/brief.test.ts": "ccda082d62347c823541ce28f9f5142735c98103f4038b6a2fb24b2f91540736",
+    "meta.json": "eb60c503326a6d2e6681d6da849c48850cc4db36d773472e00aca4060f2a50d4",
+    "prompt.txt": "cd568520ff744fe03209904fcebb41120abac24b2f0cb7890f4f9d0af6f0833b",
+    "reference/src/index.ts": "6e635392ded3848ccc86df7f203e060c3b036ac658780caf8b2d9992c85967b4"
+   }
+  },
+  {
+   "id": "subscription-billing-service-2",
+   "type": "subscription-billing-service",
+   "family": 2,
+   "language": "typescript",
+   "title": "Billing core: tiered usage, discounts, credits, dunning, webhooks and invoice numbers",
+   "entryPoints": [
+    "priceUsage",
+    "applyDiscounts",
+    "applyCredit",
+    "dunningStatus",
+    "applyWebhookEvents",
+    "nextInvoiceNumber"
+   ],
+   "files": {
+    "brief.md": "e5c86be53a1e38b81066439f43bf81c7042d0839b1e1657737717fa8c668144f",
+    "hidden/brief.test.ts": "0b36d281f26508fd0bcd30bc443e5967101fdef05ee46dc40a551850a7c0986b",
+    "meta.json": "c74249165c109ea32a929b2d6a30035964b694b7dd0aaeae529c61ff6120d005",
+    "prompt.txt": "db94f518f918ac0f0b86e510ec5d7e382775bccf9e5cd3fcbfb20b9e2b5be387",
+    "reference/src/index.ts": "6ec3d3ac20bc6eaeddc1f7c8029ae3580e3e73aa26166ccadc594130227fca03"
+   }
+  },
+  {
+   "id": "support-triage-slack-bot-1",
+   "type": "support-triage-slack-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Support triage bot: core logic",
+   "entryPoints": [
+    "cleanSlackText",
+    "classifyRequest",
+    "assignOwner",
+    "findEscalations",
+    "parseCommand",
+    "formatDigest"
+   ],
+   "files": {
+    "brief.md": "0ed7bea21405424add5cefc5f384dcefc3a591bc9113006ccbcfc434300ae251",
+    "hidden/brief.test.ts": "23d12ee6a3a9dcf9b9de402d5f0c97071c861271facbd91f15677ab49ace7592",
+    "meta.json": "043fecba8510efb2a8bbcf931204a267a4f4640ecf064abe43efd384e51ac4c5",
+    "prompt.txt": "c99abaa10ec426122960abb47a738460b4c2e1dabf652e51ffc6e30dfd08947c",
+    "reference/src/index.ts": "a0a685d136b5dbf4988bd26feb368871378a64a6db6c1bab3c65c68ece09e549"
+   }
+  },
+  {
+   "id": "support-triage-slack-bot-2",
+   "type": "support-triage-slack-bot",
+   "family": 7,
+   "language": "typescript",
+   "title": "Support triage bot: message intake and follow-up logic",
+   "entryPoints": [
+    "cleanSlackText",
+    "parseTriageCommand",
+    "businessMinutesBetween",
+    "onCallAt",
+    "applyEvent",
+    "findDuplicate",
+    "formatDigest"
+   ],
+   "files": {
+    "brief.md": "55da80861d106a8eafcf4d7064f727c5959f6609a277c53c9fdc570e45303645",
+    "hidden/brief.test.ts": "828212551fe4d724cdad16da54389f12451e6b99cb9a91d7b3e1e794c0992058",
+    "meta.json": "79a47e33fe6d5f5570111eae1418f2f14bd55d70750dfa08bbf22499d52c1c12",
+    "prompt.txt": "14618dd5801b2f064a366beeca5ed4b834f4231040659c7377dfe106854d1c42",
+    "reference/src/index.ts": "6f4065d9424e8e7f455be2e5e1502874ce0d99058b7edab97ec61e94bb7b66e9"
+   }
+  },
+  {
+   "id": "tab-session-manager-1",
+   "type": "tab-session-manager",
+   "family": 6,
+   "language": "typescript",
+   "title": "Core logic for a tab and session manager",
+   "entryPoints": [
+    "normalizeUrl",
+    "findDuplicates",
+    "groupByDomain",
+    "searchTabs",
+    "selectTabsToSuspend",
+    "serializeSession",
+    "parseSession",
+    "planRestore"
+   ],
+   "files": {
+    "brief.md": "7d1b87f2ff20250f868e2d1d5043a5755c24a2507e89f5c323180c77c895e38e",
+    "hidden/brief.test.ts": "1f37067506cdc3373f482ae9800f7d60cfe97f528402536f636cc61c18e07540",
+    "meta.json": "e2dbb122519316fa22bcc649a2d3e948942d050d844bdefa8856edcbc2ac6aea",
+    "prompt.txt": "e086006e5a8124776876a7fae2292fb037652df5642b2def3d01c4d1748c41a2",
+    "reference/src/index.ts": "6b7f1fe4c1f2d8f8bf00ab7e3cff69f13dbce3d84ac3c1a4b00194c264fbab50"
+   }
+  },
+  {
+   "id": "tab-session-manager-2",
+   "type": "tab-session-manager",
+   "family": 6,
+   "language": "typescript",
+   "title": "Tab session core: moving, closing, comparing, restoring, exporting and pruning",
+   "entryPoints": [
+    "moveTabs",
+    "pushClosed",
+    "reopenClosed",
+    "diffSessions",
+    "planRestore",
+    "exportText",
+    "importText",
+    "pruneBackups"
+   ],
+   "files": {
+    "brief.md": "bdf5e6eb026b779e9599894914a37a50ec4e4b8e305649d7016bcc7f1f0ed9e2",
+    "hidden/brief.test.ts": "b734f9f5d1f30326f611404c0fd07364bc0c628fcab1db2889dac3c73abb02ca",
+    "meta.json": "4f8303dfb42e590e06c4f3404ce7dfa63f8dafa667a53a84d2d4f028e99bfbc5",
+    "prompt.txt": "bb5dba2c0152c436763a344a52b680c27892e6465ea5815e9b317f2854b74421",
+    "reference/src/index.ts": "e8d7f751f30adfa09098257dff510959975c7214a00aa44dfa549cdc511a4d4e"
+   }
+  },
+  {
+   "id": "task-notes-cli-1",
+   "type": "task-notes-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a terminal notes and task manager",
+   "entryPoints": [
+    "parseEntry",
+    "addItem",
+    "completeItem",
+    "editTags",
+    "searchItems",
+    "sortItems",
+    "formatList"
+   ],
+   "files": {
+    "brief.md": "8af2e89bd80e4c7de994de3b2c41e0cfd76beeb04146a9539031163008276a09",
+    "hidden/brief.test.ts": "67db0e931f5edd2e233daa9dc7ac4f71fcc1463a047c9350607cdca8f91b4459",
+    "meta.json": "7c70c424850ea43ce877a5035138ae4187c2762731f0fd18d6e1b5475798526c",
+    "prompt.txt": "b2802b9234de1cbfd46460b998a7d9fc8dbf0bf70072d55a51ad7e750ff791f8",
+    "reference/src/index.ts": "7b9e7bab617ae59ed38f0d7ed678d3849e180b8c1d9788d1c054bb0268a88854"
+   }
+  },
+  {
+   "id": "task-notes-cli-2",
+   "type": "task-notes-cli",
+   "family": 3,
+   "language": "typescript",
+   "title": "Core logic for a terminal notes and task manager",
+   "entryPoints": [
+    "parseDue",
+    "nextDue",
+    "resolveId",
+    "wrapText",
+    "highlight",
+    "taskProgress"
+   ],
+   "files": {
+    "brief.md": "ea75370f4dce0d6cff65c5e7c8871234c6bd874d98e88f77440d6703c265aa41",
+    "hidden/brief.test.ts": "a7b758e3e5266a4149c8be7f60e4e479b63d9551d862fc81073a597ab802ccf3",
+    "meta.json": "68ab103c346974bec4c5aea276ebc6380614087953ae82c6341fdbc4133a8852",
+    "prompt.txt": "572cac344ea64ac90b7dee59ada9c085ea185f7c61a3529227d02ca3e71f55bd",
+    "reference/src/index.ts": "a49250e15139c536435a1867fcdb894d2c23b1d14556d25914be0d3826e06cd8"
+   }
+  },
+  {
+   "id": "test-runner-1",
+   "type": "test-runner",
+   "family": 5,
+   "language": "typescript",
+   "title": "The core logic of a test runner",
+   "entryPoints": [
+    "discoverFiles",
+    "shardFiles",
+    "selectTests",
+    "runTests",
+    "summarize",
+    "diffLines",
+    "formatReport"
+   ],
+   "files": {
+    "brief.md": "76c5f1a876c0ca75dd8b750d2701604087c3ea7b0777d1d314f25baf2077ff55",
+    "hidden/brief.test.ts": "71c485068f895e39518afa05e7faf67251c1874deda4a1c8e363d9659475fe59",
+    "meta.json": "df7a6337afdbd517a9c8174b3543344f1f7b2ad10299bd0789b9bbe63d33ea79",
+    "prompt.txt": "f67ae572ef221ebff65795f730f7c5abf700e85b7e35611e3b73eea81f1131a1",
+    "reference/src/index.ts": "5aabf577d4f8cb8db4459f929e6a5d42a099e606f60fa4d3072f22c05e2cb330"
+   }
+  },
+  {
+   "id": "test-runner-2",
+   "type": "test-runner",
+   "family": 5,
+   "language": "typescript",
+   "title": "Test runner core: selecting, sharding, judging and explaining test runs",
+   "entryPoints": [
+    "affectedTests",
+    "shardFiles",
+    "resolveRun",
+    "findFailureLocation",
+    "codeFrame",
+    "diffLines"
+   ],
+   "files": {
+    "brief.md": "a11da8574122d758ab0e899aee65d55407dfafd98a9d254760ee95387babd5b5",
+    "hidden/brief.test.ts": "d05728dd55b5809a0088630dd6e5f5fbd839936666e35a09a7031064e02a4dd1",
+    "meta.json": "c0efb634fc1f18ca2455626f43be451aad7347c3bc9b4d817b172d40c5739fb8",
+    "prompt.txt": "f95307e48858739db24e6a807ebda579114f38792f8910a9661717cd52e8f8c6",
+    "reference/src/index.ts": "55e78deb45ed53f1121f9288151156196716c782be7b13aca069bb595fea9644"
+   }
+  },
+  {
+   "id": "tower-defense-game-1",
+   "type": "tower-defense-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Tower defense core logic",
+   "entryPoints": [
+    "positionOnPath",
+    "canPlaceTower",
+    "selectTarget",
+    "applyHit",
+    "buildSpawnSchedule",
+    "upgradeTower",
+    "sellValue",
+    "stepCooldown"
+   ],
+   "files": {
+    "brief.md": "30fa0ace7056c83d11f1d26275c3596435428f5ed62253dc29fd3db756c85e57",
+    "hidden/brief.test.ts": "944e6905069718563da23ad7c3c43bf26f12c3e7c155e91e2b3aaf1d4da6ce6a",
+    "meta.json": "cabaf752a05f8f62b583d7aa0c95cd1946d269da7b08833c611d76d953668d8f",
+    "prompt.txt": "ff03b667b8dfd46da7a9c645fb3542622e445e11b0ddf7cdb81b3191bf6e7f4b",
+    "reference/src/index.ts": "af35bce1aec63c8d2694519b703adc81d7e8e87bb1dd6fd1994c89ae0b09c1e4"
+   }
+  },
+  {
+   "id": "tower-defense-game-2",
+   "type": "tower-defense-game",
+   "family": 8,
+   "language": "typescript",
+   "title": "Tower defense core: placement, coverage, spawning, effects, splash and wave payout",
+   "entryPoints": [
+    "checkPlacement",
+    "pathCoverage",
+    "spawnSchedule",
+    "tickEffects",
+    "splashDamage",
+    "settleWave"
+   ],
+   "files": {
+    "brief.md": "e2734f1b3338763ef1b987af00a91f213098bb4b736b7747bba7536e85e18763",
+    "hidden/brief.test.ts": "10d13e70525c7c9fe079e4475da6bb4549df4b46bd975c0486313fc784b2af06",
+    "meta.json": "8f33dadcc709799d114a0268f82143adbd9089a0bb17b19626f8174c99eb5ed1",
+    "prompt.txt": "d60b9e29090512fa35ea62d9299432af8981b3d5d447803ba76c7838feb78a90",
+    "reference/src/index.ts": "244a32e8893d34d71845aecf74b0753b64c3b13dbfbf96c13bd0388dc5380ea2"
+   }
+  },
+  {
+   "id": "transaction-reconciliation-1",
+   "type": "transaction-reconciliation",
+   "family": 4,
+   "language": "typescript",
+   "title": "Bank statement reconciliation: core logic",
+   "entryPoints": [
+    "parseAmount",
+    "daysBetween",
+    "normalizeReference",
+    "findDuplicates",
+    "matchTransactions",
+    "buildReport"
+   ],
+   "files": {
+    "brief.md": "08ec3f04be8541e3bb4c760c4579cf2a21a1706ca77be1b2eddbe06071be43a8",
+    "hidden/brief.test.ts": "c0965700ea27d422a1aa65aafee3a0fb2624e6fa461dc7773136ca19464e3ef9",
+    "meta.json": "2f0ab2e4c081e0a0f10631aef0f47d438a2ed36c52353be96298dc31541df370",
+    "prompt.txt": "c1f507131b811c5439f1561b6e24fc5da572649f0dba543e2e398f8770c6aa76",
+    "reference/src/index.ts": "654376c56c03f565ec1c64bea8ea8dbb3eabee4592502b0fc4ffee4fe61c3207"
+   }
+  },
+  {
+   "id": "transaction-reconciliation-2",
+   "type": "transaction-reconciliation",
+   "family": 4,
+   "language": "typescript",
+   "title": "Transaction reconciliation: statement checks and exception analysis",
+   "entryPoints": [
+    "checkRunningBalance",
+    "findDuplicates",
+    "findSplitMatch",
+    "classifyDifference",
+    "ageOutstanding",
+    "buildBridge"
+   ],
+   "files": {
+    "brief.md": "043fe5b80ffefb94af9f7f710ec8316169400556c46b5929c57e616fcb6f1903",
+    "hidden/brief.test.ts": "7d3ff1a401daeee78fd991fd58adeb82e1234f274af3bee7dca95ad8646eb826",
+    "meta.json": "6ded9ac342ad7e78e525eb720c4b8c9b81497805da902c589cc373c61ae9183a",
+    "prompt.txt": "5391f6e919328abbb3d0b2ebbde399a887ecd8290d346d99b13dc72fc64d4259",
+    "reference/src/index.ts": "090beeb734e8a0d5579c9830feb2833e2f693e9ef9a65d45f5def41c5076bfa1"
+   }
+  },
+  {
+   "id": "turn-based-strategy-1",
+   "type": "turn-based-strategy",
+   "family": 8,
+   "language": "typescript",
+   "title": "Core rules engine for a grid-based tactics game",
+   "entryPoints": [
+    "reachableTiles",
+    "findPath",
+    "attackableTargets",
+    "resolveCombat",
+    "applyAction",
+    "chooseAiAction"
+   ],
+   "files": {
+    "brief.md": "b11b55bc2fd8c0f336b5b246934e4734102ecfb148a6ad48c7dd71fa8081433d",
+    "hidden/brief.test.ts": "3afecd4aa50e08c92c054c6c46984f08a14c7b4254659da20790a55723d0518d",
+    "meta.json": "0818fe1264d6407265e1a5710fc2708a5d3c611681e82f1f2f23e3c4b36c039c",
+    "prompt.txt": "8f1442d379de13a62dd4700732f8f59360a6911ffa1c4fb20b0d81d5a3ed3fe3",
+    "reference/src/index.ts": "724785ab03823d00ae5c026100bedc1f9346288e5589e34c513bc45ee64e80eb"
+   }
+  },
+  {
+   "id": "turn-based-strategy-2",
+   "type": "turn-based-strategy",
+   "family": 8,
+   "language": "typescript",
+   "title": "Turn-based strategy core: sight, areas, statuses, initiative, capture and victory",
+   "entryPoints": [
+    "hasLineOfSight",
+    "visibleTiles",
+    "areaTiles",
+    "applyStatus",
+    "endTurnStatuses",
+    "nextActivation",
+    "updateCapture",
+    "gameOutcome"
+   ],
+   "files": {
+    "brief.md": "17a3707304e5e384c4e15377127d86dd05c2da3f0bd6d7d1d3989afd85e0b2cf",
+    "hidden/brief.test.ts": "b37503b802a719d80053b626f1dd20d96fc934c5072bfec7e397f553487f6e4e",
+    "meta.json": "c0978d2750b48609a38cc31aa6caad8546480cafe1139d97866fbd1acf53fefa",
+    "prompt.txt": "c93ef110f13d27334cf0b74ed1968b68db537bdfea63613eb3c4e898058ea0b4",
+    "reference/src/index.ts": "3060a9bbd6f44a33465d8193cad8b885f442e7e6617ebff9c61245713edd068d"
+   }
+  },
+  {
+   "id": "url-shortener-1",
+   "type": "url-shortener",
+   "family": 2,
+   "language": "typescript",
+   "title": "URL shortener core logic",
+   "entryPoints": [
+    "normalizeUrl",
+    "encodeCode",
+    "decodeCode",
+    "validateAlias",
+    "resolveLink",
+    "classifyUserAgent",
+    "summarizeClicks",
+    "checkRateLimit"
+   ],
+   "files": {
+    "brief.md": "2e583920dda544b3e6a51791ad5071956c3740504358cf16d733553d8a88ada8",
+    "hidden/brief.test.ts": "3d0a3ab9486282e174c15fa0103f1a42ab4af6619d38b23d59a00d317459b65f",
+    "meta.json": "ebaac59457618a07a15a8900a68594e2c2d7cc237f81df7988766926b400cefb",
+    "prompt.txt": "bea82bf207d57761da3397628cf01af3fff87b21d498a66da8a6553cf8b35866",
+    "reference/src/index.ts": "c7106eeef4a33d8fd259b7dd6f5b45efde3a49dfb8476bd7b5f44c3341798c4e"
+   }
+  },
+  {
+   "id": "url-shortener-2",
+   "type": "url-shortener",
+   "family": 2,
+   "language": "typescript",
+   "title": "URL shortener: link rules and click hygiene",
+   "entryPoints": [
+    "checkAlias",
+    "isBlockedHost",
+    "mergeQuery",
+    "classifyUserAgent",
+    "referrerSource",
+    "countUniqueClicks",
+    "checkRateLimit"
+   ],
+   "files": {
+    "brief.md": "b99b5bec96eddaa630868ea9c314286f05974b93c05d183e7fee9cc5f9528740",
+    "hidden/brief.test.ts": "80d24b5923019b4fa80c42ec19975cd0b32945f9771d794222603dfd454e2c88",
+    "meta.json": "29ce442c3f9acd66f99010a15d4ae28b13aea231cab6dbc8ae810066646d021a",
+    "prompt.txt": "2ef43605c2b25e438a7a773b1d4ce6a853a0cdbe4d560c0c46925a77ec3984d4",
+    "reference/src/index.ts": "fd7347cc6496d6e1a932178f8077c2deb35dbe0dd6c06866a35a9d2d309512b5"
+   }
+  },
+  {
+   "id": "vector-drawing-editor-1",
+   "type": "vector-drawing-editor",
+   "family": 8,
+   "language": "typescript",
+   "title": "Core logic for a vector drawing editor",
+   "entryPoints": [
+    "shapeBounds",
+    "selectionBounds",
+    "hitTest",
+    "marqueeSelect",
+    "clickSelect",
+    "resizeBounds",
+    "rotateShapes",
+    "reorder",
+    "createHistory",
+    "commit",
+    "undo",
+    "redo",
+    "exportSvg"
+   ],
+   "files": {
+    "brief.md": "e9e0804f61194ad141d2cdc1efa164796536952645f0e1a926242c05c8787132",
+    "hidden/brief.test.ts": "b5356f5e22a06e4b75ad22717ed841f0bbb0e5c5442b34a907c970fa4d326d63",
+    "meta.json": "3425dfe8f7194ac454792e98b90dcd8cf431d3778fb54ac5cbbc9a92eeff2cd0",
+    "prompt.txt": "d99487d72dce164c186e5e34c656f282effa35f01c8e7a5fa5dd2d459164d7cb",
+    "reference/src/index.ts": "a914be41cd003db1d58c3c5ecadfabc877a2010c7a19b55593e54f6c99703a2c"
+   }
+  },
+  {
+   "id": "vector-drawing-editor-2",
+   "type": "vector-drawing-editor",
+   "family": 8,
+   "language": "typescript",
+   "title": "Vector editor core: arranging, snapping, resizing, stacking and marquee selection",
+   "entryPoints": [
+    "alignBoxes",
+    "distributeBoxes",
+    "snapMove",
+    "resizeBox",
+    "reorder",
+    "marqueeSelect"
+   ],
+   "files": {
+    "brief.md": "48da8b6ab8d239eb57f992c24f2a3328371b20af975b787d3f3dd4f2e8fda4ff",
+    "hidden/brief.test.ts": "9ba06e16fc725a53cf87e0691a1a3ee5ee73b8e7e9e86fc20058340c8a7179e3",
+    "meta.json": "e75d2bce4d67262ab6f5f325534a695730d2c12be8bdd44741bcc9d09cdc02a9",
+    "prompt.txt": "74a0b0fef5aa1afec568582eb9cf2e1e27304ed83b3b0cd1772a6ebcc91b5fc5",
+    "reference/src/index.ts": "5401752de6dec04e04a6f3e378cffb6515bcf5e0eedd2bd0de662570987a0b12"
+   }
+  },
+  {
+   "id": "warehouse-etl-workflows-1",
+   "type": "warehouse-etl-workflows",
+   "family": 10,
+   "language": "python",
+   "title": "Core logic for warehouse ETL workflows",
+   "entryPoints": [
+    "execution_order",
+    "resolve_states",
+    "due_runs",
+    "retry_delay",
+    "extract_incremental",
+    "transform_rows",
+    "merge_rows"
+   ],
+   "files": {
+    "brief.md": "daaf7c100233c122b4b0173fba62fba4b1a0dd20e1fa3c97ef09a14536391ac5",
+    "hidden/test_brief.py": "6b49b4f8334ded0d55488882ce481d06244572af9823048316aeb16ec347bc36",
+    "meta.json": "1bf7c4334613434298fa9ceda46c0dbfc72bacd2f7c898b4f715550a2c1a9449",
+    "prompt.txt": "7043d36f9ada451ac53697dd0596062c7f4d132548ec373d879b7cdd47446b66",
+    "reference/src/core.py": "5ec7c68cd0828d0f15fc7df4effb49e6c5cd7e9a25523ab04cbf0f1daf3b7377"
+   }
+  },
+  {
+   "id": "warehouse-etl-workflows-2",
+   "type": "warehouse-etl-workflows",
+   "family": 10,
+   "language": "python",
+   "title": "Warehouse load core: incremental extract, transform and load logic",
+   "entryPoints": [
+    "select_incremental",
+    "coerce_row",
+    "dedupe_latest",
+    "plan_upsert",
+    "apply_scd2",
+    "make_batches"
+   ],
+   "files": {
+    "brief.md": "bc64baaf216683e472ed36623d4dc3433572af0f8e983496c81fc0a16fff0bbe",
+    "hidden/test_brief.py": "ef8377f1169066996248dbf06ef4d8e1b0f45025303efd1df11c99961c592b85",
+    "meta.json": "f826d0c3a98106c0f1967e38c8c6944cea7888a96e95b4bab35607e4cb21eab2",
+    "prompt.txt": "a2587a8f29f91cbfbb1c90cd54de25e298403038c848967cc8870a2a83edf4f3",
+    "reference/src/core.py": "a9bb8c11688d987dc6fabb7ebc439c0fb9005373010f1f3852f77c26420bc6ea"
+   }
+  },
+  {
+   "id": "web-clipper-extension-1",
+   "type": "web-clipper-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Web clipper: core logic",
+   "entryPoints": [
+    "cleanUrl",
+    "pickTitle",
+    "extractMainContent",
+    "toMarkdown",
+    "normalizeTags",
+    "makeExcerpt",
+    "splitNote"
+   ],
+   "files": {
+    "brief.md": "d043fd494731085354900d2e9f0b4e3bf195e26cc16c2b90b1dbebff1787489a",
+    "hidden/brief.test.ts": "e8fe4d1386b04a58c8c81e6ce002cf7431ae87fbc0900786e40c911732ba2e0c",
+    "meta.json": "fda8cc19ce937b8c6a9d9c7d33f830ffa88f10ab20f05bdfe3ecc5b34c88ab1f",
+    "prompt.txt": "447b709dff1f86abac67dbb648e15309c80a493bbf3c546ec5c66de89db2acdf",
+    "reference/src/index.ts": "0fdbaf848a04df61cff9e850178cb57228d2d6865adece8c64794172888faae9"
+   }
+  },
+  {
+   "id": "web-clipper-extension-2",
+   "type": "web-clipper-extension",
+   "family": 6,
+   "language": "typescript",
+   "title": "Web clipper: preparing a clip for the notes service",
+   "entryPoints": [
+    "canonicalizeUrl",
+    "cleanTitle",
+    "normalizeTags",
+    "renderTemplate",
+    "splitNote",
+    "mergeHighlights"
+   ],
+   "files": {
+    "brief.md": "d7722e2d4a8f13fbc50c8eb52a2d29138d8c9e80fe59bd9c925788bcf3fc2671",
+    "hidden/brief.test.ts": "cd89a6e2387ae2b3ef03c64f265c38915d106e2cde83b125f53f90c2337036eb",
+    "meta.json": "e22cb322bd7b5674a2ee2804f0787333728c7da054a80075a62859734a05a34c",
+    "prompt.txt": "183d47705d971ad4604377074671f58adc85463b84f1b95a8fcfd1d9c3e8f2a3",
+    "reference/src/index.ts": "b5ccbb3f57a1ff4a1b8a408d01e4d6114b1b7034dc15ceb1221a1ec8805f06fe"
+   }
+  }
+ ]
+}

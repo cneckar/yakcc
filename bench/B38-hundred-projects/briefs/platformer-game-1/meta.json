@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a side-scrolling 2D platformer",
+  "language": "typescript",
+  "entryPoints": ["parseLevel", "stepVelocity", "updateJump", "moveBody", "updateWalker", "checkContact", "followCamera"],
+  "files": ["src/index.ts"]
+}

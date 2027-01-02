@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a scientific data analysis library",
+  "language": "python",
+  "entryPoints": ["parse_table", "describe", "flag_outliers", "linear_fit", "moving_average", "histogram", "nice_ticks", "format_measurement"],
+  "files": ["src/core.py"]
+}

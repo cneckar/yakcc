@@ -1,0 +1,1 @@
+{ "title": "Transaction reconciliation: statement checks and exception analysis", "language": "typescript", "entryPoints": ["checkRunningBalance", "findDuplicates", "findSplitMatch", "classifyDifference", "ageOutstanding", "buildBridge"], "files": ["src/index.ts"] }

@@ -1,0 +1,1 @@
+{ "title": "Kanban board core: quick add, drop targets, live sync and card timing", "language": "typescript", "entryPoints": ["parseQuickAdd", "dropTarget", "applyEvents", "timeInColumns", "dueStatus", "groupActivity"], "files": ["src/index.ts"] }

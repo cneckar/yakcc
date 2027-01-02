@@ -1,0 +1,6 @@
+{
+  "title": "Incident bot core: commands, lifecycle, timeline and reporting",
+  "language": "typescript",
+  "entryPoints": ["parseCommand", "classifySeverity", "applyEvent", "formatDuration", "buildTimeline", "computeMetrics", "renderPage"],
+  "files": ["src/index.ts"]
+}

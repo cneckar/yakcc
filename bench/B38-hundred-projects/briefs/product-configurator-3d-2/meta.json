@@ -1,0 +1,1 @@
+{ "title": "3D product configurator core: framing, picking, hotspots, view transitions, materials and history", "language": "typescript", "entryPoints": ["computeBounds", "fitDistance", "pickPart", "projectPoint", "interpolateView", "resolveMaterials", "updateHistory"], "files": ["src/index.ts"] }

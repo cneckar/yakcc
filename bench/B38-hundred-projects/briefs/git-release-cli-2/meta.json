@@ -1,0 +1,1 @@
+{ "title": "Release CLI core: log parsing, reverts, versions, changelog and manifest updates", "language": "typescript", "entryPoints": ["parseLog", "cancelReverts", "latestRelease", "nextVersion", "insertRelease", "setManifestVersion"], "files": ["src/index.ts"] }

@@ -1,0 +1,6 @@
+{
+  "title": "Price monitoring scraper: core logic",
+  "language": "typescript",
+  "entryPoints": ["parsePrice", "extractPrice", "normalizeUrl", "detectChange", "recordObservation", "nextRunAt", "selectDueJobs"],
+  "files": ["src/index.ts"]
+}

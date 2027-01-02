@@ -1,0 +1,1 @@
+{ "title": "Support triage bot: core logic", "language": "typescript", "entryPoints": ["cleanSlackText", "classifyRequest", "assignOwner", "findEscalations", "parseCommand", "formatDigest"], "files": ["src/index.ts"] }

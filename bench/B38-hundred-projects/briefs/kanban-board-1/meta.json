@@ -1,0 +1,6 @@
+{
+  "title": "Kanban board core logic",
+  "language": "typescript",
+  "entryPoints": ["sortColumn", "positionForIndex", "moveCard", "dropIndex", "applyEvents", "filterCards", "columnSummaries"],
+  "files": ["src/index.ts"]
+}

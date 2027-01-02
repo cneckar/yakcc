@@ -1,0 +1,1 @@
+{ "title": "Device driver core: registers, attributes, clocks, interrupts and DMA", "language": "c", "entryPoints": ["drv_field_update", "drv_parse_u32", "drv_temp_millic", "drv_clk_divider", "drv_irq_handle", "drv_dma_split"], "files": ["src/core.h", "src/core.c"] }

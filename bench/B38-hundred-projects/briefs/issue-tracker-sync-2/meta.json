@@ -1,0 +1,1 @@
+{ "title": "Issue tracker sync: the plumbing around mirroring", "language": "typescript", "entryPoints": ["readStamp", "stampComment", "rewriteReferences", "orderByParent", "retryDelayMs", "coalesceEvents", "advanceCursor"], "files": ["src/index.ts"] }

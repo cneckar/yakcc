@@ -1,0 +1,1 @@
+{ "title": "Chat client core: messages, unread counts, typing and attachments", "language": "typescript", "entryPoints": ["mergeMessages", "unreadInfo", "formatBadge", "typingLabel", "groupMessages", "formatFileSize", "validateAttachments", "summarizeConversations"], "files": ["src/index.ts"] }

@@ -1,0 +1,1 @@
+{ "title": "Core logic for a multi-tenant resource API", "language": "typescript", "entryPoints": ["ApiError", "parseBearerToken", "authenticate", "authorize", "validateResourceInput", "parsePageQuery", "listResources", "checkRateLimit"], "files": ["src/index.ts"] }

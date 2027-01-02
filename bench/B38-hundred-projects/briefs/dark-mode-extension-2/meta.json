@@ -1,0 +1,1 @@
+{ "title": "Site rules and style resolution for a dark mode extension", "language": "typescript", "entryPoints": ["matchesPattern", "isDarkModeEnabled", "toggleSite", "resolveTheme", "buildFilter", "isScheduleActive", "composeUserCss"], "files": ["src/index.ts"] }

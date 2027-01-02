@@ -1,0 +1,1 @@
+{ "title": "Digital signage player: core playback and sync logic", "language": "typescript", "entryPoints": ["isScheduled", "selectPlaylist", "playableItems", "positionAt", "planSync", "retryDelay"], "files": ["src/index.ts"] }

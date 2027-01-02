@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a robot control station",
+  "language": "typescript",
+  "entryPoints": ["mapJoystick", "encodeCommand", "parseTelemetry", "linkStatus", "batteryAlarm", "headingError", "checkPending"],
+  "files": ["src/index.ts"]
+}

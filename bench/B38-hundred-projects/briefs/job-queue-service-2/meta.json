@@ -1,0 +1,1 @@
+{ "title": "Job queue core: schedules, recovery, uniqueness, dependencies and reporting", "language": "typescript", "entryPoints": ["parseCron", "nextCronTime", "dueRuns", "recoverStalled", "enqueueUnique", "resolveDependencies", "queueReport"], "files": ["src/index.ts"] }

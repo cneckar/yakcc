@@ -1,0 +1,1 @@
+{ "title": "URL shortener core logic", "language": "typescript", "entryPoints": ["normalizeUrl", "encodeCode", "decodeCode", "validateAlias", "resolveLink", "classifyUserAgent", "summarizeClicks", "checkRateLimit"], "files": ["src/index.ts"] }

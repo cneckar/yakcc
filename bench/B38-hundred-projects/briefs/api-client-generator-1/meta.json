@@ -1,0 +1,1 @@
+{ "title": "Core logic for a TypeScript API client generator", "language": "typescript", "entryPoints": ["toPascalCase", "toCamelCase", "resolveRef", "schemaToType", "emitDeclaration", "operationName", "uniqueNames", "buildPathExpression", "mergeParameters", "orderSchemas"], "files": ["src/index.ts"] }

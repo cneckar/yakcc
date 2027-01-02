@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for an order and inventory backend",
+  "language": "typescript",
+  "entryPoints": ["reserveStock", "settleReservation", "transitionOrder", "calculateOrderTotal", "allocateShipment", "reorderSuggestions", "expireReservations"],
+  "files": ["src/index.ts"]
+}

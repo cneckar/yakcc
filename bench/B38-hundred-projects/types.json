@@ -1,0 +1,702 @@
+[
+ {
+  "id": "analytics-dashboard",
+  "family": 1,
+  "language": "typescript",
+  "name": "Time-series analytics dashboard",
+  "description": "Web UI that charts metrics over time with date ranges, filtering and drill-down."
+ },
+ {
+  "id": "ecommerce-storefront",
+  "family": 1,
+  "language": "typescript",
+  "name": "E-commerce storefront",
+  "description": "Browses a product catalog, manages a shopping cart and runs checkout."
+ },
+ {
+  "id": "kanban-board",
+  "family": 1,
+  "language": "typescript",
+  "name": "Kanban task board",
+  "description": "Lets a team move cards between columns, with drag-and-drop ordering and live updates."
+ },
+ {
+  "id": "static-blog-generator",
+  "family": 1,
+  "language": "typescript",
+  "name": "Static blog generator",
+  "description": "Turns Markdown posts into a static site with tags, pagination and feeds."
+ },
+ {
+  "id": "collaborative-doc-editor",
+  "family": 1,
+  "language": "typescript",
+  "name": "Collaborative document editor",
+  "description": "Web editor where several users edit formatted documents at once and see each other's cursors."
+ },
+ {
+  "id": "admin-crud-panel",
+  "family": 1,
+  "language": "typescript",
+  "name": "Internal admin panel",
+  "description": "Lists, searches, edits and bulk-updates business records with role-based access."
+ },
+ {
+  "id": "booking-calendar-ui",
+  "family": 1,
+  "language": "typescript",
+  "name": "Appointment booking front end",
+  "description": "Shows availability across time zones and lets customers reserve or reschedule slots."
+ },
+ {
+  "id": "chat-web-client",
+  "family": 1,
+  "language": "typescript",
+  "name": "Web chat client",
+  "description": "Displays conversations with real-time messages, typing indicators, unread counts and attachments."
+ },
+ {
+  "id": "multi-step-form-wizard",
+  "family": 1,
+  "language": "typescript",
+  "name": "Multi-step application form",
+  "description": "Guides users through a long branching form with validation, saved drafts and a review step."
+ },
+ {
+  "id": "map-store-locator",
+  "family": 1,
+  "language": "typescript",
+  "name": "Map-based location finder",
+  "description": "Shows places on a map with search, distance sorting, marker clustering and filters."
+ },
+ {
+  "id": "multi-tenant-rest-api",
+  "family": 2,
+  "language": "typescript",
+  "name": "Multi-tenant SaaS REST API",
+  "description": "Serves resources for many customer organizations with authentication, permissions and pagination."
+ },
+ {
+  "id": "auth-service",
+  "family": 2,
+  "language": "typescript",
+  "name": "Authentication and session service",
+  "description": "Handles sign-up, login, password reset, OAuth providers and token refresh."
+ },
+ {
+  "id": "subscription-billing-service",
+  "family": 2,
+  "language": "typescript",
+  "name": "Subscription billing service",
+  "description": "Manages plans, renewals, proration, invoices and payment provider webhooks."
+ },
+ {
+  "id": "url-shortener",
+  "family": 2,
+  "language": "typescript",
+  "name": "URL shortener service",
+  "description": "Creates short links, redirects visitors and records click statistics."
+ },
+ {
+  "id": "file-upload-service",
+  "family": 2,
+  "language": "typescript",
+  "name": "File upload and media service",
+  "description": "Accepts resumable uploads, stores files, makes thumbnails and issues signed download links."
+ },
+ {
+  "id": "realtime-messaging-server",
+  "family": 2,
+  "language": "typescript",
+  "name": "Realtime presence and messaging server",
+  "description": "Keeps WebSocket connections, routes messages to rooms and tracks who is online."
+ },
+ {
+  "id": "job-queue-service",
+  "family": 2,
+  "language": "typescript",
+  "name": "Background job queue service",
+  "description": "Accepts jobs, runs them with retries, backoff and scheduling, and reports status."
+ },
+ {
+  "id": "graphql-gateway",
+  "family": 2,
+  "language": "typescript",
+  "name": "GraphQL gateway",
+  "description": "Exposes one schema that composes several internal services, with batching and caching."
+ },
+ {
+  "id": "notification-service",
+  "family": 2,
+  "language": "typescript",
+  "name": "Notification delivery service",
+  "description": "Sends email, SMS and push messages from templates, honoring user preferences and rate limits."
+ },
+ {
+  "id": "inventory-order-backend",
+  "family": 2,
+  "language": "typescript",
+  "name": "Order and inventory backend",
+  "description": "Tracks stock levels, reserves items and moves orders through fulfillment states."
+ },
+ {
+  "id": "project-scaffolder-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Project scaffolding CLI",
+  "description": "Asks questions and generates a new project from templates."
+ },
+ {
+  "id": "db-migration-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Database migration runner",
+  "description": "Creates, orders, applies and rolls back schema migrations."
+ },
+ {
+  "id": "git-release-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Release and changelog CLI",
+  "description": "Reads commit history, bumps the version, writes a changelog and tags a release."
+ },
+ {
+  "id": "env-secrets-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Environment secrets manager CLI",
+  "description": "Stores encrypted environment variables per stage and injects them into commands."
+ },
+ {
+  "id": "bulk-file-renamer",
+  "family": 3,
+  "language": "typescript",
+  "name": "Bulk file renaming CLI",
+  "description": "Renames many files by pattern or metadata, with preview, collision checks and undo."
+ },
+ {
+  "id": "deploy-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Deployment CLI",
+  "description": "Builds an app, uploads the artifacts to a host and can roll back to an earlier release."
+ },
+ {
+  "id": "api-client-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Command-line client for a web service",
+  "description": "Wraps a service's API in subcommands with login, pagination and table or JSON output."
+ },
+ {
+  "id": "task-notes-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Terminal notes and task manager",
+  "description": "Adds, tags, searches and completes tasks or notes kept in local files."
+ },
+ {
+  "id": "image-optimizer-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Batch image optimization CLI",
+  "description": "Resizes, converts and compresses folders of images according to a config."
+ },
+ {
+  "id": "link-checker-cli",
+  "family": 3,
+  "language": "typescript",
+  "name": "Broken link checker",
+  "description": "Crawls a site or documentation folder and reports dead links."
+ },
+ {
+  "id": "csv-import-pipeline",
+  "family": 4,
+  "language": "typescript",
+  "name": "CSV import and validation pipeline",
+  "description": "Parses uploaded spreadsheets, maps columns, validates rows and loads them with an error report."
+ },
+ {
+  "id": "price-monitoring-scraper",
+  "family": 4,
+  "language": "typescript",
+  "name": "Price monitoring scraper",
+  "description": "Crawls retailer pages on a schedule, extracts prices and records changes."
+ },
+ {
+  "id": "clickstream-ingestion",
+  "family": 4,
+  "language": "typescript",
+  "name": "Clickstream event ingestion",
+  "description": "Receives analytics events, validates and deduplicates them, and writes batches to a warehouse."
+ },
+ {
+  "id": "crm-record-sync",
+  "family": 4,
+  "language": "typescript",
+  "name": "Two-system record sync",
+  "description": "Keeps contacts consistent between a CRM and another system, handling incremental changes and conflicts."
+ },
+ {
+  "id": "log-aggregation-pipeline",
+  "family": 4,
+  "language": "typescript",
+  "name": "Log parsing and aggregation pipeline",
+  "description": "Parses raw server logs into structured records and computes rollups."
+ },
+ {
+  "id": "news-feed-aggregator",
+  "family": 4,
+  "language": "typescript",
+  "name": "News feed aggregator",
+  "description": "Polls many feeds, normalizes and deduplicates articles and categorizes them."
+ },
+ {
+  "id": "transaction-reconciliation",
+  "family": 4,
+  "language": "typescript",
+  "name": "Transaction reconciliation job",
+  "description": "Matches bank statement lines against ledger entries and flags discrepancies."
+ },
+ {
+  "id": "search-indexing-pipeline",
+  "family": 4,
+  "language": "typescript",
+  "name": "Search indexing pipeline",
+  "description": "Extracts content from a source, transforms it into documents and keeps a search index current."
+ },
+ {
+  "id": "scheduled-report-generator",
+  "family": 4,
+  "language": "typescript",
+  "name": "Scheduled report generator",
+  "description": "Queries data periodically, builds PDF or spreadsheet reports and emails them."
+ },
+ {
+  "id": "embedding-ingestion-pipeline",
+  "family": 4,
+  "language": "typescript",
+  "name": "Document embedding pipeline",
+  "description": "Chunks documents, computes embeddings and upserts them into a vector store."
+ },
+ {
+  "id": "lint-rule-plugin",
+  "family": 5,
+  "language": "typescript",
+  "name": "Custom lint rule set",
+  "description": "Analyzes syntax trees to report and auto-fix violations of team coding rules."
+ },
+ {
+  "id": "api-migration-codemod",
+  "family": 5,
+  "language": "typescript",
+  "name": "Codemod for API migration",
+  "description": "Rewrites source files automatically to move code from an old API to a new one."
+ },
+ {
+  "id": "api-client-generator",
+  "family": 5,
+  "language": "typescript",
+  "name": "API client code generator",
+  "description": "Reads an OpenAPI or similar schema and emits typed client code."
+ },
+ {
+  "id": "bundler-plugin",
+  "family": 5,
+  "language": "typescript",
+  "name": "Build tool plugin",
+  "description": "Hooks into a bundler to transform assets or modules during builds."
+ },
+ {
+  "id": "code-editor-extension",
+  "family": 5,
+  "language": "typescript",
+  "name": "Code editor extension",
+  "description": "Adds commands, diagnostics and completions to a code editor for a particular workflow."
+ },
+ {
+  "id": "mock-api-server",
+  "family": 5,
+  "language": "typescript",
+  "name": "Mock API server",
+  "description": "Serves fake responses from a specification or recorded fixtures for local development."
+ },
+ {
+  "id": "test-runner",
+  "family": 5,
+  "language": "typescript",
+  "name": "Test runner",
+  "description": "Discovers test files, runs them in isolation, and reports results and failures."
+ },
+ {
+  "id": "bundle-size-checker",
+  "family": 5,
+  "language": "typescript",
+  "name": "Bundle size regression checker",
+  "description": "Measures build output, compares it with a baseline and comments on pull requests."
+ },
+ {
+  "id": "feature-flag-sdk",
+  "family": 5,
+  "language": "typescript",
+  "name": "Feature flag SDK",
+  "description": "Evaluates targeting rules and percentage rollouts on the client, with caching and updates."
+ },
+ {
+  "id": "api-docs-generator",
+  "family": 5,
+  "language": "typescript",
+  "name": "API documentation generator",
+  "description": "Extracts types and comments from source code and renders browsable reference pages."
+ },
+ {
+  "id": "content-blocker-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Content blocker extension",
+  "description": "Blocks ads and trackers using filter lists and per-site exceptions."
+ },
+ {
+  "id": "password-manager-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Password manager extension",
+  "description": "Detects login forms, fills saved credentials and offers to save new ones."
+ },
+ {
+  "id": "tab-session-manager",
+  "family": 6,
+  "language": "typescript",
+  "name": "Tab and session manager",
+  "description": "Groups, searches, suspends and restores browser tabs."
+ },
+ {
+  "id": "web-clipper-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Web clipper",
+  "description": "Saves the readable content or a selection of a page to a notes service."
+ },
+ {
+  "id": "focus-site-blocker",
+  "family": 6,
+  "language": "typescript",
+  "name": "Focus and time-limit extension",
+  "description": "Tracks time per site and blocks distracting sites on a schedule."
+ },
+ {
+  "id": "price-tracker-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Shopping price tracker extension",
+  "description": "Reads product prices on store pages, shows history and alerts on drops."
+ },
+ {
+  "id": "page-translator-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Inline page translation extension",
+  "description": "Translates selected text or whole pages in place."
+ },
+ {
+  "id": "dark-mode-extension",
+  "family": 6,
+  "language": "typescript",
+  "name": "Dark mode and page restyling extension",
+  "description": "Rewrites page colors and applies user styles per site."
+ },
+ {
+  "id": "screenshot-annotator",
+  "family": 6,
+  "language": "typescript",
+  "name": "Screenshot and annotation extension",
+  "description": "Captures visible or full pages and lets the user mark them up and share."
+ },
+ {
+  "id": "pr-page-enhancer",
+  "family": 6,
+  "language": "typescript",
+  "name": "Code review page enhancer",
+  "description": "Injects extra controls and information into a code hosting site's pull request pages."
+ },
+ {
+  "id": "support-triage-slack-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Support triage Slack bot",
+  "description": "Classifies incoming support requests, assigns owners and escalates stale ones."
+ },
+ {
+  "id": "community-moderation-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Community moderation bot",
+  "description": "Filters spam, issues warnings and bans, and logs moderator actions in a chat server."
+ },
+ {
+  "id": "standup-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Standup collection bot",
+  "description": "Prompts team members for daily updates and posts a summary."
+ },
+ {
+  "id": "pull-request-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Pull request automation bot",
+  "description": "Reacts to repository webhooks to label, assign reviewers and merge when rules pass."
+ },
+ {
+  "id": "oncall-incident-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Incident and on-call bot",
+  "description": "Receives alerts, pages the current on-call person and tracks the incident timeline."
+ },
+ {
+  "id": "expense-chat-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Expense tracking chat bot",
+  "description": "Records expenses from chat messages, categorizes them and reports totals."
+ },
+ {
+  "id": "issue-tracker-sync",
+  "family": 7,
+  "language": "typescript",
+  "name": "Issue tracker integration",
+  "description": "Mirrors issues and comments between two project management tools."
+ },
+ {
+  "id": "knowledge-qa-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Knowledge base Q&A bot",
+  "description": "Answers questions in team chat by retrieving company documents and calling a language model."
+ },
+ {
+  "id": "store-accounting-connector",
+  "family": 7,
+  "language": "typescript",
+  "name": "Store-to-accounting connector",
+  "description": "Turns online store orders and refunds into entries in accounting software."
+ },
+ {
+  "id": "meeting-scheduler-bot",
+  "family": 7,
+  "language": "typescript",
+  "name": "Meeting scheduling bot",
+  "description": "Finds common free time across calendars from a chat request and books the meeting."
+ },
+ {
+  "id": "platformer-game",
+  "family": 8,
+  "language": "typescript",
+  "name": "2D platformer game",
+  "description": "Side-scrolling game with physics, collisions, enemies and levels."
+ },
+ {
+  "id": "turn-based-strategy",
+  "family": 8,
+  "language": "typescript",
+  "name": "Turn-based strategy game",
+  "description": "Grid-based game with units, movement rules, combat and a computer opponent."
+ },
+ {
+  "id": "multiplayer-card-game",
+  "family": 8,
+  "language": "typescript",
+  "name": "Online multiplayer card game",
+  "description": "Enforces card game rules on a server and syncs state to players."
+ },
+ {
+  "id": "daily-word-puzzle",
+  "family": 8,
+  "language": "typescript",
+  "name": "Daily word puzzle game",
+  "description": "Gives one puzzle per day, checks guesses and tracks streaks."
+ },
+ {
+  "id": "tower-defense-game",
+  "family": 8,
+  "language": "typescript",
+  "name": "Tower defense game",
+  "description": "Places towers against waves of enemies that follow paths, with upgrades and economy."
+ },
+ {
+  "id": "roguelike-game",
+  "family": 8,
+  "language": "typescript",
+  "name": "Roguelike dungeon crawler",
+  "description": "Procedurally generates dungeons with turn-based exploration, items and permadeath."
+ },
+ {
+  "id": "vector-drawing-editor",
+  "family": 8,
+  "language": "typescript",
+  "name": "Vector drawing tool",
+  "description": "Canvas editor for shapes with selection, transforms, layers, undo and export."
+ },
+ {
+  "id": "product-configurator-3d",
+  "family": 8,
+  "language": "typescript",
+  "name": "3D product configurator",
+  "description": "Renders a model in the browser and lets users rotate it and change options."
+ },
+ {
+  "id": "audio-visualizer",
+  "family": 8,
+  "language": "typescript",
+  "name": "Audio-reactive visualizer",
+  "description": "Analyzes sound and draws animated shader or particle graphics in time with it."
+ },
+ {
+  "id": "photo-filter-editor",
+  "family": 8,
+  "language": "typescript",
+  "name": "Browser photo editor",
+  "description": "Applies crops, adjustments and filters to images and exports the result."
+ },
+ {
+  "id": "sensor-telemetry-agent",
+  "family": 9,
+  "language": "typescript",
+  "name": "Sensor telemetry agent",
+  "description": "Runs on a single-board computer, reads sensors, buffers readings and publishes them over MQTT."
+ },
+ {
+  "id": "home-automation-hub",
+  "family": 9,
+  "language": "typescript",
+  "name": "Home automation controller",
+  "description": "Connects smart devices and runs rules and schedules that react to their state."
+ },
+ {
+  "id": "serial-device-configurator",
+  "family": 9,
+  "language": "typescript",
+  "name": "Serial device configurator",
+  "description": "Talks to hardware over USB or serial to read settings, change them and show live values."
+ },
+ {
+  "id": "firmware-updater",
+  "family": 9,
+  "language": "typescript",
+  "name": "Firmware update tool",
+  "description": "Sends firmware images to devices in chunks, verifies them and recovers from failures."
+ },
+ {
+  "id": "kiosk-terminal-app",
+  "family": 9,
+  "language": "typescript",
+  "name": "Kiosk terminal application",
+  "description": "Full-screen self-service app that drives peripherals such as a receipt printer and card reader."
+ },
+ {
+  "id": "digital-signage-player",
+  "family": 9,
+  "language": "typescript",
+  "name": "Digital signage player",
+  "description": "Downloads playlists and shows media on unattended screens, working offline."
+ },
+ {
+  "id": "ble-wearable-companion",
+  "family": 9,
+  "language": "typescript",
+  "name": "Bluetooth wearable companion app",
+  "description": "Mobile app that pairs with a wearable, syncs its data and shows it."
+ },
+ {
+  "id": "robot-control-station",
+  "family": 9,
+  "language": "typescript",
+  "name": "Robot or drone control station",
+  "description": "Sends movement commands and displays telemetry from the machine in real time."
+ },
+ {
+  "id": "led-light-controller",
+  "family": 9,
+  "language": "typescript",
+  "name": "Microcontroller light controller",
+  "description": "Script running on a microcontroller that drives LED patterns and accepts remote commands."
+ },
+ {
+  "id": "device-fleet-manager",
+  "family": 9,
+  "language": "typescript",
+  "name": "Device fleet provisioning tool",
+  "description": "Registers devices, pushes configuration and monitors their health."
+ },
+ {
+  "id": "ml-training-pipeline",
+  "family": 10,
+  "language": "python",
+  "name": "Model training and evaluation pipeline",
+  "description": "Loads datasets, trains a machine learning model, evaluates it and saves versioned artifacts."
+ },
+ {
+  "id": "warehouse-etl-workflows",
+  "family": 10,
+  "language": "python",
+  "name": "Warehouse ETL workflows",
+  "description": "Defines scheduled dependent tasks that extract, transform and load data between databases."
+ },
+ {
+  "id": "scientific-analysis-library",
+  "family": 10,
+  "language": "python",
+  "name": "Scientific data analysis library",
+  "description": "Reads instrument or experiment data and computes statistics, fits and plots."
+ },
+ {
+  "id": "bare-metal-sensor-firmware",
+  "family": 10,
+  "language": "c",
+  "name": "Bare-metal sensor firmware",
+  "description": "Samples sensors on a microcontroller using interrupts, filters values and transmits them while saving power."
+ },
+ {
+  "id": "linux-device-driver",
+  "family": 10,
+  "language": "c",
+  "name": "Linux device driver",
+  "description": "Kernel module that exposes a hardware peripheral to user space."
+ },
+ {
+  "id": "kubernetes-operator",
+  "family": 10,
+  "language": "go",
+  "name": "Kubernetes operator",
+  "description": "Watches custom resources and reconciles cluster state to match them."
+ },
+ {
+  "id": "reverse-proxy-load-balancer",
+  "family": 10,
+  "language": "go",
+  "name": "Reverse proxy and load balancer",
+  "description": "Forwards requests to backends with health checks, retries and rate limiting."
+ },
+ {
+  "id": "infra-monitoring-agent",
+  "family": 10,
+  "language": "go",
+  "name": "Infrastructure monitoring agent",
+  "description": "Collects host and service metrics and exposes or ships them to a monitoring system."
+ },
+ {
+  "id": "kv-storage-engine",
+  "family": 10,
+  "language": "rust",
+  "name": "Embedded key-value storage engine",
+  "description": "Persists keys and values with a write-ahead log, indexing and compaction."
+ },
+ {
+  "id": "scripting-interpreter",
+  "family": 10,
+  "language": "rust",
+  "name": "Scripting language interpreter",
+  "description": "Lexes, parses and executes programs in a small embeddable language."
+ }
+]

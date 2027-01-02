@@ -1,0 +1,1 @@
+{ "title": "Booking core: time zones, slots and rescheduling", "language": "typescript", "entryPoints": ["toLocal", "toInstant", "generateSlots", "availableSlots", "groupByDay", "formatSlot", "checkReschedule"], "files": ["src/index.ts"] }

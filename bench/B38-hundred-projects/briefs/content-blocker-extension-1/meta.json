@@ -1,0 +1,1 @@
+{ "title": "Core logic for a content blocker extension", "language": "typescript", "entryPoints": ["parseFilterList", "matchesPattern", "matchesRequest", "decideRequest", "getCosmeticSelectors", "normalizeSite", "toggleSite", "isSiteAllowed"], "files": ["src/index.ts"] }

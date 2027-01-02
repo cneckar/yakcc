@@ -1,0 +1,6 @@
+{
+  "title": "Broken link checker: crawl policy and reporting core",
+  "language": "typescript",
+  "entryPoints": ["isIgnored", "isAllowedByRobots", "traceRedirects", "retryDelay", "planCrawl", "compareReports", "suggestPath"],
+  "files": ["src/index.ts"]
+}

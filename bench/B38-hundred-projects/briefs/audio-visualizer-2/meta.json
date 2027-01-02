@@ -1,0 +1,6 @@
+{
+  "title": "Audio-reactive visualizer: scope, meters, tempo and particle core",
+  "language": "typescript",
+  "entryPoints": ["waveformColumns", "findTrigger", "autoGain", "updatePeaks", "estimateTempo", "sampleGradient", "stepParticles"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,22 @@
+{
+ "typescript": {
+  "layout": "brief.md\nreference/src/index.ts   (the entry points are exported from src/index.ts; other files under reference/src/ are allowed)\nhidden/brief.test.ts     (node:test and node:assert/strict; import from \"../src/index.ts\")\nmeta.json",
+  "run": "cp -r reference/src $W/src && mkdir -p $W/hidden && cp hidden/*.test.ts $W/hidden/ && cd $W && node --test 'hidden/**/*.test.ts'"
+ },
+ "python": {
+  "layout": "brief.md\nreference/src/core.py    (the entry points are defined in src/core.py; other modules under reference/src/ are allowed)\nhidden/test_brief.py     (unittest; it puts src/ on sys.path itself with sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src')) and imports core)\nmeta.json",
+  "run": "cp -r reference/src $W/src && mkdir -p $W/hidden && cp hidden/test_*.py $W/hidden/ && cd $W && python3 -m unittest discover -s hidden -v"
+ },
+ "c": {
+  "layout": "brief.md                 (it must give the full contents of src/core.h, the header with the entry points' declarations and any types, in a code block; this is the one code block allowed)\nreference/src/core.h\nreference/src/core.c     (other .c files under reference/src/ are allowed)\nhidden/test.c            (a main() that checks with assert-like macros, prints a count, and returns nonzero on any failure; it includes \"core.h\")\nmeta.json",
+  "run": "cp -r reference/src $W/src && mkdir -p $W/hidden && cp hidden/test.c $W/hidden/ && cd $W && gcc -std=c11 -Wall -Isrc src/*.c hidden/test.c -o t -lm && ./t"
+ },
+ "go": {
+  "layout": "brief.md\nreference/go.mod         (module project, go 1.22)\nreference/core/core.go   (package core; the entry points are exported from it; other files in core/ allowed)\nhidden/hidden_test.go    (package core, the standard testing package)\nmeta.json",
+  "run": "cp -r reference/. $W/ && cp hidden/hidden_test.go $W/core/ && cd $W && GOFLAGS=-mod=mod GOPROXY=off go test ./core/"
+ },
+ "rust": {
+  "layout": "brief.md\nreference/Cargo.toml     (package name \"project\", edition 2021, no dependencies)\nreference/src/lib.rs     (the entry points are pub items of the crate root; other modules under src/ allowed)\nhidden/hidden.rs         (an integration test: use project::...; #[test] functions)\nmeta.json",
+  "run": "cp -r reference/. $W/ && mkdir -p $W/tests && cp hidden/hidden.rs $W/tests/ && cd $W && cargo test --offline --quiet"
+ }
+}

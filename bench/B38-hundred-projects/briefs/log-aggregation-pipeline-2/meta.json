@@ -1,0 +1,1 @@
+{ "title": "Log pipeline core: logfmt, multiline entries, templates, sessions, rollup merging and reordering", "language": "typescript", "entryPoints": ["parseLogfmt", "groupMultiline", "fingerprint", "sessionize", "mergeRollups", "reorder"], "files": ["src/index.ts"] }

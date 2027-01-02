@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a bulk file renamer: sorting, selecting, cleaning, ordering and undoing",
+  "language": "typescript",
+  "entryPoints": ["splitName", "compareNatural", "matchGlob", "convertCase", "sanitizeName", "orderRenames", "planUndo"],
+  "files": ["src/index.ts"]
+}

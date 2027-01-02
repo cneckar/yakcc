@@ -1,0 +1,1 @@
+{ "title": "Photo editor core: cropping, orientation, history, presets and export", "language": "typescript", "entryPoints": ["cropFromDrag", "combineOrientation", "exportSize", "exportFileName", "createHistory", "setValue", "commit", "undo", "redo", "parsePreset", "autoLevels"], "files": ["src/index.ts"] }

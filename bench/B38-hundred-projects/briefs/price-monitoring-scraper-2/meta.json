@@ -1,0 +1,6 @@
+{
+  "title": "Price monitor core: crawl politely, schedule checks, keep price history",
+  "language": "typescript",
+  "entryPoints": ["canonicalizeUrl", "isPathAllowed", "scheduleNext", "planBatch", "recordPrice", "summarizeWindow"],
+  "files": ["src/index.ts"]
+}

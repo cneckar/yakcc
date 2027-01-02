@@ -1,0 +1,6 @@
+{
+  "title": "Content blocker core: site exceptions, element hiding and list upkeep",
+  "language": "typescript",
+  "entryPoints": ["normalizeSite", "isSiteAllowed", "setSiteAllowed", "parseCosmeticRule", "selectorsForHost", "buildStylesheet", "parseListMetadata", "isListDue", "formatBadge"],
+  "files": ["src/index.ts"]
+}

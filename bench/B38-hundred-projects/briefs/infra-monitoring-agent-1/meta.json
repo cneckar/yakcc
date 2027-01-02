@@ -1,0 +1,1 @@
+{ "title": "Core logic for an infrastructure monitoring agent", "language": "go", "entryPoints": ["CPUUsage", "CounterRate", "ParseMemInfo", "FilterNames", "FormatMetric", "EvaluateAlert", "Backoff"], "files": ["core/core.go"] }

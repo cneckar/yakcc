@@ -1,0 +1,1 @@
+{ "title": "Report packaging and delivery core for a scheduled report generator", "language": "typescript", "entryPoints": ["paginate", "toCsv", "sheetNames", "resolveRecipients", "renderTemplate", "batchAttachments", "nextRetryAt"], "files": ["src/index.ts"] }

@@ -1,0 +1,6 @@
+{
+  "title": "Reverse proxy core: headers, client address, routing and retries",
+  "language": "go",
+  "entryPoints": ["CleanHeaders", "ForwardHeaders", "ClientIP", "MatchRoute", "RewritePath", "ShouldRetry", "RetryDelay"],
+  "files": ["core/core.go"]
+}

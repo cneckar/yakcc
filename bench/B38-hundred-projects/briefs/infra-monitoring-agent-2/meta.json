@@ -1,0 +1,1 @@
+{ "title": "Monitoring agent: metric shipping and alerting core", "language": "go", "entryPoints": ["SanitizeName", "FormatSample", "Allowed", "Batch", "Enqueue", "RetryDelay", "EvaluateAlert"], "files": ["go.mod", "core/core.go"] }

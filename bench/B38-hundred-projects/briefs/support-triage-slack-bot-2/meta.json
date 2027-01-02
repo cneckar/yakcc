@@ -1,0 +1,6 @@
+{
+  "title": "Support triage bot: message intake and follow-up logic",
+  "language": "typescript",
+  "entryPoints": ["cleanSlackText", "parseTriageCommand", "businessMinutesBetween", "onCallAt", "applyEvent", "findDuplicate", "formatDigest"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Vector editor core: arranging, snapping, resizing, stacking and marquee selection",
+  "language": "typescript",
+  "entryPoints": ["alignBoxes", "distributeBoxes", "snapMove", "resizeBox", "reorder", "marqueeSelect"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Web chat client core: composing, sending and summarising messages",
+  "language": "typescript",
+  "entryPoints": ["tokenizeMessage", "findMentionQuery", "suggestMentions", "applyOutboxEvent", "validateAttachments", "summarizeReactions", "conversationPreview"],
+  "files": ["src/index.ts"]
+}

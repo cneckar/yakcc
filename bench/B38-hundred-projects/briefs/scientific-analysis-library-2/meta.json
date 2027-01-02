@@ -1,0 +1,6 @@
+{
+  "title": "Instrument trace processing: calibration, peaks, areas and reporting",
+  "language": "python",
+  "entryPoints": ["calibrate", "median_filter", "subtract_baseline", "find_peaks", "integrate", "combine_measurements", "format_measurement"],
+  "files": ["src/core.py"]
+}

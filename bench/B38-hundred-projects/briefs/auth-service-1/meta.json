@@ -1,0 +1,1 @@
+{ "title": "Authentication and session core logic", "language": "typescript", "entryPoints": ["normalizeEmail", "checkPassword", "attemptLogin", "redeemResetToken", "rotateRefreshToken", "sessionStatus", "resolveOAuthLogin"], "files": ["src/index.ts"] }

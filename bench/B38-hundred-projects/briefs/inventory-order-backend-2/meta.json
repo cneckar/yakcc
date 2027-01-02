@@ -1,0 +1,1 @@
+{ "title": "Warehouse operations core: lot picking, holds, backorders, reordering and stock counts", "language": "typescript", "entryPoints": ["pickLots", "releaseExpired", "fillBackorders", "orderStatus", "reorderPlan", "reconcileCount"], "files": ["src/index.ts"] }

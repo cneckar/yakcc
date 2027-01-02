@@ -1,0 +1,6 @@
+{
+  "title": "Home automation controller: signal and command logic",
+  "language": "typescript",
+  "entryPoints": ["topicMatches", "debounce", "hysteresis", "arbitrate", "rampSteps", "energyUsage"],
+  "files": ["src/index.ts"]
+}

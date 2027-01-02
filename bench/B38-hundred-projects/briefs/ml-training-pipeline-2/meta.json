@@ -1,0 +1,6 @@
+{
+  "title": "Training run control: schedules, stopping, checkpoints, thresholds and versions",
+  "language": "python",
+  "entryPoints": ["learning_rate", "early_stopping", "checkpoints_to_delete", "best_threshold", "config_fingerprint", "next_version"],
+  "files": ["src/core.py"]
+}

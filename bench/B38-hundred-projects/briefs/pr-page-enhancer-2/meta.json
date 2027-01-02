@@ -1,0 +1,1 @@
+{ "title": "Pull request page enhancer: review status core logic", "language": "typescript", "entryPoints": ["summarizeReviews", "findOwners", "taskProgress", "linkifyReferences", "summarizeThreads", "planWidgets"], "files": ["src/index.ts"] }

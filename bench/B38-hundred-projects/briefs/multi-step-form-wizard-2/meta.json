@@ -1,0 +1,6 @@
+{
+  "title": "Application form: answers, review, submission and drafts",
+  "language": "typescript",
+  "entryPoints": ["normalizeAnswers", "buildSubmission", "buildReview", "diffAnswers", "mergeDrafts", "restoreDraft", "planAutosave"],
+  "files": ["src/index.ts"]
+}

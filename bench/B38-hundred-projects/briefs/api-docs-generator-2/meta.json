@@ -1,0 +1,1 @@
+{ "title": "API docs generator core: linking, inheritance, navigation and search", "language": "typescript", "entryPoints": ["assignAnchors", "resolveReference", "renderLinks", "listMembers", "buildSidebar", "searchSymbols"], "files": ["src/index.ts"] }

@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a release and changelog CLI",
+  "language": "typescript",
+  "entryPoints": ["parseCommit", "findLatestTag", "determineBump", "bumpVersion", "renderRelease", "updateChangelog", "parseArgs"],
+  "files": ["src/index.ts"]
+}
