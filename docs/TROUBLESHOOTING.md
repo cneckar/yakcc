@@ -2,7 +2,11 @@
 
 Each entry gives the symptom, how to confirm the cause, and the fix. If your problem is not here,
 [open an issue](https://github.com/cneckar/yakcc/issues/new/choose) with the output of
-`yakcc --version` and `yakcc telemetry --tail 10`.
+`yakcc --version`, `yakcc doctor` and `yakcc telemetry --tail 10`.
+
+Start with `yakcc doctor` in the project: it names an empty registry, a second install in a parent
+folder, another `yakcc` version on your PATH, and what the reuse gate does for a main session and a
+subagent.
 
 ## `yakcc init` did not wire my coding tool
 
