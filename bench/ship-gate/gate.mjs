@@ -8514,6 +8514,104 @@ const STEPS = [
     },
   },
   {
+    id: "what-leaves",
+    part: 2,
+    issue: 2960,
+    needs: ["mcp-starts"],
+    what: "In a global project with nothing seeded, a session on the tools init serves (`yakcc_lookup`, `yakcc_get_module`) sends no need text and no example value: every request is a kind init's notice names (the commons' `/v1/roots` and `/v1/behavior` reads, telemetry to the endpoint it names), and the notice says a lookup's need and examples stay on the machine (#2960 row 7)",
+    async run() {
+      // Words no yakcc code or catalog holds, so any request that carries one carries the session's.
+      const NEED = "quuxfrobnicate a zorbleprefixed duration string into minutes";
+      const ARG = "ZQX7781QARG";
+      const RET = "RTN9931RRET";
+      const SAID = [NEED, "quuxfrobnicate", ARG, RET];
+      return withListener("what-leaves", async ({ url, seen, bodies }) => {
+        const dir = join(scratch, "what-leaves");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+        const env = {
+          YAKCC_COMMONS_URL: url,
+          YAKCC_REGISTRY_URL: url,
+          YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+          YAKCC_TELEMETRY_DISABLED: "",
+        };
+        const i = run(bin(), ["init", "--no-seed", "--skip-hooks"], { cwd: dir, env });
+        if (i.code !== 0) return { ok: false, detail: `init exited ${i.code}: ${tail(i.out, 2)}` };
+        const notice = i.out.replace(/\s+/g, " ");
+        const says = [
+          "A lookup's need and examples stay on this machine",
+          `telemetry, from the hooks and the MCP server, to ${url}/v1/telemetry/ingest`,
+          "never a need, an example, a prompt, code or a path",
+        ].filter((s) => !notice.includes(s));
+        if (says.length > 0)
+          return { ok: false, detail: `init's notice does not say: ${says.join("; ")}` };
+        // The server init wrote into the gate project's .mcp.json, with no YAKCC_MCP_TOOLS: the
+        // surface a user gets (ctx.mcpEntry serves every tool). It runs from this step's project,
+        // so this project's mode is the one read. (`init --skip-hooks` writes no .mcp.json here.)
+        const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers
+          ?.yakcc;
+        if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+        const tools = await mcpSession(
+          {
+            ...entry,
+            env: { ...(entry.env ?? {}), ...env, CLAUDE_CODE_SESSION_ID: "ship-gate-what-leaves" },
+          },
+          async (request) => {
+            const listed = await request("tools/list", {});
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: NEED,
+                  examples: [
+                    { args: [ARG], returns: RET },
+                    { args: [`${ARG}2`], returns: `${RET}2` },
+                  ],
+                },
+              },
+              240_000,
+            );
+            await request(
+              "tools/call",
+              { name: "yakcc_get_module", arguments: { id: "pure-math@1.0.0/index.js#sumOf" } },
+              120_000,
+            );
+            return (listed.result?.tools ?? []).map((t) => t.name);
+          },
+          dir,
+        );
+        // Telemetry batches every 2 s and flushes at exit; the session has ended.
+        await new Promise((r) => setTimeout(r, 3_000));
+        const requests = seen();
+        const sent = [...requests, ...bodies()].join("\n");
+        const named = [
+          /^GET \/v1\/roots(\?|$)/,
+          /^GET \/v1\/behavior\?/,
+          /^POST \/v1\/telemetry\/ingest$/,
+        ];
+        const unnamed = requests.filter((q) => !named.some((n) => n.test(q)));
+        const leaked = SAID.filter((s) => sent.includes(s));
+        const problems = [
+          tools.join(",") !== "yakcc_get_module,yakcc_lookup" &&
+            tools.slice().sort().join(",") !== "yakcc_get_module,yakcc_lookup" &&
+            `the server offers ${tools.join(", ")}, not the two tools the notice is about`,
+          leaked.length > 0 && `sent off the machine: ${leaked.join(", ")}`,
+          unnamed.length > 0 &&
+            `requests the notice does not name: ${[...new Set(unnamed)].join(", ")}`,
+          !requests.some((q) => q.startsWith("POST /v1/telemetry/ingest")) &&
+            "no telemetry arrived, so the check saw no traffic to test",
+        ].filter(Boolean);
+        return problems.length > 0
+          ? { ok: false, detail: problems.join("; ") }
+          : {
+              ok: true,
+              detail: `${requests.length} requests (${[...new Set(requests.map((q) => q.split("?")[0]))].join(", ")}), none carrying the need or an example; the notice says so`,
+            };
+      });
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,
