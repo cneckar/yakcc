@@ -64,3 +64,20 @@ Each row of `results/rows.jsonl` holds one prompt's set, task, class and own mod
 **Limits.**
 - The floor is this model's. An index built by another model shows its cards as before.
 - The pack and the sets are the ones measured here. Set 8, drawn after this, reads the floor as shipped.
+
+## On the refilled pin (329 roots)
+
+The same replay on pin `starter-pack-2027-01-02-6f71eb6ec924` (the refill, #2974: 329 roots; compressed sha256 `ef44f938…`), the pin set 8 is frozen on. Rows: `results/rows-329.jsonl`. `make-registry` was run with that asset's two sha256s set in `seed-asset.ts` locally, ahead of the pin's own PR.
+
+| floor | fit tasks losing their own card | in-pack fit tasks left with no card | none tasks with no card | uncovered prompts with a card | cards shown |
+|---:|---:|---:|---:|---:|---:|
+| none | 0 | 0 | 0 of 40 | 3 of 3 | 312 |
+| 0.58 | 0 | 0 | 1 of 40 | 1 of 3 | 293 |
+| 0.60 | 0 | 0 | 4 of 40 | 0 of 3 | 267 |
+| **0.62** | **0** | **0** | **8 of 40** | **0 of 3** | **241** |
+| 0.64 | 0 | 1 (set 5 dedent-block) | 14 of 40 | 0 of 3 | 210 |
+| 0.6496 | 0 | 2 (set 5 sha1-digest, dedent-block) | 15 of 40 | 0 of 3 | 197 |
+
+- **0.62 still holds by the same rule:** it is the highest floor that keeps every fit task's own card (43 shown; the lowest still 0.6496, set 4 crc32-latin1) and leaves every in-pack fit task a card.
+- The refill's 77 roots give more none tasks a card above the floor: 8 of 40 go without (13 on 252 roots).
+- The three uncovered prompts still get no card (top cosines 0.517, 0.529, 0.585).
