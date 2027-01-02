@@ -7765,29 +7765,60 @@ export class LiftBackError extends Error {
  * not declare. Lifts are cached as the readable passes' are (`YAKCC_READABLE_CACHE`).
  */
 export function liftBack(text: string, stored: readonly StoredFunction[]): void {
+  const { file, assigned } = liftBackFile(text);
+  for (const s of stored) liftsBackIn(file, assigned, s);
+}
+
+/**
+ * The file liftBack reads for each of the last texts it was given, with the names it assigns less
+ * those it sets as it starts. notLiftingBack asks of one text once for each stored function, and
+ * the readable passes ask again of a text that has not changed: a parse each time, and the file's
+ * function index built again on it, was most of an emit's time on a large closure (babel's, over
+ * two hours, #2433). The check only reads the file, so one parse serves every check of its text.
+ */
+function liftBackFile(text: string): {
+  readonly file: SourceFile;
+  readonly assigned: ReadonlySet<string>;
+} {
+  const hit = liftBackFiles.get(text);
+  if (hit !== undefined) {
+    liftBackFiles.delete(text);
+    liftBackFiles.set(text, hit);
+    return hit;
+  }
   const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
   const file = project.createSourceFile("written.ts", text, { overwrite: true });
   const assigned = assignedNames(file);
   for (const name of initializedAtStart(file)) assigned.delete(name);
-  for (const s of stored) {
-    const fns = declaredFunctions(file, s.name);
-    if (fns.length === 0 && s.bound === true) continue;
-    if (fns.length === 0)
-      throw new LiftBackError(s.name, "is not declared as a function in the text");
-    // Where two modules' loaders each declare the name, one of them is this function.
-    let refusal: LiftBackError | undefined;
-    for (const fn of fns) {
-      try {
-        liftsBack(fn, s, assigned);
-        refusal = undefined;
-        break;
-      } catch (e) {
-        if (!(e instanceof LiftBackError)) throw e;
-        refusal ??= e;
-      }
+  const parsed = { file, assigned };
+  liftBackFiles.set(text, parsed);
+  if (liftBackFiles.size > 4) liftBackFiles.delete(liftBackFiles.keys().next().value as string);
+  return parsed;
+}
+const liftBackFiles = new Map<
+  string,
+  { readonly file: SourceFile; readonly assigned: ReadonlySet<string> }
+>();
+
+/** Checks one stored function against the file, as liftBack does; throws LiftBackError. */
+function liftsBackIn(file: SourceFile, assigned: ReadonlySet<string>, s: StoredFunction): void {
+  const fns = declaredFunctions(file, s.name);
+  if (fns.length === 0 && s.bound === true) return;
+  if (fns.length === 0)
+    throw new LiftBackError(s.name, "is not declared as a function in the text");
+  // Where two modules' loaders each declare the name, one of them is this function.
+  let refusal: LiftBackError | undefined;
+  for (const fn of fns) {
+    try {
+      liftsBack(fn, s, assigned);
+      refusal = undefined;
+      break;
+    } catch (e) {
+      if (!(e instanceof LiftBackError)) throw e;
+      refusal ??= e;
     }
-    if (refusal !== undefined) throw refusal;
   }
+  if (refusal !== undefined) throw refusal;
 }
 
 /** Checks one declaration against a stored function, as liftBack does; throws LiftBackError. */
@@ -7906,9 +7937,10 @@ const emittedCache = new Map<string, Set<string>>();
 /** The stored functions a text does not lift back to (liftBack), by name. */
 function notLiftingBack(text: string, stored: readonly StoredFunction[]): Set<string> {
   const out = new Set<string>();
+  const { file, assigned } = liftBackFile(text);
   for (const s of stored)
     try {
-      liftBack(text, [s]);
+      liftsBackIn(file, assigned, s);
     } catch (e) {
       if (!(e instanceof LiftBackError)) throw e;
       out.add(s.name);
