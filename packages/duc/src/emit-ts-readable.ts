@@ -13,6 +13,7 @@ import {
   LiftBackError,
   type StoredFunction,
   type StoredStatement,
+  WALK_SAID,
   constAtLoad,
   destructuredParameters,
   inlineSingleUse,
@@ -20,6 +21,7 @@ import {
   liftBack,
   passesToEnd,
   readableBudgetSpent,
+  readableWalkSpent,
   statementsLiftBack,
   storedStatementsOf,
   superAsThis,
@@ -271,12 +273,16 @@ function readableChecked(
   const whole = !liftsBack(raw, stored);
   const passed = (joins: boolean): string => {
     const t = whole ? passesToEnd(() => readable(joins)) : readable(joins);
-    return readableBudgetSpent() && !liftsBack(t, stored) ? unbudgeted(() => readable(joins)) : t;
+    // Not past the walk allowance: unbudgeted lifts past LIFT_BUDGET, not past it (WALK_BUDGET).
+    return readableBudgetSpent() && !readableWalkSpent() && !liftsBack(t, stored)
+      ? unbudgeted(() => readable(joins))
+      : t;
   };
   // Then each stored function's values its contract leaves unordered, written in together; then
   // the values read once that are left are named too (a value named before is not written in).
   const inlined = namedValues(valuesWrittenIn(passed(true), stored), true);
-  if (readableBudgetSpent() && report !== undefined) report.budget = BUDGET_SAID;
+  if (readableBudgetSpent() && report !== undefined)
+    report.budget = readableWalkSpent() ? WALK_SAID : BUDGET_SAID;
   let final = inlined;
   if (strict) {
     // Where the checker cannot type the text, the text without the joins rewritten (a join's value

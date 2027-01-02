@@ -676,14 +676,51 @@ interface TextEdit {
  * takes part in one write a round (as the declaration or as the use), so the writes do not overlap;
  * a chain of values is written in over several rounds.
  */
+/** An identifier's use, with its span (inlineRound's `uses`). */
+interface Use {
+  readonly node: Node;
+  readonly start: number;
+  readonly end: number;
+}
+
+/**
+ * The first `most` uses (in the file's order) that start at `from` or after and end by `to`:
+ * those that start at `from` or after, up to the first that ends past `to`.
+ */
+function usesFrom(
+  list: readonly Use[] | undefined,
+  from: number,
+  to: number,
+  most: number,
+): Node[] {
+  if (list === undefined) return [];
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((list[mid] as Use).start < from) lo = mid + 1;
+    else hi = mid;
+  }
+  const out: Node[] = [];
+  for (let k = lo; k < list.length && out.length < most; k++) {
+    const u = list[k] as Use;
+    if (u.end > to) break;
+    out.push(u.node);
+  }
+  return out;
+}
+
 function inlineRound(file: SourceFile): TextEdit[] {
   const assigned = assignedNames(file);
-  const uses = new Map<string, Node[]>();
+  // Each emitter name's uses in the file's order, with their spans: an identifier holds no other,
+  // so their starts and ends both rise, and the uses in a span are found by bisection (usesFrom).
+  const uses = new Map<string, Use[]>();
   file.forEachDescendant((n) => {
     if (Node.isIdentifier(n) && EMITTER_NAME.test(n.getText())) {
+      const use = { node: n, start: n.getStart(), end: n.getEnd() };
       const at = uses.get(n.getText());
-      if (at === undefined) uses.set(n.getText(), [n]);
-      else at.push(n);
+      if (at === undefined) uses.set(n.getText(), [use]);
+      else at.push(use);
     }
   });
   const text = file.getFullText();
@@ -729,7 +766,12 @@ function inlineRound(file: SourceFile): TextEdit[] {
       // A function or a table made where it is used may move past any statement: making it
       // observes nothing.
       if (movable) {
-        const at = (uses.get(name.getText()) ?? []).find((n) => n.getStart() >= decl.getEnd());
+        const at = usesFrom(
+          uses.get(name.getText()),
+          decl.getEnd(),
+          Number.POSITIVE_INFINITY,
+          1,
+        )[0];
         const k =
           at === undefined
             ? -1
@@ -741,9 +783,8 @@ function inlineRound(file: SourceFile): TextEdit[] {
       const stmt = list[j] as Node;
       if (touched.has(stmt)) continue;
       const blockEnd = (list[list.length - 1] as Node).getEnd();
-      const refs = (uses.get(name.getText()) ?? []).filter(
-        (n) => n.getStart() >= decl.getEnd() && n.getEnd() <= blockEnd,
-      );
+      // At most two: one use is what is asked.
+      const refs = usesFrom(uses.get(name.getText()), decl.getEnd(), blockEnd, 2);
       if (refs.length !== 1) continue;
       const ref = refs[0] as Node;
       if (ref.getStart() < stmt.getStart() || ref.getEnd() > stmt.getEnd()) continue;
@@ -807,6 +848,9 @@ export function inlineSingleUse(
   options: { readonly joins?: boolean; readonly stored?: readonly StoredFunction[] } = {},
 ): string {
   liftsLeft = LIFT_BUDGET;
+  walkGiven = walkAllowance;
+  walksLeft = walkGiven;
+  walkSpent = false;
   budgetSpent = false;
   postfixLeft.left = POSTFIX_LIFTS;
   reassignedLeft.left = REASSIGNED_LIFTS;
@@ -843,6 +887,29 @@ export function inlineSingleUse(
   return inlineStages(code, options.joins, watched);
 }
 
+/**
+ * The text with its edits, sorted by `pos` from the last, applied one after another: where none
+ * reaches into the one after it, in one pass over the text, not one copy of it per edit.
+ */
+export function applied(text: string, edits: readonly TextEdit[]): string {
+  let apart = true;
+  for (let k = 1; k < edits.length && apart; k++)
+    apart = (edits[k] as TextEdit).end <= (edits[k - 1] as TextEdit).pos;
+  if (!apart) {
+    let out = text;
+    for (const e of edits) out = out.slice(0, e.pos) + e.text + out.slice(e.end);
+    return out;
+  }
+  const parts: string[] = [];
+  let at = text.length;
+  for (const e of edits) {
+    parts.push(text.slice(e.end, at), e.text);
+    at = e.pos;
+  }
+  parts.push(text.slice(0, at));
+  return parts.reverse().join("");
+}
+
 /** How many more times inlineSingleUse runs its stages on their own text while it changes. */
 const STAGES_AGAIN = 2;
 
@@ -864,6 +931,58 @@ export const LIFT_BUDGET = 4_000_000;
 export const BUDGET_SAID = `the readable passes stopped at their budget (${LIFT_BUDGET.toLocaleString("en-US")} characters lifted to decide rewrites): the text is what they had made readable by then`;
 let liftsLeft = LIFT_BUDGET;
 let budgetSpent = false;
+
+/**
+ * The characters the passes of one inlineSingleUse may walk (lane:core, #2348 01-02 17:39): each
+ * round and each pass walks the whole text, and LIFT_BUDGET counts only what they lift, so on a
+ * closure of babel's size (babel-runtime, lodash and core-js) the passes walked for hours with
+ * little lifted. Counted by the text's length at each round and each pass, whether or not they
+ * rewrite, so what is written does not depend on time. Past it the passes stop where they are and
+ * keep what they have, as at LIFT_BUDGET, and in every mode: passesToEnd and unbudgeted lift past
+ * LIFT_BUDGET, not past this. Measured on the 329 pinned roots (main d7d82619): the most one
+ * inlineSingleUse walks is phone's `phone`, 19.4 million (251 times its 77 KB text); the median
+ * root walks 79 times its text. At 40 million no pinned root reaches it.
+ */
+export const WALK_BUDGET = 40_000_000;
+let walkAllowance = WALK_BUDGET;
+let walkGiven = WALK_BUDGET;
+
+/** `f` with the passes' walk allowance set to `n` characters, for a test of what it stops. */
+export function withWalkAllowance<T>(n: number, f: () => T): T {
+  const was = walkAllowance;
+  walkAllowance = n;
+  try {
+    return f();
+  } finally {
+    walkAllowance = was;
+  }
+}
+
+/** What a text written at the walk allowance says (StrictReport.budget, a fetch's note). */
+export const WALK_SAID = `the readable passes stopped at their allowance (${WALK_BUDGET.toLocaleString("en-US")} characters walked): the text is what they had made readable by then`;
+let walksLeft = WALK_BUDGET;
+let walkSpent = false;
+
+/** Whether the passes may walk `n` more characters; false once they may not (and stays false). */
+function walks(n: number): boolean {
+  if (walkSpent || n > walksLeft) {
+    walkSpent = true;
+    budgetSpent = true;
+    return false;
+  }
+  walksLeft -= n;
+  return true;
+}
+
+/** The characters the last inlineSingleUse walked (WALK_BUDGET). */
+export function readableWalked(): number {
+  return walkGiven - walksLeft;
+}
+
+/** Whether the last inlineSingleUse stopped at its walk allowance (WALK_BUDGET). */
+export function readableWalkSpent(): boolean {
+  return walkSpent;
+}
 
 /** Whether `n` more characters may be lifted; false once the budget is spent (and stays spent). */
 function spent(n: number): boolean {
@@ -1045,13 +1164,14 @@ function inlineStages(
   const rounds = (from: string, copies = false): string => {
     let text = from;
     for (let round = 0; round < MAX_ROUNDS; round++) {
+      if (!walks(text.length)) break;
       const file = project.createSourceFile("emitted.ts", text, { overwrite: true });
       let edits = inlineRound(file);
       if (edits.length === 0) edits = unreadValues(file);
       if (edits.length === 0) edits = aliases(file, copies);
       edits.sort((a, b) => b.pos - a.pos);
       if (edits.length === 0) break;
-      for (const e of edits) text = text.slice(0, e.pos) + e.text + text.slice(e.end);
+      text = applied(text, edits);
     }
     return text;
   };
@@ -1063,6 +1183,7 @@ function inlineStages(
   // since the budget was set (BUDGETED) are left out, the others run to their end.
   const p = (f: (project: Project, t: string) => string) =>
     g((t: string) => {
+      if (!walks(t.length)) return t;
       if (!budgetSpent || !toEnd) return f(project, t);
       return BUDGETED.has(f) ? t : unbudgeted(() => f(project, t));
     });
