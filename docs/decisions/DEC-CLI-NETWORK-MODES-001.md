@@ -78,6 +78,11 @@ means nothing leaves and nothing is fetched.**
     `yakcc_submit_atom` an atom's source, to `YAKCC_REGISTRY_URL`). The audit behind it, tool by
     tool with file and line, is on #2960. Gate step `what-leaves` holds the notice against the
     traffic of a session on the default tools.
+13. **`yakcc_resolve` asks the commons only when nothing here matches** (the steward, #1667 01-02
+    06:35). With a local candidate it answers `local_only` and sends no request, so its query
+    stays on the machine; with none, in a global project, it sends the query to
+    `GET /v1/search`, as the notice says. Gate step `resolve-local-first` holds both against a
+    listener.
 
 ## Why
 

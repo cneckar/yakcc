@@ -185,5 +185,6 @@
   "lookup-during-index-build": 20,
   "card-size-bounds-fetch": 150,
   "first-fetch-fast": 3,
-  "what-leaves": 60
+  "what-leaves": 60,
+  "resolve-local-first": 30
 }

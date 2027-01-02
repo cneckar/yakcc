@@ -8664,6 +8664,92 @@ const STEPS = [
     },
   },
   {
+    id: "resolve-local-first",
+    part: 2,
+    issue: 2960,
+    needs: ["mcp-starts"],
+    what: "In a global project, `yakcc_resolve` (served by YAKCC_MCP_TOOLS=all) sends nothing when the registry here has candidates, answering local_only, and sends its query to the commons' search only when it has none, as init's notice says (the steward, #1667 01-02 06:35)",
+    async run(ctx) {
+      // A need the pack holds nothing close to: its local answer is a list of weak candidates, not an
+      // auto-accept. An auto-accept never asked the commons; a candidate list asked it until the
+      // ruling, so that is the answer this step reads.
+      const TITLE = "turn a weather report into a short sentence about a city's afternoon";
+      // Each project is global (the default) with the commons and the registry at a listener; one
+      // holds the gate project's registry (seeded), the other nothing.
+      const once = (name, withRegistry) =>
+        withListener(`resolve-${name}`, async ({ url, seen }) => {
+          const dir = join(scratch, `resolve-local-first-${name}`);
+          mkdirSync(dir, { recursive: true });
+          writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+          const env = {
+            YAKCC_COMMONS_URL: url,
+            YAKCC_REGISTRY_URL: url,
+            YAKCC_TELEMETRY_DISABLED: "1",
+          };
+          const i = run(bin(), ["init", "--no-seed", "--skip-hooks"], { cwd: dir, env });
+          if (i.code !== 0) return { failed: `init exited ${i.code}: ${tail(i.out, 2)}` };
+          if (withRegistry)
+            for (const f of ["registry.sqlite", "registry.sqlite-wal", "registry.sqlite-shm"])
+              if (existsSync(join(project, ".yakcc", f)))
+                copyFileSync(join(project, ".yakcc", f), join(dir, ".yakcc", f));
+          const answer = await mcpSession(
+            { ...ctx.mcpEntry, env: { ...(ctx.mcpEntry.env ?? {}), ...env } },
+            async (request) =>
+              request(
+                "tools/call",
+                { name: "yakcc_resolve", arguments: { intent: { title: TITLE } } },
+                240_000,
+              ),
+            dir,
+          );
+          const text = answer.result?.content?.map((c) => c.text ?? "").join("") ?? "";
+          let r = {};
+          try {
+            r = JSON.parse(text);
+          } catch {}
+          return {
+            source: r.source,
+            tier: r.confidence_tier,
+            n: r.candidates?.length ?? 0,
+            requests: seen(),
+            text,
+          };
+        });
+      try {
+        const here = await once("here", true);
+        const none = await once("none", false);
+        const searches = (x) => (x.requests ?? []).filter((q) => q.startsWith("GET /v1/search?"));
+        const problems = [
+          here.failed && `with candidates: ${here.failed}`,
+          none.failed && `with none: ${none.failed}`,
+          !here.failed &&
+            here.n === 0 &&
+            `the copied registry gave no candidate (${here.text.slice(0, 160)})`,
+          !here.failed &&
+            here.tier !== "candidate_list" &&
+            `with candidates it answered ${here.tier}, not a candidate list, so the rule was not tested`,
+          !here.failed &&
+            here.source !== "local_only" &&
+            `with candidates it answered source ${here.source}`,
+          !here.failed &&
+            (here.requests ?? []).length > 0 &&
+            `with candidates it sent ${[...new Set(here.requests)].join(", ")}`,
+          !none.failed &&
+            searches(none).length === 0 &&
+            `with none it sent no search (${[...new Set(none.requests ?? [])].join(", ") || "no request"}), so the listener saw nothing to compare`,
+        ].filter(Boolean);
+        return problems.length > 0
+          ? { ok: false, detail: problems.join("; ") }
+          : {
+              ok: true,
+              detail: `with ${here.n} candidates here (a candidate list): local_only, 0 requests; with none: ${searches(none).length} search (${searches(none)[0]?.slice(0, 60)}…)`,
+            };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,

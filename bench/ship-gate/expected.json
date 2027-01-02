@@ -199,6 +199,7 @@
     "hook-contribute": "pass",
     "session-end-contribute": "pass",
     "commons-flush": "pass",
-    "what-leaves": "pass"
+    "what-leaves": "pass",
+    "resolve-local-first": "pass"
   }
 }

@@ -134,7 +134,7 @@
  */
 
 import { modeSends, networkMode } from "@yakcc/contracts";
-import { type ConfidenceTier, deriveConfidenceTier } from "@yakcc/discovery-search";
+import { deriveConfidenceTier } from "@yakcc/discovery-search";
 import { yakccResolve } from "@yakcc/hooks-base";
 import type { EvidenceProjection, ResolveResult } from "@yakcc/hooks-base";
 import type { Registry } from "@yakcc/registry";
@@ -925,7 +925,30 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
         ];
       }
 
+      // --- Local candidates exist: the commons is not asked (the steward, #1667 01-02 06:35) ---
+      // Asking it would send the intent's text off the machine for candidates the registry here
+      // already has; init's notice says yakcc_resolve sends its query only when none match here.
+      if (localCandidates.length > 0) {
+        return [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                confidence_tier: "candidate_list",
+                source: "local_only",
+                candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
+                airgapped: false,
+                why: "the registry here has candidates, so the commons was not asked and the query stayed on this machine",
+              },
+              null,
+              2,
+            ),
+          },
+        ];
+      }
+
       // --- Global cascade via HttpClient (DEC-MCP-FETCH-ONE-CLIENT-006) ---
+      // Reached only when no local candidate matched: the query is sent (init's notice says so).
       // The commons is asked a question (#1658): GET /v1/search?q=<the intent's text>, its lexical
       // search over contracts' words, best first with trust levels. A server without the endpoint
       // (404, or an answer with no `results`) is walked instead: GET /v1/blocks, score 0.
@@ -969,9 +992,9 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
             type: "text",
             text: JSON.stringify(
               {
-                confidence_tier: localCandidates.length > 0 ? "candidate_list" : "no_candidates",
+                confidence_tier: "no_candidates",
                 source: "local_only",
-                candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
+                candidates: [],
                 airgapped: false,
               },
               null,
@@ -981,40 +1004,20 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
         ];
       }
 
-      // --- Merge + dedup by address prefix ---
-      // Local candidates keyed by first-8-char address prefix (already short-form).
-      const localAddresses = new Set(localCandidates.map((c) => c.address));
-
-      // Global roots whose first-8-char prefix is NOT already in local candidates.
-      const freshGlobalCandidates = globalRoots
-        .filter((root) => !localAddresses.has(root.slice(0, 8)))
-        .slice(0, Math.max(0, limit - localCandidates.length))
-        .map((root) => {
-          const hit = globalHits?.find((h) => h.blockMerkleRoot === root);
-          return hit !== undefined ? globalHitToCandidate(hit) : globalRootToCandidate(root);
-        });
-
-      const merged = [
-        ...localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
-        ...freshGlobalCandidates,
-      ];
-
-      const mergedTier = deriveConfidenceTier(localCandidates);
-      const finalTier: ConfidenceTier =
-        merged.length === 0
-          ? "no_candidates"
-          : mergedTier === "auto_accept"
-            ? "auto_accept"
-            : "candidate_list";
+      // No local candidate reaches here, so the commons' answer is the whole list.
+      const globalCandidates = globalRoots.slice(0, limit).map((root) => {
+        const hit = globalHits?.find((h) => h.blockMerkleRoot === root);
+        return hit !== undefined ? globalHitToCandidate(hit) : globalRootToCandidate(root);
+      });
 
       return [
         {
           type: "text",
           text: JSON.stringify(
             {
-              confidence_tier: finalTier,
+              confidence_tier: globalCandidates.length === 0 ? "no_candidates" : "candidate_list",
               source: "local+global",
-              candidates: merged,
+              candidates: globalCandidates,
               airgapped: false,
             },
             null,

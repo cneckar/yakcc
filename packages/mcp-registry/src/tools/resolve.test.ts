@@ -264,23 +264,26 @@ describe("yakcc_resolve handler — local empty + global merge", () => {
     expect(parsed.confidence_tier).toBe("no_candidates");
   });
 
-  it("deduplicates candidates that appear in both local and global results", async () => {
-    // Local has one weak candidate with a known address prefix
+  it("does not ask the commons when the registry here has candidates: the query stays on this machine (the steward, #1667 01-02 06:35)", async () => {
+    // A weak local candidate ("deadbeef"), not auto-accepted: before the ruling the commons was
+    // asked too and the lists merged.
     vi.mocked(yakccResolve).mockResolvedValue(makeWeakResult());
-    // Global returns the same root as what the weak local result maps to,
-    // plus one genuinely new root.
-    // "deadbeef" from makeWeakResult maps to address "deadbeef" (first 8 chars).
-    const dedupedRoot = `deadbeef${"0".repeat(56)}`;
-    const freshRoot = `cafebabe${"0".repeat(56)}`;
-    const getFn = vi.fn().mockResolvedValue({ roots: [dedupedRoot, freshRoot], nextCursor: null });
+    const getFn = vi
+      .fn()
+      .mockResolvedValue({ roots: [`cafebabe${"0".repeat(56)}`], nextCursor: null });
     const http = makeHttp({ get: getFn });
     const result = await tool.handler({ intent: { title: "partial local match" } }, http);
+    expect(getFn).not.toHaveBeenCalled();
     const parsed = JSON.parse(result[0]!.text) as {
-      candidates: Array<{ source: string; atom_id: string }>;
+      confidence_tier: string;
+      source: string;
+      why: string;
+      candidates: Array<{ atom_id: string }>;
     };
-    // "deadbeef" should only appear once (deduped)
-    const deadbeefCandidates = parsed.candidates.filter((c) => c.atom_id.startsWith("deadbeef"));
-    expect(deadbeefCandidates).toHaveLength(1);
+    expect(parsed.source).toBe("local_only");
+    expect(parsed.confidence_tier).toBe("candidate_list");
+    expect(parsed.why).toMatch(/commons was not asked/);
+    expect(parsed.candidates.map((c) => c.atom_id.slice(0, 8))).toEqual(["deadbeef"]);
   });
 
   it("asks the commons' search first, and hands over its hits with names, best trust first (#1658)", async () => {

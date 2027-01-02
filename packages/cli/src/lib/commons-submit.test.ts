@@ -406,7 +406,7 @@ describe("globalModeNotice says what leaves the machine", () => {
       expect(text).toMatch(/never a need, an example, a prompt, code or a path/);
       expect(text).toContain("A lookup's need and examples stay on this machine");
       expect(text).toContain(
-        "yakcc_resolve its query text, yakcc_submit_atom an atom's source, to https://registry.yakcc.com",
+        "yakcc_resolve its query text when no module here matches, yakcc_submit_atom an atom's source, to https://registry.yakcc.com",
       );
       expect(text).toContain("its telemetry says it was held out");
       expect(text).not.toContain("scores");
