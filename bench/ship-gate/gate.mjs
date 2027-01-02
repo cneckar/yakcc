@@ -9847,7 +9847,7 @@ const STEPS = [
     part: 2,
     issue: 1862,
     needs: ["init"],
-    what: "`yakcc init` against a peer holding the seed and a few new atoms mirrors just those, inside its bound",
+    what: "`yakcc init --peer <url>` against a peer holding the seed and a few new atoms mirrors just those, inside its bound, and says so in one line",
     async run() {
       // The peer: this project's seeded registry, plus a file of atoms the seed does not hold.
       const peerDir = join(scratch, "peer");
@@ -9878,15 +9878,18 @@ const STEPS = [
       );
       if (r.code !== 0) return { ok: false, detail: `init ${failedWith(r, 4)}` };
       const note = r.out.split("\n").find((l) => /Note: mirror/.test(l));
-      const skipped = Number(/"blocksSkipped": (\d+)/.exec(r.out)?.[1] ?? "0");
+      // One line: `Mirror from <peer>: N blocks added, M already held` (#1667 01-02 05:45).
+      const skipped = Number(/Mirror from .*?(\d+) already held/.exec(r.out)?.[1] ?? "0");
+      const quiet = !/"blocksSkipped"/.test(r.out) && /Mirror from .* blocks added/.test(r.out);
       const lock = existsSync(join(joiner, ".yakcc", ".write.lock"));
       const held = await catalogOf(join(joiner, ".yakcc", "registry.sqlite"));
       const missing = added.filter((b) => !held.has(b));
       return {
-        ok: note === undefined && !lock && missing.length === 0,
+        ok: note === undefined && quiet && !lock && missing.length === 0,
         detail: [
           `${added.length - missing.length} of the peer's ${added.length} new block(s) mirrored, ${skipped} held`,
           note ?? "within the bound",
+          quiet ? "" : "the mirror's report was not one line",
           lock ? "write lock left" : "",
         ]
           .filter(Boolean)
@@ -10490,7 +10493,9 @@ const STEPS = [
       const told =
         /global mode/.test(r.init.out) &&
         /public domain/.test(r.init.out) &&
-        /yakcc init --local/.test(r.init.out);
+        // The CLI as the user can run it again: bare `yakcc` only when that is this version on the
+        // PATH, else the pinned npx form (#1667 01-02 05:45, item 6).
+        /(?:yakcc|npx yakcc|npx @yakcc\/cli@\S+) init --local/.test(r.init.out);
       const submits = r.requests.filter((q) => q === "POST /v1/blocks/submit").length;
       const telemetry = r.requests.filter((q) => q === "POST /v1/telemetry/ingest").length;
       const named = /sending new atoms to http:\/\/127\.0\.0\.1/.test(r.shave.out);
@@ -10912,7 +10917,7 @@ export function impureSquares(values: readonly number[]): number {
         local.failed && `local: ${local.failed}`,
         air.failed && `airgapped: ${air.failed}`,
         !global.failed &&
-          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `yakcc init --local` sends nothing/.test(
+          !/a function your agent writes when no existing atom fits, and that passes the examples it searched with,\s+is sent to the public commons at the end of the session, with the atoms it was written instead of;\s+nothing else the session writes or edits is sent; `(?:yakcc|npx yakcc|npx @yakcc\/cli@\S+) init --local` sends nothing/.test(
             global.notice,
           ) &&
           "global: init's output does not say what a session's end sends",

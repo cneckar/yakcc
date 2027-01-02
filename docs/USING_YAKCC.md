@@ -47,7 +47,7 @@ connected one, because contributing back is the point of the project.
 
 | Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model; the commons when the agent's `yakcc_resolve` asks it | new atoms to the commons; hook telemetry |
 | `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
 | `airgapped` | `yakcc init --airgapped`; for one run, `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
@@ -176,8 +176,9 @@ Copy a teammate's or a team server's:
 yakcc federation mirror --remote http://teammate.local:8787 --registry .yakcc/registry.sqlite
 ```
 
-Every atom received is checked by recomputing its hash. To make a team server the commons a
-`global` project mirrors from and sends new atoms to, set `YAKCC_COMMONS_URL` to it.
+Every atom received is checked by recomputing its hash. `yakcc init --peer <url>` records a team
+server as the project's peer and mirrors from it at setup, within 60 s. To make it the commons a
+`global` project sends new atoms to, set `YAKCC_COMMONS_URL` to it.
 
 Do not put one `registry.sqlite` on a network share for several people. Give each person a local
 file and mirror between them.

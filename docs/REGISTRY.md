@@ -13,7 +13,7 @@ agents call discovery.
 |---|---|---|
 | **Project** | `.yakcc/registry.sqlite` in a project | `yakcc init` seeds it; `yakcc shave` and agents add to it. |
 | **Peer** | Any registry served over HTTP | `yakcc federation serve`; others `mirror` or `pull` from it. |
-| **Commons** | `https://registry.yakcc.com` | A project in `global` mode, the default, mirrors from it and sends new atoms to it. |
+| **Commons** | `https://registry.yakcc.com` | A project in `global` mode, the default, sends new atoms to it; `yakcc federation mirror` copies from it on request. |
 
 Discovery always runs against the local file, so a search works offline and costs no round trip.
 The commons keeps local files populated.
@@ -247,7 +247,7 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 
 | Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model; the commons when the agent's `yakcc_resolve` asks it | new atoms to the commons; hook telemetry |
 | `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
 | `airgapped` | `yakcc init --airgapped`; for one run, `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
@@ -344,8 +344,8 @@ environment variable only restricts: none makes a project send. A
 `.yakccrc.json` that cannot be read, or names a mode that is not one of the three, is treated as
 `local`.
 
-**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the commons a project mirrors from and sends to
-(for a team registry); `YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
+**Pointing elsewhere:** `YAKCC_COMMONS_URL` sets the commons a project sends to (for a team
+registry; `init --peer <url>` mirrors from one); `YAKCC_REGISTRY_URL` sets the registry the MCP server reads from.
 
 Anything sent is public-domain atom content under [LICENSE-ATOMS](../LICENSE-ATOMS). Do not shave
 code you are not free to publish in a `global` project.
