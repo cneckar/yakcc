@@ -478,6 +478,13 @@ describe("reuseGate from session events (#2957, DEC-HOOK-SESSION-EVENTS-001)", (
     expect(decide([looked, cards])).toContain(REUSE_GATE_MARKER);
   });
 
+  it("a later request shown nothing near has no gate, whatever an earlier request was shown", () => {
+    const nothingNear: SessionEvent = { e: "cards", at: 5, ids: [], shown: false };
+    expect(decide([cards, nothingNear], [shown])).toBeUndefined();
+    // A request after it that is shown cards has its gate again.
+    expect(decide([cards, nothingNear, cards], [shown])).toContain(REUSE_GATE_MARKER);
+  });
+
   it("counts the gate's own denials, at most REUSE_GATE_MAX_DENIALS per request, whoever writes", () => {
     expect(decide([cards, denial()])).toContain(REUSE_GATE_MARKER);
     expect(decide([cards, denial(), denial()])).toBeUndefined();

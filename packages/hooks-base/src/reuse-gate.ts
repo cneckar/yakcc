@@ -352,7 +352,9 @@ function observeEvents(
       break;
     }
   if (start < 0) return undefined;
-  const cards = events[start] as { ids?: readonly string[] };
+  const cards = events[start] as { ids?: readonly string[]; shown?: boolean };
+  // A request shown no cards has no gate (gap 4), whatever an earlier request was shown.
+  if (cards.shown === false) return undefined;
   let fetched = false;
   let denials = 0;
   let decidedDenied = false;

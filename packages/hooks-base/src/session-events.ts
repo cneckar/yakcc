@@ -29,6 +29,12 @@ export interface CardsEvent {
   readonly at: number;
   /** The ids the cards name. */
   readonly ids: readonly string[];
+  /**
+   * False when the request was searched and no card was near enough to show (the card floor,
+   * DEC-MCP-PROMPT-CARD-FLOOR-001): a new request with no gate, so an earlier request's cards
+   * no longer hold its writes.
+   */
+  readonly shown?: false;
 }
 
 /** A search the MCP server answered: yakcc_lookup, or yakcc_find_modules. */

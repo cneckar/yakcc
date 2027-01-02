@@ -111,6 +111,8 @@ export async function hookPrompt(
     if (options?.heldOut ?? sessionHeldOut(payload.session_id)) return 0;
     if (options?.search === undefined && !existsSync(registryPath)) return 0;
     let missing = false;
+    // Searched, and nothing near enough to show (the card floor).
+    let nothingNear = false;
     const search =
       options?.search ??
       (async (need: string, k: number) => {
@@ -123,6 +125,7 @@ export async function hookPrompt(
         search: async (need, k) => {
           const hits = await search(need, k);
           if (hits === null) missing = true;
+          else if (hits.length === 0) nothingNear = true;
           return hits ?? [];
         },
       }),
@@ -144,6 +147,13 @@ export async function hookPrompt(
         }),
       );
       return 0;
+    }
+    // A request the library has nothing near (#2957): it starts no gate, and ends the one an
+    // earlier request's cards started, so those cards hold none of its writes.
+    if (context === undefined && nothingNear) {
+      const eventsId = eventsSessionId(payload.session_id);
+      if (eventsId !== undefined)
+        appendSessionEvent(eventsId, { e: "cards", at: Date.now(), ids: [], shown: false });
     }
     if (context !== undefined) {
       writeOut(

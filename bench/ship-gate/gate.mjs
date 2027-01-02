@@ -10728,7 +10728,17 @@ const STEPS = [
           tool_name: "Write",
           tool_input: { file_path: join(project, "src", `${name}.ts`), content },
         });
-        return { card, held: /"permissionDecision":\s*"deny"/.test(write.stdout) };
+        const then = (next) => {
+          call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt: next });
+          const w = call("hook-intercept", {
+            hook_event_name: "PreToolUse",
+            transcript_path: transcript,
+            tool_name: "Write",
+            tool_input: { file_path: join(project, "src", `${name}-next.ts`), content },
+          });
+          return /"permissionDecision":\s*"deny"/.test(w.stdout);
+        };
+        return { card, held: /"permissionDecision":\s*"deny"/.test(write.stdout), then };
       };
       UNCOVERED.forEach((prompt, i) => {
         const r = ask(`u${i}`, prompt);
@@ -10744,11 +10754,16 @@ const STEPS = [
       );
       if (!covered.card.includes("yakcc searched its module library"))
         problems.push("a request the pack covers (bytes) was shown no modules");
+      // The same session's next request is the chess build: the bytes request's cards hold none of its writes.
+      if (covered.then(UNCOVERED[0]))
+        problems.push(
+          "after a covered request, a write for the chess build in the same session was held",
+        );
       return {
         ok: problems.length === 0,
         detail: problems.length
           ? problems.join("; ")
-          : "the chess build and two blind-written uncovered requests were shown no modules and their writes went through; the bytes request was still shown its module",
+          : "the chess build and two blind-written uncovered requests were shown no modules and their writes went through; the bytes request was still shown its module, and the chess request after it in the same session held nothing",
       };
     },
   },
