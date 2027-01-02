@@ -190,6 +190,8 @@
     "hook-entry-identical": "pass",
     "reuse-gate-subagent": "pass",
     "prompt-cards-uncovered": "pass",
+    "lookup-no-narrower-equivalent": "pass",
+    "reuse-gate-released-files": "pass",
     "session-end-contribute-subagent": "pass",
     "model-one-cache": "pass",
     "hook-contribute": "pass",

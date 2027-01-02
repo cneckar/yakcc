@@ -1699,6 +1699,33 @@ describe("yakcc_find_modules decides by a need-spec (#1854, DEC-NEED-SPEC-001)",
     expect(r.decision).toBe("none");
   });
 
+  it("a run that passes only the examples that throw says so (#2960 row 4)", () => {
+    // An email validator on a cron need: it throws on the bad input, and returns nothing asked.
+    const email = loadFunction(
+      "function email(s) { if (!/@/.test(s)) throw new Error('not an email'); return true; }",
+      "email",
+    );
+    const r = runLoadedExamples(email, [
+      { args: ["*/5 * * * *"], returns: [0, 5, 10] },
+      { args: ["0 0 * * *"], returns: [0] },
+      { args: ["61 * * * *"], throws: true },
+      { args: ["bad"], throws: true },
+    ]);
+    expect(r).toMatchObject({ passed: 2, total: 4, onlyThrows: true });
+    // One that also returns what is asked is a partial match as before.
+    const some = loadFunction(
+      "function some(s) { if (s === 'bad') throw new Error('no'); return s === '0 0 * * *' ? [0] : []; }",
+      "some",
+    );
+    expect(
+      runLoadedExamples(some, [
+        { args: ["0 0 * * *"], returns: [0] },
+        { args: ["*/5 * * * *"], returns: [0, 5, 10] },
+        { args: ["bad"], throws: true },
+      ]),
+    ).not.toHaveProperty("onlyThrows");
+  });
+
   it("an example writes what JSON cannot say as a tagged value, and the tools say how (#1667 14:40 ruling 5)", () => {
     // cal.diy 30111 lost calls to `"args": [undefined]`, 30461 to a line break in a string: the
     // client's JSON parse fails before the server sees them. The tagged form runs as the value.

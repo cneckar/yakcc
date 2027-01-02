@@ -4,11 +4,13 @@ import { loadFunction } from "../behavior.js";
 import {
   MAX_DISTINGUISH,
   MAX_GENERATED,
+  MAX_SUBSTITUTIONS,
   distinguish,
   generateInputs,
   kindOfType,
   shown,
   splitParts,
+  substitutions,
 } from "./asks.js";
 
 describe("generated inputs of the spec's types (#2023)", () => {
@@ -39,7 +41,65 @@ describe("generated inputs of the spec's types (#2023)", () => {
 
   it("is capped", () => {
     const many = Array.from({ length: 30 }, (_, i) => ({ args: [`v${i}`, i, [i]], returns: i }));
-    expect(generateInputs(many).length).toBe(MAX_GENERATED);
+    const xs = generateInputs(many);
+    expect(xs.length).toBeGreaterThan(MAX_GENERATED);
+    expect(xs.length).toBeLessThanOrEqual(MAX_GENERATED + MAX_SUBSTITUTIONS);
+  });
+});
+
+describe("validators tied on one valid example (#2960 row 1, the no-wrong-reuse rule)", () => {
+  // The owner's session: one valid v1 UUID, and invalid strings. A v1-only validator and one for
+  // every version agree on all of them, and on every edit that breaks the UUID.
+  const V1 = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+  const any = loadFunction(
+    "function any(s) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s); }",
+  );
+  const v1 = loadFunction(
+    "function v1(s) { return /^[0-9a-f]{8}-[0-9a-f]{4}-1[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(s); }",
+  );
+  const examples = [
+    { args: [V1], returns: true },
+    { args: ["not-a-uuid"], returns: false },
+  ];
+
+  it("substitutes characters of the same class, so a v1 UUID yields a v4 one", () => {
+    const subs = substitutions(V1);
+    expect(subs).toContain("6ba7b810-9dad-41d1-80b4-00c04fd430c8");
+    expect(subs.every((x) => x.length === V1.length)).toBe(true);
+  });
+
+  it("tells the two apart on a substituted input: a valid UUID of another version", () => {
+    const loaded = new Map([
+      ["p/any", any],
+      ["p/v1", v1],
+    ]);
+    // Both accept the example and reject every edit of it: the edits alone tell them nothing.
+    expect(distinguish(loaded, generateInputs(examples, [], false)).picked).toEqual([]);
+    const { picked } = distinguish(loaded, generateInputs(examples));
+    expect(picked.length).toBeGreaterThan(0);
+    expect(picked[0]?.results).toContainEqual({ returns: true, ids: ["p/any"] });
+    expect(picked[0]?.results).toContainEqual({ returns: false, ids: ["p/v1"] });
+  });
+
+  it("counts the inputs a validator accepted: none, when only rejections were tried", () => {
+    const loaded = new Map([
+      ["p/any", any],
+      ["p/v1", v1],
+    ]);
+    const r = distinguish(loaded, [["x"], ["not-a-uuid-either"], [""]]);
+    expect(r).toMatchObject({ picked: [], accepted: 0, booleans: true });
+    expect(distinguish(loaded, [[V1]]).accepted).toBe(1);
+    // Inputs on which every candidate throws say nothing: not validators, on that evidence.
+    const thrower = loadFunction("function t(s) { throw new Error(s); }");
+    expect(
+      distinguish(
+        new Map([
+          ["p/t", thrower],
+          ["p/u", thrower],
+        ]),
+        [["a"]],
+      ).booleans,
+    ).toBe(false);
   });
 });
 

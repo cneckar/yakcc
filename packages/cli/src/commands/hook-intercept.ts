@@ -472,6 +472,13 @@ export async function hookIntercept(
         );
         return 0;
       }
+      // The file, let through (#2960 row 2): a later request's cards do not hold it again.
+      if (eventsId !== undefined && filePath !== undefined && /\.(?:[cm]?[jt]sx?)$/i.test(filePath))
+        appendSessionEvent(
+          eventsId,
+          { e: "released", at: Date.now(), file: filePath },
+          ...sessionDirArgs,
+        );
       // The write, kept for contribution (#2957): what any agent of the session wrote after a
       // lookup it took no module from is paired from these at the session's end. Only a project
       // that sends keeps them; the texts stay on this machine unless that pairing sends one.

@@ -406,6 +406,13 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
     if (ids.length > 0 && ids.every((id) => isOwnPackage(id, input.filePath))) return undefined;
   }
   if (seen.fetched) return undefined;
+  // A file the session was already let through for (#2960 row 2): a later request's cards do not
+  // hold it again. The owner's session re-sent nine files after twelve lookups.
+  if (
+    input.filePath !== undefined &&
+    input.events?.some((e) => e.e === "released" && e.file === input.filePath) === true
+  )
+    return undefined;
   const { denials, decidedDenied, specSearched, saidNone } = seen;
   let decided = seen.decided;
   if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;

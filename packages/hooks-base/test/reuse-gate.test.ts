@@ -485,6 +485,21 @@ describe("reuseGate from session events (#2957, DEC-HOOK-SESSION-EVENTS-001)", (
     expect(decide([cards, nothingNear, cards], [shown])).toContain(REUSE_GATE_MARKER);
   });
 
+  it("does not hold again a file the session was let through for, under a later request's cards (#2960 row 2)", () => {
+    const released: SessionEvent = { e: "released", at: 3, file: "/p/solution.ts" };
+    // Request 1: looked, wrote solution.ts. Request 2's cards: the same file is not held again...
+    expect(decide([cards, looked, released, cards])).toBeUndefined();
+    // ...another file is.
+    expect(
+      reuseGate({
+        transcript: "",
+        filePath: "/p/other.ts",
+        code,
+        events: [cards, looked, released, cards],
+      }),
+    ).toContain(REUSE_GATE_MARKER);
+  });
+
   it("counts the gate's own denials, at most REUSE_GATE_MAX_DENIALS per request, whoever writes", () => {
     expect(decide([cards, denial()])).toContain(REUSE_GATE_MARKER);
     expect(decide([cards, denial(), denial()])).toBeUndefined();

@@ -97,6 +97,39 @@ function valuesOf(kind: Kind, own: unknown): unknown[] {
 
 const argsKey = (args: readonly unknown[]): string => JSON.stringify(args);
 
+/** The most same-class substitutions generated in all (#2960 row 1). */
+export const MAX_SUBSTITUTIONS = 320;
+
+/**
+ * Strings like the example, one character changed to another of its class (#2960 row 1): a digit
+ * to each other digit, a hex letter to each other hex letter of its case, another letter to a few
+ * of its case. A validator's one valid example then yields other valid members of the wider
+ * domains its candidates may state: a v1 UUID yields v4 UUIDs, which a v1-only validator rejects
+ * and a UUID validator accepts. Random edits alone (a dropped or added character) leave nothing
+ * valid, so they could not tell such candidates apart.
+ */
+export function substitutions(s: string): string[] {
+  const out: string[] = [];
+  const hexy = /^[0-9a-f-]*$/i.test(s) || /[0-9a-f]{8}/i.test(s);
+  const classOf = (c: string): string => {
+    if (/[0-9]/.test(c)) return "0123456789";
+    if (/[a-f]/.test(c) && hexy) return "abcdef";
+    if (/[A-F]/.test(c) && hexy) return "ABCDEF";
+    if (/[a-z]/.test(c)) return "aqz";
+    if (/[A-Z]/.test(c)) return "AQZ";
+    return "";
+  };
+  for (let i = 0; i < s.length && out.length < MAX_SUBSTITUTIONS; i++) {
+    const c = s[i] as string;
+    for (const d of classOf(c)) {
+      if (d === c) continue;
+      out.push(s.slice(0, i) + d + s.slice(i + 1));
+      if (out.length >= MAX_SUBSTITUTIONS) break;
+    }
+  }
+  return out;
+}
+
 /**
  * Inputs of the spec's types (#2023): each is one of the examples with one argument replaced by a
  * value of that argument's kind (from `inputs[i].type` when it names one, else from the example's
@@ -105,6 +138,8 @@ const argsKey = (args: readonly unknown[]): string => JSON.stringify(args);
 export function generateInputs(
   examples: readonly ModuleExample[],
   inputs: readonly { readonly type: string }[] = [],
+  /** With each string's same-class substitutions (#2960 row 1); off, the edits alone. */
+  substitute = true,
 ): unknown[][] {
   const seen = new Set(examples.map((e) => argsKey(e.args)));
   const out: unknown[][] = [];
@@ -120,7 +155,24 @@ export function generateInputs(
       }
     });
   }
-  return out.slice(0, MAX_GENERATED);
+  const edits = out.slice(0, MAX_GENERATED);
+  if (!substitute) return edits;
+  // Then each string argument's same-class substitutions (#2960 row 1), past the edits' cap and
+  // at most MAX_SUBSTITUTIONS in all.
+  const cap = edits.length + MAX_SUBSTITUTIONS;
+  for (const ex of examples)
+    ex.args.forEach((own, i) => {
+      if (typeof own !== "string") return;
+      for (const v of substitutions(own)) {
+        if (edits.length >= cap) return;
+        const args = ex.args.map((a, j) => (j === i ? v : a));
+        const key = argsKey(args);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        edits.push(args);
+      }
+    });
+  return edits;
 }
 
 /** One distinguishing input: its arguments and which candidates give which result. */
@@ -156,15 +208,23 @@ const resultOf = (key: string): unknown => {
 export function distinguish(
   loaded: ReadonlyMap<string, Loaded>,
   inputs: readonly unknown[][],
-): { picked: Distinguishing[]; tried: number } {
+): { picked: Distinguishing[]; tried: number; accepted: number; booleans: boolean } {
   const ids = [...loaded.keys()];
   const rows: { args: unknown[]; keys: string[] }[] = [];
+  // For validators (#2960 row 1): inputs some candidate accepted (returned true), and whether every
+  // result was a boolean (and there was at least one).
+  let accepted = 0;
+  let booleans = true;
+  let returned = false;
   for (const args of inputs) {
     const keys = ids.map((id) => {
       const r = call(loaded.get(id) as Loaded, args);
       return r.ok ? `=${r.key}` : r.error === "timeout" ? "!timeout" : "!throws";
     });
     if (keys.every((k) => k.startsWith("!"))) continue;
+    returned = true;
+    if (keys.some((k) => k.startsWith("=") && k !== "=true" && k !== "=false")) booleans = false;
+    if (keys.includes("=true")) accepted++;
     if (new Set(keys).size > 1) rows.push({ args, keys });
   }
   // Groups of candidates not yet told apart, as a key per candidate.
@@ -191,7 +251,7 @@ export function distinguish(
       ),
     } as Distinguishing);
   }
-  return { picked, tried: inputs.length };
+  return { picked, tried: inputs.length, accepted, booleans: booleans && returned };
 }
 
 /**

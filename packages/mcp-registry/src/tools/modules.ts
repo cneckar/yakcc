@@ -148,6 +148,11 @@ export type ExampleRun =
        * the result holds as undefined: those keys (#1667 12-30 19:26), named in the answer.
        */
       readonly undefinedAsNull?: readonly string[];
+      /**
+       * Set when every check it passed is a `throws` example (#2960 row 4): it throws on what
+       * should throw and reproduces nothing else, as an email validator does on a cron need.
+       */
+      readonly onlyThrows?: true;
     };
 
 /** A candidate the time budget left unrun (#2347): listed as not run, never as failed. */
@@ -495,6 +500,8 @@ export function runLoadedExamples(
 ): ExampleRun {
   let passed = 0;
   let total = 0;
+  // Checks passed other than `throws` examples (#2960 row 4).
+  let passedOther = 0;
   const failed: string[] = [];
   // Failed examples whose only difference is null written for undefined (#1667 12-30 19:26).
   const nullKeys = new Set<string>();
@@ -520,14 +527,16 @@ export function runLoadedExamples(
         ));
   for (const [i, ex] of examples.entries()) {
     if (failed.length >= maxFailures) break;
-    const check = (ok: boolean, label: string): void => {
+    const check = (ok: boolean, label: string, throwsExample = false): void => {
       total++;
-      if (ok) passed++;
-      else failed.push(label);
+      if (ok) {
+        passed++;
+        if (!throwsExample) passedOther++;
+      } else failed.push(label);
     };
     if (ex.throws === true) {
       const run = runs[i] ?? call(loaded, ex.args);
-      check(!run.ok && run.error !== "timeout", `examples[${i}]`);
+      check(!run.ok && run.error !== "timeout", `examples[${i}]`, true);
       continue;
     }
     const states = "returns" in ex;
@@ -554,6 +563,7 @@ export function runLoadedExamples(
     ...(failedReturns > 0 && failedOnNullOnly === failed.length && nullKeys.size > 0
       ? { undefinedAsNull: [...nullKeys] }
       : {}),
+    ...(passed > 0 && passed < total && passedOther === 0 ? { onlyThrows: true as const } : {}),
   };
 }
 
@@ -775,7 +785,7 @@ export function checkCandidates(
 export function nearMiss(run: ExampleRun | undefined): boolean {
   if (run === undefined || run.executable !== true) return false;
   const total = run.total ?? 0;
-  return total >= 3 && run.passed === total - 1;
+  return total >= 3 && run.passed === total - 1 && run.onlyThrows !== true;
 }
 
 /** What a `behaviour-differs` claim is answered with (#2129), or why it could not be checked. */
@@ -3317,6 +3327,7 @@ export async function recallByFit(
       r.executable === true &&
       r.total >= 3 &&
       r.passed === r.total - 1 &&
+      r.onlyThrows !== true &&
       nearMisses < FIT_NEAR_MISSES
     ) {
       nearMisses++;
@@ -3776,7 +3787,8 @@ export function makeFindModulesTool(
           const tier = (id: string): number => {
             const r = runs.get(id);
             if (r?.executable !== true) return 3;
-            return r.passed === r.total ? 0 : r.passed > 0 ? 1 : 2;
+            // One that passes only what should throw is no partial match (#2960 row 4).
+            return r.passed === r.total ? 0 : r.passed > 0 && r.onlyThrows !== true ? 1 : 2;
           };
           const share = (id: string): number => {
             const r = runs.get(id);
@@ -3818,6 +3830,9 @@ export function makeFindModulesTool(
           // Several pass and none calls the others (#2023): run them on generated inputs and ask
           // which result the need wants; if none tells them apart, decide the smallest, saying so.
           let distinguishAsk: { args: readonly unknown[]; results: unknown }[] | undefined;
+          // Validators the generated inputs never made accept anything (#2960 row 1): agreeing only
+          // on rejections, they are not called equivalent, and no fixed rule picks one.
+          let unexercised = false;
           const among = decided.passing ?? [];
           if (
             decided.decision === "ambiguous" &&
@@ -3828,7 +3843,7 @@ export function makeFindModulesTool(
               return loadedById.has(id) && r?.executable === true && r.adapter === undefined;
             })
           ) {
-            const { picked, tried } = distinguish(
+            const { picked, tried, accepted, booleans } = distinguish(
               new Map(among.map((id) => [id, loadedById.get(id) as Loaded])),
               [
                 // A written-instead-of link's example first (#2793 P5 (3)): an input already shown
@@ -3841,7 +3856,13 @@ export function makeFindModulesTool(
               ],
             );
             if (picked.length > 0) distinguishAsk = picked;
-            else if (tried > 0) {
+            else if (tried > 0 && booleans && accepted === 0) {
+              unexercised = true;
+              decided = {
+                ...decided,
+                why: `${among.length} candidates reproduce every example, but none of the ${tried} generated inputs was accepted by any of them, so nothing tested what each accepts: they may accept different inputs (read each card's description). Give an example of another input that should be accepted, or pick one by what it states`,
+              };
+            } else if (tried > 0) {
               const smallest = byFixedRule(
                 among,
                 hits.map((h) => h.entry),
@@ -3864,6 +3885,7 @@ export function makeFindModulesTool(
             decided.decision === "ambiguous" &&
             !answerRound &&
             distinguishAsk === undefined &&
+            !unexercised &&
             among.length > 1
           ) {
             const chosen = byFixedRule(
