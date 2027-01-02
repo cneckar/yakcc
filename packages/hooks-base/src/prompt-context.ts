@@ -10,7 +10,8 @@
  *   or long. In B16 phase 2 (#1655) the routed small model passed 0.75 of the hard tasks against
  *   0.93 when made to search. In B14 through the hook path, it wrote md5 and ISO parsing at once
  *   for 1.7x the routed cost. A retrieval score does not decide either (B12: AUROC 0.64), so no
- *   threshold is applied. What B13 measured is reliable is the pick: shown the right module, the
+ *   threshold picks a module. A floor does keep away cards far from the request
+ *   (DEC-MCP-PROMPT-CARD-FLOOR-001, #2957): with nothing near, no cards are shown. What B13 measured is reliable is the pick: shown the right module, the
  *   model picks it 95% of the time, and says none every time it is absent. So the search runs for
  *   every request without being asked, and its top candidates go in front of the model as
  *   context; the model picks one (and fetches it) or writes the code. It costs a few hundred input

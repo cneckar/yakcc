@@ -10679,6 +10679,80 @@ const STEPS = [
     },
   },
   {
+    id: "prompt-cards-uncovered",
+    part: 2,
+    issue: 2957,
+    needs: ["init"],
+    what: "A request in a domain the pack does not cover (the owner's chess build, and two written blind) is shown no modules and no write of its code is held; a request the pack does cover is still shown its module (the card floor, DEC-MCP-PROMPT-CARD-FLOOR-001; the steward, #2957 06:30 UTC 01-02)",
+    async run() {
+      const binJs = join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`);
+      const content = `export function board(values: number[]): number {\n${lines.join("\n")}\n  return v0 + v1;\n}\n`;
+      const UNCOVERED = [
+        "build me a cli chess game",
+        "Make a small React to-do list app with add, complete and delete, saved in localStorage.",
+        "Write a Discord bot in TypeScript that rolls dice when someone types !roll 2d6 and replies with the total.",
+      ];
+      const problems = [];
+      const ask = (name, prompt) => {
+        const home = join(scratch, `cards-uncovered-${name}`);
+        mkdirSync(home, { recursive: true });
+        const env = {
+          HOME: home,
+          USERPROFILE: home,
+          YAKCC_SESSIONS_DIR: join(home, "sessions"),
+          YAKCC_TELEMETRY_DIR: join(home, "telemetry"),
+        };
+        const sid = `ship-gate-cards-${name}`;
+        const call = (sub, payload) =>
+          run(process.execPath, [binJs, sub], {
+            env,
+            input: JSON.stringify({ session_id: sid, cwd: project, ...payload }),
+            timeout: 300_000,
+          });
+        const shown = call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt });
+        let card = "";
+        try {
+          card = JSON.parse(shown.stdout).hookSpecificOutput?.additionalContext ?? "";
+        } catch {}
+        const transcript = join(home, "main.jsonl");
+        writeFileSync(
+          transcript,
+          card
+            ? `${JSON.stringify({ type: "attachment", attachment: { type: "hook_additional_context", content: [card] } })}\n`
+            : "",
+        );
+        const write = call("hook-intercept", {
+          hook_event_name: "PreToolUse",
+          transcript_path: transcript,
+          tool_name: "Write",
+          tool_input: { file_path: join(project, "src", `${name}.ts`), content },
+        });
+        return { card, held: /"permissionDecision":\s*"deny"/.test(write.stdout) };
+      };
+      UNCOVERED.forEach((prompt, i) => {
+        const r = ask(`u${i}`, prompt);
+        if (r.card.includes("yakcc searched its module library"))
+          problems.push(
+            `"${prompt.slice(0, 40)}" was shown modules: ${r.card.match(/id: \S+/g)?.join(", ") ?? r.card.slice(0, 120)}`,
+          );
+        if (r.held) problems.push(`a write for "${prompt.slice(0, 40)}" was held`);
+      });
+      const covered = ask(
+        "covered",
+        "Format a number of bytes as a human-readable string like 1.31KB.",
+      );
+      if (!covered.card.includes("yakcc searched its module library"))
+        problems.push("a request the pack covers (bytes) was shown no modules");
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "the chess build and two blind-written uncovered requests were shown no modules and their writes went through; the bytes request was still shown its module",
+      };
+    },
+  },
+  {
     id: "session-end-contribute-subagent",
     part: 2,
     issue: 2957,

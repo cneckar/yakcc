@@ -177,6 +177,12 @@ file) is denied until the agent has looked: a `yakcc_lookup` with examples, a `y
 or a search by need-spec. A request is denied at most twice (`REUSE_GATE_MAX_DENIALS`); after
 that its writes go through. What it covers, as it is today:
 
+- **No cards far from the request** (#2957, DEC-MCP-PROMPT-CARD-FLOOR-001). A module is shown
+  with a request only when its cosine to the request is at least 0.62, a floor chosen by replay
+  of held-out sets 1 to 7 (`bench/B37-card-floor`): no fit task lost its own module's card, and
+  requests in domains the pack does not cover (a CLI chess game, a React to-do app, a Discord
+  bot) are shown nothing. With no cards there is no gate, so such a session pays nothing.
+  Gate step `prompt-cards-uncovered`.
 - **Whichever agent acts** (#2957, DEC-HOOK-SESSION-EVENTS-001). The gate decides from the
   session's events, not from transcript text: the prompt hook records the cards it showed, the MCP
   server records each `yakcc_lookup`, `yakcc_find_modules` and `yakcc_get_module`, and the edit hook
