@@ -25,6 +25,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   createWriteStream,
@@ -3961,16 +3962,22 @@ const STEPS = [
       if (here.out === undefined || all.out === undefined)
         return { ok: false, detail: `stats --json: ${tail((here.out ? all : here).r.out, 2)}` };
       const text = yakcc(["stats"]);
-      const named = here.out.reuse?.modules?.some((m) => m.root === packReused) === true;
-      const line = text.out.split("\n").find((l) => l.startsWith("Reused: ")) ?? "(no Reused line)";
+      // The gate's MCP client is `yakcc-ship-gate`, so its session is an automated run: counted
+      // apart from the project's totals, under `funnel.automated` and "In the automated runs:"
+      // (#2960 row 8). The reuse is named there.
+      const reuse = (o) => o.funnel?.automated?.reuse;
+      const named = reuse(here.out)?.modules?.some((m) => m.root === packReused) === true;
+      const line =
+        text.out.split("\n").find((l) => l.startsWith("In the automated runs: Reused: ")) ??
+        "(no automated Reused line)";
       return {
         ok:
           here.out.scope?.kind === "project" &&
           named &&
           line.includes(packReused) &&
           all.out.scope?.kind === "machine" &&
-          all.out.reuse.fetched >= here.out.reuse.fetched,
-        detail: `in the project: ${here.out.reuse?.fetched} reused (${packReused} ${named ? "named" : "not named"}); --all: ${all.out.reuse?.fetched}; "${line}"`,
+          reuse(all.out)?.fetched >= reuse(here.out)?.fetched,
+        detail: `in the project: ${reuse(here.out)?.fetched} reused in automated runs (${packReused} ${named ? "named" : "not named"}); --all: ${reuse(all.out)?.fetched}; "${line}"`,
       };
     },
   },
@@ -13412,6 +13419,117 @@ export function impureSquares(values: readonly number[]): number {
       return {
         ok: st.code === 0 && line.includes("did not run in 1 of your last 2 sessions"),
         detail: line === "" ? `stats said: ${tail(st.out)}` : line,
+      };
+    },
+  },
+  {
+    id: "stats-funnel-default",
+    part: 2,
+    issue: 2960,
+    needs: ["install"],
+    what: "Plain `yakcc stats` in a project prints that project's reuse funnel per session and in total: lookups by decision, fetches, kept, holds and overrides; a benchmark run is listed apart and left out of the total",
+    async run() {
+      // The steward's ruling on #2960 row 8: `stats` reads the funnel, by project and session,
+      // with automated runs apart. The session's end is recorded by the CLI's own SessionEnd hook
+      // in the project, which gives the project's key; the session's tool calls are the lines the
+      // MCP server writes for them (13 lookups: 5 reuse, 2 ambiguous, 6 none; six fetches; two
+      // holds; one fetch of another root than the one decided), as the owner's session had.
+      const dir = join(scratch, "stats-default");
+      const telemetry = join(scratch, "stats-default-telemetry");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), '{"version":1,"mode":"local"}\n');
+      const env = { YAKCC_TELEMETRY_DIR: telemetry };
+      const sid = "5a7e0000-0000-4000-8000-000000002960";
+      const ended = run(bin(), ["hook-end"], {
+        cwd: dir,
+        env,
+        input: JSON.stringify({ session_id: sid, cwd: dir }),
+      });
+      if (ended.code !== 0)
+        return { ok: false, detail: `hook-end exit ${ended.code}: ${tail(ended.out)}` };
+      const file = join(telemetry, "funnel", `${sid}.jsonl`);
+      if (!existsSync(file)) return { ok: false, detail: "hook-end recorded no funnel event" };
+      const recorded = JSON.parse(readFileSync(file, "utf8").split("\n")[0]);
+      const project = recorded.context?.project;
+      if (typeof project !== "string")
+        return { ok: false, detail: `no project key: ${JSON.stringify(recorded.context)}` };
+      let t = Date.now() - 60_000;
+      const events = [];
+      const search = (decision, root) =>
+        events.push({
+          t: t++,
+          kind: "search",
+          tool: "find_modules",
+          examples: 2,
+          spec: false,
+          decision,
+          ...(root ? { root } : {}),
+          ms: 5,
+        });
+      const fetch = (root) =>
+        events.push({ t: t++, kind: "fetch", tool: "get_module", root, ok: true, ms: 5 });
+      for (let i = 0; i < 5; i++) {
+        search("reuse", `pkg@1.0.0/f.ts#f${i}`);
+        fetch(i < 4 ? `pkg@1.0.0/f.ts#f${i}` : "other@1.0.0/g.ts#g");
+      }
+      search("ambiguous");
+      fetch("amb@1.0.0/a.ts#a");
+      search("ambiguous");
+      for (let i = 0; i < 6; i++) search("none");
+      events.push({ t: t++, kind: "gate.held", why: "not-searched" });
+      events.push({ t: t++, kind: "gate.held", why: "decided-not-fetched" });
+      const envelope = (sessionId, context, evs) =>
+        `${JSON.stringify({ schemaVersion: 3, sessionId, emittedAt: Date.now(), source: recorded.source, context, events: evs })}\n`;
+      appendFileSync(file, envelope(sid, { project, client: { name: "claude-code" } }, events));
+      // A benchmark runner's session in the same project: apart, in no total.
+      writeFileSync(
+        join(telemetry, "funnel", "be0c0000-0000-4000-8000-000000002960.jsonl"),
+        envelope(
+          "be0c0000-0000-4000-8000-000000002960",
+          { project, client: { name: "claude-code" }, experiment: "gate-bench" },
+          [
+            {
+              t: t++,
+              kind: "search",
+              tool: "lookup",
+              examples: 2,
+              spec: false,
+              decision: "reuse",
+              root: "ms@2.1.3/index.js#ms",
+              ms: 1,
+            },
+            {
+              t: t++,
+              kind: "fetch",
+              tool: "get_module",
+              root: "ms@2.1.3/index.js#ms",
+              ok: true,
+              ms: 1,
+            },
+          ],
+        ),
+      );
+      const st = run(bin(), ["stats"], { cwd: dir, env });
+      if (st.code !== 0) return { ok: false, detail: `stats exit ${st.code}: ${tail(st.out)}` };
+      const lines = st.out.split("\n");
+      const lookups = lines.find((l) => l.trim().startsWith("Lookups:"))?.trim() ?? "";
+      const overrides =
+        lines.find((l) => l.trim().startsWith("Overrides of a recommendation:"))?.trim() ?? "";
+      const want = "Lookups: 13 (reuse 5, ambiguous 2, none 6, other 0). Fetched: 6.";
+      const apart = st.out.indexOf("AUTOMATED RUNS");
+      const benchRow = apart >= 0 && /be0c0000 .*experiment=gate-bench/.test(st.out.slice(apart));
+      const total = lines.find((l) => /^\s+total\s+1 sess\./.test(l)) !== undefined;
+      const ok =
+        lookups.startsWith(want) &&
+        lookups.includes("Held by the reuse gate: 2.") &&
+        overrides.startsWith("Overrides of a recommendation: 1 ") &&
+        st.out.includes(sid.slice(0, 8)) &&
+        total &&
+        benchRow &&
+        !st.out.includes("=== The edit hook");
+      return {
+        ok,
+        detail: `${lookups || `no Lookups line: ${tail(st.out)}`}${overrides ? ` ${overrides}` : ""}; ${total ? "total of 1 session" : "no total of 1 session"}; bench run ${benchRow ? "listed apart" : "not apart"}`,
       };
     },
   },

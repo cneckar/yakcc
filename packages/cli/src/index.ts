@@ -289,7 +289,7 @@ COMMANDS
                                       compact: yakcc_lookup and yakcc_get_module only
   export-atom-index [--out <dir>]     Write atoms.json + embeddings.json from the bootstrap corpus
                     [--corpus <path>]
-  stats [--all] [--since <iso-date>] [--json]  This project's sessions and what they reused (--all: every project), then what the edit hook found at each write
+  stats [--all] [--hooks] [--since <iso-date>] [--json]  This project's reuse funnel per session, automated runs apart (--all: every project; --hooks: what the edit hook found at each write)
   stats --funnel [--since] [--until]  The reuse funnel's north stars from this machine's sessions, any network mode
         [--by model|client|prompt|arm] [--weekly] [--json]
   telemetry [--path] [--tail <n>]     Show telemetry sessions in ~/.yakcc/telemetry/ (or YAKCC_TELEMETRY_DIR)
@@ -657,7 +657,7 @@ async function dispatchCommand(
     }
 
     case "stats": {
-      // `yakcc stats [--since <iso-date>] [--json]` -- Tier-1 telemetry metrics (WI-764).
+      // `yakcc stats [--all] [--hooks] [--since <iso-date>] [--json]` -- the reuse funnel per session (#2960 row 8).
       // Reads every *.jsonl under resolveTelemetryDir() via readTelemetrySessions()
       // (@yakcc/hooks-base — single reader authority, DEC-CLI-STATS-READER-SEAM-001).
       // Computes and prints intercept counts, outcome breakdown, per-tool hit rates,
