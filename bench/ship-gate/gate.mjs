@@ -10337,16 +10337,21 @@ const STEPS = [
     part: 2,
     issue: 2957,
     needs: ["init"],
-    what: "`yakcc doctor` in a set-up project says its registry holds roots, that no other install is in a parent folder, and that the installed reuse gate holds a code write before a look and releases it after `yakcc_get_module` as the main session; it reports what the gate does for a subagent; in a folder under a second install, with an empty registry, it names both",
+    what: "`yakcc doctor` in a set-up project says its registry holds roots, that no other install is in a parent folder, and that the installed reuse gate, driven as Claude Code drives it (the prompt hook, the edit hook, a `yakcc_lookup` through the project's MCP server), holds a code write before a lookup and releases it after one, as the main session and as a subagent (#2957, fixed by #2958); in a folder under a second install, with an empty registry, it names both",
     async run() {
       const r = yakcc(["doctor"], { timeout: 600_000 });
       const has = (re) => re.test(r.out);
       const seeded = has(/^ok {7}registry .*: \d+ roots$/m);
       const alone = has(/^ok {7}no other yakcc install in a parent folder$/m);
-      const gate = has(
-        /^ok {7}the reuse gate, as the main session: held a code write before a look, released it after yakcc_get_module$/m,
-      );
-      const sub = /^(ok|problem) {2,7}the reuse gate, as a subagent: (held|released)/m.exec(r.out);
+      // Since #2958 the gate reads the session's events, whichever agent acts: a subagent's lookup
+      // releases its write, and doctor says `problem` when it does not (the steward, #2961 07:25).
+      const line = (who) =>
+        new RegExp(
+          `^ok {7}the reuse gate, as ${who}: held a code write before a lookup, released it after one through the project's MCP server$`,
+          "m",
+        );
+      const gate = has(line("the main session"));
+      const sub = has(line("a subagent"));
       // A project under this one, with an empty registry: both are named.
       const nested = join(project, "nested-doctor");
       mkdirSync(join(nested, ".yakcc"), { recursive: true });
@@ -10357,18 +10362,18 @@ const STEPS = [
       const empty = /^problem {2}the registry at .* holds no roots/m.test(n.out);
       const parent = /^problem {2}a second yakcc install in a parent folder: /m.test(n.out);
       return {
-        ok: seeded && alone && gate && sub !== null && n.code === 1 && empty && parent,
+        ok: seeded && alone && gate && sub && n.code === 1 && empty && parent,
         detail: !seeded
           ? `registry: ${tail(r.out, 6)}`
           : !alone
             ? "a parent install was reported for the gate's own project"
             : !gate
               ? `the main-session gate: ${tail(r.out, 3)}`
-              : sub === null
-                ? "no subagent line"
+              : !sub
+                ? `the subagent's gate: ${r.out.split("\n").find((l) => l.includes("as a subagent")) ?? tail(r.out, 3)}`
                 : !empty || !parent
                   ? `nested: empty registry ${empty}, parent install ${parent}`
-                  : `registry seeded, no parent install, gate holds then releases; as a subagent the gate ${sub[2]} the write${sub[2] === "held" ? " (#2957)" : ""}; a nested empty project named both`,
+                  : "registry seeded, no parent install; the gate held a code write before a lookup and released it after one through the MCP server, as the main session and as a subagent; a nested empty project named both",
       };
     },
   },

@@ -9,23 +9,21 @@
  *   - the registry: it opens, and holds roots (an empty one is said with its likely cause);
  *   - a second install in a parent folder;
  *   - another `yakcc` version first on the PATH;
- *   - the reuse gate as installed: the project's own edit hook command is run on a sample code
- *     write, as Claude Code runs it, after a prompt whose module cards were shown. As the main
- *     session: held before a look, released after `yakcc_get_module`. As a subagent whose own
- *     transcript has that look: what the installed gate does is reported (#2957: it reads only
- *     the main session's transcript, so it holds). The subagent's payload is modelled as Claude
- *     Code documents it (`agent_id`, `agent_type`; its transcript in
- *     `<session>/subagents/agent-<id>.jsonl`), with `transcript_path` the main session's, as the
- *     reporter saw; the docs do not say which transcript that field names for a subagent.
+ *   - the reuse gate as installed, as Claude Code drives it (the gate reads the session's events,
+ *     whichever agent acts: cneckar/yakcc#2958, DEC-HOOK-SESSION-EVENTS-001). In a temporary
+ *     sessions directory, the project's own prompt hook is given a request the starter pack covers
+ *     (it records the cards it shows), its own edit hook a code write (it must be held), its own
+ *     MCP server (`.mcp.json`, with `CLAUDE_CODE_SESSION_ID`) a `yakcc_lookup`, and the edit hook
+ *     the write again (it must be released). Once as the main session, once as a subagent
+ *     (`agent_id`, `agent_type` in the hook's payload, as Claude Code sends them).
  * Exit 1 when any check finds a problem. Sends nothing; the hook runs with telemetry off.
  */
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { networkMode } from "@yakcc/contracts";
-import { PROMPT_CONTEXT_MARKER } from "@yakcc/hooks-base";
 import { openRegistry } from "@yakcc/registry";
 import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
@@ -36,24 +34,37 @@ export type DoctorHookRunner = (
   command: string,
   cwd: string,
   input: string,
+  env: Readonly<Record<string, string>>,
 ) => { code: number | null; out: string };
 
-const runHook: DoctorHookRunner = (command, cwd, input) => {
+const runHook: DoctorHookRunner = (command, cwd, input, env) => {
   const r = spawnSync(command, {
     cwd,
     shell: true,
     input,
     encoding: "utf8",
-    timeout: 120_000,
-    env: { ...process.env, YAKCC_TELEMETRY_DISABLED: "1" },
+    timeout: 300_000,
+    env: { ...process.env, YAKCC_TELEMETRY_DISABLED: "1", ...env },
   });
   return { code: r.status, out: `${r.stdout ?? ""}` };
 };
 
+/**
+ * Makes one `yakcc_lookup` through the project's MCP server, as the agent would; undefined when it
+ * was answered, else what went wrong.
+ */
+export type DoctorLookup = (
+  project: string,
+  env: Readonly<Record<string, string>>,
+) => Promise<string | undefined>;
+
 export interface DoctorOptions {
   readonly runHook?: DoctorHookRunner;
+  readonly lookup?: DoctorLookup;
   /** The home directory the parent walk stops at (tests). */
   readonly home?: string;
+  /** The registry's root count in place of counting it, once it opens (tests: a seeded pack). */
+  readonly rootCount?: number;
   /** Skip the PATH check (tests). */
   readonly skipPathCheck?: boolean;
 }
@@ -84,18 +95,110 @@ function installAt(dir: string): string | undefined {
   return undefined;
 }
 
-/** The project's edit hook command (PreToolUse on Edit|Write), as init wrote it. */
-function editHook(project: string): string | undefined {
+/** The project's yakcc hook command for an event (the edit hook: PreToolUse on Write), as init wrote it. */
+function hookCommand(
+  project: string,
+  event: "PreToolUse" | "UserPromptSubmit",
+): string | undefined {
   const hooks = (readJson(join(project, ".claude", "settings.json"))?.hooks ?? {}) as Record<
     string,
     { matcher?: unknown; hooks?: { command?: unknown; _yakcc?: unknown }[] }[]
   >;
-  for (const entry of hooks.PreToolUse ?? [])
-    if (typeof entry.matcher === "string" && /Write/.test(entry.matcher))
+  for (const entry of hooks[event] ?? [])
+    if (
+      event === "UserPromptSubmit" ||
+      (typeof entry.matcher === "string" && /Write/.test(entry.matcher))
+    )
       for (const h of entry.hooks ?? [])
         if (typeof h._yakcc === "string" && typeof h.command === "string") return h.command;
   return undefined;
 }
+
+/** The request the samples make: one the starter pack covers, so its cards are shown. */
+const PROMPT = "Format a number of bytes as a human-readable string like 1.31KB.";
+const NEED = {
+  need: "format a number of bytes as a human-readable string",
+  examples: [{ args: [1337], returns: "1.31KB" }],
+};
+
+/** One `yakcc_lookup` through the server `.mcp.json` names, spoken over stdio. */
+const mcpLookup: DoctorLookup = (project, env) =>
+  new Promise((done) => {
+    const entry = (
+      readJson(join(project, ".mcp.json"))?.mcpServers as
+        | Record<string, { command?: unknown; args?: unknown; env?: unknown }>
+        | undefined
+    )?.yakcc;
+    if (entry === undefined || typeof entry.command !== "string") {
+      done("no yakcc server in .mcp.json: run `yakcc init --ide claude-code`");
+      return;
+    }
+    const child = spawn(entry.command, Array.isArray(entry.args) ? entry.args.map(String) : [], {
+      cwd: project,
+      env: {
+        ...process.env,
+        ...((entry.env ?? {}) as Record<string, string>),
+        YAKCC_TELEMETRY_DISABLED: "1",
+        ...env,
+      },
+      stdio: ["pipe", "pipe", "ignore"],
+      detached: process.platform !== "win32",
+    });
+    let buffer = "";
+    let settled = false;
+    const finish = (why: string | undefined) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        if (child.pid !== undefined && process.platform !== "win32") process.kill(-child.pid);
+        else child.kill();
+      } catch {
+        // Already gone.
+      }
+      done(why);
+    };
+    const timer = setTimeout(
+      () => finish("the MCP server did not answer a lookup in 5 minutes"),
+      300_000,
+    );
+    const send = (o: unknown) => child.stdin.write(`${JSON.stringify(o)}\n`);
+    child.on("error", (e) => finish(`the MCP server could not be started: ${e.message}`));
+    child.on("exit", (c) => finish(`the MCP server exited (${c}) before answering`));
+    child.stdout.on("data", (d) => {
+      buffer += d;
+      for (let nl = buffer.indexOf("\n"); nl !== -1; nl = buffer.indexOf("\n")) {
+        const text = buffer.slice(0, nl).trim();
+        buffer = buffer.slice(nl + 1);
+        let msg: { id?: number; error?: { message?: string } };
+        try {
+          msg = JSON.parse(text);
+        } catch {
+          continue;
+        }
+        if (msg.id === 1) {
+          send({ jsonrpc: "2.0", method: "notifications/initialized" });
+          send({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/call",
+            params: { name: "yakcc_lookup", arguments: NEED },
+          });
+        } else if (msg.id === 2)
+          finish(msg.error ? `the lookup failed: ${msg.error.message}` : undefined);
+      }
+    });
+    send({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: {
+        protocolVersion: "2024-11-05",
+        capabilities: {},
+        clientInfo: { name: "yakcc-doctor", version: pkg.version },
+      },
+    });
+  });
 
 const SAMPLE = [
   "// yakcc doctor: a sample write; it is never saved.",
@@ -115,30 +218,6 @@ const SAMPLE = [
   "}",
   "",
 ].join("\n");
-
-const line = (o: unknown) => `${JSON.stringify(o)}\n`;
-/** The prompt hook's context line, with one card, as the transcript records it. */
-const cards = line({
-  type: "user",
-  message: {
-    role: "user",
-    content: `${PROMPT_CONTEXT_MARKER}: yakcc_get_module({ id: "doctor-sample@0.0.0/index.js#parseDuration" })`,
-  },
-});
-const looked = line({
-  type: "assistant",
-  message: {
-    role: "assistant",
-    content: [
-      {
-        type: "tool_use",
-        id: "toolu_doctor",
-        name: "mcp__yakcc__yakcc_get_module",
-        input: { id: "doctor-sample@0.0.0/index.js#parseDuration" },
-      },
-    ],
-  },
-});
 
 /** Whether the hook's answer holds the write. */
 const held = (out: string): boolean => /"permissionDecision"\s*:\s*"deny"/.test(out);
@@ -187,7 +266,7 @@ export async function doctor(
     try {
       const r = await openRegistry(regPath);
       try {
-        roots = (await r.listRootNames()).length;
+        roots = opts.rootCount ?? (await r.listRootNames()).length;
       } finally {
         await r.close();
       }
@@ -234,61 +313,80 @@ export async function doctor(
     else ok("no other yakcc version first on the PATH");
   }
 
-  // The reuse gate as installed.
-  const command = editHook(project);
-  if (command === undefined) {
-    problem("no yakcc edit hook in .claude/settings.json: run `yakcc init --ide claude-code`.");
-    return problems > 0 ? 1 : 0;
-  }
-  const run = opts.runHook ?? runHook;
-  const scratch = mkdtempSync(join(tmpdir(), "yakcc-doctor-"));
-  try {
-    const session = "yakcc-doctor";
-    const main = join(scratch, `${session}.jsonl`);
-    const payload = (extra: Record<string, unknown>) =>
-      JSON.stringify({
-        session_id: session,
-        transcript_path: main,
-        cwd: project,
-        hook_event_name: "PreToolUse",
-        tool_name: "Write",
-        tool_use_id: "toolu_doctor_write",
-        tool_input: { file_path: join(project, "yakcc-doctor-sample.ts"), content: SAMPLE },
-        ...extra,
-      });
-    writeFileSync(main, cards);
-    const before = run(command, project, payload({}));
-    writeFileSync(main, cards + looked);
-    const after = run(command, project, payload({}));
-    if (held(before.out) && !held(after.out))
-      ok(
-        "the reuse gate, as the main session: held a code write before a look, released it after yakcc_get_module",
-      );
-    else
-      problem(
-        `the reuse gate, as the main session: ${held(before.out) ? "held" : "released"} a code write before a look and ${held(after.out) ? "held" : "released"} it after yakcc_get_module (expected held, then released)${before.code !== 0 ? `; the hook exited ${before.code}` : ""}.`,
-      );
-    // As a subagent: the main transcript shows the cards; the subagent's own has its look.
-    const agentId = "doctor0000000001";
-    const subDir = join(scratch, session, "subagents");
-    mkdirSync(subDir, { recursive: true });
-    writeFileSync(join(subDir, `agent-${agentId}.jsonl`), looked);
-    writeFileSync(main, cards);
-    const sub = run(
-      command,
-      project,
-      payload({ agent_id: agentId, agent_type: "general-purpose" }),
+  // The reuse gate as installed, as Claude Code drives it.
+  const edit = hookCommand(project, "PreToolUse");
+  const prompt = hookCommand(project, "UserPromptSubmit");
+  if (edit === undefined || prompt === undefined) {
+    problem(
+      `no yakcc ${edit === undefined ? "edit" : "prompt"} hook in .claude/settings.json: run \`yakcc init --ide claude-code\`.`,
     );
-    if (!held(sub.out))
-      ok(
-        "the reuse gate, as a subagent: released a code write after the subagent's own yakcc_get_module",
-      );
-    else
-      problem(
-        "the reuse gate, as a subagent: held a code write after the subagent's own yakcc_get_module, because the gate reads only the main session's transcript (cneckar/yakcc#2957). Until that is fixed, run the lookup in the main session.",
-      );
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
+  } else if (roots <= 0) {
+    problem("the reuse gate was not tried: with no roots, no request is shown module cards.");
+  } else {
+    const run = opts.runHook ?? runHook;
+    const lookup = opts.lookup ?? mcpLookup;
+    const scratch = mkdtempSync(join(tmpdir(), "yakcc-doctor-"));
+    try {
+      const env = { YAKCC_SESSIONS_DIR: join(scratch, "sessions") };
+      const sample = async (as: "main" | "subagent") => {
+        const session = `yakcc-doctor-${as}-${process.pid}`;
+        const base = { session_id: session, cwd: project };
+        const agent =
+          as === "subagent" ? { agent_id: "doctor0000000001", agent_type: "general-purpose" } : {};
+        const shown = run(
+          prompt,
+          project,
+          JSON.stringify({ ...base, hook_event_name: "UserPromptSubmit", prompt: PROMPT }),
+          env,
+        );
+        const write = () =>
+          run(
+            edit,
+            project,
+            JSON.stringify({
+              ...base,
+              ...agent,
+              hook_event_name: "PreToolUse",
+              tool_name: "Write",
+              tool_use_id: "toolu_doctor_write",
+              tool_input: { file_path: join(project, "yakcc-doctor-sample.ts"), content: SAMPLE },
+            }),
+            env,
+          );
+        const before = write();
+        const failed = await lookup(project, { ...env, CLAUDE_CODE_SESSION_ID: session });
+        const after = write();
+        return {
+          cards: shown.out.trim() !== "",
+          before: held(before.out),
+          after: held(after.out),
+          failed,
+          code: before.code,
+        };
+      };
+      for (const as of ["main", "subagent"] as const) {
+        const r = await sample(as);
+        const who = as === "main" ? "as the main session" : "as a subagent";
+        if (!r.cards)
+          problem(
+            `the reuse gate, ${who}: the prompt hook showed no module cards for a request the starter pack covers ("${PROMPT}"), so nothing was gated.`,
+          );
+        else if (r.failed !== undefined)
+          problem(
+            `the reuse gate, ${who}: the lookup through the project's MCP server failed (${r.failed}).`,
+          );
+        else if (r.before && !r.after)
+          ok(
+            `the reuse gate, ${who}: held a code write before a lookup, released it after one through the project's MCP server`,
+          );
+        else
+          problem(
+            `the reuse gate, ${who}: ${r.before ? "held" : "released"} a code write before a lookup and ${r.after ? "held" : "released"} it after one through the project's MCP server (expected held, then released)${r.code !== 0 ? `; the hook exited ${r.code}` : ""}.${as === "subagent" && r.after ? " A yakcc before 0.9.0 reads only the main session's transcript (cneckar/yakcc#2957): run the lookup in the main session, or update yakcc." : ""}`,
+          );
+      }
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
   }
   logger.log(problems === 0 ? "No problems found." : `${problems} problem(s) found.`);
   return problems > 0 ? 1 : 0;
