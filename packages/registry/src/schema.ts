@@ -176,7 +176,7 @@
  *   Migration is pure DDL (CREATE TABLE IF NOT EXISTS + CREATE INDEX IF NOT EXISTS);
  *   table starts empty. No backfill required. Closes #1087.
  */
-export const SCHEMA_VERSION = 38;
+export const SCHEMA_VERSION = 39;
 
 // ---------------------------------------------------------------------------
 // Migration 0 → 1: initial schema (v0)
@@ -1976,6 +1976,24 @@ export function applyMigrations(db: MigrationsDb): void {
       "CREATE INDEX IF NOT EXISTS written_instead_of_declined ON written_instead_of(declined_root)",
     );
     db.prepare("UPDATE schema_version SET version = ?").run(38);
+  }
+
+  // Migration 38 → 39: what a copy of a shaved package's code must carry (#2960 row 6,
+  // DEC-COMMONS-BREADTH-001). One row per package: its licence file's name and text, the copyright
+  // lines its LICENSE/NOTICE files state (a JSON array, empty when they state none) and the author
+  // its package.json names, read at the shave and written by `yakcc_get_module` into the fetched
+  // file's header and the project's THIRD-PARTY-NOTICES.md. Nothing is made up: a package whose
+  // files state no copyright line has none recorded. Metadata, outside every identity. Pure DDL:
+  // packages shaved before it have no row until they are shaved again.
+  if (currentVersion < 39) {
+    db.exec(`CREATE TABLE IF NOT EXISTS package_notices (
+      pkg       TEXT NOT NULL PRIMARY KEY,
+      file      TEXT NULL,
+      text      TEXT NULL,
+      copyright TEXT NOT NULL,
+      author    TEXT NULL
+    )`);
+    db.prepare("UPDATE schema_version SET version = ?").run(39);
   }
 }
 

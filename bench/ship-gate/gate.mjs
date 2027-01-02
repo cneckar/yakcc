@@ -374,6 +374,18 @@ function tree(dir) {
 }
 
 /** Speak MCP over stdio to the server a project's .mcp.json names. */
+/**
+ * A fetched file without the notice header `yakcc_get_module` heads it with (#2960 row 6): the
+ * package, its licence and its copyright lines, one block per package. A file without one is
+ * returned as it is.
+ */
+function withoutNoticeHeader(text) {
+  return text.replace(
+    /^(\/\/ From [^\n]*; its notice is in THIRD-PARTY-NOTICES\.md\.\n(\/\/ (?!From )[^\n]*\n)*)+/,
+    "",
+  );
+}
+
 async function mcpSession(entry, calls, cwd = project) {
   // In a process group of its own: `.mcp.json`'s `npx` runs the server under `npm exec` and a
   // shell, and a SIGTERM to `npm exec` alone left the server running after the session (its
@@ -2662,7 +2674,7 @@ const STEPS = [
     part: 2,
     issue: 2348,
     needs: ["init"],
-    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header, the root `export`ed in both, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`), and the fetch says it wrote the readable text (`written: readable`)",
+    what: "yakcc_get_module writes what `yakcc emit --target ts --strict` writes, byte for byte apart from emit's provenance header and the fetch's notice header, the root `export`ed in both, for two pinned roots (`rfc6902`'s `escapeToken`, `bytes`' `format`), and the fetch says it wrote the readable text (`written: readable`)",
     async run() {
       // The steward, #1667 12-25 19:45: a fetch writes exactly the bytes emit writes, through the
       // same code (readableTypeScript). Until then the fetch wrote the raw lowering, one temporary
@@ -2702,8 +2714,10 @@ const STEPS = [
         } catch (e) {
           return { ok: false, detail: `get_module ${id}: ${e.message}` };
         }
+        // The fetch's own header, the package's notice (#2960 row 6), is the fetch's alone, as
+        // emit's provenance header is emit's.
         const fetched = existsSync(join(project, into))
-          ? readFileSync(join(project, into), "utf8").trimEnd()
+          ? withoutNoticeHeader(readFileSync(join(project, into), "utf8")).trimEnd()
           : "";
         const same = fetched === emitted && written === "readable";
         ok &&= same;
@@ -2785,7 +2799,7 @@ const STEPS = [
         return { ok: false, detail: `get_module: ${e.message}` };
       }
       const fetched = existsSync(join(dir, "src", "greeting.ts"))
-        ? readFileSync(join(dir, "src", "greeting.ts"), "utf8").trimEnd()
+        ? withoutNoticeHeader(readFileSync(join(dir, "src", "greeting.ts"), "utf8")).trimEnd()
         : "";
       const refused = strict.code !== 0 && /TS2304/.test(strict.out);
       const noted =
@@ -8204,6 +8218,100 @@ const STEPS = [
           detail: hit
             ? `${hit.id}: licence ${hit.licence}`
             : `not offered: ${(r.candidates ?? []).map((c) => c.id).join(", ") || r.error}`,
+        };
+      } catch (e) {
+        return { ok: false, detail: e.message };
+      }
+    },
+  },
+  {
+    id: "fetch-notices",
+    part: 2,
+    issue: 2960,
+    needs: ["mcp-starts", "init"],
+    what: "A module of a shaved package with a LICENSE is fetched with its notice: yakcc_get_module with into heads the file with the package, its SPDX id and its copyright line, and writes the licence text into the project's THIRD-PARTY-NOTICES.md once; a second fetch adds nothing",
+    async run(ctx) {
+      // The steward's ruling on #2960 row 6: MIT, BSD, ISC and Apache require the copyright notice
+      // and the permission notice in copies; six modules shaved from MIT packages were fetched
+      // into a project with neither. In a project and registry of its own: a public clamp in the
+      // shared registry would be another step's candidate (kept-after-fetch searches for a clamp,
+      // and its events must hold no root's name), and the notices file another step's stray file.
+      const base = join(scratch, "notices");
+      const registry = join(base, ".yakcc", "registry.sqlite");
+      const dir = join(base, "vendor-noticed");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(base, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({
+          name: "noticed-clamp",
+          version: "1.0.0",
+          license: "MIT",
+          main: "index.js",
+        }),
+      );
+      const copyright = "Copyright (c) 2019 Gate Fixture Author";
+      const permission =
+        'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction.';
+      writeFileSync(join(dir, "LICENSE"), `MIT License\n\n${copyright}\n\n${permission}\n`);
+      writeFileSync(
+        join(dir, "index.js"),
+        "/** Clamp a number into the closed range from lo to hi. */\nfunction clampInto(x, lo, hi) {\n  return x < lo ? lo : x > hi ? hi : x;\n}\nmodule.exports = { clampInto };\n",
+      );
+      const shaved = yakcc(["shave", "vendor-noticed", "--offline"], {
+        cwd: base,
+        env: { YAKCC_REGISTRY_PATH: registry },
+        timeout: 900_000,
+      });
+      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const id = "noticed-clamp@1.0.0/index.js#clampInto";
+      const entry = {
+        ...ctx.mcpEntry,
+        env: {
+          ...(ctx.mcpEntry.env ?? {}),
+          YAKCC_READABLE_BUDGET_MS: "600000",
+          YAKCC_REGISTRY_PATH: registry,
+        },
+      };
+      const fetch = (request, into) =>
+        request("tools/call", { name: "yakcc_get_module", arguments: { id, into } }, 900_000).then(
+          (m) => JSON.parse(m.result?.content?.map((c) => c.text ?? "").join("") || "{}"),
+        );
+      const noticesFile = join(base, "THIRD-PARTY-NOTICES.md");
+      const count = (text, part) => text.split(part).length - 1;
+      try {
+        const got = await mcpSession(
+          entry,
+          async (request) => {
+            const first = await fetch(request, "src-notices-a.js");
+            const once = existsSync(noticesFile) ? readFileSync(noticesFile, "utf8") : "";
+            const second = await fetch(request, "src-notices-b.js");
+            return { first, second, once };
+          },
+          base,
+        );
+        const file = existsSync(join(base, "src-notices-a.js"))
+          ? readFileSync(join(base, "src-notices-a.js"), "utf8")
+          : "";
+        const twice = existsSync(noticesFile) ? readFileSync(noticesFile, "utf8") : "";
+        const header = `// From noticed-clamp@1.0.0, licence MIT; its notice is in THIRD-PARTY-NOTICES.md.\n// ${copyright}\n`;
+        const problems = [
+          got.first.error && `the fetch answered ${got.first.error}: ${got.first.message}`,
+          got.first.ready === false && "the fetch was not ready within the budget",
+          !file.startsWith(header) && `the file's header is ${JSON.stringify(file.slice(0, 200))}`,
+          count(got.once, permission) !== 1 &&
+            `THIRD-PARTY-NOTICES.md holds the licence text ${count(got.once, permission)} times after one fetch`,
+          count(got.once, "### noticed-clamp@1.0.0\n") !== 1 &&
+            "THIRD-PARTY-NOTICES.md has no single entry for noticed-clamp@1.0.0",
+          !got.once.includes(`- ${copyright}`) && "THIRD-PARTY-NOTICES.md lacks the copyright line",
+          got.second.error && `the second fetch answered ${got.second.error}`,
+          twice !== got.once && "the second fetch changed THIRD-PARTY-NOTICES.md",
+        ].filter(Boolean);
+        return {
+          ok: problems.length === 0,
+          detail:
+            problems.join("; ") ||
+            "header names noticed-clamp@1.0.0, MIT and its copyright line; THIRD-PARTY-NOTICES.md holds the licence text once, after two fetches",
         };
       } catch (e) {
         return { ok: false, detail: e.message };

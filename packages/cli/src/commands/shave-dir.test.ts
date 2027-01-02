@@ -8,7 +8,13 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { collectShaveSources, packageLicence, sourceIdentity } from "./shave-dir.js";
+import {
+  NOTICE_TEXT_MAX,
+  collectShaveSources,
+  packageLicence,
+  packageNotice,
+  sourceIdentity,
+} from "./shave-dir.js";
 
 const root = mkdtempSync(join(tmpdir(), "yakcc-shave-dir-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -198,5 +204,51 @@ describe("packageLicence (#2130 ask 3)", () => {
     writeFileSync(join(d, "a.js"), "module.exports = 1;\n");
     const [row] = sourceIdentity(d, "p", [join(d, "a.js")], 7);
     expect(row).toMatchObject({ pkg: "p", file: "a.js", version: "1.2.3", licence: "ISC" });
+  });
+});
+
+describe("packageNotice (#2960 row 6)", () => {
+  const pkg = (files: Record<string, string>): string => {
+    const d = mkdtempSync(join(tmpdir(), "yakcc-notice-"));
+    for (const [n, body] of Object.entries(files)) writeFileSync(join(d, n), body);
+    return d;
+  };
+  const MIT =
+    "MIT License\n\nCopyright (c) 2021 Ada Lovelace\nCopyright (c) 2023 Grace Hopper\n\nPermission is hereby granted, free of charge, ...\n";
+
+  it("keeps the licence file's text and each copyright line in it", () => {
+    const n = packageNotice(pkg({ LICENSE: MIT, "package.json": '{"author":"Ada <ada@x>"}' }));
+    expect(n.file).toBe("LICENSE");
+    expect(n.text).toBe(MIT);
+    expect(n.copyright).toEqual([
+      "Copyright (c) 2021 Ada Lovelace",
+      "Copyright (c) 2023 Grace Hopper",
+    ]);
+    expect(n.author).toBe("Ada <ada@x>");
+  });
+
+  it("finds LICENCE.md, license.txt and COPYING in that order, and reads NOTICE for copyright only", () => {
+    expect(packageNotice(pkg({ "license.txt": "x", COPYING: "y" })).file).toBe("license.txt");
+    expect(packageNotice(pkg({ "LICENCE.md": "© 2020 Someone" })).copyright).toEqual([
+      "© 2020 Someone",
+    ]);
+    const withNotice = packageNotice(
+      pkg({ COPYING: "GPL text", NOTICE: "Copyright 2019 The Authors" }),
+    );
+    expect(withNotice.file).toBe("COPYING");
+    expect(withNotice.copyright).toEqual(["Copyright 2019 The Authors"]);
+  });
+
+  it("makes nothing up: no file gives no text and no copyright line, and the author stays apart", () => {
+    const n = packageNotice(pkg({ "package.json": '{"author":{"name":"Bob"}}' }));
+    expect(n).toEqual({ file: null, text: null, copyright: [], author: "Bob" });
+    expect(packageNotice(pkg({ LICENSE: "Permission is granted." })).copyright).toEqual([]);
+  });
+
+  it("bounds the kept text", () => {
+    const long = `Copyright 2020 X\n${"a".repeat(NOTICE_TEXT_MAX * 2)}`;
+    const n = packageNotice(pkg({ LICENSE: long }));
+    expect(n.text?.length).toBe(NOTICE_TEXT_MAX);
+    expect(n.copyright).toEqual(["Copyright 2020 X"]);
   });
 });

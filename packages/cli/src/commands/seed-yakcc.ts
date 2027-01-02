@@ -485,6 +485,13 @@ export async function seedYakccCorpus(
         if (((await registry.listSources?.(pkg)) ?? []).length === 0)
           await registry.replaceSources(pkg, rows);
     }
+    // Each package's notice (#2960 row 6, schema 39): the licence text and copyright lines a
+    // fetched module's header and THIRD-PARTY-NOTICES.md carry. A package the project shaved
+    // itself keeps its own.
+    if (sourceRegistry.listNotices !== undefined && registry.replaceNotice !== undefined)
+      for (const [pkg, notice] of await sourceRegistry.listNotices())
+        if (((await registry.getNotice?.(pkg)) ?? null) === null)
+          await registry.replaceNotice(pkg, notice);
   } catch (err) {
     await sourceRegistry.close();
     throw new Error(`yakcc seed --yakcc: failed to copy the corpus graphs: ${String(err)}`);

@@ -82,6 +82,7 @@ import type {
   L2RootDisproven,
   L2VerdictRow,
   LexicalCandidate,
+  PackageNoticeRow,
   PerDimensionScores,
   Provenance,
   QueryCandidate,
@@ -3035,6 +3036,33 @@ class SqliteRegistry implements Registry {
     }));
   }
 
+  async replaceNotice(pkg: string, notice: PackageNoticeRow): Promise<void> {
+    this.assertOpen();
+    this.db
+      .prepare(
+        `INSERT INTO package_notices(pkg, file, text, copyright, author) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(pkg) DO UPDATE SET file = excluded.file, text = excluded.text,
+           copyright = excluded.copyright, author = excluded.author`,
+      )
+      .run(pkg, notice.file, notice.text, JSON.stringify(notice.copyright), notice.author);
+  }
+
+  async getNotice(pkg: string): Promise<PackageNoticeRow | null> {
+    this.assertOpen();
+    const r = this.db.prepare("SELECT * FROM package_notices WHERE pkg = ?").get(pkg) as
+      | NoticeDbRow
+      | undefined;
+    return r === undefined ? null : noticeOf(r);
+  }
+
+  async listNotices(): Promise<ReadonlyMap<string, PackageNoticeRow>> {
+    this.assertOpen();
+    const rows = this.db
+      .prepare("SELECT * FROM package_notices ORDER BY pkg")
+      .all() as NoticeDbRow[];
+    return new Map(rows.map((r) => [r.pkg, noticeOf(r)]));
+  }
+
   async recordSuperseded(rows: readonly SupersededRoot[]): Promise<void> {
     this.assertOpen();
     const ins = this.db.prepare(
@@ -3800,3 +3828,19 @@ function reportIncompleteRebuild(db: Database.Database): void {
 // ---------------------------------------------------------------------------
 
 export { canonicalize };
+
+interface NoticeDbRow {
+  pkg: string;
+  file: string | null;
+  text: string | null;
+  copyright: string;
+  author: string | null;
+}
+
+/** A stored notice row. A copyright column that is not a list of strings is refused, not read as none. */
+function noticeOf(r: NoticeDbRow): PackageNoticeRow {
+  const v = JSON.parse(r.copyright) as unknown;
+  if (!Array.isArray(v) || !v.every((x) => typeof x === "string"))
+    throw new Error(`package_notices: the copyright of ${r.pkg} is not a list of strings`);
+  return { file: r.file, text: r.text, copyright: v as string[], author: r.author };
+}

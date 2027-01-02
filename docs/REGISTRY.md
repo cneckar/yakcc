@@ -21,7 +21,7 @@ The commons keeps local files populated.
 ## Storage
 
 `@yakcc/registry` opens a SQLite database with the `sqlite-vec` extension:
-`openRegistry(path, options)`. Schema version 36 (`SCHEMA_VERSION`); migrations run on open.
+`openRegistry(path, options)`. Schema version 39 (`SCHEMA_VERSION`); migrations run on open.
 
 ### Schema
 
@@ -45,6 +45,7 @@ The commons keeps local files populated.
 | `duc_sloppy` | An implementation lifted from sloppy-mode source (CommonJS with no `"use strict"`) that does something whose meaning differs by mode, by (`spec_hash`, `graph_root`), with why (schema 35, #2348). Every emit is strict, so the emit refuses it with that reason. A row is never removed: the same graph stored again from strict source is refused too. It travels with the implementation over the commons wire (`sloppy`), and a receiver keeps it from any sender, since a mark only ever adds a refusal. Outside every identity. |
 | `duc_module_claims` | The module record an implementation was accepted under, when it named one, by (`spec_hash`, `graph_root`) (schema 36, #2306): a root's or a callee's own graph, which is not its module's statement, claims that the names it reads free resolve in that record. A receiver keeps the claim it checked the graph under and serves it with the implementation (`module` on the commons wire), so a mirror recomputes check 5 on the same claim. The first claim stays. Outside every identity. See [DEC-DUC-TRUST-MODEL-001](decisions/DEC-DUC-TRUST-MODEL-001.md). |
 | `shaved_sources` | Per shaved source file: package version, git commit, SHA-256 of the bytes as shaved, shave time and directory, and the package's licence as its `package.json` declares it (`licence`, schema 34, #2130 ask 3; null when it declares none or the row predates 34). |
+| `package_notices` | Per shaved package (`pkg`, as `name@version`), what a copy of its code must carry (schema 39, #2960 row 6): the licence file's name (`file`: LICENSE, LICENCE or COPYING at the package root, any case) and its text (`text`, at most 20,000 characters), the copyright lines its licence and NOTICE files state (`copyright`, a JSON array, empty when they state none) and the author its `package.json` names (`author`), kept apart and never made into a copyright line. Written by every shave that records the package's source rows; copied by the seed's import beside them, a package the project shaved itself keeping its own. `yakcc_get_module` writes it into the fetched file's header and the project's `THIRD-PARTY-NOTICES.md`. Nothing is made up: none recorded is said as none recorded. Metadata, outside every identity; not yet on the commons wire, whose server stays at schema 38. |
 | `superseded_roots` | Graph roots a re-shave replaced, with their successors. The old root stays addressable. |
 | `equivalence_links` | Pairs of blocks run on the same inputs: `equivalent` or `near` (with counterexamples), the inputs, how many agreed, who ran them (#1342, schema 24), and how long each side took on those inputs when both were timed (`timing`, schema 28). Metadata, outside every root. `yakcc_check_duplicates` writes them when given the caller's stored root; `yakcc_find_modules` groups the roots linked equivalent and ranks each group by that timing, then size. |
 | `findings`, `finding_subjects` | Findings (#1693, schema 32): each by its id (the hash of what is checked), with its record, the status its check gave (`reproduced` for a probe that gave its verdict) and what checked it; and the graph roots of its subject and probe, which `yakcc audit` looks findings up by. Added once, never changed. Metadata, outside every root. See [FINDINGS.md](FINDINGS.md#what-is-built). |
@@ -58,7 +59,7 @@ The commons keeps local files populated.
 | `proof_bounties`, `proof_claims`, `stake_ledger`, `verifier_attestations`, `reputation_ledger`, `proof_retractions` | The proof market's state. See [VERIFICATION.md](VERIFICATION.md#the-proof-market). |
 
 A registry is **monotonic**: atoms and graphs are added, never changed or deleted. A package shaved
-again replaces its `root_names`, `behavior_fragments` and `shaved_sources`, and, per file, its
+again replaces its `root_names`, `behavior_fragments`, `shaved_sources` and `package_notices`, and, per file, its
 `block_occurrences`, `source_file_glue` and `source_file_state`. `storeBlock` is idempotent
 on the block root. Concurrent writers take a file lock (`acquireWriteLock`); readers do not block.
 

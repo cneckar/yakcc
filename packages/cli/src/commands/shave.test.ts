@@ -935,6 +935,60 @@ describe("a raised unit's roots in the catalog (#1819, DEC-CLI-SHAVE-RAISED-ROOT
   }, 300_000);
 });
 
+describe("a shaved package's notice (#2960 row 6)", () => {
+  it("records the licence text and copyright lines of a package directory, and none for one without", async () => {
+    const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");
+    const embeddings = createOfflineEmbeddingProvider();
+    const dir = mkdtempSync(join(suiteDir, "notice-"));
+    const pkg = join(dir, "noticelib");
+    mkdirSync(pkg);
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({ name: "noticelib", version: "1.2.3", license: "MIT", author: "Ada" }),
+    );
+    const licence =
+      "MIT License\n\nCopyright (c) 2021 Ada Lovelace\n\nPermission is hereby granted, free of charge.\n";
+    writeFileSync(join(pkg, "LICENSE"), licence);
+    writeFileSync(
+      join(pkg, "index.js"),
+      "export function clampTo(x, lo, hi) { return x < lo ? lo : x > hi ? hi : x; }\n",
+    );
+    const bare = join(dir, "barelib");
+    mkdirSync(bare);
+    writeFileSync(
+      join(bare, "package.json"),
+      JSON.stringify({ name: "barelib", version: "0.1.0" }),
+    );
+    writeFileSync(join(bare, "index.js"), "export function twice(x) { return x + x; }\n");
+    const registryPath = join(dir, "registry.sqlite");
+    for (const p of [pkg, bare])
+      expect(
+        await shave([p, "--offline", "--registry", registryPath], new CollectingLogger(), {
+          embeddings,
+        }),
+      ).toBe(0);
+    const { openRegistry } = await import("@yakcc/registry");
+    const registry = await openRegistry(registryPath, { embeddings });
+    try {
+      expect(await registry.getNotice?.("noticelib@1.2.3")).toEqual({
+        file: "LICENSE",
+        text: licence,
+        copyright: ["Copyright (c) 2021 Ada Lovelace"],
+        author: "Ada",
+      });
+      // No licence file: recorded with none, never made up from the author.
+      expect(await registry.getNotice?.("barelib@0.1.0")).toEqual({
+        file: null,
+        text: null,
+        copyright: [],
+        author: null,
+      });
+    } finally {
+      await registry.close();
+    }
+  }, 300_000);
+});
+
 describe("a raised unit's source identity and licence (#2130 ask 5)", () => {
   it("records the C files its roots are in, with the licence --licence gives", async () => {
     const { createOfflineEmbeddingProvider } = await import("@yakcc/contracts");

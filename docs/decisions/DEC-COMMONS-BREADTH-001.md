@@ -118,6 +118,20 @@ every module of the package (`unknown` where none is recorded) (#2130, ask 3). A
 the hosted commons (`POST /v1/roots/submit`) does not carry it yet, so until the commons records it,
 its modules read `unknown` there.
 
+An SPDX id is not what a copy must carry: MIT, BSD, ISC and Apache each require the copyright notice
+and the permission notice in copies, and six modules shaved from MIT packages were fetched into a
+project with neither (cneckar/yakcc#2960 row 6, ruled for 0.9.0). So the shave also records each
+package's notice, once per package, in `package_notices` (schema 39): its LICENSE, LICENCE or
+COPYING file's text and the copyright lines its licence and NOTICE files state, with its
+`package.json` author kept apart. It is metadata outside every identity; the hosted commons stays
+at schema 38, and a mirror refuses only a newer peer. `yakcc_get_module` heads the module it writes
+with the package's `name@version`, SPDX id and each copyright line, and with `into` writes the
+licence text into `THIRD-PARTY-NOTICES.md` at the project root (it ships with the project, where
+`.yakcc/` does not), in a section between yakcc's marker comments, touching nothing else in the
+file. Nothing is made up: a package whose files state no copyright line has none recorded, and the
+header says so (`copyright notice not recorded at its shave`), as it says `licence not recorded`
+for a package that declares none; an author is never turned into a copyright line.
+
 ### C libraries
 
 The C libraries lane:c already shaves (#2130, ask 5) are not chosen by this rule: they are the ones
