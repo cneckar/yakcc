@@ -10424,11 +10424,11 @@ const STEPS = [
                   ? "init did not say the run was airgapped by the variable"
                   : !toldAhead
                     ? "init under the variable left a global file without saying what it will send"
-                  : later.code !== 0
-                    ? `the later init ${failedWith(later, 3)}`
-                    : after.mode !== "global" || !toldAfter
-                      ? `the later init: mode ${after.mode}, notice printed again: ${!toldAfter}`
-                      : `run airgapped, file global, global notice said ahead, ${r.stored} atoms stored, 0 requests; a later plain init is global`,
+                    : later.code !== 0
+                      ? `the later init ${failedWith(later, 3)}`
+                      : after.mode !== "global" || !toldAfter
+                        ? `the later init: mode ${after.mode}, notice printed again: ${!toldAfter}`
+                        : `run airgapped, file global, global notice said ahead, ${r.stored} atoms stored, 0 requests; a later plain init is global`,
       };
     },
   },
@@ -11104,9 +11104,22 @@ export function impureSquares(values: readonly number[]): number {
           ok: false,
           detail: `the global project's file names no arm: ${JSON.stringify(global)}`,
         };
-      for (const name of ["local", "airgapped"])
-        if (rcOf(name).arm !== undefined)
-          return { ok: false, detail: `the ${name} project was given arm ${rcOf(name).arm}` };
+      // A project set up `--airgapped`: mode-airgapped's is set up under YAKCC_AIRGAP=1, which is
+      // not recorded, so its file says global (#1667 01-02 05:30).
+      const airgappedDir = join(scratch, "arms-airgapped");
+      mkdirSync(airgappedDir, { recursive: true });
+      const made = yakcc(["init", "--airgapped", "--no-seed", "--skip-hooks"], {
+        cwd: airgappedDir,
+        timeout: 900_000,
+      });
+      if (made.code !== 0) return { ok: false, detail: `init --airgapped ${failedWith(made, 3)}` };
+      const airgapped = JSON.parse(readFileSync(join(airgappedDir, ".yakccrc.json"), "utf8"));
+      for (const [name, rc] of [
+        ["local", rcOf("local")],
+        ["airgapped", airgapped],
+      ])
+        if (rc.arm !== undefined)
+          return { ok: false, detail: `the ${name} project was given arm ${rc.arm}` };
       const dir = join(scratch, "mode-global");
       // A session in the global project, in its own arm and then with YAKCC_ARM naming the asks
       // arm; recorded on this machine only (YAKCC_LOCAL), so the arm is read from the file.
