@@ -170,7 +170,7 @@ A root is counted under each cause it has. The causes are how the lowering write
 **252 functions from 80 packages,** each one an exported, declared function of a real, licensed package, pinned by hash. Each was admitted through six stages:
 - a differential test against the published function;
 - a check that it reads nothing of the machine;
-- a check that it lifts back to its stored graph.
+- a check that it lifts back to its stored graph. For a module stored as its statements, each statement binding one name that the emitter writes so that it lifts to its stored graph must lift to that graph as written, or the emit refuses; statements binding no name, and `let x;` assigned in a statement after it, are compared with the emitter's text only. On the 252 pinned roots on 01-02, 686 such statements in 145 roots were checked and 559 lift to their stored graph as written ([EMISSION.md](EMISSION.md), cneckar/yakcc#2955).
 
 Its coverage is uneven. By the plan's four categories and 28 topics, counting roots per topic ([starter-pack README](../bench/starter-pack/README.md)):
 
