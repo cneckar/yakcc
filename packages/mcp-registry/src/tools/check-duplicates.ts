@@ -48,6 +48,7 @@ import {
   findingSandbox,
   loadFunction,
   loadStored,
+  outputKey,
   parseBehaviorIndex,
   passesExamples,
   timeBoth,
@@ -441,7 +442,20 @@ export function makeCheckDuplicatesTool(
           n0.verdict === "equivalent"
             ? (() => {
                 const s0 = loadStored(index, n0.sourceFile, n0.name);
-                const d = s0 ? edgeDifference(f, s0, n0.inputs) : undefined;
+                const dictionary = [
+                  ...new Set([
+                    ...stringLiterals(a.code as string),
+                    ...stringLiterals(index.files?.[n0.sourceFile]?.js ?? ""),
+                  ]),
+                ];
+                const d = s0 ? edgeDifference(f, s0, n0.inputs, dictionary) : undefined;
+                if (!d && !doesSomething(f, [...n0.inputs, ...edgeInputs(n0.inputs, dictionary)]))
+                  return {
+                    ...n0,
+                    verdict: "near" as const,
+                    undecided:
+                      "on every input tried, both only returned an argument, a constant, or threw: equivalence is not decided",
+                  };
                 return d
                   ? {
                       ...n0,
@@ -534,44 +548,49 @@ export function makeCheckDuplicatesTool(
 export const checkDuplicatesTool: ToolModule = makeCheckDuplicatesTool();
 
 /** The most extra inputs an equivalent is run on at check time (#2793 dry run). */
-export const MAX_EDGE_INPUTS = 96;
+export const MAX_EDGE_INPUTS = 192;
+/** The most string literals taken from the two sources, and their longest length. */
+const MAX_LITERALS = 24;
+const MAX_LITERAL_LENGTH = 24;
+
+/**
+ * The short string literals in a source, in order, each once: the tokens its own code compares
+ * input against ("${", "-- migrate:up", ":"), which generated inputs rarely hold by chance.
+ */
+export function stringLiterals(source: string): string[] {
+  const out = new Set<string>();
+  for (const m of source.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)) {
+    let v: string;
+    try {
+      v =
+        m[1] !== undefined
+          ? JSON.parse(`"${m[1]}"`)
+          : JSON.parse(`"${(m[2] ?? "").replace(/\\'/g, "'").replace(/"/g, '\\"')}"`);
+    } catch {
+      continue;
+    }
+    if (v.length === 0 || v.length > MAX_LITERAL_LENGTH) continue;
+    out.add(v);
+    if (out.size >= MAX_LITERALS) break;
+  }
+  return [...out];
+}
 
 /**
  * Inputs the fixed probes never hold, made from the ones both sides agreed on: each string
- * argument with a line break (LF, CRLF), a tab or surrounding spaces put in, and its same-class
- * substitutions. The first on which the two return different results (or one throws and the other
- * does not), or undefined.
+ * argument with a line break (LF, CRLF), a tab or surrounding spaces put in; with each string
+ * literal of either source (`dictionary`) put in; and its same-class substitutions. Taken kind by
+ * kind across the inputs, at most MAX_EDGE_INPUTS. The first on which the two return different
+ * results (or one throws and the other does not), or undefined.
  */
 export function edgeDifference(
   f: Loaded,
   s: Loaded,
   inputs: readonly (readonly unknown[])[],
+  dictionary: readonly string[] = [],
 ): { args: unknown[]; new: string; stored: string } | undefined {
-  const seen = new Set(inputs.map((a) => JSON.stringify(a)));
-  const extra: unknown[][] = [];
-  const push = (args: unknown[]): void => {
-    const k = JSON.stringify(args);
-    if (seen.has(k) || extra.length >= MAX_EDGE_INPUTS) return;
-    seen.add(k);
-    extra.push(args);
-  };
-  for (const args of inputs)
-    args.forEach((v, i) => {
-      if (typeof v !== "string") return;
-      const mid = Math.max(1, Math.floor(v.length / 2));
-      const at = (x: string): unknown[] => args.map((a, j) => (j === i ? x : a));
-      for (const x of [
-        `${v.slice(0, mid)}\n${v.slice(mid)}`,
-        `${v.slice(0, mid)}\r\n${v.slice(mid)}`,
-        `${v}\r\n`,
-        `${v.slice(0, mid)}\t${v.slice(mid)}`,
-        ` ${v} `,
-        ...substitutions(v).slice(0, 8),
-      ])
-        push(at(x));
-    });
   const shown = (r: ReturnType<typeof call>): string => (r.ok ? r.key : `throws ${r.error}`);
-  for (const args of extra) {
+  for (const args of edgeInputs(inputs, dictionary)) {
     const a = call(f, args);
     const b = call(s, args);
     if (!a.ok && !b.ok) continue;
@@ -581,4 +600,57 @@ export function edgeDifference(
       return { args, new: shown(a), stored: shown(b) };
   }
   return undefined;
+}
+
+/** The edge inputs `edgeDifference` runs, in its order (at most MAX_EDGE_INPUTS). */
+export function edgeInputs(
+  inputs: readonly (readonly unknown[])[],
+  dictionary: readonly string[] = [],
+): unknown[][] {
+  const seen = new Set(inputs.map((a) => JSON.stringify(a)));
+  const extra: unknown[][] = [];
+  const push = (args: unknown[]): void => {
+    const k = JSON.stringify(args);
+    if (seen.has(k) || extra.length >= MAX_EDGE_INPUTS) return;
+    seen.add(k);
+    extra.push(args);
+  };
+  const kinds: ((v: string, mid: number) => string[])[] = [
+    (v, mid) => [
+      `${v.slice(0, mid)}\n${v.slice(mid)}`,
+      `${v.slice(0, mid)}\r\n${v.slice(mid)}`,
+      `${v}\r\n`,
+    ],
+    (v, mid) => [`${v.slice(0, mid)}\t${v.slice(mid)}`, ` ${v} `],
+    (v, mid) => dictionary.flatMap((t) => [`${v.slice(0, mid)}${t}${v.slice(mid)}`, t]),
+    (v) => substitutions(v).slice(0, 8),
+  ];
+  for (const kind of kinds)
+    for (const args of inputs)
+      args.forEach((v, i) => {
+        if (typeof v !== "string") return;
+        const mid = Math.max(1, Math.floor(v.length / 2));
+        for (const x of kind(v, mid)) push(args.map((a, j) => (j === i ? x : a)));
+      });
+  return extra;
+}
+
+/**
+ * Whether some input made `f` do something other than return one of its arguments, return the
+ * same constant, or throw (the steward's rule of 11:35 UTC 01-02 on #2793). Two functions that did
+ * nothing else on every input tried agreed on inputs that never touch what either does (a line-break
+ * normalizer and a first-line reader on strings with no line break; a substituter and a zero-padder
+ * on strings with no "${"; two UUID validators on strings that are no UUID): equivalence is not
+ * decided for them.
+ */
+export function doesSomething(f: Loaded, inputs: readonly (readonly unknown[])[]): boolean {
+  let constant: string | undefined;
+  for (const args of inputs) {
+    const r = call(f, args);
+    if (!r.ok) continue;
+    if (args.some((a) => outputKey(a) === r.key)) continue;
+    if (constant === undefined) constant = r.key;
+    else if (constant !== r.key) return true;
+  }
+  return false;
 }

@@ -24,6 +24,7 @@ import {
 import {
   type NeighborLink,
   OBSERVED_BY,
+  doesSomething,
   makeCheckDuplicatesTool,
   recordLinksIn,
 } from "./check-duplicates.js";
@@ -338,6 +339,53 @@ describe("two atoms the fixed probes cannot tell apart stay two (#2793 dry run)"
     const links = seen.flat().filter((l) => l.id === "norm");
     expect(links.every((l) => l.verdict !== "equivalent")).toBe(true);
     if (links[0]) expect(JSON.stringify(links[0].counterexamples)).toMatch(/\\n/);
+  });
+});
+
+describe("equivalence is not decided on inputs that touch neither function (the steward's 11:35 rule, #2793)", () => {
+  // No probe, edge input or literal of either source holds U+2028, so the caller returns its
+  // argument on every input tried, as the stored one does: they agree, and neither did anything.
+  const KEEP = "function keep(s) { return String(s); }";
+  const ODD =
+    "export function odd(s: string): string { return s.indexOf(String.fromCharCode(8232)) >= 0 ? s.toUpperCase() : s; }";
+  const stored: BehaviorIndex = {
+    version: 1,
+    entries: [entry("keep", KEEP, "keep", "Returns the string.")],
+    files: { "fixture/keep.js": { js: `${KEEP}\n;module.__picked = { keep: keep };`, deps: {} } },
+  };
+
+  it("doesSomething: an argument, a constant or a throw is nothing; two other answers are something", () => {
+    const ins = [["abc"], ["kitten"], [""]];
+    expect(doesSomething(loadFunction(KEEP, "keep"), ins)).toBe(false);
+    expect(doesSomething(loadFunction("function k(s) { return 7; }", "k"), ins)).toBe(false);
+    expect(doesSomething(loadFunction("function t(s) { throw new Error(s); }", "t"), ins)).toBe(
+      false,
+    );
+    expect(doesSomething(loadFunction("function u(s) { return s.toUpperCase(); }", "u"), ins)).toBe(
+      true,
+    );
+    expect(doesSomething(loadFunction("function e(s) { return s.length > 3; }", "e"), ins)).toBe(
+      true,
+    );
+  });
+
+  it("a pair that only returned their argument is near, with the reason, not equivalent", async () => {
+    const tool2 = makeCheckDuplicatesTool({ loadIndex: async () => stored });
+    const r = JSON.parse(
+      (await tool2.handler({ code: ODD, paramTypes: ["string"] }, undefined as never))[0]?.text ??
+        "null",
+    );
+    const keep = r.neighbors.find((x: { id: string }) => x.id === "keep");
+    expect(keep?.verdict).toBe("near");
+    expect(keep?.undecided).toMatch(/not decided/);
+  });
+
+  it("a real rewrite is still equivalent", async () => {
+    const r = await run({
+      code: "export function rev(s: string): string { return [...s].reverse().join(''); }",
+      paramTypes: ["string"],
+    });
+    expect(r.neighbors.find((x: { id: string }) => x.id === "rev")?.verdict).toBe("equivalent");
   });
 });
 
