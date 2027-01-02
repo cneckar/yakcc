@@ -886,11 +886,17 @@ describe("init — what each mode tells the user (#1661)", () => {
     expect(logger.logLines.join("\n")).toContain(
       "Mode: airgapped for this run only (YAKCC_AIRGAP=1 in the environment)",
     );
-    expect(logger.errLines.join("\n")).not.toContain("global mode");
+    // The file says global, so the run says now what a later session without the variable will
+    // send, and records that it did (the steward, #2956 06:00).
+    const told = logger.errLines.join("\n");
+    expect(told).toContain(
+      "When YAKCC_AIRGAP is unset, this project is in global mode and will send:",
+    );
+    expect(told).toContain("public domain");
+    expect((readRc(tmpDir)?.notices as { global?: boolean }).global).toBe(true);
     // A later plain init, without the variable, is global and peers with the commons.
-    const later = await run([]);
+    await run([]);
     expect(readRc(tmpDir)?.mode).toBe("global");
-    expect(later.errLines.join("\n")).toContain("global mode");
   });
 
   it("under YAKCC_AIRGAP=1 an existing file's mode is left as it was", async () => {

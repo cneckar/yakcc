@@ -103,6 +103,16 @@ yakcc query "store a block by content address"
   yakcc seed
   ```
 
+- `YAKCC_AIRGAP=1` was set when `init` ran (it says `Mode: airgapped for this run only`), so no
+  starter pack was fetched, or the project is `airgapped` in `.yakccrc.json`. The agent's lookup
+  names which. Unset the variable and run `yakcc init` again; for an airgapped project,
+  `yakcc init --global` (or `--local` to send nothing).
+
+- `init` stopped with a 404 on a `bootstrap-registry-2026-12-06-…` release: that is
+  0.7.0-alpha.3, whose pinned seed no longer exists. `init` warns when the `yakcc` first on your
+  PATH is another version than the one running. Install the current version
+  (`npm install -g @yakcc/cli@latest`, or remove the old global install and use `npx @yakcc/cli`).
+
 - The mirror from the commons stopped at its 60 seconds (`Note: mirror stopped at 60 s with …`). Run it again; it goes on from what it already added:
 
   ```bash

@@ -1208,10 +1208,10 @@ export async function init(
   if (arm !== undefined) rc = { ...rc, arm };
 
   // A global project is told once what it will send (DEC-CLI-NETWORK-MODES-001).
-  // `--global` says it again, whether or not it was said before (#1667 01-02 05:30); a run under
-  // YAKCC_AIRGAP=1 sends nothing, so it does not count as telling.
-  const tellGlobal =
-    mode === "global" && !envAirgapped && (asksGlobal || !noticeShown(targetDir, "global"));
+  // `--global` says it again, whether or not it was said before (#1667 01-02 05:30). A run under
+  // YAKCC_AIRGAP=1 sends nothing, but the file it leaves says global, and a later session without
+  // the variable sends: so it says now what will be sent then (the steward, #2956 06:00).
+  const tellGlobal = mode === "global" && (asksGlobal || !noticeShown(targetDir, "global"));
   if (tellGlobal) {
     const notices = (rc.notices as Record<string, unknown> | undefined) ?? {};
     rc = { ...rc, notices: { ...notices, global: true } };
@@ -1310,7 +1310,10 @@ export async function init(
   );
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
-    for (const line of globalModeNotice(commonsUrl(), { telemetryOff })) logger.error(line);
+    const notice = globalModeNotice(commonsUrl(), { telemetryOff });
+    if (envAirgapped)
+      notice[0] = `When ${process.env.YAKCC_AIRGAP === "1" ? "YAKCC_AIRGAP" : "YAKCC_AIRGAPPED"} is unset, this project is in global mode and will send:`;
+    for (const line of notice) logger.error(line);
   } else if (mode !== "global" && !envAirgapped) {
     logger.log(
       mode === "local"

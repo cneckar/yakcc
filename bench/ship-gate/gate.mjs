@@ -10377,7 +10377,7 @@ const STEPS = [
     part: 2,
     issue: 1661,
     needs: ["shave-ts"],
-    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting; it is an override for the run, so `init` says so and does not write `airgapped` into `.yakccrc.json`, and a later plain `init` without it is global (#1667 01-02 05:30)",
+    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting; it is an override for the run, so `init` says so, does not write `airgapped` into `.yakccrc.json`, and says then what the project will send once the variable is unset; a later plain `init` without it is global (#1667 01-02 05:30)",
     async run() {
       // The model is in the cache from the steps before; the seed is not, and is not downloaded.
       const r = await modeRun("airgapped", [], { YAKCC_AIRGAP: "1" });
@@ -10386,6 +10386,12 @@ const STEPS = [
       const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
       const downloaded = /downloading the bootstrap registry/.test(r.init.out);
       const said = /Mode: airgapped for this run only \(YAKCC_AIRGAP=1/.test(r.init.out);
+      // The file says global, so the run says what a later session without the variable sends,
+      // before it can send, and records that it did (the steward, #2956 06:00).
+      const toldAhead =
+        /When YAKCC_AIRGAP is unset, this project is in global mode and will send:/.test(
+          r.init.out,
+        ) && rc.notices?.global === true;
       // The same project after the variable is gone: global, and it says what it will send. The
       // commons is a closed port, so the mirror fails at once and nothing is sent.
       const later = run(bin(), ["init", "--no-seed", "--skip-hooks"], {
@@ -10394,13 +10400,15 @@ const STEPS = [
         timeout: 900_000,
       });
       const after = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
-      const toldAfter = /This project is in global mode/.test(later.out);
+      // Told once, at the run under the variable: not again.
+      const toldAfter = !/This project is in global mode/.test(later.out);
       return {
         ok:
           r.stored > 0 &&
           r.requests.length === 0 &&
           rc.mode === "global" &&
           said &&
+          toldAhead &&
           !downloaded &&
           later.code === 0 &&
           after.mode === "global" &&
@@ -10414,11 +10422,13 @@ const STEPS = [
                 ? `init under YAKCC_AIRGAP=1 wrote mode ${rc.mode}`
                 : !said
                   ? "init did not say the run was airgapped by the variable"
+                  : !toldAhead
+                    ? "init under the variable left a global file without saying what it will send"
                   : later.code !== 0
                     ? `the later init ${failedWith(later, 3)}`
                     : after.mode !== "global" || !toldAfter
-                      ? `the later init: mode ${after.mode}, notice ${toldAfter}`
-                      : `run airgapped, file global, ${r.stored} atoms stored, 0 requests; a later plain init is global`,
+                      ? `the later init: mode ${after.mode}, notice printed again: ${!toldAfter}`
+                      : `run airgapped, file global, global notice said ahead, ${r.stored} atoms stored, 0 requests; a later plain init is global`,
       };
     },
   },
