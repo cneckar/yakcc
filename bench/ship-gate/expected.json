@@ -150,6 +150,7 @@
     "mode-local": "pass",
     "mode-local-kept": "pass",
     "mode-airgapped": "pass",
+    "mode-global-flag": "pass",
     "mode-global": "pass",
     "telemetry-disabled-sends-none": "pass",
     "emit-atom-sends": "pass",

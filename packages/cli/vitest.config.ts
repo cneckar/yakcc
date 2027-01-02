@@ -43,6 +43,12 @@ export default defineConfig({
     // And `init` does not prove its hook commands by running `npx -y @yakcc/cli@<v>` against the
     // registry (YAKCC_HOOK_VERIFY): that is the ship gate's and the install smoke's, on the packed
     // build; init's tests inject the runner.
-    env: { YAKCC_COMMONS_URL: "http://127.0.0.1:9", YAKCC_HOOK_VERIFY: "off" },
+    // Nor whether another `yakcc` on this machine's PATH is a different version (YAKCC_PATH_CHECK,
+    // path-yakcc.test.ts tests it with a PATH of its own).
+    env: {
+      YAKCC_COMMONS_URL: "http://127.0.0.1:9",
+      YAKCC_HOOK_VERIFY: "off",
+      YAKCC_PATH_CHECK: "off",
+    },
   },
 });

@@ -139,6 +139,7 @@ import { yakccResolve } from "@yakcc/hooks-base";
 import type { EvidenceProjection, ResolveResult } from "@yakcc/hooks-base";
 import type { Registry } from "@yakcc/registry";
 import type { HttpClient } from "../http-client.js";
+import { offlineCause } from "./offline-cause.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -914,6 +915,8 @@ export function createResolveTool(opts?: CreateResolveToolOptions): ToolModule {
                 source: "local_only",
                 candidates: localCandidates.map((c) => localCandidateToResponse(c, c._proofStatus)),
                 airgapped: true,
+                // Why the commons was not asked (#1667 01-02 05:30).
+                why: offlineCause(),
               },
               null,
               2,
