@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -66,6 +67,11 @@ export function hiddenTests(dir, briefDir, language) {
     },
     go: () => {
       mkdirSync(join(dir, "core"), { recursive: true });
+      // The session's own tests are set aside first: they share the package with the hidden ones,
+      // and one of the same name stops `go test` compiling (wave 1's reverse-proxy-load-balancer-1,
+      // "TestForwardHeaders redeclared"). The brief's check.sh has no session tests beside it.
+      for (const f of readdirSync(join(dir, "core")))
+        if (f.endsWith("_test.go") && f !== "hidden_test.go") renameSync(join(dir, "core", f), join(dir, "core", `${f}.session`));
       copyFileSync(join(briefDir, "hidden", "hidden_test.go"), join(dir, "core", "hidden_test.go"));
       return ["bash", ["-c", "GOFLAGS=-mod=mod GOPROXY=off go test -v ./core/"]];
     },
