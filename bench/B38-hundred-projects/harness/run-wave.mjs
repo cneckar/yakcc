@@ -2,7 +2,7 @@
 // Runs one wave of the 100-project experiment (#2793), or the dry run, then admits what its
 // projects made. Rows are appended as made; a session already written is skipped, so a stopped
 // wave resumes. The runner refuses to start a wave that could take the run past $95.
-//   node run-wave.mjs --wave <1-4|dry> [--jobs 3] [--template <dir>] [--no-admit]
+//   node run-wave.mjs --wave <1-4|dry> [--jobs 3] [--admit-jobs 3] [--template <dir>] [--no-admit]
 // The template is a project set up with `npx @yakcc/cli@0.9.0-rc.1 init --local --ide claude-code`
 // and `npm install @yakcc/cli@0.9.0-rc.1` (README). The run's registry starts as the template's.
 import { spawnSync } from "node:child_process";
@@ -21,6 +21,7 @@ const { values } = parseArgs({
     jobs: { type: "string", default: "3" },
     template: { type: "string", default: join(BENCH, ".cache", "template") },
     "no-admit": { type: "boolean" },
+    "admit-jobs": { type: "string", default: "3" },
   },
 });
 export const SMALL = "claude-haiku-5-5";
@@ -110,7 +111,7 @@ if (!values["no-admit"]) {
   writeFileSync(admitRows, `${rows.map((r) => JSON.stringify({ ...r, code: undefined, funnel: undefined, usage: undefined })).join("\n")}\n`);
   const a = spawnSync(
     process.execPath,
-    [join(HERE, "admit.mjs"), "--registry-dir", reg, "--rows", admitRows, "--wave", String(wave), "--work", join(cache, `admit-work-${wave}`), "--out", join(results, `admission-${wave}.json`)],
+    [join(HERE, "admit.mjs"), "--registry-dir", reg, "--rows", admitRows, "--wave", String(wave), "--work", join(cache, `admit-work-${wave}`), "--out", join(results, `admission-${wave}.json`), "--jobs", values["admit-jobs"]],
     { cwd: REPO, stdio: "inherit" },
   );
   if (a.status !== 0) process.exit(a.status ?? 1);

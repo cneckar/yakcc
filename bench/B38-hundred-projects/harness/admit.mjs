@@ -8,7 +8,7 @@
 //   node admit.mjs --registry-dir <dir: registry.sqlite, module-index.cache.json, readable-seed.json>
 //        --rows <wave rows .jsonl> --wave <n> --work <dir> --out <admission.json>
 // The registry directory is updated in place: the registry, and the module index rebuilt from it.
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -27,6 +27,7 @@ const { values } = parseArgs({
     wave: { type: "string" },
     work: { type: "string" },
     out: { type: "string" },
+    jobs: { type: "string" },
   },
 });
 const work = resolve(values.work);
@@ -47,7 +48,9 @@ const { strictTypeScript } = await import(
 const { surfaceSource, differentialParams, checkAgainstDeclaration } = await import(
   pathToFileURL(join(SP, "surface.mjs")).href
 );
-const { machineCheck } = await import(pathToFileURL(join(SP, "machine.mjs")).href);
+const { machineCheck, SETUPS } = await import(pathToFileURL(join(SP, "machine.mjs")).href);
+/** Roots admitted at once (their differentials run in parallel); promotion stays in root order. */
+const JOBS = Math.max(1, Number(values.jobs ?? 3));
 
 rmSync(work, { recursive: true, force: true });
 const project = join(work, "project");
@@ -170,27 +173,66 @@ function agreeOnTests(root, twin) {
   }
 }
 
-/** The differential (and the machine stage) in its own process, as emit-check.mjs runs it. */
+/**
+ * The differential (and the machine stage) in its own process, as emit-check.mjs runs it. Async, so
+ * that several roots' differentials run at once (`--jobs`); one root's runs stay in order.
+ */
 function differential(file, name, closure, params, extraEnv) {
   const args = [join(SP, "differential.mjs"), file, name, closure];
   if (params !== undefined) args.push(params);
-  const run = spawnSync(process.execPath, args, {
-    encoding: "utf8",
-    timeout: values["pack-budget"] ? 120_000 : 900_000,
-    maxBuffer: 1 << 30,
-    env: {
-      ...env,
-      ...(values["pack-budget"] ? {} : { YAKCC_DIFFERENTIAL_RUNS: String(BUDGET) }),
-      ...extraEnv,
-      YAKCC_DIFFERENTIAL_LOG: "1",
-    },
+  return new Promise((done) => {
+    const child = spawn(process.execPath, args, {
+      env: {
+        ...env,
+        ...(values["pack-budget"] ? {} : { YAKCC_DIFFERENTIAL_RUNS: String(BUDGET) }),
+        ...extraEnv,
+        YAKCC_DIFFERENTIAL_LOG: "1",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const out = [];
+    const err = [];
+    child.stdout.on("data", (b) => out.push(b));
+    child.stderr.on("data", (b) => err.push(b));
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill("SIGTERM");
+    }, values["pack-budget"] ? 120_000 : 900_000);
+    child.on("close", () => {
+      clearTimeout(timer);
+      if (timedOut) return done({ ok: false, why: "did not finish: ETIMEDOUT" });
+      const stdout = Buffer.concat(out).toString("utf8");
+      try {
+        done(JSON.parse(stdout.trim().split("\n").at(-1)));
+      } catch {
+        done({ ok: false, why: firstLine(Buffer.concat(err).toString("utf8")) || "no result" });
+      }
+    });
   });
-  if (run.error !== undefined) return { ok: false, why: `did not finish: ${run.error.code}` };
-  try {
-    return JSON.parse(run.stdout.trim().split("\n").at(-1));
-  } catch {
-    return { ok: false, why: firstLine(run.stderr) || "no result" };
-  }
+}
+
+/** machine.mjs's check, with the runs awaited one after another in its order (the last is "later"). */
+async function machineCheckAsync(run) {
+  const results = [];
+  for (const setup of SETUPS) results.push(await run(setup.env));
+  let i = 0;
+  return machineCheck(() => results[i++]);
+}
+
+/** Runs `f` on each item, at most `n` at once, keeping the items' order in the results. */
+async function pool(items, n, f) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await f(items[i], i);
+      }
+    }),
+  );
+  return out;
 }
 
 /**
@@ -298,17 +340,18 @@ for (const s of rows) {
   row.exported = roots.filter((r) => r.exported).length;
   const pub = publishProject(dir, files);
   row.perRoot = [];
-  for (const r of roots) {
+  // Phase 1, in parallel: each root's admission (emit, strict, surface, differential, machine).
+  // Phase 2, in root order: the duplicate check and P1's rule, which read the registry as it stands.
+  const admitted = await pool(roots, JOBS, async (r) => {
     const rootId = `${pkg}/${r.id}`;
     const one = { root: rootId, name: r.name, exported: r.exported };
-    row.perRoot.push(one);
     const out = join(work, "emit", rootId.replace(/[^\w.-]+/g, "_"));
     const emit = (d) => yakcc(["emit", rootId, "--target", "ts", "-o", d]);
     const first = emit(join(out, "a"));
     const fileTs = r.id.replace(/#.*$/, "");
     const code = existsSync(join(dir, fileTs)) ? readFileSync(join(dir, fileTs), "utf8") : "";
     const params = paramTypesOf(code);
-    const admit = () => {
+    const admit = async () => {
       if (first.status !== 0) return { stage: "emit", why: firstLine(first.stderr || first.stdout) };
       const text = readFileSync(join(out, "a", "closure.ts"), "utf8");
       const again = emit(join(out, "b"));
@@ -323,7 +366,7 @@ for (const s of rows) {
       const against = checkAgainstDeclaration(typed, r.name, surface.signature, join(out, "declared.ts")).error;
       if (against !== undefined) return { stage: "untyped surface", why: String(against).slice(0, 240) };
       const dparams = differentialParams(surface.signature);
-      const agrees = differential(file, r.name, join(out, "a", "closure.ts"), dparams);
+      const agrees = await differential(file, r.name, join(out, "a", "closure.ts"), dparams);
       one.exercised = agrees.exercised;
       one.calls = agrees.log?.length;
       if (agrees.loadable === false) return { stage: "not loadable", why: agrees.why };
@@ -331,7 +374,7 @@ for (const s of rows) {
         const exercise = agrees.exercised !== undefined && /^exercised by/.test(agrees.why ?? "");
         return { stage: exercise ? "exercise" : "differential", why: [agrees.why, agrees.counterexample].filter(Boolean).join(": ").slice(0, 240) };
       }
-      const machine = machineCheck((e) => differential(file, r.name, join(out, "a", "closure.ts"), dparams, e));
+      const machine = await machineCheckAsync((e) => differential(file, r.name, join(out, "a", "closure.ts"), dparams, e));
       if (!machine.ok) return { stage: "machine", why: machine.why.slice(0, 240) };
       const tests = storedTests(agrees.log ?? []);
       writeFileSync(join(out, "tests.json"), `${JSON.stringify(tests, null, 1)}\n`);
@@ -339,9 +382,13 @@ for (const s of rows) {
       one.answers = new Set(tests.map((t) => t.outcome)).size;
       return undefined;
     };
-    const refused = admit();
+    const refused = await admit();
     one.admitted = refused === undefined;
     if (refused !== undefined) one.refused = refused;
+    return { r, one, out, code, params };
+  });
+  for (const { r, one, out, code, params } of admitted) {
+    row.perRoot.push(one);
     // The root's own emitted closure, which admission required to be self-contained: the source file
     // may import (node:crypto in the dry run's pull-request-bot-1), and check_duplicates refuses code
     // with imports, so every root of such a file went unchecked (#2793 dry run).
