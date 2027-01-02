@@ -1,0 +1,138 @@
+{
+  "rule": "cneckar/yakcc#2876, item 1 step 2 (lane:c, 17:20 UTC 2027-01-01, stated before step 1 named any shape): the pack's own draw with these topics, each under the shape it samples; only the topics of the shapes step 1 reports the small model failing are drawn",
+  "topics": [
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "iban",
+      "query": "iban validator",
+      "words": ["iban"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "vat",
+      "query": "vat number validation",
+      "words": ["vat"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "postal-code",
+      "query": "postal code validator",
+      "words": ["postal", "postcode", "zip"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "phone",
+      "query": "phone number format",
+      "words": ["phone"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "html-entities",
+      "query": "html entities decode",
+      "words": ["entities", "entity"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "bcp47",
+      "query": "bcp 47 language tag",
+      "words": ["bcp47", "bcp-47", "language-tag"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "mime",
+      "query": "mime type lookup",
+      "words": ["mime"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "currency",
+      "query": "currency iso 4217",
+      "words": ["currency", "iso4217"]
+    },
+    {
+      "shape": 4,
+      "category": "tables",
+      "topic": "bip39",
+      "query": "bip39 mnemonic",
+      "words": ["bip39", "mnemonic"]
+    },
+    {
+      "shape": 5,
+      "category": "algorithms",
+      "topic": "qr",
+      "query": "qr code encoder",
+      "words": ["qr", "qrcode"]
+    },
+    {
+      "shape": 5,
+      "category": "algorithms",
+      "topic": "inflate",
+      "query": "inflate deflate",
+      "words": ["inflate", "deflate"]
+    },
+    {
+      "shape": 5,
+      "category": "algorithms",
+      "topic": "metaphone",
+      "query": "double metaphone",
+      "words": ["metaphone"]
+    },
+    {
+      "shape": 5,
+      "category": "algorithms",
+      "topic": "unicode-text",
+      "query": "unicode normalization grapheme",
+      "words": ["grapheme", "normalization", "normalize"]
+    },
+    {
+      "shape": 1,
+      "category": "edge-cases",
+      "topic": "expression",
+      "query": "expression parser evaluator",
+      "words": ["expression"]
+    },
+    {
+      "shape": 1,
+      "category": "edge-cases",
+      "topic": "markdown",
+      "query": "markdown parser",
+      "words": ["markdown"]
+    },
+    {
+      "shape": 2,
+      "category": "format-order",
+      "topic": "stable-stringify",
+      "query": "stable stringify",
+      "words": ["stringify"]
+    },
+    {
+      "shape": 2,
+      "category": "format-order",
+      "topic": "unified-diff",
+      "query": "unified diff patch",
+      "words": ["diff", "patch"]
+    },
+    {
+      "shape": 3,
+      "category": "numeric",
+      "topic": "decimal",
+      "query": "decimal arbitrary precision",
+      "words": ["decimal", "bignumber"]
+    },
+    {
+      "shape": 3,
+      "category": "numeric",
+      "topic": "float-format",
+      "query": "shortest float to string",
+      "words": ["float", "dtoa"]
+    }
+  ]
+}

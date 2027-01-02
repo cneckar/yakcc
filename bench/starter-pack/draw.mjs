@@ -22,11 +22,16 @@
 //   for an earlier topic is not taken again.
 // Every package looked at is written to list.json with why it was taken or passed over.
 //
-// Usage: node bench/starter-pack/draw.mjs (needs the npm registry)
+// Item 1's draw by shape (cneckar/yakcc#2876, step 2): `--shapes 4,5` draws only the topics of
+// shape-topics.json under those shapes, by the same rule, and appends them to list.json, leaving
+// every topic already recorded as it is. A package the pack already took is not taken again.
+//
+// Usage: node bench/starter-pack/draw.mjs [--shapes <n,n>] (needs the npm registry)
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REGISTRY = "https://registry.npmjs.org";
@@ -106,9 +111,27 @@ const names = (topicWords, pkg) => {
   return topicWords.some((w) => (w.includes("-") ? text.includes(w) : tokens.has(w)));
 };
 
-const taken = new Set();
+const { values } = parseArgs({ options: { shapes: { type: "string" } } });
+const shapes = values.shapes?.split(",").map((n) => Number.parseInt(n, 10));
+if (shapes?.some((n) => !(n >= 1 && n <= 5)))
+  throw new Error(`--shapes takes shapes 1 to 5, not ${values.shapes}`);
+const listPath = join(HERE, "list.json");
+const recorded = shapes ? JSON.parse(readFileSync(listPath, "utf8")) : undefined;
+const shapeTopics = shapes
+  ? JSON.parse(readFileSync(join(HERE, "shape-topics.json"), "utf8"))
+      .topics.filter((t) => shapes.includes(t.shape))
+      .filter((t) => !recorded.topics.some((r) => r.topic === t.topic))
+  : [];
+
+const taken = new Set(
+  recorded?.topics.flatMap((t) => t.looked.filter((e) => e.taken === true).map((e) => e.name)) ??
+    [],
+);
 const out = [];
-for (const [category, topic, query, words] of TOPICS) {
+const drawing = shapes
+  ? shapeTopics.map((t) => [t.category, t.topic, t.query, t.words, t.shape])
+  : TOPICS;
+for (const [category, topic, query, words, shape] of drawing) {
   const found = await getJson(`${REGISTRY}/-/v1/search?text=${encodeURIComponent(query)}&size=50`);
   const looked = [];
   for (const o of found.objects) {
@@ -157,7 +180,7 @@ for (const [category, topic, query, words] of TOPICS) {
       e.why = `qualifies, fewer dependents than the ${TAKE} taken`;
     }
   }
-  out.push({ category, topic, query, words, looked });
+  out.push({ category, topic, query, words, ...(shape ? { shape } : {}), looked });
   console.log(
     `${category}/${topic}: ${qualifying
       .filter((e) => e.taken)
@@ -166,7 +189,11 @@ for (const [category, topic, query, words] of TOPICS) {
   );
 }
 
-writeFileSync(
-  join(HERE, "list.json"),
-  `${JSON.stringify({ drawn: new Date().toISOString().slice(0, 10), take: TAKE, topics: out }, null, 2)}\n`,
-);
+const drawn = new Date().toISOString().slice(0, 10);
+const written = recorded
+  ? {
+      ...recorded,
+      topics: [...recorded.topics, ...out.map((t) => ({ ...t, drawn }))],
+    }
+  : { drawn, take: TAKE, topics: out };
+writeFileSync(listPath, `${JSON.stringify(written, null, 2)}\n`);

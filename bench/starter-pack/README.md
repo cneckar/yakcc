@@ -1221,6 +1221,192 @@ one package. Not counted, with the reason:
 ruling of 09:25: the draw is from what the pack holds if that is at least 6 from 4, and bar 1 is then
 read on those at 30 seeds each.
 
+### The refill by shape (01-02): item 1's shapes 4 and 5, 329
+
+cneckar/yakcc#2876 item 1, step 2. This is the pack set 8 is drawn from (#2347), and the pack 0.9.0 is measured on.
+
+**Topics:** shapes 4 (tables) and 5 (algorithms) of the plan. Their 19 topics were fixed in `shape-topics.json` before step 1 ran.
+
+**Draw:** `draw.mjs` and `draw-declared.mjs` by shape, into `list.json`. 83 packages were drawn, 68 of them with pure functions.
+
+**Admission:** each package went through `yield.mjs`, then `emit-check.mjs`, one package at a time, under these rules, stated on #2347 before the run:
+- a 30-minute cap;
+- one retry at 45 minutes for a package past it;
+- no retry started after 08:00 UTC.
+
+21 packages admitted 77 roots.
+
+**Locks:** admission ran on the tag commit d6ee8a95. The emitter changed on main after that, so every admitting package went through `emit-check.mjs` again on main 49077557, and the locks here are that run's.
+- The roots were the same in every package.
+- Five locks moved, and only in the emitted bytes' hash; graph and contract are unchanged: `@handijitcom/tr` `sortKeyTr`, `html-entities` `decodeEntity`, `rfc-bcp47` `parse` and `canonicalize`, and `@useful-libs/mime` `extension`.
+- `@accountable/jsvat` passed the 45-minute cap once while four packages ran in parallel. Run alone, it finished in 33 minutes with an identical lock.
+- In `build-seed.mjs` on 49077557, all 329 admitted roots emit their locked bytes after the prune, and the prune moved none.
+
+**Not measured (13):** a package past its cap gives no result and is not admitted. These go to a later refill, not this one.
+- Past 30 minutes, then 45: `@kreiseck/validator`, `countries-list`, `country-codes-list`, `entities`, `etiket`.
+- Past 30 minutes, with the retry past the 08:00 cutoff: `ibankit`, `iso-country-currency`, `jsvat-next`, `lean-qr`, `libphonenumber-js`, `phonetics`, `stdnum`, `wikitongues-db`.
+
+**Topics with no admitted root:**
+- `qr`: 8 drawn, none admitted, 2 not measured;
+- `inflate`: 8 drawn, none admitted;
+- `bip39`: its search found no package fit to draw.
+
+**Readability (`readable.json`, 252 to 329):**
+- No existing row changed.
+- Surface declared: 242 to 305. Wrappers: 1 to 3 (`@accountable/jsvat`'s `checkVAT` and `phone`'s `phone`, each a CommonJS module replayed whole).
+- Lines: 16,891 to 26,196. Size median: 1.11 to 1.03. Strict fallbacks: 0.
+- **28 of the 77 new roots are marked readable.** So the mark over all rows is 227 of 329 (0.69), above 6d's floor of 0.6.
+- The 49 that are not, each counted once:
+  - 28: all of `@handijitcom/tr`'s roots. Each has 2 to 6 top-level bindings nothing reads (the rest of its module), and `sortKeyTr` also has 16 `$` locals.
+  - 2: the two wrappers.
+  - 14: other roots with more than three `$` locals, led by `double-metaphone`'s `doubleMetaphone` at 1,292.
+  - 5: one top-level binding nothing reads, in `iban-ts` (`electronicFormat`, `printFormat`) and `i18n-postal-address` (`omitIfArgentineCpa`, `capitalize`, `toComparable`).
+
+**Seed recipe:** at 329 roots, `build-seed.mjs`'s readable texts passed 13.5 GB resident with four worker threads, and the kernel killed the process on a 15 GB machine. `starter-seed` now uses one worker, which peaked at 5.6 GB and recorded 329 of 329 texts in 38 minutes, and the job's limit is 180 minutes.
+
+**Shape 4, tables: iban**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| iban-validate@1.0.0 | 0 |  |
+| @lemoncode/fonk-iban-validator@1.0.0 | 0 |  |
+| @kinu01/validate-iban@1.0.1 | 2 | `normalize` 115, `format` 113 |
+| ibankit@1.7.0 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| iban-ts@1.0.1 | 4 | `electronicFormat` 108, `isValid` 120, `toBBAN` 123, `printFormat` 125 |
+| iban@0.0.14 | 0 (no function) |  |
+| @stanzaapi/iban-validator@1.0.0 | 0 (no function) |  |
+| @kreiseck/validator@0.17.1 | not measured: past 30 minutes, then past 45 minutes |  |
+
+**Shape 4, tables: vat**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @mlecoq/validate-vat-ts@1.3.1 | 0 |  |
+| @codeshark/vat@1.0.0 | 1 | `digit` 3 |
+| stdnum@1.20.2 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| eu-vat-rates-data@2026.12.17 | 0 |  |
+| @accountable/jsvat@1.3.4 | 1 | `checkVAT` 1802 |
+| jsvat-next@3.0.4 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| finnish-business-ids@3.1.1 | 0 (no function) |  |
+| @handijitcom/tr@1.3.0 | 28 | `addVat` 70, `compareTr` 35, `foldTurkish` 40, `isIban` 36, `formatIban` 48, `formatLira` 71, `formatMoney` 96, `normalizePhone` 29, `formatPhone` 36, `formatPhoneInput` 63, `isLicensePlate` 21, `isPhone` 50, `isTckn` 37, `isVkn` 34, `liraInWords` 111, `normalizeImei` 39, `parseDateTr` 37, `parseLira` 32, `parseMoney` 87, `provinceByPlate` 35, `removeVat` 70, `slugify` 59, `sortKeyTr` 154, `toLowerTr` 34, `toTitleTr` 42, `toUpperTr` 34, `vatOf` 78, `whatsappNumber` 35 |
+
+**Shape 4, tables: postal-code**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| swedish-postal-code-validator@0.1.1 | 0 |  |
+| i18n-postal-address@2.0.1 | 3 | `omitIfArgentineCpa` 21, `capitalize` 14, `toComparable` 11 |
+| postal-code-checker@2.4.0 | 0 |  |
+| postal@3.2.0 | 0 |  |
+
+**Shape 4, tables: phone**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| libphonenumber-js@1.13.19 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| @kokr/phone@0.4.0 | 0 |  |
+| react-phone-hooks@0.1.23 | 1 | `jsonToCss` 7 |
+| phone@3.1.75 | 1 | `phone` 273 |
+| @reallyuseful/phonenumber@2.0.0 | 7 | `valid` 61, `validImpl` 46, `parseImpl` 21, `parse` 71, `formatStandard` 75, `formatFriendly` 75, `formatCompact` 75 |
+| awesome-phonenumber@7.8.0 | 0 |  |
+| react-international-phone@4.8.0 | 0 |  |
+| libphonenumbers@1.3.0 | 0 (no function) |  |
+
+**Shape 4, tables: html-entities**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| entities@9.0.0 | not measured: past 30 minutes, then past 45 minutes |  |
+| @nodable/entities@3.1.0 | 0 |  |
+| html-entities@2.6.3 | 1 | `decodeEntity` 167 |
+| character-entities-legacy@3.0.0 | 0 (no function) |  |
+| character-entities-html4@2.1.0 | 0 (no function) |  |
+| character-entities@2.0.2 | 0 (no function) |  |
+| html-escaper@3.0.3 | 2 | `escape` 9, `unescape` 9 |
+| html-entity-codec@2.0.0 | 0 |  |
+
+**Shape 4, tables: bcp47**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @pie-players/pie-language-tags@1.0.0-beta.9 | 4 | `normalizeLanguageTag` 9, `toLanguageTag` 3, `languageTagLookupSequence` 28, `languageTagWithoutVariants` 23 |
+| rfc-bcp47@1.5.0 | 6 | `parse` 135, `stringify` 75, `langtag` 106, `canonicalize` 305, `lookup` 47, `acceptLanguage` 31 |
+| bcp-47-match@3.0.0 | 0 |  |
+| @visulima/iso-locale@1.0.1 | 0 |  |
+| wikitongues-db@0.2.11 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| cldr-canonicalize-locale@1.0.1 | 0 |  |
+
+**Shape 4, tables: mime**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @useful-libs/mime@0.1.0 | 2 | `lookup` 10, `extension` 10 |
+| mrmime@2.0.1 | 1 | `lookup` 10 |
+| mime@4.1.2 | 0 |  |
+| mime-db@1.54.0 | 0 (no function) |  |
+| @remix-run/mime@1.0.1 | 0 (no function) |  |
+| mime-lite@1.0.3 | 0 |  |
+| file-type-mime@0.4.9 | 0 |  |
+| mimer@2.0.2 | 0 (no function) |  |
+
+**Shape 4, tables: currency**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| iso-country-currency@1.0.0 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| locale-currency@1.1.0 | 4 | `getExponentForCurrency` 4, `convertToSmallestCurrencyUnit` 8, `getCurrency` 30, `getLocales` 11 |
+| country-to-currency@3.0.2 | 0 (no function) |  |
+| validate-currency-code@0.1.3 | 0 |  |
+| countries-list@3.4.1 | not measured: past 30 minutes, then past 45 minutes |  |
+| @checkdigit/currency@9.0.0 | 0 |  |
+| parsecurrency@1.1.2 | 0 |  |
+| country-codes-list@3.2.0 | not measured: past 30 minutes, then past 45 minutes |  |
+
+**Shape 5, algorithms: qr**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| toqr@0.1.1 | 0 |  |
+| @levischuck/tiny-qr@0.0.10 | 0 |  |
+| qr-creator@1.0.0 | 0 |  |
+| qrcode-generator@2.0.4 | 0 |  |
+| etiket@1.1.0 | not measured: past 30 minutes, then past 45 minutes |  |
+| @konnorr/qr-creator@1.1.0 | 0 |  |
+| qr-image@3.2.0 | 0 |  |
+| lean-qr@2.7.4 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+
+**Shape 5, algorithms: inflate**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| @strawberrytech/react-native-nitro-zlib@0.3.1 | 0 (no function) |  |
+| @klarna/react-native-zlib@1.0.1 | 0 (no function) |  |
+| fflate@0.8.4 | 0 (no function) |  |
+| inflation@2.1.0 | 0 (no function) |  |
+| uzip@0.20201231.0 | 0 |  |
+| is-deflate@1.0.0 | 0 |  |
+| @lukeed/zlib@0.1.0 | 0 |  |
+| @hazae41/foras@2.1.4 | 0 |  |
+
+**Shape 5, algorithms: metaphone**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| double-metaphone@2.0.1 | 1 | `doubleMetaphone` 2769 |
+| @depthbomb/double-metaphone@3.0.0 | 0 |  |
+| phonetics@1.0.7 | not measured: past 30 minutes; its retry would have started after 08:00 |  |
+| metaphone@2.0.1 | 1 | `metaphone` 242 |
+| metaphone-ts@1.0.1 | 1 | `metaphone` 369 |
+
+**Shape 5, algorithms: unicode-text**
+
+| Package | Admitted | Roots (emitted lines) |
+|---|---:|---|
+| unicode-segmenter@0.17.3 | 1 | `surrogatePairToCodePoint` 3 |
+| modern-ahocorasick@3.3.0 | 0 |  |
+| emoji-aware@4.0.0 | 5 | `split` 12, `isEmoji` 26, `onlyEmoji` 25, `withoutEmoji` 27, `consoleFormat` 30 |
+| clustr@1.0.2 | 0 |  |
+
 ## The pack's unit: exported, declared functions (`declared.mjs` → `declared.json`)
 
 The steward's ruling of 06:35 UTC 2026-12-22 on cneckar/yakcc#2348: the pack is made of a
