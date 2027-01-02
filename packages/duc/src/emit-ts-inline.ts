@@ -1915,6 +1915,18 @@ function linesOf(node: Node, from: number, to: number): { line: string; literal:
 
 /** `node`'s text with `f` applied to each line after the first that is not a template's content. */
 function reindented(node: Node, f: (line: string) => string): string {
+  // A statement a pass writes itself, exhaustiveSwitches' last `return <expression>;`, is not a
+  // node: its lines are its expression's.
+  if (!Node.isNode(node)) {
+    const expression = (node as { expression: Node }).expression;
+    const lines = linesOf(expression, expression.getStart(), expression.getEnd());
+    return lines
+      .map(({ line, literal }, i) => {
+        const text = `${i === 0 ? "return " : ""}${line}${i === lines.length - 1 ? ";" : ""}`;
+        return i === 0 || literal ? text : f(text);
+      })
+      .join("\n");
+  }
   return linesOf(node, node.getStart(), node.getEnd())
     .map(({ line, literal }, i) => (i === 0 || literal ? line : f(line)))
     .join("\n");
@@ -6303,6 +6315,7 @@ function exhaustiveSwitches(project: Project, code: string): string {
         getText: () => `return ${e.getRight().getText()};`,
         getStart: () => 0,
         getStartLinePos: () => 0,
+        expression: e.getRight(),
       },
     ] as unknown as Node[];
     const text = `switch (${tail.name}) {\n${[...run.map((t) => caseOf(t.literal, t.arm)), caseOf(tail.literal, lastArm)].join("\n")}\n${indent}}`;
