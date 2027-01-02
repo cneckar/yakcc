@@ -3,11 +3,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PROMPT_CONTEXT_MARKER } from "../src/prompt-context.js";
+import { gateDenials, recordGateDenial } from "../src/gate-state.js";
+import { PROMPT_CONTEXT_MARKER, isPersonsPrompt } from "../src/prompt-context.js";
 import {
   REUSE_GATE_MARKER,
   REUSE_GATE_MAX_DENIALS,
   REUSE_GATE_NONE,
+  agentTranscriptPath,
+  gateStart,
   isOwnFile,
   isOwnPackage,
   reuseGate,
@@ -439,5 +442,97 @@ describe("gentle-gate: cards that are all the project's own code, and any lookup
     expect(withArm(undefined, () => gate([shown, lookup]))).toContain(REUSE_GATE_MARKER);
     expect(withArm("gentle-gate", () => gate([shown, lookup]))).toBe(undefined);
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+describe("reuseGate with subagents (#1667 steward 06:20 UTC 01-02, #2957)", () => {
+  const lookup = assistant({
+    type: "tool_use",
+    id: "t1",
+    name: "mcp__yakcc__yakcc_lookup",
+    input: { need: "trim", examples: [{ args: [" a "], returns: "a" }] },
+  });
+  const sub = (lines: string[], priorDenials?: number) =>
+    reuseGate({
+      transcript: [user("write solve"), shown, toolUse("Agent")].join("\n"),
+      filePath: "/p/solution.ts",
+      code,
+      agentTranscript: lines.join("\n"),
+      ...(priorDenials !== undefined ? { priorDenials } : {}),
+    });
+
+  it("reads the writing subagent's own transcript: its lookup lets its write through", () => {
+    expect(sub([user("implement solve"), lookup])).toBeUndefined();
+    expect(sub([user("implement solve"), toolUse("Read")])).toContain(REUSE_GATE_MARKER);
+  });
+
+  it("counts a lookup the main agent made after the cards for the subagent too", () => {
+    expect(
+      reuseGate({
+        transcript: [user("write solve"), shown, lookup, toolUse("Agent")].join("\n"),
+        filePath: "/p/solution.ts",
+        code,
+        agentTranscript: user("implement solve"),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("counts the subagent's denials from its own transcript", () => {
+    const d = denied(`${REUSE_GATE_MARKER}: …`);
+    expect(sub([user("implement solve"), d])).toContain(REUSE_GATE_MARKER);
+    expect(sub([user("implement solve"), d, d])).toBeUndefined();
+  });
+
+  it("never denies more than REUSE_GATE_MAX_DENIALS times per request by the hook's own count", () => {
+    expect(sub([user("implement solve")], REUSE_GATE_MAX_DENIALS - 1)).toContain(REUSE_GATE_MARKER);
+    expect(sub([user("implement solve")], REUSE_GATE_MAX_DENIALS)).toBeUndefined();
+    // The main agent too, whatever its transcript shows yet.
+    expect(
+      reuseGate({
+        transcript: [shown, toolUse("Read")].join("\n"),
+        filePath: "/p/solution.ts",
+        code,
+        priorDenials: REUSE_GATE_MAX_DENIALS,
+      }),
+    ).toBeUndefined();
+  });
+
+  it("decides as before for a single agent: no agent transcript and no prior count", () => {
+    for (const t of [
+      [shown, toolUse("Read")],
+      [shown, lookup],
+      [shown, toolUse("mcp__yakcc__yakcc_get_module")],
+    ])
+      expect(
+        reuseGate({ transcript: t.join("\n"), filePath: "/p/solution.ts", code, priorDenials: 0 }),
+      ).toEqual(gate(t));
+  });
+
+  it("finds the subagent's transcript where Claude Code writes it, and the gate's start line", () => {
+    expect(agentTranscriptPath("/h/.claude/projects/p/s1.jsonl", "a1")).toBe(
+      join("/h/.claude/projects/p", "s1", "subagents", "agent-a1.jsonl"),
+    );
+    expect(gateStart([user("x"), shown, toolUse("Read")].join("\n"))).toBe(shown);
+    expect(gateStart(user("x"))).toBeUndefined();
+  });
+
+  it("keeps the hook's count per request, in the sessions directory", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-state-"));
+    try {
+      expect(gateDenials("s", shown, dir)).toBe(0);
+      recordGateDenial("s", shown, dir);
+      recordGateDenial("s", shown, dir);
+      expect(gateDenials("s", shown, dir)).toBe(2);
+      // A new request's cards start a new count.
+      expect(gateDenials("s", `${shown} `, dir)).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("tells a turn Claude Code started on its own from the person's prompt", () => {
+    expect(isPersonsPrompt("Write a function that formats bytes")).toBe(true);
+    expect(isPersonsPrompt("<task-notification>\n<task-id>a1</task-id>")).toBe(false);
+    expect(isPersonsPrompt('<cross-session-message from-session="s">hi')).toBe(false);
   });
 });

@@ -40,6 +40,19 @@ export interface PromptContextInput {
  */
 export const PROMPT_CONTEXT_MARKER = "yakcc searched its module library for this request";
 
+/**
+ * Whether a prompt is the person's (#1667, steward 06:20 UTC 01-02). Claude Code runs
+ * UserPromptSubmit on turns it starts on its own too: its hooks documentation names a background
+ * subagent reporting back, a message another session sends, and a session-scoped scheduled task
+ * firing. No field of the payload says which (Claude Code 2.1.358), so they are told by the text
+ * they arrive as: a subagent's report opens `<task-notification>`, another session's message
+ * `<cross-session-message`. Such a turn is shown no cards, so it starts no new reuse gate: the
+ * request the person made is still the one being worked on, and a lookup made for it still counts.
+ */
+export function isPersonsPrompt(prompt: string): boolean {
+  return !/^\s*<(?:task-notification|cross-session-message)\b/.test(prompt);
+}
+
 /** How many candidates are shown with a request. */
 export const PROMPT_CANDIDATES = 3;
 

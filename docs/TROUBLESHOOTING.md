@@ -69,6 +69,15 @@ imports `.yakcc/discovery-prompt.md`. Check that both exist; run `yakcc init` ag
 The hook only observes. It does not stop or rewrite an edit, so reuse depends on the model following
 those instructions.
 
+## A subagent's write is denied again and again ("yakcc reuse gate")
+
+Before the fix in cneckar/yakcc#2957 (after `@yakcc/cli@0.9.0-rc.1`), the reuse gate read only the
+main session's transcript. A lookup made inside a subagent was not seen, and the subagent's denials
+were not counted, so its writes stayed denied; a background subagent's report also started a new
+gate. On those versions, **make the lookup in the main session** before the subagent writes. From
+the fix on, a subagent's own lookup counts, and no request is denied more than twice
+([INTEGRATION.md](INTEGRATION.md#what-happens-before-each-edit)).
+
 ## I cannot find the telemetry files
 
 Telemetry is written under your **home** directory, `~/.yakcc/telemetry/`, not the project's

@@ -10559,6 +10559,144 @@ const STEPS = [
     },
   },
   {
+    id: "reuse-gate-subagent",
+    part: 2,
+    issue: 1667,
+    needs: ["init"],
+    what: "The reuse gate with a subagent's shape (steward 06:20 UTC 01-02): a lookup made inside the subagent lets its write through; a subagent that never looks is denied at most twice, then let through; a subagent's report arriving between a lookup and a write starts no new gate",
+    async run() {
+      // Claude Code 2.1.358, checked in a real session (#1667 comment of 01-02): a subagent's tool
+      // events carry `agent_id` and the main session's `transcript_path`; the subagent's own
+      // transcript is `<dir>/<session>/subagents/agent-<id>.jsonl`; a background subagent's report
+      // arrives as a UserPromptSubmit whose prompt opens `<task-notification>`.
+      const binJs = join(project, "node_modules", "@yakcc", "cli", "dist", "bin.js");
+      const lines = Array.from({ length: 15 }, (_, i) => `  const v${i} = values[${i}] ?? 0;`);
+      const content = `export function sum(values: number[]): number {\n${lines.join("\n")}\n  return v0 + v1;\n}\n`;
+      const prompt = "Format a number of bytes as a human-readable string like 1.31KB.";
+      const jl = (...objs) => objs.map((o) => `${JSON.stringify(o)}\n`).join("");
+      const lookup = (id) => ({
+        type: "assistant",
+        message: {
+          content: [
+            {
+              type: "tool_use",
+              id,
+              name: "mcp__yakcc__yakcc_lookup",
+              input: { need: "format bytes", examples: [{ args: [1337], returns: "1.31KB" }] },
+            },
+          ],
+        },
+      });
+      const answer = (id) => ({
+        type: "user",
+        message: {
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: id,
+              content: "Decision — none: no candidate passes every example.",
+            },
+          ],
+        },
+      });
+      const shape = (name) => {
+        const home = join(scratch, `gate-subagent-${name}`);
+        mkdirSync(home, { recursive: true });
+        const env = {
+          HOME: home,
+          USERPROFILE: home,
+          YAKCC_SESSIONS_DIR: join(home, "sessions"),
+          YAKCC_TELEMETRY_DIR: join(home, "telemetry"),
+        };
+        const call = (sub, payload) =>
+          run(process.execPath, [binJs, sub], {
+            env,
+            input: JSON.stringify({
+              session_id: `ship-gate-subagent-${name}`,
+              cwd: project,
+              ...payload,
+            }),
+            timeout: 300_000,
+          });
+        const shown = call("hook-prompt", { hook_event_name: "UserPromptSubmit", prompt });
+        let card = "";
+        try {
+          card = JSON.parse(shown.stdout).hookSpecificOutput?.additionalContext ?? "";
+        } catch {}
+        const transcript = join(home, "main.jsonl");
+        writeFileSync(
+          transcript,
+          jl({
+            type: "attachment",
+            attachment: { type: "hook_additional_context", content: [card] },
+          }),
+        );
+        const agentFile = join(home, "main", "subagents", "agent-a1.jsonl");
+        mkdirSync(dirname(agentFile), { recursive: true });
+        const write = (agent) =>
+          call("hook-intercept", {
+            hook_event_name: "PreToolUse",
+            transcript_path: transcript,
+            ...(agent ? { agent_id: "a1", agent_type: "general-purpose" } : {}),
+            tool_name: "Write",
+            tool_input: { file_path: join(project, "src", `${name}.ts`), content },
+          });
+        const denied = (r) => /"permissionDecision":\s*"deny"/.test(r.stdout);
+        return { card, call, transcript, agentFile, write, denied };
+      };
+      const problems = [];
+      // 1. The lookup is made inside the subagent: its write goes through.
+      const a = shape("looks");
+      writeFileSync(
+        a.agentFile,
+        jl(
+          { type: "user", message: { content: "Write src/looks.ts" } },
+          lookup("t1"),
+          answer("t1"),
+        ),
+      );
+      if (a.card === "") problems.push("the prompt showed no modules, so no gate was tested");
+      if (a.denied(a.write(true))) problems.push("a subagent that made a lookup was denied");
+      // The same write from a subagent that has not looked is held: the gate still applies.
+      writeFileSync(a.agentFile, jl({ type: "user", message: { content: "Write src/looks.ts" } }));
+      if (!a.denied(a.write(true))) problems.push("a subagent that made no lookup was not held");
+      // 2. The subagent never looks: denied at most REUSE_GATE_MAX_DENIALS (2) times, then through.
+      // Its denials are left out of every transcript here, the case the transcript count missed.
+      const b = shape("never");
+      writeFileSync(b.agentFile, jl({ type: "user", message: { content: "Write src/never.ts" } }));
+      const tries = [b.write(true), b.write(true), b.write(true), b.write(true)].map(b.denied);
+      if (tries.filter(Boolean).length !== 2 || tries[2] || tries[3])
+        problems.push(
+          `a subagent that never looked was denied as ${tries.map((d) => (d ? "deny" : "allow")).join(", ")}, not twice then through`,
+        );
+      // 3. A report arrives between a lookup and a write: no new gate, the write goes through.
+      const c = shape("report");
+      writeFileSync(
+        c.transcript,
+        `${readFileSync(c.transcript, "utf8")}${jl(lookup("t2"), answer("t2"))}`,
+      );
+      const report = c.call("hook-prompt", {
+        hook_event_name: "UserPromptSubmit",
+        prompt:
+          "<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Format a number of bytes as a human-readable string like 1.31KB, written to src/bytes.ts</summary>\n</task-notification>",
+      });
+      if (report.stdout.trim() !== "")
+        problems.push(`a subagent's report was given cards: ${report.stdout.slice(0, 80)}`);
+      writeFileSync(
+        c.transcript,
+        `${readFileSync(c.transcript, "utf8")}${jl({ type: "user", message: { content: "<task-notification>…</task-notification>" } })}`,
+      );
+      if (c.denied(c.write(false)))
+        problems.push("a write after a lookup and a subagent's report was denied");
+      return {
+        ok: problems.length === 0,
+        detail: problems.length
+          ? problems.join("; ")
+          : "a subagent's lookup let its write through (and no lookup held it); a subagent that never looked was denied twice, then let through; a report between a lookup and a write was given no cards and the write went through",
+      };
+    },
+  },
+  {
     id: "hook-contribute",
     part: 2,
     issue: 1654,

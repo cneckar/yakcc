@@ -48,12 +48,16 @@ import {
   REUSE_GATE_DECIDED_DENIAL,
   REUSE_GATE_NONE,
   adviseForEmission,
+  agentTranscriptPath,
   codeLines,
   describeCode,
   executeRegistryQueryWithSubstitution,
   funnelRecorder,
   funnelSessionId,
+  gateDenials,
+  gateStart,
   loadSessionState,
+  recordGateDenial,
   reuseGate,
   saveSessionState,
   transcriptShowsSearch,
@@ -407,12 +411,38 @@ export async function hookIntercept(
     if (!background) {
       // The reuse gate (#1822, DEC-HOOK-REUSE-GATE-001): candidates were shown for the request
       // and none was looked at, so this write waits. A denial is the hook's whole answer.
-      const gate = reuseGate({
-        transcript: transcriptTail(payload.transcript_path),
-        ...(typeof toolInput.file_path === "string" ? { filePath: toolInput.file_path } : {}),
-        code: intentText,
-      });
+      //
+      // A subagent's write (#1667, steward 06:20 UTC 01-02): the payload carries `agent_id` and the
+      // main session's transcript, where the request's cards are. What the subagent did is in its
+      // own transcript; if that cannot be read, the gate cannot tell that it looked, and lets the
+      // write through rather than hold it on what another agent did.
+      const mainTranscript = transcriptTail(payload.transcript_path);
+      const agentId = typeof payload.agent_id === "string" ? payload.agent_id : undefined;
+      const agentFile =
+        agentId !== undefined && typeof payload.transcript_path === "string"
+          ? agentTranscriptPath(payload.transcript_path, agentId)
+          : undefined;
+      const agentTranscript =
+        agentId === undefined
+          ? undefined
+          : agentFile !== undefined && existsSync(agentFile)
+            ? transcriptTail(agentFile)
+            : null;
+      const start = gateStart(mainTranscript);
+      const gate =
+        agentTranscript === null
+          ? undefined
+          : reuseGate({
+              transcript: mainTranscript,
+              ...(typeof toolInput.file_path === "string" ? { filePath: toolInput.file_path } : {}),
+              code: intentText,
+              ...(agentTranscript !== undefined ? { agentTranscript } : {}),
+              ...(start !== undefined
+                ? { priorDenials: gateDenials(sessionId, start, ...sessionDirArgs) }
+                : {}),
+            });
       if (gate !== undefined) {
+        if (start !== undefined) recordGateDenial(sessionId, start, ...sessionDirArgs);
         // Field feedback (#2029): the write was held, and why, as a code.
         const recorder = funnelRecorder({ sessionId: funnelSessionId(payload.session_id) });
         recorder.record("gate.held", {
@@ -450,7 +480,9 @@ export async function hookIntercept(
           return await adviseForEmission({
             code: intentText,
             ...(lexical !== undefined ? { lookup: lexical } : {}),
-            searched: transcriptShowsSearch(transcriptTail(payload.transcript_path)),
+            searched: transcriptShowsSearch(
+              agentTranscript ? `${mainTranscript}\n${agentTranscript}` : mainTranscript,
+            ),
             advisedUnsearched,
             // The no-route arm (#2347): no size floor on the hook's candidates.
             ...(projectArm(undefined, process.env).settings.noRoute ? { routeLines: 0 } : {}),

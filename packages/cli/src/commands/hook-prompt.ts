@@ -24,6 +24,7 @@ import {
   contextForPrompt,
   funnelRecorder,
   funnelSessionId,
+  isPersonsPrompt,
 } from "@yakcc/hooks-base";
 import { projectRegistryPath } from "@yakcc/registry";
 import type { Logger } from "../index.js";
@@ -100,6 +101,9 @@ export async function hookPrompt(
       session_id?: unknown;
     };
     if (typeof payload.prompt !== "string") return 0;
+    // A turn Claude Code started on its own (a subagent's report, another session's message) is
+    // not a new request: no cards, so no new reuse gate (#1667, steward 06:20 UTC 01-02).
+    if (!isPersonsPrompt(payload.prompt)) return 0;
     // A held-out session (#2457) is shown no card and starts no build.
     if (options?.heldOut ?? sessionHeldOut(payload.session_id)) return 0;
     if (options?.search === undefined && !existsSync(registryPath)) return 0;

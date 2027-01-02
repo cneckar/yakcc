@@ -26,9 +26,14 @@
  *   looking. A gate that never lets go would trap a session, so it denies at most
  *   REUSE_GATE_MAX_DENIALS times per request. Each request is its own: a later request's
  *   candidates start a new gate.
+ *
+ *   Subagents (#1667, steward 06:20 UTC 01-02): a write from a subagent is judged on what that
+ *   agent did, read from its own transcript, with what the main agent did after the cards; the
+ *   hook keeps its own count of denials per request, across agents, so the limit holds for every
+ *   agent; and a turn Claude Code starts on its own (a subagent's report) starts no new gate.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { projectArm } from "@yakcc/contracts";
 import { codeLines } from "./code-intent.js";
 import { PROMPT_CONTEXT_MARKER } from "./prompt-context.js";
@@ -53,6 +58,40 @@ export interface ReuseGateInput {
   readonly filePath?: string;
   /** The text being written. */
   readonly code: string;
+  /**
+   * The writing agent's own transcript, when the write comes from a subagent (#1667, steward 06:20
+   * UTC 01-02). The request's cards are in the main transcript, where the prompt hook put them; the
+   * subagent's lookups, fetches, NONE and the gate's denials of its writes are only in its own.
+   */
+  readonly agentTranscript?: string;
+  /**
+   * The gate's denials for this request as the hook itself counted them, across every agent
+   * (#1667): a count that no transcript's lag or split can hide.
+   */
+  readonly priorDenials?: number;
+}
+
+/**
+ * Where a subagent's own transcript is (#1667): `<session dir>/<session id>/subagents/agent-<id>.jsonl`
+ * beside the main one. Claude Code's hooks documentation gives it as `agent_transcript_path` on
+ * SubagentStop only; a tool event inside the subagent carries `agent_id` and the main session's
+ * `transcript_path` (checked on Claude Code 2.1.358, where the file is written as the subagent works).
+ */
+export function agentTranscriptPath(transcriptPath: string, agentId: string): string {
+  return join(
+    dirname(transcriptPath),
+    basename(transcriptPath, ".jsonl"),
+    "subagents",
+    `agent-${agentId.replace(/[^\w.-]/g, "_")}.jsonl`,
+  );
+}
+
+/** The line that started this request's gate: the prompt hook's cards, the last in the transcript. */
+export function gateStart(transcript: string): string | undefined {
+  const lines = transcript.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--)
+    if (lines[i]?.includes(PROMPT_CONTEXT_MARKER)) return lines[i];
+  return undefined;
 }
 
 /** The denial's text for the model, or undefined to let the write through. */
@@ -163,7 +202,11 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
   let specSearched = false;
   let decided: string | undefined;
   let decidedDenied = false;
-  for (const line of lines.slice(start + 1)) {
+  // After the cards: what the main agent did, then what the writing subagent did in its own
+  // transcript (#1667). For the main agent, agentTranscript is absent and this is what it was.
+  const after = lines.slice(start + 1);
+  if (input.agentTranscript !== undefined) after.push(...input.agentTranscript.split("\n"));
+  for (const line of after) {
     if (line.includes(REUSE_GATE_MARKER)) {
       denials++;
       if (line.includes(DECIDED_DENIAL)) decidedDenied = true;
@@ -254,7 +297,9 @@ export function reuseGate(input: ReuseGateInput): string | undefined {
         saidNone = true;
     }
   }
-  if (denials >= REUSE_GATE_MAX_DENIALS) return undefined;
+  // The hook's own count too (#1667): no request is denied more than REUSE_GATE_MAX_DENIALS times,
+  // whichever agent wrote and whatever a transcript shows yet.
+  if (Math.max(denials, input.priorDenials ?? 0) >= REUSE_GATE_MAX_DENIALS) return undefined;
   // The project's own code in the file being written cannot hold that write: it is the code the
   // write changes (#2346 item 5).
   if (decided !== undefined && isOwnFile(decided, input.filePath)) decided = undefined;

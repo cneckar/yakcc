@@ -171,6 +171,27 @@ The catalog's index is cached in `module-index.cache.json` next to the registry
 4. Delivers that as `hookSpecificOutput.additionalContext` on Claude Code's `PreToolUse`. It sets
    no permission decision: the edit is never blocked or rewritten. On a timeout it says nothing.
 
+**The reuse gate** (DEC-HOOK-REUSE-GATE-001) is the one case where the foreground does deny a
+write. After the prompt hook showed modules for a request, a write of code (a `.js`/`.ts`-family
+file) is denied until the agent has looked: a `yakcc_lookup` with examples, a `yakcc_get_module`,
+or a search by need-spec. A request is denied at most twice (`REUSE_GATE_MAX_DENIALS`); after
+that its writes go through. What it covers, as it is today:
+
+- **Subagents** (#2957). A write from a subagent is judged on what that subagent did, read from its
+  own transcript (Claude Code gives the hook `agent_id`; the subagent's transcript is
+  `<session dir>/<session id>/subagents/agent-<agent_id>.jsonl`). A lookup the main agent made
+  after the request's modules were shown counts too. If the subagent's transcript cannot be read,
+  the write goes through. The hook keeps its own count of denials per request in
+  `~/.yakcc/sessions/<id>.gate.json`, across every agent, so the limit of two holds whichever agent
+  writes. A turn Claude Code starts on its own, such as a background subagent's report
+  (`<task-notification>`) or another session's message, is shown no modules and starts no new gate.
+  Gate step `reuse-gate-subagent`.
+- **Code written through the shell is not covered.** The hook is installed on `Edit`, `Write` and
+  `MultiEdit` only. A file made by a `Bash` command (`cat > src/x.ts`, a generator, `cp`) is not
+  seen by the gate, nor advised, nor counted. Whether to cover it is open for 0.10.0.
+- **Other files are not covered:** the gate applies to code files only, so package files,
+  configuration and documentation are never held.
+
 **In the background**, a detached `yakcc hook-intercept --background` runs the full substrate on
 the same payload, where the embedding model has time to load:
 
