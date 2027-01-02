@@ -12404,6 +12404,5383 @@
           "rank": 9
         }
       ]
+    },
+    {
+      "category": "tables",
+      "topic": "iban",
+      "query": "iban validator",
+      "words": [
+        "iban"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "ibantools-germany",
+          "dependents": 0,
+          "version": "2.2603.2",
+          "licence": "MIT OR MPL-2.0",
+          "integrity": "sha512-pp603DXCobUe6Ee8V45gN/9c6nKdM9Xs/73RWAm3CuCf7QUomlYkEbiKS1hcRQ9kjIn4/S181fJlXG2kPpIe7w==",
+          "taken": false,
+          "why": "licence MIT OR MPL-2.0"
+        },
+        {
+          "name": "ngx-iban-validator",
+          "dependents": 0,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-DwKoIJEdqJKqCSjem7LXlhXoTQu5ULozR91Jz8Kx+tv6aNCe1Mk9ellCHiXNeooMYglnI+oYdhiGSowzZlUbDg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iban-validator",
+          "dependents": 0,
+          "version": "0.2.1",
+          "licence": "MIT",
+          "integrity": "sha512-NvybgaliqL24fYwN9cSWq1+Mn4ui1bC5KW11LWh5/C3yBQ3LM3Hukbccb8BN0xgEtdDIT2LyFR+/GBpo9uRuLQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "miniban",
+          "dependents": 0,
+          "version": "1.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-cj6KTPjpE9EEH31qxkq9LvhlsTREH9yDKutR+kCPTJC2d7Dd6JEMZJ27YL7KXaw9TpKnwm3AZiXSZRT75TgwRw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iban-validate",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-pBPAfw8CLcCEY8fhsCzbaBslfiv+UuHh+dKBGuRwYLN3qm7jO7ZkidoYLWoA8EG53OS5YktHDeWV5amyQa1pAg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "sheba-validator",
+          "dependents": 0,
+          "version": "1.2.4",
+          "licence": "MIT",
+          "integrity": "sha512-jb072WNMGdmVcI6tzhOp/qI/faJKoAWQd5uEgUFPqK1BlkcivK5vMGcSOst7EDsJQhEf2fw+Rw84G+KzqG4K2w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "lc-validator-iban",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-VUaoRGFwC9lU/aq1fRu2wvcPC6VRD4ufc3X4Fg3BqxT9gMc/P3P3tGhkAxf2hJZ25M6Zp8/ZRIo90J7LPck7ig==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@tapraise/ibantools-germany",
+          "dependents": 1,
+          "version": "1.2402.2",
+          "licence": "AGPL",
+          "integrity": "sha512-FWFFk6VTTXGcqkLXM6w3UBkGbKjU1KENjdmT7cWEsufbd5KoEhcGKTFj0u3oFT6bsgKD9Vs6pVp9TDtzIC0M0g==",
+          "taken": false,
+          "why": "licence AGPL"
+        },
+        {
+          "name": "@apiverve/ibanvalidator",
+          "dependents": 0,
+          "version": "1.2.9",
+          "licence": "MIT",
+          "integrity": "sha512-YNDCScfZfFILlU6rv09whrywGyu1N6XXYh0I2nH3nM0e2jjOKopUikAX/FtcDpCEaY/CIZMeZdCliUEAF3s9pA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "iban-validator-mcp",
+          "dependents": 0,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-r7322rTbwtw4HGFuQAQyfTFE81K0wIK5iM/Ncru8m3p4Xu7YWJY3Q/fl6OrmCai0oQvvPXZiJ42Pi28gdP7OXQ==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "bankdata-germany",
+          "dependents": 0,
+          "version": "2.2603.0",
+          "licence": "MIT OR MPL-2.0",
+          "integrity": "sha512-eWLnXIYVoqBlrdfrHNq7xwZQep0ZckmfbKm7sv8+Cf3j+0qaUCNvs0hfb4SSXX7ZPXnY+dmLUr8aBqnykSlgCg==",
+          "taken": false,
+          "why": "licence MIT OR MPL-2.0"
+        },
+        {
+          "name": "ajv",
+          "dependents": 22577,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@lemoncode/fonk-iban-validator",
+          "dependents": 1,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-A04Pe980WfG0+wLoFbQU3R+/uyaw+a2noLqfu6bCUekSj++b26FHknEFEtNpMhggAu/VeE2mbbJs+EyPViMnIw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "turkey-iban-validator",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-gCvBEgd+25Xi3r0y5MXtJJjrouzmRp1rxfFDttEUBi3zbjFiJlXlSFz4hF06GnxbvP6lneDgWxFpClhQPG3S0g==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "web3-eth-iban",
+          "dependents": 86,
+          "version": "4.0.7",
+          "licence": "LGPL-3.0",
+          "integrity": "sha512-8weKLa9KuKRzibC87vNLdkinpUE30gn0IGY027F8doeJdcPUfsa4IlBgNC4k4HLBembBB2CTU0Kr/HAOqMeYVQ==",
+          "taken": false,
+          "why": "licence LGPL-3.0"
+        },
+        {
+          "name": "@babel/helper-validator-identifier",
+          "dependents": 89,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@kinu01/validate-iban",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-eIpZlm8zvqnArxhl9jDK3JJRfK+YG0VgfEbKFAxwOFQayDqEOcjV38et3J6/ZpJtNqu1sTBWRganCSUSRy+pVQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "@redocly/ajv",
+          "dependents": 20,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fast-xml-parser",
+          "dependents": 6238,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/helper-validator-option",
+          "dependents": 21,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tr-iban-validator",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "ISC",
+          "integrity": "sha512-5nmimkib4COP8owwmG6xp/0fsBdU52I5GKl96gUCtgFogODikShzWSOJGmFj7bD0DecVoro/0yB99PbLr3XFow==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "validator",
+          "dependents": 7509,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ngx-iban",
+          "dependents": 0,
+          "version": "22.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-P0htpRlYQZARKAH3YItpBz/0qcfopUIi6M+LdLhNQu5qrR//TUoZKYwGyNKA3PYfqXm+yxKuiJXTr/O6PxwNPw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "ibankit",
+          "dependents": 6,
+          "version": "1.7.0",
+          "licence": "ISC",
+          "integrity": "sha512-qTFBNTRthv+rPVKxK/8UEbAVn1fzB+4ZoQFFlza/WHSd8TEsyzmV6cZ6uLdOcSzwfniuIGFKtMhUgDoDIcmCeQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "@rc-component/async-validator",
+          "dependents": 6,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "iban-ts",
+          "dependents": 3,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-EqgFyMNYrvQFdND3lQua6G7M9yQkhxD7ix/RPk15VaPsNLegPEYkrG4swoxhQC8Z/U6Db7QqQW3fphd4pUBzXQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "ajv-errors",
+          "dependents": 886,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "express-validator",
+          "dependents": 12203,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@scalar/json-schema-validator",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "iban-validator-2.0",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-5YcbEx5NTm9rjcGplZM/dhxdkAowGBSu7ppljVZuziw3QZ2Pz+aUPH0lZ3aJ3wscvyKFnadVTsjaZ7e4C4BqKA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "ajv-keywords",
+          "dependents": 1376,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "oas-validator",
+          "dependents": 79,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@scalar/openapi-validator",
+          "dependents": 8,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "async-validator",
+          "dependents": 4994,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "iban-to-bic",
+          "dependents": 1,
+          "version": "1.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-nVpHVxf1xyDGAThz3SAIP4i5WXWnPKDe7CIoPJLyNGnnckuoORTI+ZLsI707UbVN+kq18cey7zHqDOIJD7kKpA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@types/iban",
+          "dependents": 7,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "class-validator",
+          "dependents": 7540,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "iban",
+          "dependents": 177,
+          "version": "0.0.14",
+          "licence": "MIT",
+          "integrity": "sha512-+rocNKk+Ga9m8Lr9fTMWd+87JnsBrucm0ZsIx5ROOarZlaDLmd+FKdbtvb0XyoBw9GAFOYG2GuLqoNB16d+p3w==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "@types@0.0.35",
+          "rank": 1
+        },
+        {
+          "name": "@stanzaapi/iban-validator",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-uPBPYqsYcbdofJ0w7fzuiwx9zI4W379keqJeiYRhwcQ9hkTitpuluicUFTqFPSHLC5WmN1L5qibhMYLMvEL8RA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "fast-xml-validator",
+          "dependents": 39,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@rjsf/validator-ajv8",
+          "dependents": 274,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "email-validator",
+          "dependents": 951,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ajv-draft-04",
+          "dependents": 191,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "detailed-xml-validator",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@kreiseck/validator",
+          "dependents": 1,
+          "version": "0.17.1",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-l2RxM6Lwfe/o8wAkzoSaWPqJ681/l9jPmaGh3jLAMpkoqaZj+4H9InRqIe4Y68UTPBpdIhK1a8L+6BMWLkitVA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "openapi-schema-validator",
+          "dependents": 87,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "angular-iban",
+          "dependents": 0,
+          "version": "21.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-UwlcQQ2LsAus95IVlqAiplmh5eE9DSds+DSFtcibLW0U0CcxrB5FUDL+csrYkJdlKPz6IxxF8gR9a9zsOVvl+A==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@utrecht/iban-data-css",
+          "dependents": 3,
+          "version": "3.0.1",
+          "licence": "EUPL-1.2",
+          "integrity": "sha512-LuIIHEtlREFrsF9EkT46lLczlE6AKk0gwwExE48Er1GRCR+jz+KjI/cA9iI6EqvNbF2mE6mNUq0cZ505sTx74w==",
+          "taken": false,
+          "why": "licence EUPL-1.2"
+        },
+        {
+          "name": "package-json-validator",
+          "dependents": 22,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "joi",
+          "dependents": 13603,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "vat",
+      "query": "vat number validation",
+      "words": [
+        "vat"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "validate-vat",
+          "dependents": 16,
+          "version": "0.9.0",
+          "licence": "MIT",
+          "integrity": "sha512-Lbi+g3NAG/v3KHNk912soN4XrIN0GFY9tDtUzzu9MVuJ2zd5MnLJ0OQGol1eqgu71z0dJCDdA+n9oqbxPpzlGw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "validate-vat-ts",
+          "dependents": 8,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-WCc8ZE2hZ49dyULVGjl5eZxQFQFTETI6XZ5TmWmbf7gZLX6sefOa+0etmTofhYUcispDUjx6PVwwFMGBLKm2xw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "eu-vat-validation",
+          "dependents": 2,
+          "version": "1.0.17",
+          "licence": "ISC",
+          "integrity": "sha512-7lIBPLMf7Dn8ZyO1r0UZHoC0q40t0mmaVcs3jFKeimjCY06tl6U/UYRc7fxhLHQKk67jD7ex76bCPclIoMFpSw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@mlecoq/validate-vat-ts",
+          "dependents": 1,
+          "version": "1.3.1",
+          "licence": "MIT",
+          "integrity": "sha512-vIuxr/vfWprcLKgFi93TWvemShToLrIzEp/Tycyj2LrYfWgIqaM4JCNKV6e3tTiYPDCCcUixBS/jx49tCISWWQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "vies-vat",
+          "dependents": 0,
+          "version": "1.2.4",
+          "licence": "MIT",
+          "integrity": "sha512-DXjXPHA2NiF0VATGUHZsYPybYpPbeEgPuswtispZm0MAlbk3A3Jzn99zkxmTzeWKXn1q40hMQgqw3QE30Wz5lg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@codeshark/vat",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-KKuNTsque4VjhWra43qCAE8w76SKaYAMcxq/qsyX4w0CWTVcq4XjBG3kgeBV5dZMch3Lxd6eveEdyHU8kV2pig==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "@pipeworx/mcp-vies-eu",
+          "dependents": 0,
+          "version": "0.2.1",
+          "licence": "MIT",
+          "integrity": "sha512-KRXqT5FdwYGO78W/R/uMaaDFkVrch5H6tweei7arMuXtbJgjwT/m5tGyRhYLWwvX4oBzofRs5lc5vFCu9pG5dw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "check-vat-id",
+          "dependents": 0,
+          "version": "1.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-iv61FgJ1lwaaX7yB66AIF9DeM97Moy4+XApWy2hQgPFVvfNH2paPU+BdmViJlqhf0k5HdLcxKJ6A0EoT+EIy/g==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@emanuel_miron/validate-vat-ssl",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-aALgLWk4dHDxLb3F1az6zTt2SMwJI37sTbMgG5naj6K/HzdXGyTWG9TZxPG74fWagkecScXJS3bbjk08M0Iidw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "molestiaeassumenda",
+          "dependents": 1,
+          "version": "1.3.2",
+          "licence": "MIT",
+          "integrity": "sha512-85xdynsTuW09gq0S0YmsZm0E/eqTzClz4sp7Opn6UogdtXPDa+tgqW0bW7cwhly+PfdcneqHaWahbKLmKs2kYg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@miquelcdp/validate-vat-ts",
+          "dependents": 0,
+          "version": "1.3.1",
+          "licence": "MIT",
+          "integrity": "sha512-zIegRgSAlbVsoQThOVcTDby9jbQYpH7tKhs4FQhdqwc+YpG/kKYooF72Y6nN1K6yVSxMu4BUxaFMX9v6Xc+6TA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "n8n-nodes-vies",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-6AYR7vDCS85BobYzDWzMf1Si2zDhr6HoofdQ8keIJ2ZmK7tQeYrcZ1QF7QViP3mNEY8TkKftoUlr0xbNwLzgkQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@apilayer/vatlayer",
+          "dependents": 0,
+          "version": "0.1.6",
+          "licence": "MIT",
+          "integrity": "sha512-JrTQtaJXBD00UKG36hkzxKy8zaxODmYwzETOH50+TnYnEdPRJDK0nyKFHCrw3KO4JuIq6fVIX85pflJr2hm2UA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "payload-tax-eu",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-ko+TXpcoro0hpRz69VfUWtlEJrdOr3Q6pkKc2f8/9FvqoYhfUqFIFQ6hHmAVI9xGyWGNO0cPN4Ru0bGdhLz8Vw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@veriport/sdk",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-XUZia5M8BRZxFijJXSXbyVs5bj8CXHVIqIW2KT8mDw0lBwe50w5wxeXV2D2e6391ScpymiuWlCGpQvxDx+Uz6g==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "stdnum",
+          "dependents": 14,
+          "version": "1.20.2",
+          "licence": "MIT",
+          "integrity": "sha512-mYaIbFBkdh5kTR3Xgaxwks1ymkhUEpBJfYLanUwbvzgV6DamGOAHlhyBpGKG5Yxwu4OstiNnO8+SJB+8J7knog==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "vat-validation",
+          "dependents": 0,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-ZLWm10HYJIBiLsMoPme/gxveslXplkrpkL507csIMTSrYdrNgTVe02LoJmfsxgXWS0QghKHedYQZjY/O6wfHSA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@accounter/pcn874-generator",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "vibe-agent-toolkit",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@accounter/israeli-vat-scraper",
+          "dependents": 0,
+          "version": "0.1.13",
+          "licence": "MIT",
+          "integrity": "sha512-eFd/rSZo0z7FJauRkYDvvIVGAcFbfKd6x+72+IOH4jmgImpXbMDZEseAEyEkjBQHA3qYasz4hSGvmIjPRVlgdA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "sales-tax",
+          "dependents": 8,
+          "version": "2.25.0",
+          "licence": "MIT",
+          "integrity": "sha512-VKrYujpUm6UFHSXiT/7PQxTT2yogzQBBV3zMilAyfG0/a56ivXlTi3F/jhYD7AvoX/YjuMwFhdwtUkCCDNoakg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "eu-vat-rates",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-zA4ykJopGnySTB+7mVoUhVt/WJFh1amzLKiUSU2oqIXvXkXFs+q3XT0/A3f7sSRsBIp0giRy2slIn/LUPoeuOw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "eu-vat-rates-data",
+          "dependents": 2,
+          "version": "2026.12.17",
+          "licence": "MIT",
+          "integrity": "sha512-RwYAGgz79GLFSv+viaPDuJKI+UrqUp6QC03fd2tIi50aE1psQn9b7oeirDgda/H8RH0w0M19zHqubeuJU5DvxA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "@internationalized/number",
+          "dependents": 146,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@eslint/object-schema",
+          "dependents": 73,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@vibe-agent-toolkit/agent-skills",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@vibe-agent-toolkit/cli",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@vibe-agent-toolkit/vat-development-agents",
+          "dependents": 1,
+          "version": "0.1.42",
+          "licence": "MIT",
+          "integrity": "sha512-mAWRF1K9kN09k0/D+VK2K6+4/vDfWx+KQOlTWJo9+QvVEXdlyoNU8+PEaIpLYaBO4fviRiRGZW9JeyLxn9/9Tw==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "zod-validation-error",
+          "dependents": 778,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "vat-number-validator",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "GPL-3.0",
+          "integrity": "sha512-XwRv4ooHMrT6euN1tHKt5JVz3eZezTz0gN9wag+jKgNq4t1BwWAiDG5adYcnW54xRMqGBHUvLeqTbAAn+HomxA==",
+          "taken": false,
+          "why": "licence GPL-3.0"
+        },
+        {
+          "name": "@scalar/validation",
+          "dependents": 9,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@accountable/jsvat",
+          "dependents": 1,
+          "version": "1.3.4",
+          "licence": "MIT",
+          "integrity": "sha512-vZjm3AoH8ot2tPcp3wehnz4J3eO+DGb0u1yA06z0kxmppV3jZpT8brZa/mFXF0eWo2EiIn+kwlgSnYQDYxRShw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "jsvat-next",
+          "dependents": 7,
+          "version": "3.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-Q9wV2xfBG8yaD4WkskQMLKWXy9vbU5GUABp9tIPldjp7eyLCGK4BLyIYxUP+lXr1E6pIbI0HlSBocF5YSqZduw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "valid-url",
+          "dependents": 1120,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "finnish-business-ids",
+          "dependents": 2,
+          "version": "3.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-9MbFNBoLas7BoYw+rtPYy0xTAtfE1ResD0CUMEZLXuSythlpThZjuBHF35ELNIMslSnZnHRVpzYKrQrf9buWSQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "vat-validator-mcp",
+          "dependents": 0,
+          "version": "2.0.44",
+          "licence": "MIT",
+          "integrity": "sha512-9QNHkjfhL3fBSW3WpIPGobW0NFtmQ8m3RZttqoRvERd1/0uvYFxeFJmszC0Lag2mLsblNMqgmIVuLNAOoG3PSA==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "@agoric/swingset-vat",
+          "dependents": 11,
+          "version": "0.33.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-VZdOljWTbC0NIkMBo4kZZ3mhEH6ju4XynykojAV4pCFffe8FspKA5FqKj1rKzq8HEI3FChnq9BtumXqOD5Frcw==",
+          "taken": false,
+          "why": "35 runtime dependencies"
+        },
+        {
+          "name": "@vibe-agent-toolkit/schema",
+          "dependents": 0,
+          "version": "0.2.0-rc.3",
+          "licence": "MIT",
+          "integrity": "sha512-J3MXB7AxP619B3Ex2UWKh7FNHlhQn/ctRsris1QEUNG/BkbVCSBFUorqoCHUTrBBH0oynIP6RASJVRZUpsn1bA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "ow",
+          "dependents": 488,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@handijitcom/tr",
+          "dependents": 0,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-l/Tzz5c70ZNGhWqz0MgplLbDF1jgzgFExEigsdCdLWz+TwiCqrOzcYquR2QW5GBG1MnyMPFGmYEsEodqGOS0Hw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "@agoric/vat-data",
+          "dependents": 18,
+          "version": "0.6.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-sxXOjp2aVbUoTuCksYu9OnjU2OevRR0DRIk8brytzV3BU1M+ua8YYSZSmq5HL0spokNK0vtthKYW8bIfQGCyWQ==",
+          "taken": false,
+          "why": "6 runtime dependencies"
+        },
+        {
+          "name": "@adriantombu/vat-number",
+          "dependents": 0,
+          "version": "2.0.21",
+          "licence": "MIT",
+          "integrity": "sha512-Rf393+OHThIaOUAOl53V1JMqVzqBw4JHbIbeuyTzqW9OVDXDSLqfRBWZ12il64wwWSdT7A7dG25kC1iQQbYbDg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@inquirer/number",
+          "dependents": 18,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "vatnode-mcp",
+          "dependents": 0,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-LsQiak1sXX+a8mgDTxtKZc4VQjEFvuWFbQ0Wz5WUo3ItztlP4OCBbtYkW0B8ayxAyuQM7h7vuK+tlt7IoqEosA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "european-vat",
+          "dependents": 0,
+          "version": "3.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-2N46p31sGW1F8Ib0CvLQgB0xPtEc6u5GoFzGKvnGKSIuM5Rq2wC9R4Dmrl7TNHjQz+XKdaAd7E5xT0+7+lBy7w==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@hookform/resolvers",
+          "dependents": 4826,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "vat-calculator",
+          "dependents": 0,
+          "version": "0.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-mzSUs9Jr3duqYWhB0Hu+DKcTsquCKOE+30pqhttNTDW/p9nEIFrbf2YTW3a2q/qrK/wSa0yRIV2I11fVC1Ps7Q==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@vouchington/phone-validation",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "is-number-object",
+          "dependents": 1143,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "type",
+          "dependents": 203,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "postal-code",
+      "query": "postal code validator",
+      "words": [
+        "postal",
+        "postcode",
+        "zip"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "swedish-postal-code-validator",
+          "dependents": 0,
+          "version": "0.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-XjarwezxWBBLy2YKcad41B3unICvhFZAkQ1xTG/NQnng8OrIhvq1a8l3D5Pszq/IrPT7Jekx6EbeW7K4N/98cw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "postal-code-validator",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "GPL-3.0",
+          "integrity": "sha512-VLobU8B6gSHvDZ7uxu4rk+y4RzGpbi7Q8N8noSRkqkUfa5hAJNZuSJXP4isGi5XyAloOgp92n2Uwe4/7HCxbJQ==",
+          "taken": false,
+          "why": "licence GPL-3.0"
+        },
+        {
+          "name": "postal-mime",
+          "dependents": 229,
+          "version": "4.3.1",
+          "licence": "MIT-0",
+          "integrity": "sha512-O254tjdWcKUUEtZ6M0/PlXnxIoPMjDMfOnxiKS6Ag8/BPqPQUFuZ7O6HJRG8/0fItz6pZH5pwL/2w28osfe2fQ==",
+          "taken": false,
+          "why": "licence MIT-0"
+        },
+        {
+          "name": "ajv",
+          "dependents": 22577,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fast-xml-parser",
+          "dependents": 6238,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "validator",
+          "dependents": 7509,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@rc-component/async-validator",
+          "dependents": 6,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/helper-validator-identifier",
+          "dependents": 89,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@redocly/ajv",
+          "dependents": 20,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/helper-validator-option",
+          "dependents": 21,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postal-codes-js",
+          "dependents": 28,
+          "version": "2.5.2",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-BvhQ/JImkkFpYE0XMH39ag9L+0DnIwywxPyMQKBm+mxSQa5006SVCqD+5998keCbqDicEHdj2Of+wC2THA0h6w==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "ajv-errors",
+          "dependents": 886,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "oas-validator",
+          "dependents": 79,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "i18n-postal-address",
+          "dependents": 5,
+          "version": "2.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-w5yIJ1Ztjz98DEgfixqcwNIJgydTIPmGa/2GzcP2XiF7Bc5deontcNYni9n9Sg8TNksqZ8epxmEVcnTxtj6FLQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "express-validator",
+          "dependents": 12203,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@scalar/json-schema-validator",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@scalar/openapi-validator",
+          "dependents": 8,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "async-validator",
+          "dependents": 4994,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ajv-keywords",
+          "dependents": 1376,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "class-validator",
+          "dependents": 7540,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postal-code-checker",
+          "dependents": 0,
+          "version": "2.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-lc5To10ca1YJPcytZoxv40PoOA3tGlHFdj7sNmKuUE0h/yyasM2X22qkuF0AVkhGyOyYE/BdlPcmHHgMSuUkEg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "fast-xml-validator",
+          "dependents": 39,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "detailed-xml-validator",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@rjsf/validator-ajv8",
+          "dependents": 274,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "openapi-schema-validator",
+          "dependents": 87,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "joi",
+          "dependents": 13603,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "email-validator",
+          "dependents": 951,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@cfworker/json-schema",
+          "dependents": 556,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "package-json-validator",
+          "dependents": 22,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "asl-validator",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "cpf-cnpj-validator",
+          "dependents": 119,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "json-dup-key-validator",
+          "dependents": 32,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@hookform/resolvers",
+          "dependents": 4826,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@types/validator",
+          "dependents": 678,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "xml-naming",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ajv-draft-04",
+          "dependents": 191,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "class-validator-jsonschema",
+          "dependents": 185,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "node-postal",
+          "dependents": 7,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-txzW8xa9mP68mSEM2YKoGc2VydJyY2ZYWVY/HSvbrsNNpoZcZTeQwSIXs004yNJNJ0Gdw0LOcEInVsXgNzvPdQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "jsonschema",
+          "dependents": 2540,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "har-validator-compiled",
+          "dependents": 6,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "card-validator",
+          "dependents": 355,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "express-openapi-validator",
+          "dependents": 220,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "JSV",
+          "dependents": 59,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "password-validator",
+          "dependents": 154,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "stylelint-csstree-validator",
+          "dependents": 30,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@apidevtools/swagger-parser",
+          "dependents": 966,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postal",
+          "dependents": 178,
+          "version": "3.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-eEa8bYHhI0GXFmzLQiH8XzxLNuB79tMpCFr2Fuv+b+ugXgKJvaNiRByl/veXk5RZRothwDKQ4sSdtjm4trZlCA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "@sanity/template-validator",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "sns-validator",
+          "dependents": 36,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ajv-formats",
+          "dependents": 5855,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "phone",
+      "query": "phone number format",
+      "words": [
+        "phone"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "phone-number-format",
+          "dependents": 2,
+          "version": "0.0.3",
+          "licence": "ISC",
+          "integrity": "sha512-4mClhOH37CYCaUd4f5PhYj3deAyOxL1FHdWDO0yzA8e0kzQKvIcwnqlz/zFywL0CFLk+/NpaEvKiH9HjbHZgcw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "format-phone",
+          "dependents": 1,
+          "version": "0.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-+JCUd46w1d+uT8biYAyl0Z5L6JY5Zkr8uPOoIkYILRTvTqa+ZE5JGbUHIpVj70VNFEJWO9FjKsAoOhCNvhsrIA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "pnf",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "BSD-2-Clause",
+          "integrity": "sha512-MCz58SS/9rSNEOZQQEK86mKsEYXzDYTz5HaK3WOqwqeeJYgjLnlf1FFDhYhyvbs9R7CTjSigpt2Z2cPxuJla/g==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "phone-format-convert",
+          "dependents": 0,
+          "version": "1.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-tbEvazBkuNZYEFr42JLJA4PcjVnyULr0iJhb0QbnZx/PHcGielJwyoRNF0i9rPn06FhYGcONZ7UGLLKJWE8r3w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "text-to-phone-format",
+          "dependents": 0,
+          "version": "1.6.2",
+          "licence": "MIT",
+          "integrity": "sha512-Wuigsu0XXu5kkwyg0gXGWEflLeyuIKEZLGCpzNclifUG2K53bVY3Hhf78ibIBjmJD0CX6EhUI6LTdUlHisQ5rA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@solocreativestudio/phoneformatter",
+          "dependents": 0,
+          "version": "1.0.3",
+          "licence": "ISC",
+          "integrity": "sha512-UszHQnqD2ZmIJ4DM3ceBeqM+LR0BvHzsSF64BIxY8HcFEWZE09RBnxd0v2z0DzhNzcgvUXFLYQTcwEZ+V4YIHQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "input-format",
+          "dependents": 38,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "libphonenumber-js",
+          "dependents": 3851,
+          "version": "1.13.19",
+          "licence": "MIT",
+          "integrity": "sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "@kokr/phone",
+          "dependents": 0,
+          "version": "0.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-LzhaOMsQUusFozR8xYYdJZ2T3/oLzCqS3xeALAXm+3JczBM03k92NC6z3cHkvAN3me0koWqklZ2Jw35jkV+QcQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "react-phone-number-input",
+          "dependents": 901,
+          "version": "3.4.18",
+          "licence": "MIT",
+          "integrity": "sha512-EmPhJFSxQB7CTmLAlQfGAQQPF+WmJECU08gjyUt50zd2iESb4ETsm6z+BRfUEjH+TXct4EWvJvub+OztJxb/Cg==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "bd-phone-number-format",
+          "dependents": 0,
+          "version": "1.0.9",
+          "licence": "MIT",
+          "integrity": "sha512-2vlZv7cgWTuXDiAyBqobwQHzSRupnhtG2M2up1s06P6OoJ6PSD6E56NjlIW2y3I1AysbpwV3lQmbbgWM6hcFAw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "phone-number-checker-khanhtarzan",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-D+KrZyU53C/n0SdhklfvCvTp+MyqNEkRK4FMvMSSquRuJDSHDZSnrO+yQkxDDoCNJILjZ2uH2L9ezkJcV/Fykg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "phone-number-generator-js",
+          "dependents": 3,
+          "version": "1.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-X30a5IuhvJTUi38MRBVlxWv7XgM2Cah5hCjqGNwiTVjWV+T37tGE/LfKNtJj3JZHS6SsHRCD1S4dHmqQjNs9EQ==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "react-number-format",
+          "dependents": 1701,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "joi-phone-number",
+          "dependents": 39,
+          "version": "5.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-sCrH/GP5ShkPTW8jVQXxAVxvgHZ1CQTmAvIp0JGEUaGsPAY5l+ByapIwNJlVsY7LPtCDZW996o5R66+W0nk9qQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "react-phone-hooks",
+          "dependents": 2,
+          "version": "0.1.23",
+          "licence": "MIT",
+          "integrity": "sha512-fMW9qpjCuSjgP5df1I9SxijvzKBQwhCyXeDlcUPR8h1ZVMKrLg+izqPaBeCtbzGUijoRoWRlPzn6TDiyFqiJcg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "vega-format",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tr-dogrulama",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-k5gMDbx9Pz3/Y/tSp7J1qc9z8Ac8LiIY+Lf/W1MayHKaQbs3zJhOF1dRGjd5G1gudmSJ6ymqQS7disfqEqvMGw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "vue-phone-number-input",
+          "dependents": 16,
+          "version": "1.12.13",
+          "licence": "MIT",
+          "integrity": "sha512-ZEHNQvLnxnwZOO4bgf6RRPduV91Ph4HrkqS7QeWqiIanGycz0h7yUgMS5z1Qf6gU1l3Whk1EQD+zn+eQcnolyg==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "phone",
+          "dependents": 291,
+          "version": "3.1.75",
+          "licence": "MIT",
+          "integrity": "sha512-TFZtUjvu0fJd1j0+63FazDwZIjyuHIBlH+1s3jHj0/DjwI3gUVq9SnxsbdesA44OBmxqeO7GQTvvY2VSQOxpUQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "@iconify/types",
+          "dependents": 1190,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "react-native-international-phone-number",
+          "dependents": 9,
+          "version": "0.12.3",
+          "licence": "ISC",
+          "integrity": "sha512-OKkXKEs1G/8cO8Lu5ZqjdRCFTsnUD9deTMZQXM/1m4F+t+VZCIIxMBOVA2WTPkEuWr6OP0rcFuPNSnrb6qPODg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "react-native-phone-number-input",
+          "dependents": 33,
+          "version": "2.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-EItzeDH6QUw6Kd1uwqFgcUl1YstxULB1M3HuCMHTvHVLoPE3ddjiuHyx+EHs0+4FcZtaXLQzLuC4cC/c4XIEuA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "libphonenumber-metadata-generator",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@reallyuseful/phonenumber",
+          "dependents": 3,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-VVnzNWZY0Dcsc+2jINuwDjnqj8Ad4Bnts9duof3ZCNDSI5VYk5fXqh7P1kUlB4K06lsMmFW+tIAK614mj7Du6g==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "@scaleway/phonenumber",
+          "dependents": 3,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-ANHjRdStNVPJLi40v8Mr5eF6JBa74g+Zcw7Xcw9QWnUYYLp2yo3GFZB0YoNHlCwX9XHpVDsB5dSR+GZrh6S3ew==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@splainez/n8n-nodes-phonenumber-parser",
+          "dependents": 0,
+          "version": "1.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-KtTlT/S2ccI8gxTWcRx5LlH2YNqReRHjmw8FyVP4iPKeLqwqdPdAtyvP35T0XvE6bs+uCpmshPTqXW2cBMVDNA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@devmehq/phone-number-validator-js",
+          "dependents": 0,
+          "version": "1.6.2",
+          "licence": "BSL 1.1",
+          "integrity": "sha512-P97+9MzV4tMQHko5BEq1V0ATcGd83SWphPdAOKW0S+3pEcbSGqDrMuKqefZR9fsKZT9FoFJGO/WdFZVtcaDvSQ==",
+          "taken": false,
+          "why": "licence BSL 1.1"
+        },
+        {
+          "name": "@xsolla/xui-input-phone",
+          "dependents": 1,
+          "version": "0.253.0",
+          "licence": "MIT",
+          "integrity": "sha512-1Cd7dXZZa0hNIFhMyeSNuG1gDjZckoFxFGZGOyccsEJLAxhvClErwWTcw2og4q7SO5YHLr2A/3wcBS2SbhwKGA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@azure/communication-sms",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "bytes",
+          "dependents": 2575,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "sprintf-js",
+          "dependents": 3064,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "moment-duration-format",
+          "dependents": 612,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "pupa",
+          "dependents": 475,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "bignumber.js",
+          "dependents": 9199,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "mui-tel-input",
+          "dependents": 57,
+          "version": "12.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-CjUb8y7UT0iPCk7Q9WniqAXVMKONTJ+ciGlKzq+kzhtPuPH9wnTN8cV181ig76ZeBmMS6COpoa0zGnpluN8K4A==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@alfalab/utils",
+          "dependents": 16,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "material-ui-phone-number",
+          "dependents": 32,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-wZX1PYv990nJUBko93AQxIfvFARHfMtnV/UT1/hVnbJP5x/K7MDuT5T2/ckIG6xyqTZ/wCcHdEK1P60uTOORwA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@vouchington/phone-validation",
+          "dependents": 0,
+          "version": "0.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-0RvW2h4T+tl+u0xeAzCm11/WtaLkf/1r9PnitsnKtSuH/z6zyAcGjTZYQQTvoxgjvqRPSoDEyeU/6ESjNi575Q==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@vitest/pretty-format",
+          "dependents": 21,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "awesome-phonenumber",
+          "dependents": 366,
+          "version": "7.8.0",
+          "licence": "MIT",
+          "integrity": "sha512-zw23nvKt6gLGgCrKZ5Z7ZK0lm3k39/uZTw+cWp5tpiXVfEFSt9AEVFDzSycws76G64xOMrIVp2upYvJxwRgzvw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "@types/joi-phone-number",
+          "dependents": 1,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "phone-number-to-timezone",
+          "dependents": 4,
+          "version": "1.0.8",
+          "licence": "MIT",
+          "integrity": "sha512-pWfc0zqgB7pGhrvUVNF5cL+6txkwRQVZzKSNYlWTXostjG0kLCIAgbdx4TbBQ04J0B2waaC182s6BT8YzwzbZw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "base-vue-phone-input",
+          "dependents": 1,
+          "version": "0.1.13",
+          "integrity": "sha512-e3CH2cI/ddnAAv4+cBBiCmU/VVAcfhWjzBGlJMpte1d2xE/ASmENO72zwulHikLkywQ45lYBWkBQwSxMPYfUXA==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "react-phone-input-2",
+          "dependents": 697,
+          "version": "2.15.1",
+          "licence": "MIT",
+          "integrity": "sha512-W03abwhXcwUoq+vUFvC6ch2+LJYMN8qSOiO889UH6S7SyMCQvox/LF3QWt+cZagZrRdi5z2ON3omnjoCUmlaYw==",
+          "taken": false,
+          "why": "6 runtime dependencies"
+        },
+        {
+          "name": "react-international-phone",
+          "dependents": 172,
+          "version": "4.8.0",
+          "licence": "MIT",
+          "integrity": "sha512-PoyXx8t0OZNZXLupZN5UtmLb8nO6PQ6f6jQvYCAtg7VzxonuBcDs/4YA4+flqZZj5QOVqN4DLY1p39mEtJAwzw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "ssf",
+          "dependents": 402,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "libphonenumbers",
+          "dependents": 1,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-ueq7pQYV1Vt0QlOBLnGI9qnp4RdtweDdTMmYlPI/a6KUsXoOD1hudq0w9GzHqyKokPztXaGwXKJjcHE94I24Hw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "@react-input/number-format",
+          "dependents": 7,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "yup-phone",
+          "dependents": 21,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-WW15mtfLMLUS5Jwz1POvvMtbkrhPbkGYoEmLSvRtUmBZc01+uvrJKl58A695DjRdL89fWQ2s5s17pl3v8uEcnQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "html-entities",
+      "query": "html entities decode",
+      "words": [
+        "entities",
+        "entity"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "html-entities-decode",
+          "dependents": 2,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-dXeAN5/DVTdCfxmKSzvNuuCX/mMDrlPWJbqJKr9qGRuD+NPacHkvfYMhv6KfuPWJisPzla/6z1e8eWzKcr3ggQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "entities",
+          "dependents": 2051,
+          "version": "9.0.0",
+          "licence": "BSD-2-Clause",
+          "integrity": "sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "decode-named-character-reference",
+          "dependents": 83,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@nodable/entities",
+          "dependents": 20,
+          "version": "3.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "html-entities",
+          "dependents": 2572,
+          "version": "2.6.3",
+          "licence": "MIT",
+          "integrity": "sha512-48AzGsAcrhfx/6AUGaUYo80i3LGMIJdKobWL1A2LUv7jA+aFy/bL+9cMppN0ovSWDuqqZkKp43p1elFE68EH9g==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "character-entities-legacy",
+          "dependents": 76,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-RpPp0asT/6ufRm//AJVwpViZbGM/MkjQFxJccQRHmISF/22NBtsHqAWmL+/pmkPWoIUJdWyeVleTl1wydHATVQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "character-entities-html4",
+          "dependents": 30,
+          "version": "2.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-1v7fgQRj6hnSwFpq1Eu0ynr/CDEw0rXo2B61qXrLNdHZmPKgb7fqS1a2JwF0rISo9q77jDI8VMEHoApn8qDoZA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "character-entities",
+          "dependents": 100,
+          "version": "2.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "stringify-entities",
+          "dependents": 101,
+          "version": "4.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-jNuI2fNNw5ecxrWmgm90R3iH0Kc/94AQwoQWoSUYphWzvmUA2pjFG34H56Z7Z3FkvH3FpYwwewKAa97oQnPFhw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "he",
+          "dependents": 2750,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-0jE+JPv08nhXWmI1dULybzqNt34RbkH6Ul6V4cmDONpjYx1SfyObKF38FJLaJ1K7WWD93LWL9lewzk4E1Ria4A==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "parse-entities",
+          "dependents": 109,
+          "version": "4.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==",
+          "taken": false,
+          "why": "7 runtime dependencies"
+        },
+        {
+          "name": "@cspell/dict-html-symbol-entities",
+          "dependents": 6,
+          "version": "4.0.6",
+          "licence": "MIT",
+          "integrity": "sha512-o/H5VJgxV6Aa3TzPjj/F0NkBTD/2MfFeuqjIiDJe5m+5MaQMCynENvWFKV+cWKmwsr2Z/F/6j0p3pXFY2ez9Ig==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "ent",
+          "dependents": 227,
+          "version": "2.2.2",
+          "licence": "MIT",
+          "integrity": "sha512-kKvD1tO6BM+oK9HzCPpUdRb4vKFQY/FPTFmurMvh6LlN68VMrdj77w8yp51/kDbpkFOS9J8w5W6zIzgM2H8/hw==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "decode-html",
+          "dependents": 108,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-lVJ+EBozhAXA2nSQG+xAgcD0P5K3uejnIIvM09uoQfS8AALkQ+HhHcEUvKovXi0EIpIZWjm0y8X7ULjaJpgY9w==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "html-encoding-sniffer",
+          "dependents": 662,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "is-unsafe",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fast-xml-parser",
+          "dependents": 6238,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@wordpress/html-entities",
+          "dependents": 45,
+          "version": "5.4.1",
+          "licence": "GPL-2.0-or-later",
+          "integrity": "sha512-Wx8BS00e42eSnLd2K5nqsV6bT8Cdca6H4PxsLob85O7GA/5P401mqfG1v02/HdzILvtGyrUlGavpGoQy4eLh3A==",
+          "taken": false,
+          "why": "licence GPL-2.0-or-later"
+        },
+        {
+          "name": "html-entities-decoder",
+          "dependents": 6,
+          "version": "1.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-Cc/RSOGlojr7NDw1oXamUQenYBB0f/SISO8QWtRdZkDOmlO/hvbGZMjgyl+6+mh2PKPRrGXUKH4JhCU18LNS2g==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "sax",
+          "dependents": 2079,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unescape",
+          "dependents": 140,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-O0+af1Gs50lyH1nUu3ZyYS1cRh01Q/kUKatTOkSs7jukXE6/NebucDVxyiDsA9AQ4JC1V1jUH9EO8JX2nMDgGQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "html-escaper",
+          "dependents": 1136,
+          "version": "3.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-RuMffC89BOWQoY0WKGpIhn5gX3iI54O6nRA0yC124NYVtzjmFWBIiFd8M0x+ZdX0P9R4lADg1mgP8C7PxGOWuQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "@types@3.0.4",
+          "rank": 3
+        },
+        {
+          "name": "micromark-util-decode-numeric-character-reference",
+          "dependents": 56,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@svta/cml-utils",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "decode-uri-component",
+          "dependents": 870,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tiny-decode",
+          "dependents": 3,
+          "version": "0.1.3",
+          "licence": "MIT",
+          "integrity": "sha512-1z+tXaZpPUyREOfjKDQj5lR6HfD6Pa4NF7pb/9ep7sP4+X5WF76bGdJktWCY1Rm+aMR46vJ75VAL/oAptpD1AA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "speedy-entities",
+          "dependents": 3,
+          "version": "4.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-cbqvWRZlsDyE7Sjc+CK+WAju8jbt6bh8I7p+rlvVRwDsAVGUcwTtL8Y5LV+bWJ4CrKnqvUrKhWV5P5/VfhDcTA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "posthtml-parser",
+          "dependents": 183,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "micromark-util-decode-string",
+          "dependents": 89,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "n8n-nodes-text-manipulation",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "cookie",
+          "dependents": 5233,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "heic-decode",
+          "dependents": 48,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "punycode",
+          "dependents": 2964,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fast-decode-uri-component",
+          "dependents": 37,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "clean-html",
+          "dependents": 18,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "libqp",
+          "dependents": 45,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "decode-formdata",
+          "dependents": 6,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "html2plaintext",
+          "dependents": 59,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@borewit/text-codec",
+          "dependents": 9,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@scure/base",
+          "dependents": 1509,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@trysound/sax",
+          "dependents": 10,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "html-entity-codec",
+          "dependents": 7,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-OiRQhmxdR98BnqylWV5Xfv/b5JjAg8ztstb0oB6lYn33jBcDC5/w9QdR7vmosdsOC516vWwUmV3Gs4Oz9JPBCg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "punycode.js",
+          "dependents": 82,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "jwt-decode",
+          "dependents": 6167,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "cbor-x",
+          "dependents": 427,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postgres-bytea",
+          "dependents": 25,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fast-base64-decode",
+          "dependents": 30,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "saxes",
+          "dependents": 1308,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "js-base64",
+          "dependents": 4135,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "simple-entity-decode",
+          "dependents": 3,
+          "version": "0.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-FTitmmei/+dtnk3BYzGKNJmIOwa9QRUEOewNogAUrDMZChSEA3NkS58nq5/AsgA4uZp3iJyKeF+QDfS5o3PTPg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "bcp47",
+      "query": "bcp 47 language tag",
+      "words": [
+        "bcp47",
+        "bcp-47",
+        "language-tag"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "bcp47",
+          "dependents": 39,
+          "version": "1.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-JnkkL4GUpOvvanH9AZPX38CxhiLsXMBicBY2IAtqiVN8YulGDQybUydWA4W6yAMtw6iShtw+8HEF6cfrTHU+UQ==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@pie-players/pie-language-tags",
+          "dependents": 2,
+          "version": "1.0.0-beta.9",
+          "licence": "MIT",
+          "integrity": "sha512-PEnS9LeqgZeNb+Qp07s0doUrUxu/80l3aS9WPAJZDnzLnEJhg1D4CRApLqKQvaoMiFtkymSV+qJhzta0t+6sQQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "rfc-bcp47",
+          "dependents": 0,
+          "version": "1.5.0",
+          "licence": "MIT",
+          "integrity": "sha512-K+tKiAvqX1y601zAzVsoa2gwSpDKRd5KN/m6SgfbPtw1pyEXqCX9G5DCQDJB+9WOFot0gB4EwDIG63vuzQ6gwg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "bcp-47",
+          "dependents": 49,
+          "version": "3.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-yQfnwU37ZGoP8z+g4rKCp9JtsrFWlWxI3xJXo/M47HX5YBibBzFjlYUUho7gtaOdZ+mtEqEpbJbw68nI6WoKqA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "bcp-47-match",
+          "dependents": 22,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-uwPxc1+D4ARZZXFRL5PDUv4QwUXVTXM58FarV9lL0I1iOmSBqWEaRyjxYHtDAb5ine+cOmX2WxqJAz1JRQ8yyQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "bcp-47-normalize",
+          "dependents": 18,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-ZyQUw7I1oHDxbG3SazG6889nvVbL9jpNdQSjMkjI6nSu4ZQAFsiFE5YBcjiAFrODv32vzSL08aXXJIOpbugTkA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "language-tags",
+          "dependents": 565,
+          "version": "2.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-D4CgpyCt+61f6z2jHjJS1OmZPviAWM57iJ9OKdFFWSNgS7Udj9QVWqyGs/cveVNF57XpZmhSvMdVIV5mjLA7Vg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "locale2",
+          "dependents": 22,
+          "version": "2.3.1",
+          "licence": "MIT",
+          "integrity": "sha512-DzVipL/J/W/vXdm3Hy8pFGFuUUBN/uzLUvyJp2Swes4AKdckI2runfdde8FgibIzs+rH9TAAZ2G917r5rOUNYA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "locale-currency",
+          "dependents": 43,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "rehype-minify-language",
+          "dependents": 3,
+          "version": "3.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-601rocoA1MntPZZsWmPUkNN76nisKbG2JGv8OsacWs8tnpHoE8Ozurm9kp7ddvFjTbYy8xtgJB72s2yPEFhbzg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@fgv/ts-bcp47",
+          "dependents": 1,
+          "version": "5.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-7rXxEIbq9v8s4jk6Ffg83xtZlw9QH6yDBupl13G2XC54rjIWuo/zUr6JFfGE6ci2mEPXIVAuS3HoKVEuY06ILg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "numbro",
+          "dependents": 390,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "bcp47-language-tags",
+          "dependents": 2,
+          "version": "2.1.0",
+          "integrity": "sha512-cupXf2vvIhxMzwC8wb7FWSITLhCsc5mAvBZFNGLHaY7AKB4Q63WADHrKpzyUP9fPwCXL6Mb1ElQJvcFv4DWEpg==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "@phensley/language-tag",
+          "dependents": 3,
+          "version": "1.16.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-bE+oBkJ+sWr7tk5+I3P0TrzaUhSGBD6ltDRZB/jJPX69Th3WPJdZpaOTnuYaECjCLBPcGLIkk4+yThazou2UeA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "region-flags",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@livekit/agents-plugin-fishaudio",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@turf/tag",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "language-range-match",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "language-subtag-registry",
+          "dependents": 485,
+          "version": "0.4.2",
+          "licence": "CC0-1.0",
+          "integrity": "sha512-d0zcIgHLTw18Z8GB3f3isK8Z6mM5bE0JmGEbzORsC7keOwe5Ex5ifAUBlHey7P7yEVFDyxQHN5+I/oCKKHAJag==",
+          "taken": false,
+          "why": "licence CC0-1.0"
+        },
+        {
+          "name": "@sozialhelden/ietf-language-tags",
+          "dependents": 3,
+          "version": "5.4.2",
+          "licence": "MIT",
+          "integrity": "sha512-aCN7bVOfX9sBN0EHyWJT14H8bx+VYBo8tdcynai35wgoxKMfVtgEECkQ1gs8nEL6GHGes8lPIfo6AjIch44N3w==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "cldr-bcp47",
+          "dependents": 1,
+          "version": "49.1.0",
+          "licence": "Unicode-3.0",
+          "integrity": "sha512-1QJTvf0mRRkivSTDfOv4Hx2iIHtLO7LuuiOQpLZLnm72BzpddkhdOXJsiCEU+Dxi7YxCzrn1YHtnge1RsrNjjQ==",
+          "taken": false,
+          "why": "licence Unicode-3.0"
+        },
+        {
+          "name": "ietf-language-tag-regex",
+          "dependents": 10,
+          "version": "0.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-lyPEp+62h6G0DjM5lm4kIkhbbuN2hQnDTXBzIdOCGAcbIdLnYVDg13nBlVAEZZgSKF7JMCPgXjIqcpPhRW1b6A==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "locale-enum",
+          "dependents": 19,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@visulima/iso-locale",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-utJqoVFjiteMQshC6hOmUcVok/VtwOru0Oywq6oLiyFu9GnuJ0nMB4P+EgINRdimUm3JGG/sOqJMbn/JaCUVUw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "subtag",
+          "dependents": 14,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@vdegenne/gemini-tts-proxy",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@phensley/locale",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@vuecs/locale",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@wix/site-service-locale",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@launchwrighthq/i18n",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "typesbcp47",
+          "dependents": 9,
+          "version": "1.26.2",
+          "licence": "EPL-1.0",
+          "integrity": "sha512-hN8F1hgEhig3Fj5CskMzmcEDbTGWXFfXAGLDML03XmRJYQlYnpNSj5yEG4LbYrWtxwvXdRgm2h8PITWRecEpvA==",
+          "taken": false,
+          "why": "licence EPL-1.0"
+        },
+        {
+          "name": "@reacture-io/iso-locale",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "format-bcp-47",
+          "dependents": 1,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-fhECZ0R+llXkLj6vaQDVMsxU3vBR+ErePinSS814V1eSa5LhR7w13yljOGJl8IFWmT3EmPtM8rFh/M/n5f1+vw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "cldr-grammatical-features",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "wikitongues-db",
+          "dependents": 0,
+          "version": "0.2.11",
+          "licence": "MIT",
+          "integrity": "sha512-TLp+l2UnXlrei4s0c50fr4otD1rV0WIzeA9PaxF8eGvIGITvD8DThtglWbyZlVIPDiIBu/un+Hw8sDx6qGd/Gw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "ilingo",
+          "dependents": 4,
+          "version": "6.2.3",
+          "licence": "MIT",
+          "integrity": "sha512-4pTUk7+lDM6EvWUQMto9fLfCBe/RBWwi2/ezEszAPk4awgMscsgCiMUmqSQAuUcBIJfiphUKvxnSY9hrh2W6JA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@tifan/pi-rename",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tagged-tag",
+          "dependents": 13,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "msnodesqlv8",
+          "dependents": 58,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "micromark-util-html-tag-name",
+          "dependents": 45,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "format-message-cli",
+          "dependents": 3,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@nhtio/adk-compound-dispatch-execution-fn",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@adbayb/design-system",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "svix",
+          "dependents": 127,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "cldr-canonicalize-locale",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-OQ3glPz7m5vvgSNVnpUjj+qUa3C3xFr49GzT2jog7tmUKVgvLyEQzDsdYIKd1emGvvl6hspmlILGGZMB/VpiAw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "emoji-picker-element-data",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "react-universal-interface",
+          "dependents": 30,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@microbit/ui-patterns",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "i18next-browser-languagedetector",
+          "dependents": 2175,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@gjsify/vite-plugin-gettext",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "mime",
+      "query": "mime type lookup",
+      "words": [
+        "mime"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "@blazetrails/mini-mime",
+          "dependents": 1,
+          "version": "0.1.0-alpha0.22",
+          "licence": "MIT",
+          "integrity": "sha512-73UnIxOHP7mZtLpPJ2wFZhG69JyBhIhbBJ66b/FOGAMC42EIis5bI+ml2KKr9LzZ9hr1qF0u+HfWmdo8pj2YVw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "browser-media-mime-type",
+          "dependents": 4,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-ZOutrkkZD3vu1Bkdc0DnLE54DM8gKbNTWgE1cefcCpbdkDzRLqQYqTvxUlI5GMaQNby1JPexwkrbdYvEGejTBg==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@pipeworx/mcp-mime",
+          "dependents": 0,
+          "version": "0.2.1",
+          "licence": "MIT",
+          "integrity": "sha512-6YMBmE0YGxNfSRPr/uc8D8j2EFi6SCsf0yUgg8z9qF4pklgKa+VMxZE099swPJPF5EDLanbWQvGpLGp6TWAYIA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@useful-libs/mime",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-rDoipqf0tjK35h+/zTM3LBdFbs/QtzefDN8MeF56CBSt6B4n2PxTDmI8ht0puS6RQf8BKFpRXRIHts52nT+L+A==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "mime-types",
+          "dependents": 11951,
+          "version": "3.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-Lbgzdk0h4juoQ9fCKXW4by0UJqj+nOOrI9MJ1sSj4nI8aI2eo1qmvQEie4VD1glsS250n15LsWsYtCugiStS5A==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@apiverve/mimetypelookup",
+          "dependents": 0,
+          "version": "1.2.9",
+          "licence": "MIT",
+          "integrity": "sha512-1CWh7FYuDpJrgngZq6XXu/pwMLXkkTkBwvytE6RjM8j4GfWkEEi8KBNYWDxEkg8jAQfFp+da80odMmVWkIAz0A==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "mrmime",
+          "dependents": 259,
+          "version": "2.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-Y3wQdFg2Va6etvQ5I82yUhGdsKrcYox6p7FfL1LbK2J4V01F9TGlepTIhnK24t7koZibmg82KGglhA1XK5IsLQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "es-mime-types",
+          "dependents": 5,
+          "version": "0.1.4",
+          "licence": "MIT",
+          "integrity": "sha512-rUrmfrUIHU/4ykYB+YH80LDiSpmn6sE/A9E8EsFZP4LCtf/PH+ju6d6goFJ8fsGf81pRtQn1cJSmp8JGA9YkfQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "mime",
+          "dependents": 9417,
+          "version": "4.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-ikRzZ2RwbUVDyL9SsU0f2Phcmav4yq5r8faH5ZZKHtOZrMBLnrQOrj0uvqZ5R1uQnj+RO7Wcklw/lAf81mP9LQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "@types@4.0.0",
+          "rank": 1
+        },
+        {
+          "name": "mime-format",
+          "dependents": 14,
+          "version": "2.0.2",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-Y5ERWVcyh3sby9Fx2U5F1yatiTFjNsqF5NltihTWI9QgNtr5o3dbCZdcKa1l2wyfhnwwoP9HGNxga7LqZLA6gw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "react-native-mime-types",
+          "dependents": 31,
+          "version": "2.5.0",
+          "licence": "MIT",
+          "integrity": "sha512-l1NIGxa0MBFPGBFDd3yeGe2f8+Qb+U4M1FEK7l3Fob0R7kOecwgRau2CCCmu6W5QzyhKdBxRC8SOTuTIEKKAUw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@types/mime-types",
+          "dependents": 397,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "mime-db",
+          "dependents": 2221,
+          "version": "1.54.0",
+          "licence": "MIT",
+          "integrity": "sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "@types@1.43.6",
+          "rank": 2
+        },
+        {
+          "name": "mime-lookup",
+          "dependents": 7,
+          "version": "0.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-6384dzMc9tsk9wBt/W9jG1hWEUPk7oPwj0ExsJCAI9peB11GbWniOWg0O/Uf8vZbvK8bkPKPtaVDtZI0FWlwbg==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "compressible",
+          "dependents": 1011,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-VxAG7Z8jgSOZArLG/3VOfNP6vV8tyngpd2084kXccI5fMnrtj++K6dxZ0Az7SdFlTfrMZR/stHjYbqpquaJi9g==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "mime-type",
+          "dependents": 45,
+          "version": "5.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-ziTqpAgEr6WOxX/blNGHt6Rn+ArrVkvNqvOCq2OmAUo+DvNXB/0iUzFwO3+sKTOEwIIBlXEyr1R9+ZtoAJvpGg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "whatwg-mimetype",
+          "dependents": 746,
+          "version": "7.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-IoRAwzkz3vNUQBQzZwNAOv6siEK4XXiUV/FMkhvocvJtbBvsTqO6QpkqD3E4mgG7baDQP5XM3FOySethVT8lzA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "postal-mime",
+          "dependents": 229,
+          "version": "4.3.1",
+          "licence": "MIT-0",
+          "integrity": "sha512-O254tjdWcKUUEtZ6M0/PlXnxIoPMjDMfOnxiKS6Ag8/BPqPQUFuZ7O6HJRG8/0fItz6pZH5pwL/2w28osfe2fQ==",
+          "taken": false,
+          "why": "licence MIT-0"
+        },
+        {
+          "name": "mime-match",
+          "dependents": 31,
+          "version": "1.0.2",
+          "licence": "ISC",
+          "integrity": "sha512-VXp/ugGDVh3eCLOBCiHZMYWQaTNUHv2IJrut+yXA6+JbLPXHglHwfS/5A5L0ll+jkCY7fIzRJcH6OIunF+c6Cg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@xhmikosr/archive-type",
+          "dependents": 1,
+          "version": "8.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-EXOjEbnZFE5c/nFMf4FOrEURVanzHpnkPYmnmr78u02/8hAhE0FMq8p9TK1IM0/bFr5VcyBUY0gfLm8f7dKy+Q==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "browserify-mime",
+          "dependents": 6,
+          "version": "1.2.9",
+          "integrity": "sha512-uz+ItyJXBLb6wgon1ELEiVowJBEsy03PUWGRQU7cxxx9S+DW2hujPp+DaMYEOClRPzsn7NB99NtJ6pGnt8y+CQ==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "cache-content-type",
+          "dependents": 59,
+          "version": "2.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-cunyfzwf3p86sXOE3PyWFWlPtIb21DyLV9KAq1HhrqLupxx+mtLrqXdEe9vxUmLpTLk/jP/Zf4YyAlSoAbEVEg==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "cacheable-lookup",
+          "dependents": 466,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "stream-mime-type",
+          "dependents": 24,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-JKka2v3YRBr0P2nWeJIWTBtMhYO1CHQp/TecKuSdz6+33Tm5Z5xH2raLalkVrRYloHa3FZKAe7DCVAQeRPYUGQ==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "ext-name",
+          "dependents": 83,
+          "version": "5.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-yblEwXAbGv1VQDmow7s38W77hzAgJAO50ztBLMcUyUBfxv1HC+LGwtiEN+Co6LtlqT/5uwVOxsD4TNIilWhwdQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@types/mime-db",
+          "dependents": 12,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "@paulcbetts/mime-types",
+          "dependents": 13,
+          "version": "2.1.10",
+          "licence": "MIT",
+          "integrity": "sha512-O80gZzBVfo9DPGBFzAD1bmG2WCARM1MBxGUM3bgMzf/rBq0t3MtcXJpVh3FIzZuSt60QpPxg4H+jAlLNDqZ2EA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@remix-run/mime",
+          "dependents": 8,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-TbE0l+/zBdh1hgwO02M+nF2NfwyQYH6nVNeqW0z8QAnPhbpvqCkEtpMqUtdLWgAE2nKrwgOsNLiptEU0W6fNFg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "bare-mime",
+          "dependents": 5,
+          "version": "1.0.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-lUOswzBkfqham4zjLDueKOd4Qj3gS56BiZ3q2f0g0adoFhF+HFNupvTUfZBWoicl7fWJ7Hp2RUZjmkY47dxxOQ==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "libmime",
+          "dependents": 127,
+          "version": "5.6.6",
+          "licence": "MIT",
+          "integrity": "sha512-Ff+OiqqiwjIsiNCr+yWTVT7s4TW48aWXfWS7oVZ348sj4bG389FX1G0sy2s5f8pkuYpDHYwrKCxeLKGWRJS8ow==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "dont-sniff-mimetype",
+          "dependents": 10,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "maxmind",
+          "dependents": 287,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "module-lookup-amd",
+          "dependents": 10,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "magic-bytes.js",
+          "dependents": 105,
+          "version": "1.14.7",
+          "licence": "MIT",
+          "integrity": "sha512-fcht2EdoJstPBTH0iokmZeO8of1fSN4esbKZhVeplPL4ZUs8uK4DOfmyQYq6EbTtf3x4Th1ao/ZXE0sKoE5CrQ==",
+          "taken": false,
+          "why": "taken for an earlier topic"
+        },
+        {
+          "name": "stylus-lookup",
+          "dependents": 17,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@types/hapi__mimos",
+          "dependents": 1,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "sass-lookup",
+          "dependents": 16,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "file-type",
+          "dependents": 3656,
+          "version": "22.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-4oLhG4uOjHQWnJIR5bIXVws8K123Cxh2+wynhWsUIwUhEbIepfMHKS0huZfJvFplD9Ur0AHVxSzE38dspus9Gg==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "mime-explorer",
+          "dependents": 2,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-qd1bftuTjvkHO3oh0QICp2Z4J7zR8RjjLVc0ojqWVNEbXx0cWuRgxCU8VK+GfsBaV69oMYPrnMxeno3aT7ChAQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@hapi/mimos",
+          "dependents": 7,
+          "version": "7.0.1",
+          "licence": "BSD-3-Clause",
+          "integrity": "sha512-b79V+BrG0gJ9zcRx1VGcCI6r6GEzzZUgiGEJVoq5gwzuB2Ig9Cax8dUuBauQCFKvl2YWSWyOc8mZ8HDaJOtkew==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "mime-lite",
+          "dependents": 5,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-V85l97zJSTG8FEvmdTlmNYb0UMrVBwvRjw7bWTf/aT6KjFwtz3iTz8D2tuFIp7lwiaO2C5ecnrEmSkkMRCrqVw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "filepond-plugin-file-validate-type",
+          "dependents": 128,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "lws-mime",
+          "dependents": 2,
+          "version": "2.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-mfrAgRQ5+hkQ7LJ6EAgwnUeymNeYxwLXZY3UQ6C2hSTr7BqMSzm9k5O0C8wWP2dzdhChzITYKwzWbUnAYVBwtA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "lettercoder",
+          "dependents": 1,
+          "version": "0.2.0",
+          "licence": "BSD-3-Clause-Clear",
+          "integrity": "sha512-zXTb5DKZ/k55aCHyV3fgUO4EalzYf/b0OxDSwi+qfknOjsEe4bo81duSE123BG+vOOSjxKpfdw3UOlcMD05vmQ==",
+          "taken": false,
+          "why": "licence BSD-3-Clause-Clear"
+        },
+        {
+          "name": "mime-kind",
+          "dependents": 6,
+          "version": "4.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-qQvglvSpS5mABi30beNFd+uHKtKkxD3dxAmhi2e589XKx+WfVqhg5i5P5LBcVgwwv3BiDpNMBWrHqU+JexW4aA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@jupyterlab/rendermime-interfaces",
+          "dependents": 125,
+          "version": "3.15.0",
+          "licence": "BSD-3-Clause",
+          "integrity": "sha512-W6zxA05Kf7H3RiLaqeHrC3NX2ZfyDMl6fMpDw64G0OdQfZDjRWSG1QyBh22/YZIctu93xuqbXmj+DAcoe5eACA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "file-type-mime",
+          "dependents": 6,
+          "version": "0.4.9",
+          "licence": "MIT",
+          "integrity": "sha512-H0oSRdmIEnGH8huapTB9cd+62UuYcaYEbQcwKACRweGmFqiITiA42COUTSpLs8vinWy1qfDai7Z3mqFy0g1cKw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "simple-mime",
+          "dependents": 35,
+          "version": "0.1.0",
+          "integrity": "sha512-2EoTElzj77w0hV4lW6nWdA+MR+81hviMBhEc/ppUi0+Q311EFCvwKrGS7dcxqvGRKnUdbAyqPJtBQbRYgmtmvQ==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "@withtypes/mime",
+          "dependents": 0,
+          "version": "0.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-PB9BfZGzwblUONJY0LiOwsHCA6uV3DIPj/w9ReekdHxPOl0VdUFgI5s4avKycuuq9Gf5Nz2ZPA2O36GAUzlMPA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "mimer",
+          "dependents": 8,
+          "version": "2.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-izxvjsB7Ur5HrTbPu6VKTrzxSMBFBqyZQc6dWlZNQ4/wAvf886fD4lrjtFd8IQ8/WmZKdxKjUtqFFNaj3hQ52g==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "currency",
+      "query": "currency iso 4217",
+      "words": [
+        "currency",
+        "iso4217"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "coinify",
+          "dependents": 0,
+          "version": "3.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-BtVQdCJrgysO0719hTNeTgbR8g2rIuVLrxF6Ue6xFvKRVk8NNU/60/ecE0BrK2v3XJGS/JMsxudFN4FvSdpy7w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iso-currencies",
+          "dependents": 7,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-Zde/OOk1xq45PxFr4qHvJlag2KpyjcCaVsWunCFg0vsI1eMBRVvpZAPbqBfi8pAWNPZe5qV+bW/XcoJJrs1feA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "currency-icon-map",
+          "dependents": 0,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-wi5JLffRF7OzAkZCUq2VqJ9/UtxKhu04hZqYbHp9a8V+KjrcT10lI/F5JlK1uIzEYVnITAqjW1JZU+rUuUqQTA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iso-country-currency",
+          "dependents": 26,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-xVxdPc8rYZ6H4opezfVRkRr9wI8MymjWQ2g04HUbmYvYxHfgmx4O8Oc3ma60UbviJSbCe35cFhFWKrLbdKKxPQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "@keetanetwork/currency-info",
+          "dependents": 1,
+          "version": "1.3.0",
+          "licence": "ISC",
+          "integrity": "sha512-R2JfCfrOopVZ1P952dRnd34QIqiukhvE5sRVTqHsW+5RqPYbXpxhZd1UlAMA4K4iFfEcyOM7T/SBCrN/7BVjag==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "locale-currency",
+          "dependents": 43,
+          "version": "1.1.0",
+          "licence": "BSD-2-Clause",
+          "integrity": "sha512-iUGW0j2UiNnf5r4jeBaZgnGkY0Dp8cSnbXni1UsdDpsHEi3Us6kX4GIs8Z7SxI37EgyulbTDO9TQEJU3M6vofQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "country-to-currency",
+          "dependents": 17,
+          "version": "3.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-3P4ot+eEw4gykY9a9247mjEtmpirCqOgllL/nFPsrNbVLY0wwlwh5wcT6VZLiwpwer4ADW54ZRhlkhew7t+qeg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "currency-codes",
+          "dependents": 160,
+          "version": "2.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-vpbQc5sEYHGdTVAYUhHnKv0DWiYLRvzl/KKyqeHzBh7HD/j3UlWoScpZ9tN/jG6w2feddWoObsBbaNVu5yDapg==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "validate-currency-code",
+          "dependents": 5,
+          "version": "0.1.3",
+          "licence": "MIT",
+          "integrity": "sha512-HbpRzdP+D6WypkHt+UIzyrehceCXey58IEwgAcJvYui6BQQNdt1IXzlFBDe++qDloje8PiyW3U2pjLkr85s+Gg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "react-native-format-currency",
+          "dependents": 1,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-YQojGJ5r9EDejsiekjin9Ag7Xqr0wKJo756cpkZeBXNK27GHPCW9BunrK9HMr8Hr+YLpgMkhj/E7BcYsCMPqCw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "currency-list",
+          "dependents": 3,
+          "version": "1.0.8",
+          "licence": "MIT",
+          "integrity": "sha512-KBUtf8AzoP2WYeAKUYFhhNdHRx8Xw2UoOUnBNVir43RxL96T+iSHMtThtT1DFNtYbbVVyD08ETe3aamn+JX7RA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@sebspark/iso-4217",
+          "dependents": 0,
+          "version": "1.1.1",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-+ArtQBx7MnAKaWAKlx33kektp9GGHXq5gGB2uvY/AbrmpHNFoIgCArmhzFJdaWCZ9H1sO/v669Gy7U5eNQMkxw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "currency-codes-ts",
+          "dependents": 7,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-ZJeCpq5uY2t8dDl4xdF15shkp5o8jrHcD4lHftK/O8j8xTHlXg0E5YhpZbRJvnLRaKe+JQh1/q1AI9Wc2Dl3Nw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "countries-list",
+          "dependents": 224,
+          "version": "3.4.1",
+          "licence": "MIT",
+          "integrity": "sha512-sKLGAZD5EAdzQwQ19vOp/9u33MTjmZ0CkdXPYtp/An6cyIlJ/E8TwGf2FcPe1AnzHO+h7nbTfoHyXIi58Hpa+Q==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "country-currency-emoji-flags",
+          "dependents": 1,
+          "version": "1.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-nnHt5C1otGrrb7LwVLSAUzirej//QK+8zg4o07o95itct/cZrD/tSmqtvLcft9eQmnxf1C5epnx3KLZNxfk3sQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@types/geoip-country",
+          "dependents": 1,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "@checkdigit/currency",
+          "dependents": 26,
+          "version": "9.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-sXDtYriBNqxWXrM+BqKXkvXQRyJE8gQf8sNdbe22u20mCF0h1MyCfD0dUMyoNjmOx8SyKZfCmJirHwWsS3VwlA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "currency-format",
+          "dependents": 7,
+          "version": "1.0.13",
+          "licence": "MIT",
+          "integrity": "sha512-mokQiLDVtf0GgGVGbPE0Epx587z0d2WhOA0ITvjSDunyZ/DexmOR5hRrK9RU7hbyWe3G6Sf7iE29YKhiGjexSQ==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "country-code-enum",
+          "dependents": 2,
+          "version": "1.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-MPQ45gaVgp7XzKyoiR7FR6oCAZ591YowumhRlJa/JVUutgqXa6Uoj7eMsMuD0c6sMBnc8diY0JcSGmdu6g78Rg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@reacture-io/iso-locale",
+          "dependents": 0,
+          "version": "0.2.9",
+          "licence": "MIT",
+          "integrity": "sha512-CwN23hCTJ9+yJj//pKSWFKdYewKm1gMV62WBRgfAS1EyREVhzz9jC6lf1W6OaJfl/948cXZpcV+zwK/Hnyew5w==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "country-data",
+          "dependents": 178,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fresh-currency-codes",
+          "dependents": 0,
+          "version": "1.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-Uvk9SiZy1kqTNvJ12GnWFZ4Ugs9Zrz6r/wONJrVy65dpqmubK08rwqs60FW49sRDGS4FJhmyxIiOsRcIWYWerA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iso-price",
+          "dependents": 10,
+          "version": "1.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-RQko3vwq7if9rVDguZ0RSXvIE5ZDeSUQxRjW+OGfMyjQZZr4IGV5jvc/o/uRWwW4NIskwK/wKWn8C7DPxc+VRg==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@datasets/currency-codes",
+          "dependents": 7,
+          "version": "1.0.3",
+          "licence": "ISC",
+          "integrity": "sha512-Z14ue0GJ1fmdN3aEekOG69VEjps+2ad+Q34oKbEfhAFen+p4S9U+bErVoq7LCPmHzj+5Q+Qk6QJ6tzKacYEFpA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@wix/site-service-locale",
+          "dependents": 4,
+          "version": "1.0.13",
+          "licence": "MIT",
+          "integrity": "sha512-tsXsbGyEIKpecJRFiQVeJdV6WMQsIna/eCHcrHEQL6G4/Sz460Fod2NlnqsdRT4w8hIVkOvYZPenq0+yEM8rug==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "typographic-currency-db",
+          "dependents": 4,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-5jZUXM87e5iF/9+cWU4jSPmIEvwSYtDW0VY2jN7Ia3aRl5oEPs3seVAmLqb9PSvBaaZ+5ZpJSZkmabicb+1t4A==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@spark-web/currency-input",
+          "dependents": 1,
+          "version": "6.0.1",
+          "integrity": "sha512-4RGuxsvGacQFJTXm8goCajXEANzTl17bj6UgEVCTQe/fFfk32slk23DNGBROkwBbfEAOQWK+63k2inoip/r+9g==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "@nice2dev/ui-money",
+          "dependents": 0,
+          "version": "1.4.97",
+          "licence": "SEE LICENSE IN LICENSE",
+          "integrity": "sha512-4DM5ob0Y6ckENolLxNoB0Lalq3gWILRRlIsKiFqABLN2jrnnwv1IowUEACYhfMHrx1cQsaZ9Co2lZsZ4mblUig==",
+          "taken": false,
+          "why": "licence SEE LICENSE IN LICENSE"
+        },
+        {
+          "name": "@final-commerce/common",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "iso-currency",
+          "dependents": 4,
+          "version": "0.2.13",
+          "licence": "MIT",
+          "integrity": "sha512-3/abJCiOiBKZ9hdxupDOg4PSFaykgwcqubBCrdlp5xUr1xV0hEGclqaSMOdptFV8SFpI9XJZUX4ATcNA4fKHgw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "i18n-iso-countries",
+          "dependents": 625,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "vue-money-format",
+          "dependents": 1,
+          "version": "1.2.4",
+          "licence": "MIT",
+          "integrity": "sha512-Y0/MmUc40JbPtjPh0R+8F7PihNEMeBsJDaU7y4jiYoLDzPXgk2kydeG+iKfHEKdnUvD8tbJQhBEl5J8o2AH7Ow==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "world-currencies",
+          "dependents": 3,
+          "version": "0.0.11",
+          "licence": "ODBL",
+          "integrity": "sha512-0y0+KcLFmg4mXiVHhyRXzswrrpRbTWYfVK0Z8LoFa+6+BINnWPtLhuOTX/uqejUo4mSt1p7p+Sir4hpq2p4NyA==",
+          "taken": false,
+          "why": "licence ODBL"
+        },
+        {
+          "name": "parsecurrency",
+          "dependents": 6,
+          "version": "1.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-Gr72fIWwE1jW+DrPEaCtk/JPxEJfi5ibcAIjYv0nzMix4fV9JsJ8jbcFAEgtikPHl2CiZNrQaZTxbo6Yfrb6YA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "@types@1.0.2",
+          "rank": 7
+        },
+        {
+          "name": "@ultimat3/money",
+          "dependents": 6,
+          "version": "33.5.1",
+          "licence": "MIT",
+          "integrity": "sha512-Fzc0Y6cCaafLRNRZZDLQmftNAhbl0bcgIR7838Zd0fTUrD5m7si3sXgAvjYVbT3cBOKicQXO4KN9dgMfdgFMeQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "currency-code-map",
+          "dependents": 4,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-82srKXV8YkmKpXHk6X9qcruwu+7ryZ+awKYTlmoLNsKaV6yHXCtdudVyDBt7aX97+4t2aRiqjfl2jIEhJEiLAg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@talajs/contracts",
+          "dependents": 3,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@financica/iso4217",
+          "dependents": 0,
+          "version": "0.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-NXp0ywpz4WYu08GkjyoTknTn3G0HptWJuk7XViLxCuJR/DPBjt/uVrs//TwgT7EReD6zNM2hXd3tQVj4NYbLhg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "cldr-region-currency",
+          "dependents": 0,
+          "version": "1.1.2",
+          "licence": "MIT",
+          "integrity": "sha512-ApskANos0oWyUJQftN/nW7lmac4SiCJp0VjcBu6OuZS9F2xlhK9AUpjOgS1qg20ScpmT/kokulmj29oTls6gbg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iso-639-1",
+          "dependents": 270,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "country-codes-list",
+          "dependents": 63,
+          "version": "3.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-gR0IFGPRtqOSifQfFYlUodjJLCuRg36wBCYRpR81rZ2Z2swwVZF9v1If2z18bWuhXmOZhmIw9+L/Ikw1ojpkNw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "curcode",
+          "dependents": 0,
+          "version": "1.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-GRAVI2q1AeOspXdNN3xDePEONN2hv5gsdGmCI5sckY91t3osz4vd9q34KBqBjG05QRxDcTsPKhBmIPq8sNrX7w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "tz-geo-currency",
+          "dependents": 0,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-XUFK9XfJED0oyoSLdP+Sr6l/QnXfzSkS30i/xahPIz2j6TaQn5XxAJ1rIXZF0qwg59JoQvpjnve5OCcYVmGhDQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@haste-health/haste-health.fhir.r4b.core",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "global-currencies",
+          "dependents": 1,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-jV/uUOnd3kMWq4lOnHAh2szCSRSopoT1d3J9NQZpJyem9jdTgf5yBWxKke1mdW6d6Co5JKzZQ7iQcHGGRJ59KQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@siamf/iso3166",
+          "dependents": 0,
+          "version": "4.3.2",
+          "licence": "MIT",
+          "integrity": "sha512-dEcGqNvVbX4RuXZ9NB+b3pxxojfQFJ70/z1Wmo6DjheyWvJ7jMb5KFdX3mHsPXpXNrd8NG1er+kCVmqwE+34Vw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "country-currency",
+          "dependents": 3,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-Sepy+C+3VB7ItrvavBgwKFQJO/FJXxOq/HDtxtI5H+7Lyy/gWx++lc+Fy6NYgN6Q6jITOq7LpLa7Q4/kajyp+w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "iso-3166-1",
+          "dependents": 94,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@usethrottle/money",
+          "dependents": 13,
+          "version": "1.1.0",
+          "integrity": "sha512-JBkDW5jeMucZs8Kmx3MuApMBHB1K8TYdx9jT6QbA720xhkEIB3lZp1mn9/pfDEQjezl+ft1rLcu5uV/X6Ri1Cg==",
+          "taken": false,
+          "why": "licence none"
+        },
+        {
+          "name": "currency-and-funds-list",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "CC0-1.0",
+          "integrity": "sha512-cFFCRqvIMysNT+/1fs6nEbbfGEHspKs6VUuhXqW/c9KH/ayNe4zTyc7PxOXzv0hclbXNK2GMWRH8L7MCRBmDSA==",
+          "taken": false,
+          "why": "licence CC0-1.0"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "tables",
+      "topic": "bip39",
+      "query": "bip39 mnemonic",
+      "words": [
+        "bip39",
+        "mnemonic"
+      ],
+      "shape": 4,
+      "looked": [
+        {
+          "name": "@scure/bip39",
+          "dependents": 1128,
+          "version": "2.5.0",
+          "licence": "MIT",
+          "integrity": "sha512-xkr8ksnPEvrofXL/xO/hPejbGKQgWY7+trEyCOdV7ZcY+mZFbTHCgZEcEaRg73gU8UXXl1NxAlNRKwalsksLnA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "bip39",
+          "dependents": 3282,
+          "version": "3.1.2",
+          "licence": "ISC",
+          "integrity": "sha512-inxKLEH+Weos8f5rBYNKuOrpOIcNWtKnrLur9x72s4Cb8w4Mm0jJktUPkev7+1pQuivxFqkiut9+AcrwunLHxA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "bip39-mnemonic",
+          "dependents": 5,
+          "version": "2.5.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-hgCxFHN129ta0bHl9VPykoqCPagBUr2oaXjfSbfeXAPe+y/byxwjPFFEFTMNO/1T/GSoMP1cOXHa2ZaprHG1kg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@metamask/scure-bip39",
+          "dependents": 21,
+          "version": "2.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-1K8aBsAqr6+8jWhguVl06n8e+zjV9sUnys+5PLyVU4mb8LbulQ60F6cq7iQys3xX/yCwKt1+7c7j2nuTEpW+ZQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "bip39-light",
+          "dependents": 12,
+          "version": "1.0.7",
+          "licence": "ISC",
+          "integrity": "sha512-WDTmLRQUsiioBdTs9BmSEmkJza+8xfJmptsNJjxnoq3EydSa/ZBXT6rm66KoT3PJIRYMnhSKNR7S9YL1l7R40Q==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@leofcoin/mnemonic",
+          "dependents": 0,
+          "version": "1.0.40",
+          "licence": "MIT",
+          "integrity": "sha512-+LARRX0yyyNy2UZiT33YDi8uKHKewdKjKlhHVQZXBucIYyXo4+AJhHoUGOZ6NE31kEZMX9RCAGClybq6xt+Uzw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@metamask/bip39",
+          "dependents": 10,
+          "version": "4.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-xH2g8mFe9p2WePnKeQJH4U8MB6pWPyvwpsz4stb0YdnMOR7cKA6Jm/KOSFiPKr1i9+AzNDImt/XxhwF5ej4jXQ==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@it-tools/bip39",
+          "dependents": 0,
+          "version": "0.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-0PWO7VKi6VALiFcm8z2WgxzSZ5wAko0OctBZ0I5+jjtSIXm3t1d54yrrHfgFOZDTyMpCXi638oLpzqexcfRtbA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@boxyhq/error-code-mnemonic",
+          "dependents": 3,
+          "version": "0.1.1",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-NmO111OG8GQDE8W/+uSREb67YSqnY2N/tHykGeFoIZc9Leher+lW+jN4U1OXzlc66hwB8yO7WRu2cbYsAKsi9g==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@mfellner/react-native-bip39",
+          "dependents": 0,
+          "version": "2.3.0-beta.2",
+          "licence": "MIT",
+          "integrity": "sha512-DkCkvH2zrWdUdT4anAilAYHKAzO57fdg7CTXTHkp/aiPZiwMTm9Rn03CESR0fJqBpfuKi31WLTCp93mA9w+AZw==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@exodus/wallet",
+          "dependents": 2,
+          "version": "18.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-Sp+NYVDXcp0/wgpRTBuXKUVuhOQgqw4xA57Qz2trAdlGlExbp68K1ReZHcOD50xNhvUloBc8GjcoK1bcBeefTQ==",
+          "taken": false,
+          "why": "7 runtime dependencies"
+        },
+        {
+          "name": "bip39-english",
+          "dependents": 1,
+          "version": "2.5.0",
+          "licence": "ISC",
+          "integrity": "sha512-BgpDu+FHwIeqStEp3VRXx8xIUs1DvrS6R+Loic1sAuorra5xSDoe5CMna8xE7xsoWM+cD3acCnjL/2JBWCeBJg==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "bip39-web-crypto",
+          "dependents": 5,
+          "version": "4.0.1",
+          "licence": "ISC",
+          "integrity": "sha512-Mpi+8Af5hDbjx+rv4ZHMB3FxIV7wfiZzlOr1Sg0vYhrc/E2YnQUwbHconxUrNl+qTXK8TBNOaiiy/tcGOq4HKw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@scintilla-network/mnemonic",
+          "dependents": 3,
+          "version": "2.2.1",
+          "licence": "MIT",
+          "integrity": "sha512-vAB2QiEDyXwBS+i7OmdWOvBY8ScirRaniHnYX5C6wR+fctOalo1MdVhSFD1VhmtHtjlxGzK7o3MZF1SX5Wdyaw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@sotatek-ngocan/react-native-bip39",
+          "dependents": 0,
+          "version": "1.0.12",
+          "licence": "ISC",
+          "integrity": "sha512-0kGqOECqyA47dlWSfr+TIpiensI1Gw99HrzrFBaoAVsDcP6v1SCnAhRwY3rw7gIK9WtjuXC8Jkl3Z2eXAPN+uQ==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "react-native-bip39",
+          "dependents": 11,
+          "version": "2.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-tHuGXMx7w2pxQTa4L2T2QGeQHAWvGhsRvxdZO5CD99ou+8CE2B0swNrVPus/djsfPYo4BBn3NbbsHjRAAt/Y7Q==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "bip39russian",
+          "dependents": 0,
+          "version": "1.0.7",
+          "licence": "ISC",
+          "integrity": "sha512-nJ1Q4uwlWygDvZTxlh9bJLXD0SbBYyK5eOwaP6Um1HOvbnoIjLeawxiIPGMpWeH6F8oSg6vSnrcgqdqr3xOOlA==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@zoltu/bip39",
+          "dependents": 0,
+          "version": "1.2.0-1",
+          "licence": "MIT",
+          "integrity": "sha512-REEbTbmMqondlnjW0TMZALkbzsiCQBKnbbJmspST9jmBGHLOUOElZmZQwZUt+/fcVb9hHs7FQQsM8jbgq+7uNw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@react-native-cryptocurrencies/bip39",
+          "dependents": 0,
+          "version": "3.1.5",
+          "licence": "ISC",
+          "integrity": "sha512-26RGgl81pBO5N1wgg8MXZOMmMiX3gOKqOWeYhB8eeWreptnGigiBii3PZ0jO6ds58LOMN9Ih9rfUxX6k+0SUqQ==",
+          "taken": false,
+          "why": "6 runtime dependencies"
+        },
+        {
+          "name": "@node-fi/react-native-bip39",
+          "dependents": 1,
+          "version": "2.2.5",
+          "licence": "MIT",
+          "integrity": "sha512-4611tjVJqCRefrLOhj3WZARFifUdLlexVjJQ1csclIcosK8FIEZpiUDlds4OV+kh/8b16FPFGPazvR1eHPTtQw==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@decryption/bip39",
+          "dependents": 1,
+          "version": "0.4.4",
+          "licence": "MIT",
+          "integrity": "sha512-nrsfMnSqLrbTLBD8Mh3R8xZivhCGWJP9i+CTeDEK6AFUFYo+FE0JdMv8saaNl/pcgG0eRTmUBpHcbD8iys/KVg==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "bip39-wasm",
+          "dependents": 4,
+          "version": "2.6.0",
+          "licence": "ISC",
+          "integrity": "sha512-ZzKN4brxGV/njckwaJpPantfwMivH9Zd9WVPZg6mfj92aa74uOmeWvxzz7rcXbyxLgLjFyKT4Ae9yJNEzNcnrQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "ssb-keys-mnemonic",
+          "dependents": 1,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-4gKlUewUnXRMtQUCCP2m2tOKzZkuDYdzlfhsnGvfn3rzhSxCKVNnshHTk8xr2RC51u2DFWuJFqMNgmwrt9+9Sw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@sotatek-anhdao/react-native-bip39",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-noucL/KRdjaok2AcV43kwI7eKdCM5qxJfYtUwpQt8ZIohRARsd3QTRFcA2e+JTt9PiOIKbJWYcWn4SvvVerroQ==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "bip39-web",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-43f8hp8fSRuLQfwDDXFM4dDpKfPyPlAPqxeHm3qS/eNjFgu0SkVMFFQWKtjlPHlXApY0m1iuJx4fQRRhN48mFw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "qbck-scure-bip39",
+          "dependents": 1,
+          "version": "2.1.4",
+          "licence": "MIT",
+          "integrity": "sha512-7+kYfFOHaHwrwKozQRHZDLfkI0FRAthtuIry5G30zJjaGUuKPX936caWqT9uluufpyVlalYsrehDxMy2h4uykg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@swordjs/bip39",
+          "dependents": 0,
+          "version": "3.0.5",
+          "licence": "ISC",
+          "integrity": "sha512-EBkKeqRhq5g4g8AstLZyq/4waud4Uaq+jUz+IeTiniD8Yq3gYPyQuwZFB6y21kgjt5Kna/cjVRfVc8ylXqjE5w==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@kainesv/bip39",
+          "dependents": 0,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-cDIed8dYs78SC73P5UdLTgc2Wy0/X4BvKsgzjA0hv6LMkhGDtaPECNb2JXqNjtvgiSsmTwoqHSkqGoE43FXBCQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "blox-mnemonic",
+          "dependents": 0,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-mfgyx7a/OseARGatBfY4nIsfyGZZsyV4oF6Xu5lJz0nZk81D7s/uLD1doDlR29SGMRKeF2mrMhyDdVbnX6wymQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "nintondo-bip39",
+          "dependents": 5,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-33Sypxdwo+ud4DFM+w0econZz3qQ24pX5xne+xlbNeCM17ZpuY3UOnCRcbYPPZvzb0iMvyFile0xqTJPnMOipQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "bacoor-bip39",
+          "dependents": 0,
+          "version": "2.3.2",
+          "licence": "ISC",
+          "integrity": "sha512-5VPq1BCXVPod8TMeHABFeGOmAYBt3fWIEzuctcPlkk8TUd7knvC5LIxYuqHsSAHell1sLD+QubGgXWkATJIktg==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "@getin-id/bip39",
+          "dependents": 0,
+          "version": "1.2.1",
+          "licence": "MIT",
+          "integrity": "sha512-mYN3xRwtXPY7m1OM37DorMTa4H6KqUCL/4eDpR03O/9HZA6tZhzICr3uVeJa6zvyWNLrJUUyylBPRJfgUAFtWg==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "bip39crypto",
+          "dependents": 1,
+          "version": "2.6.0",
+          "licence": "ISC",
+          "integrity": "sha512-fyV9tZbN60P8V9lrIEldKqNdSQGPHCqI5KuIh+L3Z+10RpCI9RYqCPAS6Mvm4JqnjOXOFWi2l5TNbbuo0JwS8w==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "english-checksum-bip39",
+          "dependents": 0,
+          "version": "2.5.2",
+          "licence": "ISC",
+          "integrity": "sha512-xVHYvqi2WJkwaYpuNMOVdWy9XoM0HuL88s/dQKCCEa9ekFJyQf/dpZ17Ro/EmaMfAh+pmJvf5xmNQsLc2vDu2A==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "@bdeco/bip39",
+          "dependents": 1,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-FIunXaIrs6u91Ux+vGGWvVDzphfrDLMA3iZVSBCZOM4w6UUTHnbCc1FMwCx+0Qd+APJd9GsQGXPDDWiaAleZdg==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@it-healer/bitcoin-bip39",
+          "dependents": 0,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-K76tIXqsyDY9x6l2Fp5yAgcf6P9E0/Rz4VnG4C3/SSSPNPM4tNFonoqVyFd76GWAq6cjuYhHBzYXtQmUFs7joQ==",
+          "taken": false,
+          "why": "6 runtime dependencies"
+        },
+        {
+          "name": "isomorphic-bip39",
+          "dependents": 0,
+          "version": "3.0.5",
+          "licence": "ISC",
+          "integrity": "sha512-pnACWL0N5WBbsNdmrLVn5CwhjQRiRMvmsVaz9VRa7H8RzouF+nAX7S+dsM08mJOFzZVt3rTw1IpkIztqdk3fyA==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "@pikabohenkeai/scure-bip39",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-qIACaLrAr9Q7c6yZyd//YrK7GBroSqjVJYLL9iqtWYt96OKj/qAxjzkO7I7BNyNMSv1A52XJTFN0fFCiORaIMA==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@luma-team/bip39",
+          "dependents": 0,
+          "version": "3.0.5",
+          "licence": "ISC",
+          "integrity": "sha512-o/4aWW1aLMz2fs6MLwysJdWrPA6DdzjBkLVa4UQcVXD+jZYPIAM3hcNd1Htp2hrYh9W9ONrj84VXHQKGE85aUg==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "bip39-buffer",
+          "dependents": 0,
+          "version": "3.1.0",
+          "licence": "ISC",
+          "integrity": "sha512-+L/nHBMRC/na8sedymucWH2beVUEo3Dr01GkjrIry5kqLau3HdD8kNp19vTgRJaS56qrjDmMKskjTBj8d84iMQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@bdcash-protocol/bip39",
+          "dependents": 1,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-aM5lg4Q36IlCCURFZJLbsbRgx8/sfOPUeGxFs1/DdsIqOTllJiU3BmAv+wjQdNv34UX3vnu0mkXoQrQAfiPiQA==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "dedoo-bip39",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-Otil/YWUgOG5UEBO/I6D/FL9LClIf0h9N/mkEV3ENpPkwU30ALqrSyal1Y/dw1wA5fObOXtDTy7uHUmL4QFYnA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "bitgesell-bip39",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "ISC",
+          "integrity": "sha512-yfkQ0zphS4Xvo4RpjZzou5ZIOLLs4RaK+d4TQvk+SQslFpcqaruJU1dKuZX5AM1DujjuM+lAJ63EhVV9UYARVQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "entrophy2mnemonic",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-T1MfFDxSnqoe/PcVtTJ5h6wl1qpxH8KjF+vPK1DC5EPj7MekjyBqKPO8VU3tsLSbDH0DINmT4JRXsgF3gwgsKw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "rn-fast-bip39",
+          "dependents": 0,
+          "version": "0.0.1",
+          "licence": "ISC",
+          "integrity": "sha512-uL8bohUghTbD3QjR3a2dHed/tkHgFqDdFBxLw9JIyqgyBid+bQgCGuro2m6kcJvyyR4+IWP2K/soQf8t5fgerQ==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "rlp39",
+          "dependents": 0,
+          "version": "3.1.0",
+          "licence": "ISC",
+          "integrity": "sha512-gg1aLtrwppnvi5D2xEDfIZLdBn/zDWm2ocF3yQZ6ZWHr2tk8ocOR8QSVxeqPGCxw4l4b+okF+yGHtr2EqHdPUQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "thisjustmememetamasktest",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "ISC",
+          "integrity": "sha512-Z6JZpqvnHoinaqPvxJf8JKZq34ceBzByG3yxif44cRsqZFZVMQl07ATDVGclrXpJhpHGcKMnvyslgyJppynsQA==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@medarkta/scure-bip39",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-SB8icPoRH02/9TVXT9BveGgsr+P2iNEilBfrm2iQNiPcupLda77evDT8zDK2FVd6MfoAxAsgH7tYj2o2bxEhIw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@medardm/react-native-bip39",
+          "dependents": 2,
+          "version": "3.0.2",
+          "licence": "ISC",
+          "integrity": "sha512-X+yJkeUlmXj/2BPuKZsGKt40lBWhTfn2GxQ67pf7SjXeQ9S+Rv+Yng2ucAhzjVpeZizqJ0bMnC4lEvVLgk0OvA==",
+          "taken": false,
+          "why": "5 runtime dependencies"
+        },
+        {
+          "name": "bip39-org",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-PRDJdBrVgxmTNexZSFDQJH/Z35UqYQxtbSPYiLcgb/J4V+t2bb3adKg/KeSm0SFlUtHH8KtLaorl6S7lUwRmxA==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "algorithms",
+      "topic": "qr",
+      "query": "qr code encoder",
+      "words": [
+        "qr",
+        "qrcode"
+      ],
+      "shape": 5,
+      "looked": [
+        {
+          "name": "toqr",
+          "dependents": 10,
+          "version": "0.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-FWAPzCIHZHnrE/5/w9MPk0kK25hSQSH2IKhYh9PyjS3SG/+IEMvlwIHbhz+oF7xl54I+ueZlVnMjyzdSwLmAwA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "@opentui/qrcode",
+          "dependents": 5,
+          "version": "0.9.19",
+          "licence": "MIT",
+          "integrity": "sha512-XCqgPhBsJJrTd6fQkqLFogPLb+0w9UKlMfk7mUo7D1ksCs73UUqPoZTZTwaGS4EEvoQWs44iDk0PX7g2OCuG8Q==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@liquid-js/qrcode-generator",
+          "dependents": 1,
+          "version": "1.1.10",
+          "licence": "MIT",
+          "integrity": "sha512-IdZpwI4g2eOmclASZNTjaO8OdBbxfgODTapkbYlppBHCr7uASdyfCLPY27RPIXhe9SaTw6Usp7FjNv2uts3OUg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@cosys/qr",
+          "dependents": 0,
+          "version": "1.3.3",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-u30udcnU3fAPSyfjkxsd6nPZus+LUq3T9qdRGpJjU7f3EbA4hNvpZegRdoPUbdjErGyDTMGnGmID6mrS39qa1Q==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@levischuck/tiny-qr",
+          "dependents": 3,
+          "version": "0.0.10",
+          "licence": "MIT",
+          "integrity": "sha512-ws/AQlUWd3LlUuEoZrE+a3fGEhxShH5EnV5Oo8HEqYMoeTvUz+9zEWkqZd4l8tf6fEm8VXozkhxJ/Dx+LCb9Jg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "@androidtui/qrcode",
+          "dependents": 0,
+          "version": "0.9.17",
+          "licence": "MIT",
+          "integrity": "sha512-oGpVKMiWhlunnuhWayeIpz+BmKLA/KqLQbpXmTdTs3GYzui0lHbrdsPpxb4Ma5C5oLY8SxxTO5d6FTIKZtmIOQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@jitl/opentui-qrcode",
+          "dependents": 0,
+          "version": "0.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-QK6ih4nzW5jKOcvWr7+/LAZoRDgwgcr9wU0XlQvXKIBaYqNmnkTR/8M98Q5P+8ACLUMKv2h4qwaJZjzgqYFthw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@clawtui/qrcode",
+          "dependents": 0,
+          "version": "0.9.17",
+          "licence": "MIT",
+          "integrity": "sha512-VHAigNiO8Jiwk+PKlnvnJ8QmmgD93cRRALE8i5ZZ8eUjTDCv92AGX0tzV0GdbJr577QhJPlqQTWE77rLmB40BQ==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "qrenc",
+          "dependents": 0,
+          "version": "1.1.3",
+          "licence": "MIT",
+          "integrity": "sha512-rKp1dWopPg/r975bzxWkJsTAMAJKkKfMs/B77s1+aL1NV40AxOVB87HkIJDFgPbYaggSajPzdBB9THXdrRN16w==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@elchika-inc/moonqr",
+          "dependents": 2,
+          "version": "0.2.1",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-nRQj9Lb3R3qtuKma4QxbwgHa+PXSA6g8IBgssXAHMUwcvHY0q0DSGjL2kPCu+2AOqekM8dZqwrWAChOyxoUSaA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "qrcode-encoder",
+          "dependents": 0,
+          "version": "1.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-XpBZ3aU6eggl89AH0vmQXuRyD3P1dlYEjr4Wgx/DHVVL6HU6PFi7k6e3Tqcv9vMFPLRc5Gcc2BmhEU4qaUfbXA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "liteqr",
+          "dependents": 0,
+          "version": "1.0.2",
+          "licence": "(MIT OR Apache-2.0)",
+          "integrity": "sha512-3P6UQSiFT+M+K8vCw/Ecmct+EzcD4h8M2O4PxcX3R6rUlfaL5Fu7m081KMZVdAR2f6rHasF9BR9p8p92ydJlEQ==",
+          "taken": false,
+          "why": "licence (MIT OR Apache-2.0)"
+        },
+        {
+          "name": "@crewhaus/qr-code",
+          "dependents": 1,
+          "version": "0.8.3",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-7bLNNzGut4FW9/Af6q5EUkGZLyYGuwxp2g/7GTrMjqHbBZsbfx6vW5/tAp0OyVrWLZgntPYRyhjL7MPzTqTsxw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "telegram-kit",
+          "dependents": 0,
+          "version": "2.5.5",
+          "licence": "MIT",
+          "integrity": "sha512-mMpQtGkEtncJBskl6ukZCPojPNcNPZtl42bMVNlMEBXaHs+lcDWSlrIwB98BnRb0CUzujg72Ee6KTXRJzw1whw==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@aicippy/tui-qrcode",
+          "dependents": 0,
+          "version": "0.5.13",
+          "licence": "MIT",
+          "integrity": "sha512-5O8Y6gUSs3162CjZr7gvzzKQcMemNA5m9JcUTey7f1/elVANcH34CtOswSzEqXFq7Oo7eNFnnzDLJHAUynWz4g==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@aphrody/qr",
+          "dependents": 1,
+          "version": "1.4.7",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-XR3538awZvPJRHNbasOuZGb2GaeS783CW0tcYEnHeOTfAEdx9ElFRuhF0Jk1XnKESGZva7nx5+OEeRmWU8EgkA==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@zpao/qr",
+          "dependents": 0,
+          "version": "0.0.1-alpha",
+          "licence": "MIT",
+          "integrity": "sha512-ThliaC+ADYpuq9daLo+BpoOudh2lwNyd/J5gxL/2rMtx5PLElx06myes8xZTYd3ws6o+rk6LNr3ehzc+IBMw4g==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "form-data-encoder",
+          "dependents": 529,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "qr-creator",
+          "dependents": 68,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-C0cqfbS1P5hfqN4NhsYsUXePlk9BO+a45bAQ3xLYjBL3bOIFzoVEjs79Fado9u9BPBD3buHi3+vY+C8tHh4qMQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "@hussainpithawala/emv-merchant-qr",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-706vMDNCXoaq7cba+a+pFITcL4iWx8YgkSc1ZfWJLTxr+WzUFwveNKjoN/WBbH7z+6bZCrc3B8vx85OzlnQEAg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "qrcode",
+          "dependents": 7437,
+          "version": "1.5.4",
+          "licence": "MIT",
+          "integrity": "sha512-1ca71Zgiu6ORjHqFBDpnSMTR2ReToX4l1Au1VFLyVeBTFavzQnv5JxMFr3ukHVKpSrSA2MCk0lNJSykjUfz7Zg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "postman-url-encoder",
+          "dependents": 35,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "qrcode-generator",
+          "dependents": 825,
+          "version": "2.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "react-qr-code",
+          "dependents": 373,
+          "version": "2.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-e5nS0UUN22K3Nf8KBRUzemfdJ6OmnN5w+kbnj1lvJaol9RyVRFeGl05bCkxSN2ZegbLxjjYjX1+mmAoX9+fAhw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "@jsonjoy.com/base64",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@mediabunny/mp3-encoder",
+          "dependents": 20,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@mediabunny/aac-encoder",
+          "dependents": 28,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@mediabunny/flac-encoder",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "qr-code-styling",
+          "dependents": 249,
+          "version": "1.9.2",
+          "licence": "MIT",
+          "integrity": "sha512-RgJaZJ1/RrXJ6N0j7a+pdw3zMBmzZU4VN2dtAZf8ZggCfRB5stEQ3IoDNGaNhYY3nnZKYlYSLl5YkfWN5dPutg==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@ag-ui/encoder",
+          "dependents": 39,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@zag-js/qr-code",
+          "dependents": 29,
+          "version": "1.50.0",
+          "licence": "MIT",
+          "integrity": "sha512-5CSfrwj0Hx/qzvRSVUvXktPUzwADItHbsD+8ISrf5+CmggteJvD97XMUayWdMRvYYXhhXtE20MVf5OCEvfj2jQ==",
+          "taken": false,
+          "why": "7 runtime dependencies"
+        },
+        {
+          "name": "qr-scanner",
+          "dependents": 87,
+          "version": "1.4.2",
+          "licence": "MIT",
+          "integrity": "sha512-kV1yQUe2FENvn59tMZW6mOVfpq9mGxGf8l6+EGaXUOd4RBOLg7tRC83OrirM5AtDvZRpdjdlXURsHreAOSPOUw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "qr",
+          "dependents": 72,
+          "version": "0.7.3",
+          "licence": "(MIT OR Apache-2.0)",
+          "integrity": "sha512-+qegIu09374TZnkVJL2ABO2j+vxTVC5Kdf0pb8OP27nAIckRaewMEvNKnMCZJlYmf5Tphs7hEThfwZQ6MMvPmQ==",
+          "taken": false,
+          "why": "licence (MIT OR Apache-2.0)"
+        },
+        {
+          "name": "plantuml-encoder",
+          "dependents": 154,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "gpt-tokenizer",
+          "dependents": 745,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "h264-mp4-encoder",
+          "dependents": 17,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "ktx2-encoder",
+          "dependents": 23,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@monogrid/gainmap-js",
+          "dependents": 24,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "socket.io-parser",
+          "dependents": 261,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@yudiel/react-qr-scanner",
+          "dependents": 38,
+          "version": "2.6.0",
+          "licence": "MIT",
+          "integrity": "sha512-WjNcSt7qquYUz1LVbwKzSnRQI47sNrh4Vh6nNiGKVxnYcP+KgN5q9rcSzXyZ/7GRV9PPrnzoIuE5YdOxB9yAog==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "etiket",
+          "dependents": 4,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-ZwnfqSRjjrkXoy4+R94coROTwRZUdHhiHgYGWBn33NjISHhigVMtRQVWKSID0OHIjsXaldXl+56LgswmYkgltA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "@serialport/parser-slip-encoder",
+          "dependents": 7,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@konnorr/qr-creator",
+          "dependents": 6,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-6Ae3AfG45MOqF9Qde+1YxIxKf/GUsRmcriV7iCb/HaR+Mk1YDFYP3RINDRMI8z8YMWW3BnSthOujX9RoOex/Kw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "qr-image",
+          "dependents": 448,
+          "version": "3.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-rXKDS5Sx3YipVsqmlMJsJsk6jXylEpiHRC2+nJy66fxA5ExYyGa4PqwteW69SaVmAb2OQ18HbYriT7cGQMbduw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "@types@3.2.11",
+          "rank": 2
+        },
+        {
+          "name": "angularx-qrcode",
+          "dependents": 42,
+          "version": "22.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-a5fqGAerl2+SPUj6KeuH8POBaX+CTg17t+tBMNWQslZ1Tln2kz3/HLdGHlqdSHQOq9sMY8M/rZo5aXpM9w/4Kw==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "react-qr-reader",
+          "dependents": 100,
+          "version": "3.0.0-beta-1",
+          "licence": "MIT",
+          "integrity": "sha512-5HeFH9x/BlziRYQYGK2AeWS9WiKYZtGGMs9DXy3bcySTX3C9UJL9EwcPnWw8vlf7JP4FcrAlr1SnZ5nsWLQGyw==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "media-encoder-host-worker",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "media-encoder-host-broker",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "lean-qr",
+          "dependents": 21,
+          "version": "2.7.4",
+          "licence": "MIT",
+          "integrity": "sha512-tlMPFfqhAAZN7+j/djRSvl/2+AYT2+7RRuyq8bvcbV8gMiENiscquQ9WTfCSyeEdxsVaEB+tU7e9nFZC63BFnQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "extendable-media-recorder-wav-encoder-worker",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "algorithms",
+      "topic": "inflate",
+      "query": "inflate deflate",
+      "words": [
+        "inflate",
+        "deflate"
+      ],
+      "shape": 5,
+      "looked": [
+        {
+          "name": "@strawberrytech/react-native-nitro-zlib",
+          "dependents": 0,
+          "version": "0.3.1",
+          "licence": "MIT",
+          "integrity": "sha512-HhbObjXUi6dFO0B5HCdcSwX46RuPmjxLjNXPBs7q7t2o61vF11j48RkGp+EvWn+x7M6r/ToXICZK5zrFZUwRag==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 8 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 8
+        },
+        {
+          "name": "pako",
+          "dependents": 4265,
+          "version": "3.0.3",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-tmrebBBYI5FOw8QICGwJNqE8fotC8R+gwcxOvoFNv+GKehOI6Lc6YBolNcQNnC4v96l1wt7rh102ifD4kVeZAQ==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "@klarna/react-native-zlib",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-pwk1njHMMKrUUYcKLaSwglJRkE6LqgcF+Fz4W5zrCeCpp6d2EEkMrLzPXmNVTijbC8PXMJetV00+jmLDq+i6tA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 6 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 6
+        },
+        {
+          "name": "react-native-gzip-nitro",
+          "dependents": 0,
+          "version": "0.2.0",
+          "licence": "MIT",
+          "integrity": "sha512-IY8L4YXYjXvVGWyQBEZ+0U9tau/6U7CvAteH6Uhe0NWMWEKwuOeDYoXAjO0oI+BelpT7k3pJ25D9XbWFLzzfew==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@tokenizer/inflate",
+          "dependents": 8,
+          "version": "0.6.1",
+          "licence": "MIT",
+          "integrity": "sha512-EuqSyHdOXN61cc5/rsW6uUn1TJZJGZr56jlkUbsLwVJ6uHgvwQyFkYfOCf+zzPFAYjftPk1WeJnEhpLVvzbm1A==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "zlibjs",
+          "dependents": 48,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tiny-inflate",
+          "dependents": 95,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-pkY1fj1cKHb2seWDy0B16HeWyczlJA9/WW3u3c4z/NiWDsO3DOU5D7nhTLE9CF0yXv/QZFY7sEJmj24dK+Rrqw==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "uzip-module",
+          "dependents": 1,
+          "version": "1.0.3",
+          "licence": "MIT",
+          "integrity": "sha512-AMqwWZaknLM77G+VPYNZLEruMGWGzyigPK3/Whg99B3S6vGHuqsyl5ZrOv1UUF3paGK1U6PM0cnayioaryg/fA==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "fflate",
+          "dependents": 5565,
+          "version": "0.8.4",
+          "licence": "MIT",
+          "integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "inflation",
+          "dependents": 61,
+          "version": "2.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-t54PPJHG1Pp7VQvxyVCJ9mBbjG3Hqryges9bXoOO6GExCPa+//i/d5GSuFtpx3ALLd7lgIAur6zrIlBQyJuMlQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "@types@2.0.4",
+          "rank": 2
+        },
+        {
+          "name": "minizlib",
+          "dependents": 422,
+          "version": "3.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-KZxYo1BUkWD2TVFLr0MQoM8vUUigWD3LlD83a/75BqC+4qE0Hb1Vo5v1FgcfaNXvfXzr+5EhQ6ing/CaBijTlw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "lz-utils",
+          "dependents": 8,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "uzip",
+          "dependents": 31,
+          "version": "0.20201231.0",
+          "licence": "MIT",
+          "integrity": "sha512-OZeJfZP+R0z9D6TmBgLq2LHzSSptGMGDGigGiEe0pr8UBe/7fdflgHlHBNDASTXB5jnFuxHpNaJywSg8YFeGng==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "@types@0.20201231.2",
+          "rank": 3
+        },
+        {
+          "name": "deflate-js",
+          "dependents": 35,
+          "version": "0.2.3",
+          "licence": "GPL",
+          "integrity": "sha512-r5KgHJ/yTiWQs23nVeQz5dSL/kmW0MBszsssNyEqDCjjFDj4XG/c6QUN/I0JtY3ZHwwcaNBtGE8s+oV33acTfQ==",
+          "taken": false,
+          "why": "licence GPL"
+        },
+        {
+          "name": "@mischnic/pako",
+          "dependents": 2,
+          "version": "1.0.10",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-KdC+M963ugqgV7VmMlckoszTpr5AQ+gXsdDP/wVRiU6TSG/ljPJmd5o0FF5STg4NQ+a5W1o5Q4x9pm511i364A==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "zlib-sync",
+          "dependents": 47,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "http-encoding",
+          "dependents": 14,
+          "version": "2.2.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-sotL89NNHWS7TjaoswmKkNKf57+nAYCg3fbGCclpNLriVGkOSgrAWQ9DLqahnwacY+gednJk+HFdZrpKw/Ff6w==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "react-native-gzip",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stardazed/zlib",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "is-deflate",
+          "dependents": 23,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-YDoFpuZWu1VRXlsnlYMzKyVRITXj7Ej/V9gXQ2/pAe7X1J7M/RNOqaIYi6qUn+B7nGyB9pDXrv02dsB58d2ZAQ==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "@types@1.0.0",
+          "rank": 4
+        },
+        {
+          "name": "@inkarnaterpg/pako",
+          "dependents": 0,
+          "version": "1.0.8",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-+ZH8MHszmGUk2TpJuVicuQRgzw7I4ZZzM3nscPN8oDiAcQz13/k4DEMq7vdHDJSI4E8n4kmAqF92IiayWnfnMQ==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "fast-zlib",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@types/inflation",
+          "dependents": 4,
+          "taken": false,
+          "why": "a @types package"
+        },
+        {
+          "name": "@gmod/inflate",
+          "dependents": 1,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-PQ2EucKg7qiET4+0fvXvtLngSaq8O+q7us1ME1glNCWRKy+vjG3k0DaND/77dSJJHF2AqdshrZv8X4G7XoJZrg==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "react-zlib-js",
+          "dependents": 8,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-/YzVCzwr5pVgI13tbxAXDUE21dcS/iAC6rnHcNimhd6yC/7UdniZrATSgXKP77S58tnH+/B6DKSd4A/HkjOejg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "@shuding/opentype.js",
+          "dependents": 17,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "zlib-browserify",
+          "dependents": 18,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@indutny/inflate",
+          "dependents": 1,
+          "version": "1.0.5",
+          "licence": "MIT",
+          "integrity": "sha512-dZObKXR6i2uQnHmXLyGEpQh/+AHwBQI4pbCRYQaI7qd6krNrN8a8GksoPSg/C6mSpjWsfXMBYpHiwnl5l/B5Jg==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "@loaders.gl/compression",
+          "dependents": 17,
+          "version": "5.0.11",
+          "licence": "MIT",
+          "integrity": "sha512-8zFXlkduRPLyyPqTRdMcfu6LSW8BlfFHo9SKg7IM05Ty0ryQifbUyMAHFFIYvmkBWPXqMUB+wPSXWMa+j5Y1xA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "react-native-gzip-new-architecture",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "permessage-deflate",
+          "dependents": 14,
+          "version": "0.2.0",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-mKSymp3UHoEfGFmV5Any2iLkjr0VCq5GOvL5YhX2fMku+fqVkN1IyTN6/fLaHyM86vvIXxd7jYlCA4G5jKmkqA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "libdeflate",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-HubE+lY04UnnaAjH32SiToef3s/JJ6yApb+QTjY/3BfSlY8AqAjcUga9NTIJZ4NzKU2sKttCefBu3T3toLXCfQ==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@r1ck404/fast-pako",
+          "dependents": 0,
+          "version": "2.1.3",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-eVl5dDO1q7DhiluchcbNuuDkOxEMDlQTiqvnnd/kb4oCR17aXDc0iP1Dw+E6iqRHsLdwgIftNvlIBFhStOrCdg==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "tiny-osmpbf",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "gzipper",
+          "dependents": 6,
+          "version": "8.3.0",
+          "licence": "GPL-3.0",
+          "integrity": "sha512-XDLeJg1InWN8+Jyo3r4ivbok1l7JfB0RLK0Nf8gNa8YBzXdQfI5zZpjahu8dCuE3LOt2OjVStX9gkvrLtPTriA==",
+          "taken": false,
+          "why": "licence GPL-3.0"
+        },
+        {
+          "name": "but-unzip",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "zlibt2",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "serialazy",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@openpgp/pako",
+          "dependents": 0,
+          "version": "1.0.12",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-r3+UotSXn4j2snQIuIYjsvA9xzx/5hEPi4vAqHhjhtQ+Q/XyLxYwfJpeIAdJvud6dKp57h48lDQpMkGda4MBQw==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "byte-codec",
+          "dependents": 16,
+          "version": "2.1.4",
+          "licence": "MIT",
+          "integrity": "sha512-0s2vmVrz1KX2w0cgRBu1W9Pyc1bAfYmkPTZeATxgmiF5hm5lEUzzp4ZeJRh1ZYZyYR5HdmPoKLxZISUichj1GA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "zip-js-esm",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "pako-es",
+          "dependents": 3,
+          "version": "1.0.9",
+          "licence": "(MIT AND Zlib)",
+          "integrity": "sha512-oKskC4DDbIKAF8cjx4UPVd6dJcxPqpeo8oelIRKKz72yCA4m9+CQJlEy/CmDcgFvHSvLFxDo/NhI7R9AH4JlMQ==",
+          "taken": false,
+          "why": "licence (MIT AND Zlib)"
+        },
+        {
+          "name": "zlib-streams-ts",
+          "dependents": 0,
+          "version": "1.3.1",
+          "licence": "BSD-3-Clause",
+          "integrity": "sha512-1kNBod+J72JV8dvqUVYH2Iwkd6pRnQyvZ4udEO+rkS6AVFdRXVernm40RP2n9vKvjdzaB0udYFh/DQf1NesHFg==",
+          "taken": false,
+          "why": "qualifies, fewer dependents than the 8 taken"
+        },
+        {
+          "name": "@lukeed/zlib",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-zeP6yR9/VYp2lLjncdXHqA+gXEnq0TX2+OVvI1XG3jCXnJJhjE6j7qHETmydxXHMVO7m5zjHmRSZ4YQjACO1Vg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 7 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 7
+        },
+        {
+          "name": "@fastify/compress",
+          "dependents": 204,
+          "version": "9.4.3",
+          "licence": "MIT",
+          "integrity": "sha512-Il7KYWbcEKsVtJFcMoJHpaROWHdVxXedgoHROBXk+dfmfWcT2sr9X68nzj/x78hfk/Y8p0iSEUwX9XHy6/oeOg==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "compression",
+          "dependents": 8754,
+          "version": "1.8.2",
+          "licence": "MIT",
+          "integrity": "sha512-o8vI5RE5A6EVVOd9o41jKp41aJom+QTEO/Bx8MYNjexMo/Bv2WOjUfZr+aL0WnYSgymUy6zeguqLTsIhV0gMvQ==",
+          "taken": false,
+          "why": "8 runtime dependencies"
+        },
+        {
+          "name": "@hazae41/foras",
+          "dependents": 2,
+          "version": "2.1.4",
+          "licence": "Unlicense",
+          "integrity": "sha512-obzWFJ7sYYypl0UGjLKLZ8q/pFfY8B2re0oAw+ojc8XJQORz3yHMX8L+hv2r3Tm0zzOxGWAV/j0wdJuGRvhQow==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "node-zopfli-es",
+          "dependents": 11,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-eTubCOFnyNl5MwggobWAjbi58rCdSORTU3LhIYaQdXeerQ+OW4m3Qud+q3iVVvCMdG/97VYeq9SypCLw5nIVoA==",
+          "taken": false,
+          "why": "4 runtime dependencies"
+        },
+        {
+          "name": "@node-projects/excelforge",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@jimp/png",
+          "dependents": 9,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "algorithms",
+      "topic": "metaphone",
+      "query": "double metaphone",
+      "words": [
+        "metaphone"
+      ],
+      "shape": 5,
+      "looked": [
+        {
+          "name": "double-metaphone",
+          "dependents": 35,
+          "version": "2.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-oHqGfNo2bG/VTZSGFz98TWpyv3WD+d9TDOxwAY8L+zqwm4sGawNvEynegjPU+4HowE4HnIXSYAq0lst2YJgfzA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "@depthbomb/double-metaphone",
+          "dependents": 0,
+          "version": "3.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-MILZOOkXauHToubA5i2RIwy/gwDnY04tuBX8h+gVdIENdTyRCQ8jrZpxeXTx9QByWGPzZBf8sR0LT/msA0Wj9Q==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "retext-double-metaphone",
+          "dependents": 0,
+          "version": "1.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-g56vjPiAW2FQSvYPkUCjkaj6DB0z4LkrLpdmTS4G81IRUaNfa3nXWeC0AFuWk0vCgaEtLaNOk17EMDfFYbk3Fw==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "phonetics",
+          "dependents": 1,
+          "version": "1.0.7",
+          "licence": "MIT",
+          "integrity": "sha512-ZLcb8RamyCAkW9O+QgndQiWo9gTKwoL9er3p/pqEyd74X+z/uEni80MEQIie73Hu0VvwiBxm7n+Pa5h4fIczQw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "doublemetaphone",
+          "dependents": 11,
+          "version": "0.1.2",
+          "licence": "Apache 2.0",
+          "integrity": "sha512-r44Hejj8idfUN+uPAykOrsv7HKvhPXLIrOQ+D+ojbc+6KpNGYzdJIH2n3Hr+AYmHQJLNNN+CW8eVSVeOdASBSg==",
+          "taken": false,
+          "why": "licence Apache 2.0"
+        },
+        {
+          "name": "metaphone",
+          "dependents": 16,
+          "version": "2.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-YR9RHhgIjoS77yhz84De0ffUKFGTmF58a+xXFNkbHSK/aBPznGKhjR2p29rYSPs0t885/AKKZCOdUn7N6rpKiA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "soundex-code",
+          "dependents": 4,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@prisma/orm-postgres-contrib",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postcss-double-position-gradients",
+          "dependents": 218,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "denque",
+          "dependents": 307,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tsscmp",
+          "dependents": 114,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@oloko64/metaphone-ptbr-node",
+          "dependents": 0,
+          "version": "0.1.120",
+          "licence": "MIT",
+          "integrity": "sha512-G9B/H1IoS8d9Spv2z5mXdMeb9Ysut4wZ8OjdlzkDwVkqNx96xfE3J7Pb8B/nnBPs5CWtxetH1znW6X8nCHoFDA==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "homophonizer",
+          "dependents": 2,
+          "version": "1.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-i61r3XQbLS3j1VrJEW+g1g4RP0HyBBf9cizHz/4EmfmjPh0EXKxOM3wR7dzOMTEPjhSB7A9sEc15tEgcOOwvUw==",
+          "taken": false,
+          "why": "8 runtime dependencies"
+        },
+        {
+          "name": "node-int64",
+          "dependents": 1205,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "parse-json",
+          "dependents": 1833,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "double-ended-queue",
+          "dependents": 127,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "github-from-package",
+          "dependents": 65,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "metaphone-ptbr",
+          "dependents": 1,
+          "version": "1.0.15",
+          "licence": "MIT",
+          "integrity": "sha512-bwazLqMGWoPU8dUZmsE8KnY/SKI2VOrXcFr2Gfv6lB3G2F4enYQeIQTxbBV3MxSb4jUbhGmqq0wtq65GFU1Wuw==",
+          "taken": false,
+          "why": "6 runtime dependencies"
+        },
+        {
+          "name": "@stdlib/napi-argv-double",
+          "dependents": 103,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "xtend",
+          "dependents": 3569,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@comunica/actor-function-factory-term-xsd-to-double",
+          "dependents": 20,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stdlib/napi-create-double",
+          "dependents": 240,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "wrappy",
+          "dependents": 2654,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@protobufjs/float",
+          "dependents": 120,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "to-double-quotes",
+          "dependents": 13,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "retext-metaphone",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-JF20kPmtIb1xt046UP378Jo4bxiEf1+pKhe7mXx6EXsvKgiQAwmaKxXc0YiC7vr8OlyvcVOsR1dmgjAHqBdXUw==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "buffer-indexof-polyfill",
+          "dependents": 27,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "css-box-shadow",
+          "dependents": 23,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "memory-fs",
+          "dependents": 985,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "npm-collection-language-tools",
+          "dependents": 0,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "double-bits",
+          "dependents": 7,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "fastparse",
+          "dependents": 142,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "opener",
+          "dependents": 862,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "cli-boxes",
+          "dependents": 800,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "is-property",
+          "dependents": 58,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stdlib/constants-float64-eps",
+          "dependents": 34,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "grapheme-splitter",
+          "dependents": 389,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "double-double",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "source-list-map",
+          "dependents": 514,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "glsl-noise",
+          "dependents": 70,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "react-double-scrollbar",
+          "dependents": 93,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "wcwidth",
+          "dependents": 1125,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "text-sound-similarity-improved",
+          "dependents": 5,
+          "version": "1.0.7",
+          "licence": "MIT",
+          "integrity": "sha512-KeNAUXT+dd26dToZx8Jgl9Skta7PDx64Zm3l0LWj/Mg39vOgnpzWlvw09r1y0uRsCnyYyiTd9sDIx1kZ9Jvz1Q==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "xml-escape",
+          "dependents": 150,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "metaphone-ts",
+          "dependents": 0,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-98u3uoBxvsvRdxo4jE50evb0w4qDDU56pQHJnx8pT6UMwQdYlsekTUtbcJTppk38Nbe+I53eQsELIEbV9VRgXg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 5 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 5
+        },
+        {
+          "name": "almost-equal",
+          "dependents": 31,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "use-double-tap",
+          "dependents": 25,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "opencollective-postinstall",
+          "dependents": 491,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "parse-listing",
+          "dependents": 18,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stdlib/number-float64-base-set-high-word",
+          "dependents": 11,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
+    },
+    {
+      "category": "algorithms",
+      "topic": "unicode-text",
+      "query": "unicode normalization grapheme",
+      "words": [
+        "grapheme",
+        "normalization",
+        "normalize"
+      ],
+      "shape": 5,
+      "looked": [
+        {
+          "name": "graphemer",
+          "dependents": 762,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@marijn/find-cluster-break",
+          "dependents": 9,
+          "version": "1.0.4",
+          "licence": "MIT",
+          "integrity": "sha512-Wy0V7+SGUjnF9/TkiM1hKVDPj7jKXduPNboMVtHTA8dySMURWqfg/JZ9E2Sq8JgSJmkl7k7Qe9FLeMSrSraWmQ==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "unicode-segmenter",
+          "dependents": 41,
+          "version": "0.17.3",
+          "licence": "MIT",
+          "integrity": "sha512-hKZwqBjJDmqNrq1+LjDxck1qLzJFcLLJM2Xq92ORRHOuau6GSHeELmn+uyk6zNH1CK9mogrUJGP9WJCJUQXMAw==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 1 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 1
+        },
+        {
+          "name": "graphemesplit",
+          "dependents": 16,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "text-segmentation",
+          "dependents": 126,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "grapheme-breaker",
+          "dependents": 39,
+          "version": "0.3.2",
+          "licence": "MIT",
+          "integrity": "sha512-mB6rwkw1Z7z4z2RkFFTd/+q6Ug1gnCgjKAervAKgBeNI1mSr8E5EUWoYzFNOZsLHFArLfpk+O8X8qXC7uvuawQ==",
+          "taken": false,
+          "why": "2 runtime dependencies"
+        },
+        {
+          "name": "rhoella",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-trie",
+          "dependents": 88,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@xterm/addon-unicode-graphemes",
+          "dependents": 23,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@adraffy/ens-normalize",
+          "dependents": 123,
+          "version": "1.11.1",
+          "licence": "MIT",
+          "integrity": "sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "idn-hostname",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "modern-ahocorasick",
+          "dependents": 8,
+          "version": "3.3.0",
+          "licence": "MIT",
+          "integrity": "sha512-OEuPxzKD4fG8Zx2dUX8jDP7ArNhRdlHhjLA00k+ZmtXe49Qb6+E/M/ViDYnXOZ9A3uRbRIb1eTKPesQGKd0USA==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 3 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 3
+        },
+        {
+          "name": "slice-ansi",
+          "dependents": 1037,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "is-unicode-supported",
+          "dependents": 1323,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "emoji-aware",
+          "dependents": 8,
+          "version": "4.0.0",
+          "licence": "MIT",
+          "integrity": "sha512-9u1MsnX6usAIKQpyQMd8Q4dZsKtLXJX38rSxs/QnvFEVFklXisCUQINVmlpP2u6QipRun7xxrRAzgoACf8JMhg==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 2 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 2
+        },
+        {
+          "name": "@babel/plugin-transform-unicode-property-regex",
+          "dependents": 17,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/plugin-transform-unicode-sets-regex",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "regenerate-unicode-properties",
+          "dependents": 1021,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-match-property-value-ecmascript",
+          "dependents": 1010,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-match-property-ecmascript",
+          "dependents": 1007,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/plugin-syntax-unicode-sets-regex",
+          "dependents": 7,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-property-aliases-ecmascript",
+          "dependents": 1009,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-canonical-property-names-ecmascript",
+          "dependents": 1006,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-properties",
+          "dependents": 100,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "unicode-emoji-modifier-base",
+          "dependents": 18,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "emoji-regex",
+          "dependents": 3496,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@ov/grapheme-breaker",
+          "dependents": 0,
+          "version": "0.4.0",
+          "licence": "MIT",
+          "integrity": "sha512-0/N1oW839NFnzbS6tu+qjMpThd4Jr4qUDKzH410HclBP3axrtVLjFbt5EdbPkrGI3qwvWRAyKrEzefVS09/NhA==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "@babel/plugin-transform-unicode-regex",
+          "dependents": 70,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "tr46",
+          "dependents": 1199,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@react-native/normalize-colors",
+          "dependents": 69,
+          "version": "0.89.1",
+          "licence": "MIT",
+          "integrity": "sha512-o2fHDhIhjSKEhjQp46CMOcM/G4H9EBj+0x2XBna0gxktnEJcj4HR3vnWRMQ7wLG9h5aOVRgKFljA1ezJ6QfJNg==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "dingbat-to-unicode",
+          "dependents": 65,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stdlib/string-tools-grapheme-cluster-break",
+          "dependents": 3,
+          "version": "0.2.4",
+          "licence": "Apache-2.0",
+          "integrity": "sha512-Qr7wGZt3QAiJDB4iBRTHA5nUGIVo88h3xy9rrkliwT1ISWlF1pCZ16J7mDpROxt6V2kUvPo/kubN+6VgPPEntw==",
+          "taken": false,
+          "why": "1 runtime dependencies"
+        },
+        {
+          "name": "figures",
+          "dependents": 3168,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "clustr",
+          "dependents": 0,
+          "version": "1.0.2",
+          "licence": "MIT",
+          "integrity": "sha512-Zvxo5inxwvoGMI0R+cXV+5nVbl/Gw7zYV1Msn9mn7loC6CK941CjvsBplgClJV83T4UXID+SXhtfVulfaBat5w==",
+          "taken": true,
+          "why": "qualifies and publishes declarations, number 4 by dependents of the topic",
+          "declarations": "bundled",
+          "rank": 4
+        },
+        {
+          "name": "uc.micro",
+          "dependents": 93,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@babel/plugin-transform-unicode-escapes",
+          "dependents": 11,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "has-unicode",
+          "dependents": 306,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "regenerate",
+          "dependents": 1189,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@stll/utf8-boundaries",
+          "dependents": 2,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "linebreak",
+          "dependents": 233,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "log-symbols",
+          "dependents": 5798,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@wterm/ghostty",
+          "dependents": 5,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "anynum",
+          "dependents": 3,
+          "version": "1.0.1",
+          "licence": "MIT",
+          "integrity": "sha512-N6//FLET/tXYNM/F6ABca1oH6fWB+KlTt909Le28WMDBk8oaT4vY17DCrwg2MvmuqUKt3Ni4N5dGJ/EoBgcO6A==",
+          "taken": false,
+          "why": "publishes no declarations for its exports",
+          "declarations": "none"
+        },
+        {
+          "name": "lindera",
+          "dependents": 1,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@unicode/unicode-17.0.0",
+          "dependents": 3,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "@openlezgi/data",
+          "dependents": 0,
+          "version": "0.1.0",
+          "licence": "MIT",
+          "integrity": "sha512-48jsqQBO32rso0eY96W7tMNWlS/rXAfDYIaNCfgMDY0E3cOw7A8lE1k7/eJgXwvsgMEc7Mguw8WS/PNHjraCRQ==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "unorm",
+          "dependents": 419,
+          "version": "1.6.0",
+          "licence": "MIT or GPL-2.0",
+          "integrity": "sha512-b2/KCUlYZUeA7JFUuRJZPUtr4gZvBh7tavtv4fvk4+KV9pfGiR6CQAQAWl49ZpR3ts2dk4FYkP7EIgDJoiOLDA==",
+          "taken": false,
+          "why": "licence MIT or GPL-2.0"
+        },
+        {
+          "name": "ilib",
+          "dependents": 48,
+          "taken": false,
+          "why": "does not name the topic"
+        },
+        {
+          "name": "postcss-normalize-unicode",
+          "dependents": 362,
+          "version": "9.1.1",
+          "licence": "MIT",
+          "integrity": "sha512-DRS7ywJHmYDvxWoMc5ran1Yc18tbnvx5g3o8rX6N1JFGrwdlsOcRZ8NyGx35/y+GxgjdpWEBXdnSGmoF7mK4mQ==",
+          "taken": false,
+          "why": "3 runtime dependencies"
+        },
+        {
+          "name": "escape-unicode",
+          "dependents": 12,
+          "taken": false,
+          "why": "does not name the topic"
+        }
+      ],
+      "drawn": "2027-01-01",
+      "take": 8
     }
   ],
   "widened": "from the draw of 2026-12-21, by its recorded results: packages that publish declarations for their exports, 16 per topic"
