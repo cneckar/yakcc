@@ -38,6 +38,8 @@ describe("findings in the registry (#1693)", () => {
       expect(await r.getFinding("zz")).toBeNull();
       expect((await r.findingsAbout([hex("2"), hex("9")])).map((f) => f.id)).toEqual([hex("a")]);
       expect(await r.findingsAbout([hex("4")])).toEqual([]);
+      // The subjects, not the probes (#2882).
+      expect(await r.findingSubjects()).toEqual([{ specHash: hex("1"), graphRoot: hex("2") }]);
     } finally {
       await r.close();
     }

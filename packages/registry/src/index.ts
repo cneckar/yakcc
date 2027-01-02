@@ -1693,6 +1693,9 @@ export interface Registry {
   /** Every stored finding whose subject is one of these graph roots. */
   findingsAbout?(graphRoots: readonly string[]): Promise<readonly FindingRow[]>;
 
+  /** The implementations stored findings have as their subject (#2882): few, so read whole. */
+  findingSubjects?(): Promise<readonly { readonly specHash: string; readonly graphRoot: string }[]>;
+
   /**
    * The findings whose subject is a contract among these spec hashes (#1693,
    * DEC-FINDINGS-PHASE2-001): found in any implementation of it, not only those its evidence ran.

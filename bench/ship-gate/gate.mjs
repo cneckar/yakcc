@@ -11447,6 +11447,127 @@ export function impureSquares(values: readonly number[]): number {
     },
   },
   {
+    id: "audit-finding-zlib-carries",
+    part: 1,
+    issue: 2882,
+    needs: ["init"],
+    what: "A finding follows its source shaved again: zlib 1.2.12 shaved and CVE-2022-37434 submitted, then inflate.c edited (one error message) and shaved again, the finding is checked again on the new inflate, stored there, and `yakcc audit` of the new probe reports it; then the fix of zlib 1.2.13 applied and shaved again, the finding does not reproduce and is reported, not stored, and the probe audits clean",
+    async run() {
+      if (run("clang", ["--version"]).code !== 0) return { skipped: "clang is not on the PATH" };
+      const fixture = join(REPO, "packages", "duc", "vendor", "zlib-1.2.12");
+      const at = join(scratch, "carry");
+      const dir = join(at, "zlib-1.2.12");
+      mkdirSync(dir, { recursive: true });
+      for (const f of [
+        ...["inflate.c", "inftrees.c", "inffast.c", "adler32.c", "crc32.c", "zutil.c"],
+        ...["zlib.h", "zconf.h", "zutil.h", "inflate.h", "inftrees.h", "inffast.h"],
+        ...["inffixed.h", "crc32.h", "gzguts.h", "cve_2022_37434_probe.c", "gzip_header_reader.c"],
+      ])
+        copyFileSync(join(fixture, f), join(dir, f));
+      const registry = join(scratch, "carry.sqlite");
+      yakcc(["registry", "init", "--path", registry]);
+      const shave = () =>
+        yakcc(["shave", "zlib-1.2.12", "--offline", "--registry", registry], {
+          cwd: at,
+          timeout: 900_000,
+        });
+      const edit = (from, to) => {
+        const file = join(dir, "inflate.c");
+        const text = readFileSync(file, "utf8");
+        if (text.split(from).length !== 2) return false;
+        writeFileSync(file, text.replace(from, to));
+        return true;
+      };
+      const probeNow = () =>
+        /^[0-9a-f]{12}\b/.exec(
+          yakcc(["roots", "--registry", registry])
+            .out.split("\n")
+            .find((l) => / › yk_cve_2022_37434\(/.test(l)) ?? "",
+        )?.[0];
+      const audit = (root) => {
+        const r = yakcc(["audit", root ?? "none", "--registry", registry, "--json"]);
+        try {
+          return JSON.parse(r.out.slice(r.out.indexOf("{")));
+        } catch {
+          return { error: tail(r.out, 2) };
+        }
+      };
+      const first = shave();
+      if (first.code !== 0) return { ok: false, detail: `first shave: ${tail(first.out, 3)}` };
+      const submitted = yakcc([
+        "finding",
+        "submit",
+        join(fixture, "finding"),
+        "--registry",
+        registry,
+      ]);
+      const id = /stored finding ([0-9a-f]{64}) \(reproduced\)/.exec(submitted.out)?.[1];
+      if (id === undefined) return { ok: false, detail: `submit: ${tail(submitted.out, 2)}` };
+      const before = audit(probeNow()).findings?.[0]?.chain?.at(-1)?.graphRoot;
+      // An edit that changes inflate's graph and not what it does to the probe's bytes.
+      if (!edit('"incorrect header check"', '"incorrect header check (zlib)"'))
+        return { ok: false, detail: "inflate.c: the message to edit is not there once" };
+      const edited = shave();
+      const carried = /^ {2}findings: 1 of 1 on replaced roots carried/m.test(edited.out);
+      const hit = audit(probeNow()).findings?.[0];
+      const chain = hit?.chain?.map((c) => c.name).join(" → ");
+      const after = hit?.chain?.at(-1)?.graphRoot;
+      if (
+        edited.code !== 0 ||
+        !carried ||
+        hit?.id === id ||
+        hit?.status !== "reproduced" ||
+        !hit.class?.aliases?.includes("CVE-2022-37434") ||
+        chain !== "yk_cve_2022_37434 → inflate" ||
+        after === undefined ||
+        after === before
+      )
+        return {
+          ok: false,
+          detail: `edited: ${tail(
+            edited.out
+              .split("\n")
+              .filter((l) => /findings|carried/.test(l))
+              .join("\n") || edited.out,
+            3,
+          )}; audit: ${JSON.stringify(hit ?? null).slice(0, 300)}`,
+        };
+      // zlib 1.2.13's fix (madler/zlib eff308a): copy only while len < head->extra_max.
+      if (
+        !edit(
+          `                    if (state->head != Z_NULL &&
+                        state->head->extra != Z_NULL) {
+                        len = state->head->extra_len - state->length;
+`,
+          `                    if (state->head != Z_NULL &&
+                        state->head->extra != Z_NULL &&
+                        (len = state->head->extra_len - state->length) <
+                            state->head->extra_max) {
+`,
+        )
+      )
+        return { ok: false, detail: "inflate.c: the lines the fix changes are not there once" };
+      const fixed = shave();
+      const refused =
+        /^ {2}findings: 0 of 1 on replaced roots carried/m.test(fixed.out) &&
+        /not carried: does not reproduce on the new roots/.test(fixed.out);
+      const clean = audit(probeNow());
+      const ok = fixed.code === 0 && refused && clean.findings?.length === 0;
+      return {
+        ok,
+        detail: ok
+          ? `edited: carried to inflate ${after.slice(0, 12)} (was ${before?.slice(0, 12)}), reproduced, audited on the new probe; fixed: not carried (does not reproduce), the probe audits clean`
+          : `fixed: ${tail(
+              fixed.out
+                .split("\n")
+                .filter((l) => /findings|carried/.test(l))
+                .join("\n") || fixed.out,
+              3,
+            )}; audit: ${JSON.stringify(clean).slice(0, 300)}`,
+      };
+    },
+  },
+  {
     id: "finding-counterexample",
     part: 1,
     issue: 1693,

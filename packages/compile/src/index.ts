@@ -105,6 +105,7 @@ export {
 export type {
   Audit,
   AuditHit,
+  Carried,
   CheckOptions,
   CounterexampleRun,
   FindingCheck,
@@ -115,6 +116,7 @@ export type {
 export {
   FINDING_CHECKER,
   auditRoot,
+  carryFindings,
   checkFinding,
   DISAGREEMENTS_TRIED,
   closureTypeScript,
