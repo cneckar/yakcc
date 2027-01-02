@@ -575,6 +575,104 @@ describe("reuseGate from session events (#2957, DEC-HOOK-SESSION-EVENTS-001)", (
   });
 });
 
+describe("the single-agent replay: events and transcript decide alike (#2957 bar 3)", () => {
+  // Random single-agent sessions, built step by step as Claude Code and yakcc would record them:
+  // each step goes into the transcript and, as the hooks and the MCP server would record it, into
+  // the events. At every write both paths must decide alike; a denial is the gate's own answer.
+  it("agrees at every write of 3000 random sessions, held writes included", () => {
+    let seed = 2957;
+    const rand = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const results = [
+      "Decision — none: no candidate passes every example.",
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example.",
+      "Decision — reuse pkg@1.0.0/a.js#trim: passes every example. Caveat: depends on the time zone.",
+      '{"decision":"reuse","id":"pkg@1.0.0/a.js#trim"}',
+      '{"decision":"none"}',
+      "1. pkg › trim\n   id: pkg@1.0.0/a.js#trim",
+    ];
+    let writes = 0;
+    let disagreements = 0;
+    let held = 0;
+    for (let n = 0; n < 3000; n++) {
+      const t: string[] = [user("write solve"), shown];
+      const ev: SessionEvent[] = [{ e: "cards", at: 0, ids: [] }];
+      for (let step = 0, steps = 1 + rand(12); step < steps; step++) {
+        const k = rand(10);
+        const id = `t${n}-${step}`;
+        if (k === 0) {
+          t.push(shown);
+          ev.push({ e: "cards", at: step, ids: [] });
+        } else if (k === 1) t.push(toolUse("Read"));
+        else if (k === 2 || k === 3) {
+          const args =
+            rand(3) === 0
+              ? { need: "trim" }
+              : { need: "trim", examples: [{ args: [" a "], returns: "a" }] };
+          const text = results[rand(results.length)] as string;
+          t.push(
+            assistant({ type: "tool_use", id, name: "mcp__yakcc__yakcc_lookup", input: args }),
+          );
+          t.push(
+            line({
+              type: "user",
+              message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] },
+            }),
+          );
+          ev.push(lookupEvent("yakcc_lookup", args, text, id, step));
+        } else if (k === 4) {
+          const args = rand(2) === 0 ? { query: "trim" } : { spec: { behavior: "trim" } };
+          const text = results[rand(results.length)] as string;
+          t.push(
+            assistant({
+              type: "tool_use",
+              id,
+              name: "mcp__yakcc__yakcc_find_modules",
+              input: args,
+            }),
+          );
+          t.push(
+            line({
+              type: "user",
+              message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] },
+            }),
+          );
+          ev.push(lookupEvent("yakcc_find_modules", args, text, id, step));
+        } else if (k === 5) {
+          t.push(toolUse("mcp__yakcc__yakcc_get_module"));
+          ev.push({ e: "fetch", at: step });
+        } else if (k === 6) t.push(said(`${REUSE_GATE_NONE} none fits`));
+        else {
+          writes++;
+          const before = gate(t);
+          const after = reuseGate({
+            transcript: t.join("\n"),
+            filePath: "/p/solution.ts",
+            code,
+            events: ev,
+          });
+          // A session with no cards in its events is judged from its transcript: the same call.
+          if (before !== after) disagreements++;
+          if (before !== undefined) {
+            held++;
+            t.push(denied(before));
+            ev.push({
+              e: "denied",
+              at: step,
+              ...(before.includes("your search by need-spec decided") ? { decided: true } : {}),
+            });
+          }
+        }
+      }
+    }
+    expect(writes).toBeGreaterThan(2500);
+    expect(held).toBeGreaterThan(500);
+    expect(disagreements).toBe(0);
+  });
+});
+
 describe("reuseGate without events: a subagent's own transcript (the fallback, #2957)", () => {
   const lookup = assistant({
     type: "tool_use",
