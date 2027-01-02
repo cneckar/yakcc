@@ -45,7 +45,9 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # 329 roots (the refill of 01-02): the readable texts take about 40 minutes on one worker, on
+    # top of the shave and the two emits, about 60 (lane:c's measurement, #1667 01-02).
+    timeout-minutes: 180
     permissions:
       contents: write
 
@@ -68,6 +70,12 @@ jobs:
       - run: pnpm -r build
 
       - name: Build the pack's registry from its recipe
+        # One readable-texts worker: each worker thread holds about 5 GB, and at 329 roots four of
+        # them in build-seed.mjs's process passed 13.5 GB and were killed on a 15 GB machine (the
+        # runner has 16). One worker peaked at 5.6 GB, recording 329 of 329 texts in 38 minutes.
+        # The seed is the same whatever the number of workers (readable-texts.mjs).
+        env:
+          YAKCC_READABLE_WORKERS: "1"
         run: |
           test -f bench/starter-pack/build-seed.mjs \
             || { echo "::error::bench/starter-pack/build-seed.mjs (the recipe, cneckar/yakcc#2348) is not on main yet"; exit 1; }
