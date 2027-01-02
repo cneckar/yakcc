@@ -7910,7 +7910,7 @@ const ENUM_OR_MODULE_KINDS: ReadonlySet<SyntaxKind> = new Set([
  * its ancestors not wrapped yet are wrapped here first, outermost first (#1370: a node at the
  * bottom of binaryen's comma expression of ~2000 operands overflowed the stack).
  */
-function wrappedNode(sf: SourceFile, node: ts.Node): Node {
+export function wrappedNode(sf: SourceFile, node: ts.Node): Node {
   const file = sf as unknown as {
     _getNodeFromCompilerNode(n: ts.Node): Node;
     _context: { compilerFactory: { hasCompilerNode(n: ts.Node): boolean } };

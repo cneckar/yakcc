@@ -42,7 +42,7 @@ import { byMeaning } from "./by-meaning.js";
 import { graphIdentity } from "./canonical.js";
 import { tryReturnsWritten, tryValuesInlined } from "./emit-ts-try.js";
 import type { Signature } from "./infer-types.js";
-import { DECLARES, declaredPrimitive, liftAtom } from "./lift.js";
+import { DECLARES, declaredPrimitive, liftAtom, wrappedNode } from "./lift.js";
 import { PRIMITIVE_COMMENT, isPrimitiveParam, paramIndex } from "./params.js";
 import type { DucGraph } from "./types.js";
 
@@ -57,11 +57,39 @@ const MAX_MOVE_ROUNDS = 32;
 const identifierCache = new WeakMap<ts.Node, { all: Node[]; byName: Map<string, Node[]> }>();
 const declarationCache = new WeakMap<ts.Node, Map<string, Node[]>>();
 
+/**
+ * The nodes under `n` that `keep` is true of, wrapped alone and in the order ts-morph gives them:
+ * with `jsDoc`, `getDescendants()`' order (the compiler's `getChildren`, each node's JSDoc before
+ * its children; the tokens it adds between them are neither identifiers nor declarations), else
+ * `forEachDescendant`'s (`forEachChild`, no JSDoc). Those wrap every node they pass, and
+ * `getChildren` scans each node's tokens: on validator's `csCzCheck` the walks below were a fifth
+ * of the readable passes' time, for the few nodes they keep (#1667 01-02).
+ */
+function descendantsKept(n: Node, keep: (c: ts.Node) => boolean, jsDoc: boolean): Node[] {
+  const sf = n.getSourceFile();
+  const out: Node[] = [];
+  // By a stack of its own, in order: a deep expression overflowed recursion (#1370).
+  const pending: ts.Node[] = [];
+  const pushChildren = (p: ts.Node): void => {
+    const children: ts.Node[] = jsDoc ? [...((p as { jsDoc?: ts.Node[] }).jsDoc ?? [])] : [];
+    ts.forEachChild(p, (c) => {
+      children.push(c);
+    });
+    for (let i = children.length - 1; i >= 0; i--) pending.push(children[i] as ts.Node);
+  };
+  pushChildren(n.compilerNode);
+  for (let c = pending.pop(); c !== undefined; c = pending.pop()) {
+    if (keep(c)) out.push(wrappedNode(sf, c));
+    pushChildren(c);
+  }
+  return out;
+}
+
 /** The identifiers in a node, in the text's order, and by name. */
 function identifiersOf(n: Node): { all: Node[]; byName: Map<string, Node[]> } {
   let got = identifierCache.get(n.compilerNode);
   if (got === undefined) {
-    const all: Node[] = n.getDescendantsOfKind(ts.SyntaxKind.Identifier);
+    const all = descendantsKept(n, (c) => c.kind === ts.SyntaxKind.Identifier, true);
     const byName = new Map<string, Node[]>();
     for (const id of all) {
       const t = id.getText();
@@ -78,23 +106,23 @@ function identifiersOf(n: Node): { all: Node[]; byName: Map<string, Node[]> } {
 /** The identifiers in a node with one name, in the text's order. */
 const identifiersNamed = (n: Node, name: string): Node[] => identifiersOf(n).byName.get(name) ?? [];
 
-/** A declaring node: a variable, parameter, function, class or binding element, which a name binds. */
-const isDeclaring = (z: Node): boolean =>
-  Node.isVariableDeclaration(z) ||
-  Node.isParameterDeclaration(z) ||
-  Node.isFunctionDeclaration(z) ||
-  Node.isClassDeclaration(z) ||
-  Node.isBindingElement(z) ||
-  Node.isFunctionExpression(z) ||
-  Node.isClassExpression(z);
+/** The kinds of a declaring node: a variable, parameter, function, class or binding element, which a name binds. */
+const DECLARING_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ClassExpression,
+]);
 
 /** The declaring nodes in a node whose name's text is `name`, in the text's order. */
 function declarationsNamed(n: Node, name: string): Node[] {
   let byName = declarationCache.get(n.compilerNode);
   if (byName === undefined) {
     byName = new Map();
-    for (const z of n.getDescendants()) {
-      if (!isDeclaring(z)) continue;
+    for (const z of descendantsKept(n, (c) => DECLARING_KINDS.has(c.kind), true)) {
       const t = (z as unknown as { getNameNode(): Node | undefined }).getNameNode()?.getText();
       if (t === undefined) continue;
       const list = byName.get(t);
@@ -147,7 +175,7 @@ function assignedNamesUncached(file: SourceFile): Set<string> {
       }
     else if (Node.isSpreadElement(n)) target(n.getExpression());
   };
-  file.forEachDescendant((n) => {
+  for (const n of descendantsKept(file, (c) => ASSIGNING_KINDS.has(c.kind), false)) {
     if (Node.isBinaryExpression(n)) {
       const op = n.getOperatorToken().getKind();
       if (op >= ts.SyntaxKind.FirstAssignment && op <= ts.SyntaxKind.LastAssignment)
@@ -166,17 +194,33 @@ function assignedNamesUncached(file: SourceFile): Set<string> {
         if (n.getInitializer() === undefined) out.add(n.getName());
       }
     }
-  });
+  }
   return out;
 }
+
+/** The kinds assignedNamesUncached reads. */
+const ASSIGNING_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.BinaryExpression,
+  ts.SyntaxKind.PrefixUnaryExpression,
+  ts.SyntaxKind.PostfixUnaryExpression,
+  ts.SyntaxKind.ForInStatement,
+  ts.SyntaxKind.ForOfStatement,
+  ts.SyntaxKind.VariableDeclaration,
+]);
+
+/** The kinds whose statements statementLists reads. */
+const STATEMENT_LIST_KINDS: ReadonlySet<ts.SyntaxKind> = new Set([
+  ts.SyntaxKind.Block,
+  ts.SyntaxKind.CaseClause,
+  ts.SyntaxKind.DefaultClause,
+  ts.SyntaxKind.ModuleBlock,
+]);
 
 /** The statements a statement list holds, for a block, a file, a case clause or a module body. */
 function statementLists(file: SourceFile): Node[][] {
   const lists: Node[][] = [file.getStatements()];
-  file.forEachDescendant((n) => {
-    if (Node.isBlock(n) || Node.isCaseClause(n) || Node.isDefaultClause(n) || Node.isModuleBlock(n))
-      lists.push(n.getStatements());
-  });
+  for (const n of descendantsKept(file, (c) => STATEMENT_LIST_KINDS.has(c.kind), false))
+    lists.push((n as Node & { getStatements(): Node[] }).getStatements());
   return lists;
 }
 
