@@ -10569,7 +10569,7 @@ const STEPS = [
     part: 2,
     issue: 1667,
     needs: ["init"],
-    what: "With `YAKCC_TELEMETRY_DISABLED=1` in a default (global) project, a session's hooks (prompt, edit, end), a fetch through the MCP server and `commons flush` post no telemetry to a listening collector (the same session with telemetry on posts some); with `YAKCC_AIRGAP=1` in the same project they make no connection at all",
+    what: "With `YAKCC_TELEMETRY_DISABLED=1` in a default (global) project, a session's hooks (prompt, edit, end), a fetch through the MCP server and `commons flush` post no telemetry to a listening collector (the same session with telemetry on posts some); with `YAKCC_AIRGAP=1` in the project with telemetry on they make no connection at all",
     async run() {
       // The steward, #1667 12-26 15:40 item 3: the release notes say the variable sends no
       // telemetry or funnel events, so the gate shows it. It is not airgapped: a global project
@@ -10665,7 +10665,11 @@ const STEPS = [
         });
       const off = await once("off", true);
       const on = await once("on", false);
-      const air = await once("off", true, true);
+      // Airgapped in the project whose session does post (telemetry on): the same calls that
+      // reached the listener there reach nothing under the variable. (The control was the
+      // telemetry-off project until #2961: its init's mirror was the only request it made, and a
+      // default init no longer mirrors, so its zero proved nothing about the variable.)
+      const air = await once("on", false, true);
       const failed = [
         off.failed && `off: ${off.failed}`,
         on.failed && `on: ${on.failed}`,
@@ -10681,13 +10685,12 @@ const STEPS = [
           air.fetched &&
           off.telemetry === 0 &&
           on.telemetry > 0 &&
-          // The same calls without airgap do connect (the flush asks the commons what it holds),
-          // so the airgapped zero is the variable's doing.
-          off.requests.length > 0 &&
+          // The same calls without airgap do connect, so the airgapped zero is the variable's doing.
+          on.requests.length > 0 &&
           air.requests.length === 0,
         detail:
           failed ||
-          `telemetry posts: ${off.telemetry} with YAKCC_TELEMETRY_DISABLED=1, ${on.telemetry} without; commons posts ${off.commons} and ${on.commons}; with YAKCC_AIRGAP=1, ${air.requests.length} requests (${off.requests.length} without)${air.requests.length > 0 ? ` (${[...new Set(air.requests)].slice(0, 3).join(", ")})` : ""}; fetched ${off.fetched}, ${on.fetched} and ${air.fetched}`,
+          `telemetry posts: ${off.telemetry} with YAKCC_TELEMETRY_DISABLED=1, ${on.telemetry} without; commons posts ${off.commons} and ${on.commons}; with YAKCC_AIRGAP=1 and telemetry on, ${air.requests.length} requests (${on.requests.length} without)${air.requests.length > 0 ? ` (${[...new Set(air.requests)].slice(0, 3).join(", ")})` : ""}; fetched ${off.fetched}, ${on.fetched} and ${air.fetched}`,
       };
     },
   },
