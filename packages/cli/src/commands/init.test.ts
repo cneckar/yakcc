@@ -2545,7 +2545,9 @@ describe("init — the outside developer's path (#2346)", () => {
     const all = [...logger.logLines, ...logger.errLines].join("\n");
     expect(logger.logLines).toContain("Telemetry: off (YAKCC_TELEMETRY_DISABLED=1).");
     expect(all).toContain("global mode");
-    expect(all).not.toContain("hook telemetry: hashes");
+    expect(all).not.toContain("telemetry, from the hooks and the MCP server");
+    expect(all).toContain("no telemetry (YAKCC_TELEMETRY_DISABLED=1)");
+    expect(all).toContain("A lookup's need and examples stay on this machine");
     expect(all).not.toContain("one session in ten");
     expect(all).not.toContain("<session>.jsonl");
   });
