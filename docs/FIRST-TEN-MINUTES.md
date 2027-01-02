@@ -38,7 +38,7 @@ npx @yakcc/cli init
 
 It downloads the CLI, seeds `.yakcc/registry.sqlite` with the starter pack, and sets up Claude
 Code. It also builds the search index and makes the starter pack's 329 modules runnable, about
-half a minute on a laptop, so that your agent's first lookup is fast. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
+three quarters of a minute on a laptop, so that your agent's first lookup is fast. npm may first print a deprecation notice for `prebuild-install`, which two of yakcc's dependencies
 use; it is harmless. It ends like this:
 
 ```text
