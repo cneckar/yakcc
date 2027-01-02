@@ -101,4 +101,41 @@ describe("mirrorRoots (#1657)", () => {
     });
     expect(asked).toEqual(["/v1/roots/packages", "/v1/roots"]);
   });
+
+  it("stores each package's notice as the peer serves it, and not a malformed one (#2960 row 6)", async () => {
+    const notice = {
+      file: "LICENSE",
+      text: "MIT License\n\nCopyright (c) 2024 Ada Example\n",
+      copyright: ["Copyright (c) 2024 Ada Example"],
+      author: "Ada Example",
+    };
+    await source.replaceRootNames("p@1", [row("p@1", "f")]);
+    await source.replaceNotice?.("p@1", notice);
+    await source.replaceRootNames("r@1", [row("r@1", "k")]);
+    const bad: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init);
+      if (!String(input).includes("pkg=r%401")) return res;
+      const body = await res.json();
+      body.notices = { "r@1": { file: 1, text: null, copyright: "no", author: null } };
+      return new Response(JSON.stringify(body), { status: 200 });
+    };
+    await mirrorRoots(served.url, target, bad);
+    expect(await target.getNotice?.("p@1")).toEqual(notice);
+    expect(await target.getNotice?.("r@1")).toBeNull();
+  });
+
+  it("a peer that serves no notices (an older one) leaves none recorded", async () => {
+    await source.replaceRootNames("p@1", [row("p@1", "f")]);
+    await source.replaceNotice?.("p@1", { file: null, text: null, copyright: [], author: null });
+    const older: typeof fetch = async (input, init) => {
+      const res = await fetch(input, init);
+      const body = await res.json();
+      body.notices = undefined;
+      return new Response(JSON.stringify(body), { status: res.status });
+    };
+    expect((await mirrorRoots(served.url, target, older)).packages).toEqual([
+      { pkg: "p@1", roots: 1 },
+    ]);
+    expect(await target.getNotice?.("p@1")).toBeNull();
+  });
 });
