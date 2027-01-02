@@ -42,6 +42,8 @@ import { type EquivalenceLink, type Registry, improvementFromEquivalence } from 
 import { mergeBehavior } from "../behavior-build.js";
 import {
   type BehaviorIndex,
+  type Loaded,
+  call,
   findNeighbors,
   findingSandbox,
   loadFunction,
@@ -52,6 +54,7 @@ import {
 } from "../behavior.js";
 import { checkImprovementGraphs } from "../improvement-checks.js";
 import { type AtomTestResult, runAtomTestsOn } from "../property-tests.js";
+import { substitutions } from "./asks.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /** One link to record: the caller's root and a neighbor's catalog id. */
@@ -430,7 +433,27 @@ export function makeCheckDuplicatesTool(
           );
         }
       }
-      const neighbors = found.neighbors.map((n) => {
+      const neighbors = found.neighbors.map((n0) => {
+        // An equivalent is checked once more on inputs the fixed probes never hold (#2793 dry run:
+        // a line-break normalizer and a first-line reader agreed on every probe, none of which has a
+        // line break). Where the two differ on one, it is near, with that input as a counterexample.
+        const n =
+          n0.verdict === "equivalent"
+            ? (() => {
+                const s0 = loadStored(index, n0.sourceFile, n0.name);
+                const d = s0 ? edgeDifference(f, s0, n0.inputs) : undefined;
+                return d
+                  ? {
+                      ...n0,
+                      verdict: "near" as const,
+                      counterexamples: [
+                        ...n0.counterexamples,
+                        { args: d.args, new: d.new, stored: d.stored },
+                      ],
+                    }
+                  : n0;
+              })()
+            : n0;
         // Speed, only where the two agree (equivalent or near) and only over the inputs both ran
         // (#1342 ask 3's timing; B15: a speedup measured on less behavior is not one).
         const stored =
@@ -509,3 +532,53 @@ export function makeCheckDuplicatesTool(
 }
 
 export const checkDuplicatesTool: ToolModule = makeCheckDuplicatesTool();
+
+/** The most extra inputs an equivalent is run on at check time (#2793 dry run). */
+export const MAX_EDGE_INPUTS = 96;
+
+/**
+ * Inputs the fixed probes never hold, made from the ones both sides agreed on: each string
+ * argument with a line break (LF, CRLF), a tab or surrounding spaces put in, and its same-class
+ * substitutions. The first on which the two return different results (or one throws and the other
+ * does not), or undefined.
+ */
+export function edgeDifference(
+  f: Loaded,
+  s: Loaded,
+  inputs: readonly (readonly unknown[])[],
+): { args: unknown[]; new: string; stored: string } | undefined {
+  const seen = new Set(inputs.map((a) => JSON.stringify(a)));
+  const extra: unknown[][] = [];
+  const push = (args: unknown[]): void => {
+    const k = JSON.stringify(args);
+    if (seen.has(k) || extra.length >= MAX_EDGE_INPUTS) return;
+    seen.add(k);
+    extra.push(args);
+  };
+  for (const args of inputs)
+    args.forEach((v, i) => {
+      if (typeof v !== "string") return;
+      const mid = Math.max(1, Math.floor(v.length / 2));
+      const at = (x: string): unknown[] => args.map((a, j) => (j === i ? x : a));
+      for (const x of [
+        `${v.slice(0, mid)}\n${v.slice(mid)}`,
+        `${v.slice(0, mid)}\r\n${v.slice(mid)}`,
+        `${v}\r\n`,
+        `${v.slice(0, mid)}\t${v.slice(mid)}`,
+        ` ${v} `,
+        ...substitutions(v).slice(0, 8),
+      ])
+        push(at(x));
+    });
+  const shown = (r: ReturnType<typeof call>): string => (r.ok ? r.key : `throws ${r.error}`);
+  for (const args of extra) {
+    const a = call(f, args);
+    const b = call(s, args);
+    if (!a.ok && !b.ok) continue;
+    if (!a.ok && a.error === "timeout") continue;
+    if (!b.ok && b.error === "timeout") continue;
+    if (a.ok !== b.ok || (a.ok && b.ok && a.key !== b.key))
+      return { args, new: shown(a), stored: shown(b) };
+  }
+  return undefined;
+}
