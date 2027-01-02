@@ -1,0 +1,114 @@
+// small: a regex with a negative lookahead for character references plus four plain replacements fits in under 10 lines.
+{
+  "id": "html-escape-keep-existing-entities",
+  "class": "none",
+  "shape": "direct",
+  "size": "small",
+  "hand": true,
+  "near": [
+    {
+      "id": "ip-address/dist/v6/helpers.js#escapeHtml",
+      "differs": "On \"Tom &amp; Jerry <b>\" it returns \"Tom &amp;amp; Jerry &lt;b&gt;\" (it escapes the & of every existing entity, e.g. \"&#169;\" becomes \"&amp;#169;\") instead of keeping \"&amp;\" unchanged."
+    }
+  ],
+  "spec": "Write `export function solve(s: string): string` that escapes text for safe insertion into HTML without double-escaping character references that are already there.\n\nReplace `<` with `&lt;`, `>` with `&gt;`, `\"` with `&quot;` and `'` with `&#39;`. Replace `&` with `&amp;`, except when that `&` starts an existing character reference, which is kept unchanged: `&` followed by a letter and then any letters or digits, then `;` (named, e.g. `&amp;`); `&#` followed by one or more decimal digits, then `;`; or `&#x` / `&#X` followed by one or more hex digits, then `;`. Whether a name is a real HTML entity does not matter, only this form. Every other character is unchanged.\n\nExamples:\n- `solve(\"Tom &amp; Jerry <b>\")` returns `\"Tom &amp; Jerry &lt;b&gt;\"`\n- `solve(\"AT&T said \\\"hi\\\"\")` returns `\"AT&amp;T said &quot;hi&quot;\"`\n- `solve(\"&#169; 2024 &#x1F600; it's\")` returns `\"&#169; 2024 &#x1F600; it&#39;s\"`\n- `solve(\"&abc\")` returns `\"&amp;abc\"`",
+  "reference": "export function solve(s: string): string {\n  return s\n    .replace(/&(?!(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#39;');\n}",
+  "cases": [
+    {
+      "args": [
+        "Tom &amp; Jerry <b>"
+      ],
+      "returns": "Tom &amp; Jerry &lt;b&gt;"
+    },
+    {
+      "args": [
+        "AT&T said \"hi\""
+      ],
+      "returns": "AT&amp;T said &quot;hi&quot;"
+    },
+    {
+      "args": [
+        "&#169; 2024 &#x1F600; it's"
+      ],
+      "returns": "&#169; 2024 &#x1F600; it&#39;s"
+    },
+    {
+      "args": [
+        "&abc"
+      ],
+      "returns": "&amp;abc"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "returns": ""
+    },
+    {
+      "args": [
+        "plain text"
+      ],
+      "returns": "plain text"
+    },
+    {
+      "args": [
+        "a < b && c > d"
+      ],
+      "returns": "a &lt; b &amp;&amp; c &gt; d"
+    },
+    {
+      "args": [
+        "&amp;amp;"
+      ],
+      "returns": "&amp;amp;"
+    },
+    {
+      "args": [
+        "&nbsp;&copy;"
+      ],
+      "returns": "&nbsp;&copy;"
+    },
+    {
+      "args": [
+        "& ;"
+      ],
+      "returns": "&amp; ;"
+    },
+    {
+      "args": [
+        "&#;"
+      ],
+      "returns": "&amp;#;"
+    },
+    {
+      "args": [
+        "&#x;"
+      ],
+      "returns": "&amp;#x;"
+    },
+    {
+      "args": [
+        "&1abc;"
+      ],
+      "returns": "&amp;1abc;"
+    },
+    {
+      "args": [
+        "<a href='x?a=1&b=2'>"
+      ],
+      "returns": "&lt;a href=&#39;x?a=1&amp;b=2&#39;&gt;"
+    },
+    {
+      "args": [
+        "&#X41;&#65;&Alpha1;"
+      ],
+      "returns": "&#X41;&#65;&Alpha1;"
+    },
+    {
+      "args": [
+        "already &lt;tag&gt;"
+      ],
+      "returns": "already &lt;tag&gt;"
+    }
+  ]
+}

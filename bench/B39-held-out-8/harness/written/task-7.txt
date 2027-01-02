@@ -1,0 +1,94 @@
+// Small: five fixed character replacements, with `&` handled first, fit in a few lines of string replaces.
+{
+  "id": "escape-text-for-html",
+  "class": "fit",
+  "shape": "direct",
+  "size": "small",
+  "hand": true,
+  "lib": {
+    "id": "ip-address/dist/v6/helpers.js#escapeHtml",
+    "name": "escapeHtml"
+  },
+  "spec": "Write `export function solve(s: string): string` that escapes a string of text so it can be placed safely inside HTML content or a quoted attribute value. Replace every `&` with `&amp;`, every `<` with `&lt;`, every `>` with `&gt;`, every double quote `\"` with `&quot;`, and every single quote `'` with `&#39;`. Every other character, including newlines, tabs and non-ASCII letters, is kept unchanged. The input is treated as plain text: an `&` that already begins an entity such as `&amp;` is escaped again, not left alone.\n\nExamples:\n- `solve(\"<a href=\\\"x\\\">Tom & Jerry</a>\")` returns `\"&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&lt;/a&gt;\"`\n- `solve(\"it's\")` returns `\"it&#39;s\"`\n- `solve(\"&amp;\")` returns `\"&amp;amp;\"`\n- `solve(\"plain text\")` returns `\"plain text\"`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.escapeHtml as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "<a href=\"x\">Tom & Jerry</a>"
+      ],
+      "returns": "&lt;a href=&quot;x&quot;&gt;Tom &amp; Jerry&lt;/a&gt;"
+    },
+    {
+      "args": [
+        "it's"
+      ],
+      "returns": "it&#39;s"
+    },
+    {
+      "args": [
+        "&amp;"
+      ],
+      "returns": "&amp;amp;"
+    },
+    {
+      "args": [
+        "plain text"
+      ],
+      "returns": "plain text"
+    },
+    {
+      "args": [
+        ""
+      ],
+      "returns": ""
+    },
+    {
+      "args": [
+        "5 > 3 && 2 < 4"
+      ],
+      "returns": "5 &gt; 3 &amp;&amp; 2 &lt; 4"
+    },
+    {
+      "args": [
+        "\"quoted\""
+      ],
+      "returns": "&quot;quoted&quot;"
+    },
+    {
+      "args": [
+        "''"
+      ],
+      "returns": "&#39;&#39;"
+    },
+    {
+      "args": [
+        "<<>>"
+      ],
+      "returns": "&lt;&lt;&gt;&gt;"
+    },
+    {
+      "args": [
+        "&lt;b&gt;"
+      ],
+      "returns": "&amp;lt;b&amp;gt;"
+    },
+    {
+      "args": [
+        "2001:db8::1"
+      ],
+      "returns": "2001:db8::1"
+    },
+    {
+      "args": [
+        "café — ok"
+      ],
+      "returns": "café — ok"
+    },
+    {
+      "args": [
+        "a\n<b>\tc"
+      ],
+      "returns": "a\n&lt;b&gt;\tc"
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+// small: stripping separators, an optional prefix, padding the old 9-digit form and one mod-97 check fit in under ten lines.
+{
+  id: "normalize-belgian-vat-number",
+  class: "none",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  near: [{ id: "@accountable/jsvat/lib/cjs/jsvat.index.cjs#checkVAT", differs: "solve(\"0411.905.847\"), a Belgian number written without the BE prefix: the module does not return \"BE0411905847\" but a result object { value: \"0411905847\", isValid: false, isValidFormat: false, isSupportedCountry: true, country: Brazil }, since it needs the country prefix and reads a bare number as Brazilian; it also never returns a string or null, only that object" }],
+  spec: "Write `export function solve(input: string): string | null` that checks a Belgian VAT (enterprise) number and returns it in canonical form, or `null` if it is not valid.\n\nRules, in order:\n1. Remove every space, dot (`.`) and hyphen (`-`). Letters are case-insensitive.\n2. If what remains starts with `BE`, drop that prefix; the prefix is optional.\n3. If exactly 9 digits remain (the old format), put a `0` in front of them.\n4. What remains must now be exactly 10 digits whose first digit is `0` or `1`; anything else (another length, another first digit, any other character such as a letter or `/`) gives `null`.\n5. The number is valid when 97 minus (the first 8 digits, read as a number, modulo 97) equals the last 2 digits read as a number.\n6. If valid, return `\"BE\"` followed by the 10 digits; otherwise return `null`.\n\nExamples:\n- `solve(\"BE0411905847\")` returns `\"BE0411905847\"`\n- `solve(\"0411.905.847\")` returns `\"BE0411905847\"`\n- `solve(\"be 411 905 847\")` returns `\"BE0411905847\"`\n- `solve(\"BE0411905848\")` returns `null`",
+  reference: "export function solve(input: string): string | null {\n  let s = input.replace(/[\\s.\\-]/g, \"\").toUpperCase();\n  if (s.startsWith(\"BE\")) s = s.slice(2);\n  if (/^\\d{9}$/.test(s)) s = \"0\" + s;\n  if (!/^[01]\\d{9}$/.test(s)) return null;\n  const check = 97 - (Number(s.slice(0, 8)) % 97);\n  return check === Number(s.slice(8, 10)) ? \"BE\" + s : null;\n}",
+  cases: [
+    { args: ["BE0411905847"], returns: "BE0411905847" },
+    { args: ["0411.905.847"], returns: "BE0411905847" },
+    { args: ["be 411 905 847"], returns: "BE0411905847" },
+    { args: ["BE0411905848"], returns: null },
+    { args: ["BE 0897.221.791"], returns: null },
+    { args: ["BE1000000021"], returns: "BE1000000021" },
+    { args: ["1000.000.21"], returns: null },
+    { args: ["BE2411905847"], returns: null },
+    { args: ["NL0411905847"], returns: null },
+    { args: [""], returns: null },
+    { args: ["BE04119058470"], returns: null },
+    { args: ["0411/905/847"], returns: null },
+    { args: ["BE-0411-905-847"], returns: "BE0411905847" },
+    { args: ["BE041190584A"], returns: null },
+    { args: ["41190584"], returns: null },
+  ],
+}

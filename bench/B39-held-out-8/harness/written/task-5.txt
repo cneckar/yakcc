@@ -1,0 +1,235 @@
+// medium: stripping, country lookup, trunk-zero and calling-code handling plus per-country length and prefix checks across two input modes take well over 15 lines.
+{
+  "id": "normalize-mobile-number-e164",
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "lib": {
+    "id": "phone/dist/index.js#phone",
+    "name": "phone"
+  },
+  "spec": "Write `export function solve(input: string, options?: { country?: string }): { isValid: boolean; phoneNumber: string | null; countryIso2: string | null; countryIso3: string | null; countryCode: string | null }` that checks a typed-in mobile phone number and normalizes it to E.164 form (`+` followed by the calling code and the national number, digits only).\n\nOnly these countries are supported (ISO alpha-2 / alpha-3, calling code, allowed national-number lengths, allowed leading digits of a mobile national number):\n- GB / GBR, 44, length 10, starts with 7\n- HK / HKG, 852, length 8, starts with 4, 5, 6, 70, 71, 72, 73, 81, 82, 83, 84, 85, 86, 87, 88, 89 or 9\n- IN / IND, 91, length 10, starts with 6, 7, 8 or 9\n- AU / AUS, 61, length 9, starts with 4\n- DE / DEU, 49, length 10 or 11, starts with 15, 16 or 17\n- FR / FRA, 33, length 9, starts with 6 or 7\n- SG / SGP, 65, length 8, starts with 8 or 9\n- JP / JPN, 81, length 10, starts with 70, 80 or 90\n\nRules:\n- Trim the input. It \"has a plus\" if the trimmed text starts with `+`. Then drop every non-digit character.\n- With `options.country` (alpha-2 or alpha-3, case-insensitive): a code not in the table gives the invalid result. Otherwise remove all leading zeros from the digits; if there is no plus and the digit count equals one of that country's national lengths, put the calling code in front. The digits must then start with that country's calling code (a number with a plus but another country's code is invalid), and what follows the code must have an allowed length and leading digits. So a number given without a plus but already including the calling code is also accepted.\n- Without a country, the input always has a plus: find the country whose calling code the digits start with and whose rules the rest meets. If none does, drop one single extra digit right after the calling code (a domestic trunk digit such as `0`) and check again.\n- A valid number gives `{ isValid: true, phoneNumber, countryIso2, countryIso3, countryCode }`, where `countryCode` is the calling code with a `+`. Anything else gives `{ isValid: false, phoneNumber: null, countryIso2: null, countryIso3: null, countryCode: null }`.\n\nExamples:\n- `solve(\"+852 6569-8900\")` returns `{ isValid: true, phoneNumber: \"+85265698900\", countryIso2: \"HK\", countryIso3: \"HKG\", countryCode: \"+852\" }`\n- `solve(\"07911 123456\", { country: \"GB\" })` returns `{ isValid: true, phoneNumber: \"+447911123456\", countryIso2: \"GB\", countryIso3: \"GBR\", countryCode: \"+44\" }`\n- `solve(\"+44 07911 123456\")` returns `{ isValid: true, phoneNumber: \"+447911123456\", countryIso2: \"GB\", countryIso3: \"GBR\", countryCode: \"+44\" }`\n- `solve(\"+852 2356-4902\")` returns `{ isValid: false, phoneNumber: null, countryIso2: null, countryIso3: null, countryCode: null }`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.phone as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "+852 6569-8900"
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+85265698900",
+        "countryIso2": "HK",
+        "countryIso3": "HKG",
+        "countryCode": "+852"
+      }
+    },
+    {
+      "args": [
+        "07911 123456",
+        {
+          "country": "GB"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+447911123456",
+        "countryIso2": "GB",
+        "countryIso3": "GBR",
+        "countryCode": "+44"
+      }
+    },
+    {
+      "args": [
+        "+44 07911 123456"
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+447911123456",
+        "countryIso2": "GB",
+        "countryIso3": "GBR",
+        "countryCode": "+44"
+      }
+    },
+    {
+      "args": [
+        "+852 2356-4902"
+      ],
+      "returns": {
+        "isValid": false,
+        "phoneNumber": null,
+        "countryIso2": null,
+        "countryIso3": null,
+        "countryCode": null
+      }
+    },
+    {
+      "args": [
+        "91234567",
+        {
+          "country": "hkg"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+85291234567",
+        "countryIso2": "HK",
+        "countryIso3": "HKG",
+        "countryCode": "+852"
+      }
+    },
+    {
+      "args": [
+        "+44 7911 123456",
+        {
+          "country": "HK"
+        }
+      ],
+      "returns": {
+        "isValid": false,
+        "phoneNumber": null,
+        "countryIso2": null,
+        "countryIso3": null,
+        "countryCode": null
+      }
+    },
+    {
+      "args": [
+        "+49 1512 3456789"
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+4915123456789",
+        "countryIso2": "DE",
+        "countryIso3": "DEU",
+        "countryCode": "+49"
+      }
+    },
+    {
+      "args": [
+        "0151 23456789",
+        {
+          "country": "DEU"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+4915123456789",
+        "countryIso2": "DE",
+        "countryIso3": "DEU",
+        "countryCode": "+49"
+      }
+    },
+    {
+      "args": [
+        "+61 412 345 678"
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+61412345678",
+        "countryIso2": "AU",
+        "countryIso3": "AUS",
+        "countryCode": "+61"
+      }
+    },
+    {
+      "args": [
+        "98765 43210",
+        {
+          "country": "IN"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+919876543210",
+        "countryIso2": "IN",
+        "countryIso3": "IND",
+        "countryCode": "+91"
+      }
+    },
+    {
+      "args": [
+        "919876543210",
+        {
+          "country": "IND"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+919876543210",
+        "countryIso2": "IN",
+        "countryIso3": "IND",
+        "countryCode": "+91"
+      }
+    },
+    {
+      "args": [
+        "+33 6 12 34 56 78"
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+33612345678",
+        "countryIso2": "FR",
+        "countryIso3": "FRA",
+        "countryCode": "+33"
+      }
+    },
+    {
+      "args": [
+        "+65 6123 4567"
+      ],
+      "returns": {
+        "isValid": false,
+        "phoneNumber": null,
+        "countryIso2": null,
+        "countryIso3": null,
+        "countryCode": null
+      }
+    },
+    {
+      "args": [
+        "090-1234-5678",
+        {
+          "country": "JP"
+        }
+      ],
+      "returns": {
+        "isValid": true,
+        "phoneNumber": "+819012345678",
+        "countryIso2": "JP",
+        "countryIso3": "JPN",
+        "countryCode": "+81"
+      }
+    },
+    {
+      "args": [
+        "7911 12345",
+        {
+          "country": "GB"
+        }
+      ],
+      "returns": {
+        "isValid": false,
+        "phoneNumber": null,
+        "countryIso2": null,
+        "countryIso3": null,
+        "countryCode": null
+      }
+    },
+    {
+      "args": [
+        "+852 6569-8900",
+        {
+          "country": "XX"
+        }
+      ],
+      "returns": {
+        "isValid": false,
+        "phoneNumber": null,
+        "countryIso2": null,
+        "countryIso3": null,
+        "countryCode": null
+      }
+    }
+  ]
+}

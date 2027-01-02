@@ -1,0 +1,309 @@
+// medium: cleaning, prefix-based country detection, three per-country formats and three different check-digit algorithms (with Belgium's 9-digit normalisation) and a fixed result shape take well over 15 lines.
+{
+  "id": "eu-vat-number-check",
+  "class": "fit",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "lib": {
+    "id": "@accountable/jsvat/lib/cjs/jsvat.index.cjs#checkVAT",
+    "name": "checkVAT"
+  },
+  "spec": "Write `export function solve(vat: string): { value: string | undefined; isValid: boolean; isValidFormat: boolean; isSupportedCountry: boolean; country: { name: string; isoCode: { short: string; long: string; numeric: string } } | undefined }` that checks a European VAT number for Belgium, Austria or Germany.\n\n1. Clean the input: upper-case it and delete every whitespace character, '-', '.' and '/'.\n2. Pick the country by the cleaned text's prefix: `BE` is Belgium (`{ name: \"Belgium\", isoCode: { short: \"BE\", long: \"BEL\", numeric: \"056\" } }`), `AT` is Austria (`{ name: \"Austria\", isoCode: { short: \"AT\", long: \"AUT\", numeric: \"040\" } }`), `DE` is Germany (`{ name: \"Germany\", isoCode: { short: \"DE\", long: \"DEU\", numeric: \"276\" } }`). Any other prefix (the tested inputs never start with a digit or with another country's code, e.g. `XX`) means no country: `isSupportedCountry` false, `country` undefined, `isValid` and `isValidFormat` false.\n3. Format (`isValidFormat`), checked on the final `value`: Belgium is `BE` then 9 digits, or 10 digits whose first is 0 or 1; Austria is `ATU` then 8 digits; Germany is `DE` then 9 digits whose first is not 0. A number from a known country in the wrong format keeps its country, with `isValid` and `isValidFormat` false.\n4. Check digits (`isValid` is true only if the format holds and the check passes), on the digits after the prefix:\n   - Belgium, 10 digits: 97 minus (the first 8 digits as a number mod 97) must equal the last 2 digits as a number. With 9 digits: try the 10-digit check with a leading `0` added, then with a leading `1` added; the first that passes makes the number valid and `value` becomes `BE` plus those 10 digits. If neither passes, it is invalid and `value` stays `BE` plus the 9 digits.\n   - Austria, 8 digits d1..d8: multiply d1..d7 by 1,2,1,2,1,2,1; a product over 9 counts as the sum of its two digits; with S the total, c = 10 - ((S + 4) mod 10), and 10 becomes 0; valid if c equals d8.\n   - Germany, 9 digits: start with p = 10; for each of the first 8 digits d: s = (d + p) mod 10, if s is 0 use 10, then p = (2 * s) mod 11. Then c = 11 - p, and 10 becomes 0; valid if c equals the 9th digit.\n5. `value` is the cleaned text (changed only by the Belgian rule above), or undefined when the cleaned text is empty. An empty result has every boolean false and `country` undefined. All five keys are always present.\n\nExamples:\n- `solve(\"BE 0411.905.847\")` returns `{value: \"BE0411905847\", isValid: true, isValidFormat: true, isSupportedCountry: true, country: {name: \"Belgium\", isoCode: {short: \"BE\", long: \"BEL\", numeric: \"056\"}}}`\n- `solve(\"be411905847\")` returns `{value: \"BE0411905847\", isValid: true, isValidFormat: true, isSupportedCountry: true, country: {name: \"Belgium\", isoCode: {short: \"BE\", long: \"BEL\", numeric: \"056\"}}}`\n- `solve(\"ATU12011205\")` returns `{value: \"ATU12011205\", isValid: false, isValidFormat: true, isSupportedCountry: true, country: {name: \"Austria\", isoCode: {short: \"AT\", long: \"AUT\", numeric: \"040\"}}}`\n- `solve(\"XX123456\")` returns `{value: \"XX123456\", isValid: false, isValidFormat: false, isSupportedCountry: false, country: undefined}`",
+  "referenceGlue": "export function solve(...a: any[]) { return (lib.checkVAT as any)(...a); }",
+  "cases": [
+    {
+      "args": [
+        "BE 0411.905.847"
+      ],
+      "returns": {
+        "value": "BE0411905847",
+        "isValid": true,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "be411905847"
+      ],
+      "returns": {
+        "value": "BE0411905847",
+        "isValid": true,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "ATU12011205"
+      ],
+      "returns": {
+        "value": "ATU12011205",
+        "isValid": false,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Austria",
+          "isoCode": {
+            "short": "AT",
+            "long": "AUT",
+            "numeric": "040"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "XX123456"
+      ],
+      "returns": {
+        "value": "XX123456",
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": false,
+        "country": {
+          "$type": "undefined"
+        }
+      }
+    },
+    {
+      "args": [
+        ""
+      ],
+      "returns": {
+        "value": {
+          "$type": "undefined"
+        },
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": false,
+        "country": {
+          "$type": "undefined"
+        }
+      }
+    },
+    {
+      "args": [
+        "DE136695976"
+      ],
+      "returns": {
+        "value": "DE136695976",
+        "isValid": true,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Germany",
+          "isoCode": {
+            "short": "DE",
+            "long": "DEU",
+            "numeric": "276"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "DE136695977"
+      ],
+      "returns": {
+        "value": "DE136695977",
+        "isValid": false,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Germany",
+          "isoCode": {
+            "short": "DE",
+            "long": "DEU",
+            "numeric": "276"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "DE036695976"
+      ],
+      "returns": {
+        "value": "DE036695976",
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Germany",
+          "isoCode": {
+            "short": "DE",
+            "long": "DEU",
+            "numeric": "276"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "AT12011204"
+      ],
+      "returns": {
+        "value": "AT12011204",
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Austria",
+          "isoCode": {
+            "short": "AT",
+            "long": "AUT",
+            "numeric": "040"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "atu-1201-1204"
+      ],
+      "returns": {
+        "value": "ATU12011204",
+        "isValid": true,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Austria",
+          "isoCode": {
+            "short": "AT",
+            "long": "AUT",
+            "numeric": "040"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "BE0897221791"
+      ],
+      "returns": {
+        "value": "BE0897221791",
+        "isValid": false,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "BE100000091"
+      ],
+      "returns": {
+        "value": "BE1100000091",
+        "isValid": true,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "BE123"
+      ],
+      "returns": {
+        "value": "BE123",
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "   "
+      ],
+      "returns": {
+        "value": {
+          "$type": "undefined"
+        },
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": false,
+        "country": {
+          "$type": "undefined"
+        }
+      }
+    },
+    {
+      "args": [
+        "BE411905848"
+      ],
+      "returns": {
+        "value": "BE411905848",
+        "isValid": false,
+        "isValidFormat": true,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    },
+    {
+      "args": [
+        "BE2411905847"
+      ],
+      "returns": {
+        "value": "BE2411905847",
+        "isValid": false,
+        "isValidFormat": false,
+        "isSupportedCountry": true,
+        "country": {
+          "name": "Belgium",
+          "isoCode": {
+            "short": "BE",
+            "long": "BEL",
+            "numeric": "056"
+          }
+        }
+      }
+    }
+  ]
+}

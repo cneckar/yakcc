@@ -1,0 +1,114 @@
+// medium: a character whitelist plus digit-count normalisation and five separate numbering-plan rules (area code, exchange, toll-free N11 exception, 555 exception) run past 15 lines to get all right.
+{
+  "id": "strict-nanp-phone-field-check",
+  "class": "none",
+  "shape": "direct",
+  "size": "medium",
+  "hand": true,
+  "near": [
+    {
+      "id": "@reallyuseful/phonenumber/build/src/valid.js#valid",
+      "differs": "On \"tel:206-867-1234\" (and \"206_867_1234\", \"206+867+1234\") it strips every non-digit and returns true; the job rejects any character other than digits, spaces, hyphens, dots, parentheses and a single leading \"+\", so the answer is false."
+    }
+  ],
+  "spec": "Write `export function solve(s: string): boolean` that strictly validates a US/Canadian phone number typed into a form field, returning `true` if it is acceptable and `false` otherwise.\n\nCharacters: the string may contain only digits, spaces, hyphens (`-`), dots (`.`) and parentheses (`(` `)`), plus at most one `+`, allowed only as the very first character of the string. Any other character anywhere (a letter, `:`, `/`, `_`, `!`, a `+` in any other position, etc.) makes the number invalid. Where the separators appear does not matter.\n\nDigits: take the digits alone, in order. There must be exactly 10 of them, or exactly 11 of which the first is `1` (that leading `1` is then dropped). Call the 10 digits the area code (digits 1-3), the exchange (digits 4-6) and the line (digits 7-10). The number is valid only if all of these hold:\n- the area code's first digit is 2-9; it does not end in `11`; and it does not end in `00` unless it is exactly `800`;\n- the exchange's first digit is 2-9;\n- the exchange may end in `11` only when the area code is one of the toll-free codes `800`, `888`, `877`, `866`, `855`, `844`, `833`;\n- if the exchange is `555`, the line must be `1212` or `4334`.\n\nExamples:\n- `solve(\"206.867.1234\")` returns `true`\n- `solve(\"tel:206-867-1234\")` returns `false`\n- `solve(\"+1 (206) 867-1234\")` returns `true`\n- `solve(\"206-555-6666\")` returns `false`",
+  "reference": "export function solve(s: string): boolean {\n  if (typeof s !== \"string\" || !/^\\+?[0-9 .()\\-]*$/.test(s)) return false;\n  let d = s.replace(/[^0-9]/g, \"\");\n  if (d.length === 11 && d[0] === \"1\") d = d.slice(1);\n  if (!/^[2-9]\\d\\d[2-9]\\d{6}$/.test(d)) return false;\n  const npa = d.slice(0, 3), nxx = d.slice(3, 6), st = d.slice(6);\n  if (npa.endsWith(\"11\")) return false;\n  if (npa.endsWith(\"00\") && npa !== \"800\") return false;\n  if (nxx.endsWith(\"11\") && ![\"800\", \"888\", \"877\", \"866\", \"855\", \"844\", \"833\"].includes(npa)) return false;\n  if (nxx === \"555\" && st !== \"1212\" && st !== \"4334\") return false;\n  return true;\n}",
+  "cases": [
+    {
+      "args": [
+        "206.867.1234"
+      ],
+      "returns": true
+    },
+    {
+      "args": [
+        "tel:206-867-1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "+1 (206) 867-1234"
+      ],
+      "returns": true
+    },
+    {
+      "args": [
+        "206-555-6666"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "206-123-4567"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "1-006-867-1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "800-411-1234"
+      ],
+      "returns": true
+    },
+    {
+      "args": [
+        "206-411-1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "212-555-1212"
+      ],
+      "returns": true
+    },
+    {
+      "args": [
+        "12068671234"
+      ],
+      "returns": true
+    },
+    {
+      "args": [
+        "206 867 1234 ext 5"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "900-867-1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "206+867+1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "206_867_1234"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        "911"
+      ],
+      "returns": false
+    },
+    {
+      "args": [
+        " (206)867-1234 "
+      ],
+      "returns": true
+    }
+  ]
+}
