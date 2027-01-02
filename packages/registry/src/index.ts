@@ -951,6 +951,23 @@ export interface ShavedSourceRow {
   readonly licence?: string | null;
 }
 
+/**
+ * What a copy of a shaved package's code must carry (#2960 row 6, schema 39): its licence file's
+ * name and text, the copyright lines its LICENSE/NOTICE files state (none when they state none:
+ * nothing is made up) and the author its package.json names, kept apart. One per package.
+ * Metadata, outside every identity.
+ */
+export interface PackageNoticeRow {
+  /** The licence file's name at the package root (LICENSE, LICENCE, COPYING), or null. */
+  readonly file: string | null;
+  /** That file's text, bounded; null when the package has no licence file. */
+  readonly text: string | null;
+  /** The copyright lines its licence and NOTICE files state, in the order found. */
+  readonly copyright: readonly string[];
+  /** The author its package.json names, or null. Never turned into a copyright line. */
+  readonly author: string | null;
+}
+
 /** A graph root that a re-shave replaced (#1570). */
 export interface SupersededRoot {
   readonly oldRoot: string;
@@ -1733,6 +1750,15 @@ export interface Registry {
 
   /** Source identity rows: one package's, or every package's. */
   listSources?(pkg?: string): Promise<readonly ShavedSourceRow[]>;
+
+  /** Replace a package's notice (#2960 row 6, schema 39): one row per package. Optional. */
+  replaceNotice?(pkg: string, notice: PackageNoticeRow): Promise<void>;
+
+  /** A package's notice, or null when none was recorded at its shave. */
+  getNotice?(pkg: string): Promise<PackageNoticeRow | null>;
+
+  /** Every package's notice, by package name (for a seed's copy). */
+  listNotices?(): Promise<ReadonlyMap<string, PackageNoticeRow>>;
 
   /** Record that a re-shave replaced old graph roots with new ones (#1570). */
   recordSuperseded?(rows: readonly SupersededRoot[]): Promise<void>;

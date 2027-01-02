@@ -1368,11 +1368,13 @@ describe("a module bundled from its stored files (#1822)", () => {
         }),
       );
       const full = await json(tool.handler({ id: "csv/parse", full: true }, http));
-      expect(full.bundle).toBe("const parse = () => 1;");
+      expect(full.bundle).toBe(`${CSV_HEADER}const parse = () => 1;`);
       const r = await json(tool.handler({ id: "csv/parse", into: "src/solution.ts" }, http));
       expect(r).toMatchObject({ wrote: "src/solution.ts", defines: "parse", lines: 1 });
       expect(r.note).toMatch(/with the Edit tool, .*`append`.* Not Write.*Not a shell append/);
-      expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      expect(readFileSync(join(root, "src/solution.ts"), "utf8")).toBe(
+        `${CSV_HEADER}const parse = () => 1;\n`,
+      );
       expect((await json(tool.handler({ id: "csv/parse", into: "../out.ts" }, http))).error).toBe(
         "invalid_input",
       );
@@ -1384,6 +1386,10 @@ describe("a module bundled from its stored files (#1822)", () => {
     }
   });
 });
+
+/** The header of a module from the test index's `csv`, whose shave recorded no licence or notice (#2960 row 6). */
+const CSV_HEADER =
+  "// From csv, licence not recorded; its notice is in THIRD-PARTY-NOTICES.md.\n// copyright notice not recorded at its shave\n";
 
 describe("into names the project through a symbolic link (#1667 12-23, the macOS smoke)", () => {
   it("an absolute path through a link to the project is inside it; one out of it is not", async () => {
@@ -1401,7 +1407,9 @@ describe("into names the project through a symbolic link (#1667 12-23, the macOS
         tool.handler({ id: "csv/parse", into: join(link, "src", "a.ts") }, http),
       );
       expect(r).toMatchObject({ defines: "parse" });
-      expect(readFileSync(join(root, "src", "a.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      expect(readFileSync(join(root, "src", "a.ts"), "utf8")).toBe(
+        `${CSV_HEADER}const parse = () => 1;\n`,
+      );
       const out = await json(tool.handler({ id: "csv/parse", into: join(base, "x.ts") }, http));
       expect(out.error).toBe("invalid_input");
       expect(realPathOf(join(link, "no", "such.ts"))).toBe(join(root, "no", "such.ts"));
@@ -1445,7 +1453,9 @@ describe("into is written once per file (#1822)", () => {
       );
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
-      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
+        `${CSV_HEADER}const parse = () => 1;\n`,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1464,13 +1474,15 @@ describe("a machine-shaped text says so in the written file's header (criterion 
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       await tool.handler({ id: "csv/parse", into: "s.ts" }, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
-        `// verified; its text is machine-shaped: 4 generated names\n${shaped}\n`,
+        `${CSV_HEADER}// verified; its text is machine-shaped: 4 generated names\n${shaped}\n`,
       );
       const plain = makeGetModuleTool(
         deps({ loadBundle: async () => "const parse = () => 1;", projectRoot: () => root }),
       );
       await plain.handler({ id: "csv/parse", into: "r.ts" }, http);
-      expect(readFileSync(join(root, "r.ts"), "utf8")).toBe("const parse = () => 1;\n");
+      expect(readFileSync(join(root, "r.ts"), "utf8")).toBe(
+        `${CSV_HEADER}const parse = () => 1;\n`,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -1525,7 +1537,7 @@ describe("into with append writes the calling code in the same call (#1854 H4)",
       expect(r.note).not.toMatch(/require/);
       await tool.handler(call, http);
       expect(readFileSync(join(root, "s.ts"), "utf8")).toBe(
-        "const parse = () => 1;\nexport const solve = () => parse();\n",
+        `${CSV_HEADER}const parse = () => 1;\nexport const solve = () => parse();\n`,
       );
       expect((await json(tool.handler({ id: "csv/parse", append: "x" }, http))).error).toBe(
         "invalid_input",

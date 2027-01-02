@@ -76,7 +76,13 @@ import {
   planPackageCatalog,
   storePackageCatalog,
 } from "./package-catalog.js";
-import { collectShaveSources, groupRefusals, reasonGroup, sourceIdentity } from "./shave-dir.js";
+import {
+  collectShaveSources,
+  groupRefusals,
+  packageNotice,
+  reasonGroup,
+  sourceIdentity,
+} from "./shave-dir.js";
 import {
   type PersistPyAtoms,
   type PyShaveReport,
@@ -497,6 +503,7 @@ async function shaveOnce(
         pkg,
         withLicence(sourceIdentity(root, pkg, [...ts, ...py]), licence),
       );
+      await recordNotice(registry, pkg, root);
       // Behavior fingerprints (#1658, DEC-MCP-BEHAVIOR-BUILD-001): each top-level function (exported
       // or not: a stored helper is reusable code too) run on the fixed probes in the sandbox, stored
       // with the package's code for yakcc_check_duplicates.
@@ -679,6 +686,7 @@ async function catalogOneFile(
     ...sources,
     ...withLicence(sourceIdentity(plan.root, plan.pkg, [file]), licence),
   ]);
+  await recordNotice(registry, plan.pkg, plan.root);
   try {
     const built = buildPackageBehavior(
       plan.root,
@@ -789,8 +797,10 @@ async function storeRaisedRoots(
   // A compile database may name files outside its own directory: identity is then relative to
   // the directory that holds them all.
   const at = files.every((f) => f.startsWith(`${dir}${sep}`)) ? dir : commonDirectory(files);
-  if (files.length > 0)
+  if (files.length > 0) {
     await registry.replaceSources?.(pkg, withLicence(sourceIdentity(at, pkg, files), licence));
+    await recordNotice(registry, pkg, at);
+  }
   return { modules, superseded };
 }
 
@@ -869,6 +879,16 @@ export function withLicence(
   if (declared != null)
     throw new Error(`--licence ${licence}, but the package declares ${declared}`);
   return rows.map((r) => ({ ...r, licence }));
+}
+
+/**
+ * The package's notice (#2960 row 6, schema 39), read once per shave from its root's LICENSE,
+ * LICENCE, COPYING and NOTICE files: what `yakcc_get_module` writes into a fetched file's header
+ * and the project's THIRD-PARTY-NOTICES.md. A package with none of them is recorded with none, so
+ * a fetch says "not recorded" rather than guess.
+ */
+async function recordNotice(registry: Registry, pkg: string, root: string): Promise<void> {
+  await registry.replaceNotice?.(pkg, packageNotice(root));
 }
 
 /** A raised Python file's stored functions as roots (DEC-CLI-SHAVE-RAISED-ROOTS-001). */

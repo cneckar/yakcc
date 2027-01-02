@@ -15,7 +15,7 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, relative, sep } from "node:path";
 import type { ShavedSourceRow } from "@yakcc/registry";
@@ -343,6 +343,73 @@ export function packageLicence(root: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Licence text kept per package is bounded: a notice, not a vendored document (#2960 row 6). */
+export const NOTICE_TEXT_MAX = 20_000;
+
+/**
+ * What a copy of a package's code must carry (#2960 row 6): its licence file's text and the
+ * copyright lines in it. MIT, BSD, ISC and Apache each require the copyright notice and the
+ * permission notice in copies; the SPDX id alone (`packageLicence`) is neither. The file is the
+ * package root's LICENSE, LICENCE, COPYING or NOTICE (any case, any extension), in that order;
+ * copyright lines are the lines of every such file that begin with "Copyright", "(c)" or "©".
+ * Nothing is made up: a package whose files state no copyright line gives none, and `author` is
+ * kept apart, as what its package.json says, never turned into a copyright line.
+ */
+export interface PackageNotice {
+  readonly file: string | null;
+  readonly text: string | null;
+  readonly copyright: readonly string[];
+  readonly author: string | null;
+}
+
+export function packageNotice(root: string): PackageNotice {
+  const order = ["license", "licence", "copying", "notice"];
+  let names: string[] = [];
+  try {
+    names = readdirSync(root).filter((n) => {
+      const base = n.toLowerCase().replace(/[-_.].*$/, "");
+      return order.includes(base) && statSync(join(root, n)).isFile();
+    });
+  } catch {
+    names = [];
+  }
+  const rank = (n: string) => order.indexOf(n.toLowerCase().replace(/[-_.].*$/, ""));
+  names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, "en"));
+  const copyright: string[] = [];
+  let file: string | null = null;
+  let text: string | null = null;
+  for (const n of names) {
+    let body: string;
+    try {
+      body = readFileSync(join(root, n), "utf8");
+    } catch {
+      continue;
+    }
+    if (file === null && rank(n) < 3) {
+      file = n;
+      text = body.length > NOTICE_TEXT_MAX ? body.slice(0, NOTICE_TEXT_MAX) : body;
+    }
+    for (const line of body.split(/\r?\n/)) {
+      const t = line.trim();
+      if (/^(copyright\b|\(c\)|©)/i.test(t) && !copyright.includes(t)) copyright.push(t);
+    }
+  }
+  let author: string | null = null;
+  try {
+    const pj = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { author?: unknown };
+    const a = pj.author;
+    author =
+      typeof a === "string" && a.trim() !== ""
+        ? a.trim()
+        : a !== null && typeof a === "object" && typeof (a as { name?: unknown }).name === "string"
+          ? (a as { name: string }).name.trim() || null
+          : null;
+  } catch {
+    author = null;
+  }
+  return { file, text, copyright, author };
 }
 
 /** The commit of the git checkout holding `dir`, or null when it is in none (or git is absent). */

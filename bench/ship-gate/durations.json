@@ -93,6 +93,7 @@
   "session-spend": 2,
   "commons-wanted": 6,
   "module-licence": 3,
+  "fetch-notices": 20,
   "find-c-module": 16,
   "find-c-memory-module": 13,
   "commons-c-module": 8,

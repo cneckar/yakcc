@@ -86,6 +86,17 @@ import {
   bindingCall,
   bindingsFromSource,
 } from "./bindings.js";
+import {
+  type ModuleNotice,
+  NOTICES_BEGIN,
+  NOTICES_END,
+  NOTICES_FILE,
+  NoticesFileError,
+  type RecordedNotice,
+  noticeEntry,
+  noticeHeader,
+  withNoticeEntries,
+} from "./notices.js";
 import { machineShapedLine, textShape } from "./text-shape.js";
 import type { MCPContent, ToolModule } from "./types.js";
 import { type WarmEmitted, runnableKey, runnableText } from "./warm-emit.js";
@@ -1558,6 +1569,12 @@ export interface ModuleToolDeps {
    * Absent, or refused: the answer gives the general root and the call to make (#2022 step 3).
    */
   specialize?(id: string, position: number, value: BindingValue): Promise<SpecializedRoot>;
+  /**
+   * A package's notice as the project registry recorded it at its shave (#2960 row 6, schema
+   * 39): its licence text and copyright lines. Null, or absent, when none was recorded, and the
+   * fetched file's header says so.
+   */
+  loadNotice?(pkg: string): Promise<RecordedNotice | null>;
   /** The project's root, where `into` writes go (default: the working directory). */
   projectRoot?(): string;
   /**
@@ -3158,6 +3175,17 @@ export const defaultModuleDeps: ModuleToolDeps = {
   recordFetch(entry, projectRoot) {
     recordFetch(projectRoot, entry);
   },
+  async loadNotice(pkg) {
+    const { openRegistry, projectRegistryPath } = await import("@yakcc/registry");
+    const path = projectRegistryPath();
+    if (!existsSync(path)) return null;
+    const registry = await openRegistry(path);
+    try {
+      return (await registry.getNotice?.(pkg)) ?? null;
+    } finally {
+      await registry.close();
+    }
+  },
   async loadBundle(entry, http, lang) {
     // A root the project's registry holds is written as `yakcc emit --target ts --strict` writes it
     // (the steward 12-25 19:45 on #1667): one function makes both texts.
@@ -4342,6 +4370,26 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           "refused",
           `${a.id}: ${refused}. \`yakcc emit\` refuses this root as well, so nothing was written.`,
         );
+      // The package's notice (#2960 row 6): the copied code's header names the package, its
+      // licence and each copyright line recorded at its shave, or says none was recorded.
+      let notices: ModuleNotice[] = [];
+      if (bundle && entry) {
+        try {
+          notices = [
+            {
+              pkg: entry.pkg,
+              licence: entry.licence ?? null,
+              notice: (await deps.loadNotice?.(entry.pkg)) ?? null,
+            },
+          ];
+        } catch (err) {
+          return error(
+            "notice_unreadable",
+            `${a.id}: the registry's record of ${entry.pkg}'s licence and copyright notice could not be read (${String(err).slice(0, 200)}), so nothing was written: a copy must carry them`,
+          );
+        }
+      }
+      const header = noticeHeader(notices);
       // Which text was written, and why it is not the strict readable one where it is not (the
       // steward, #1667 12-26 17:45): never silent.
       const w = bundle && entry ? deps.bundleWritten?.(entry) : undefined;
@@ -4360,6 +4408,20 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         const target = realPathOf(resolvePath(root, a.into));
         if (target !== root && !target.startsWith(`${root}${pathSep}`))
           return error("invalid_input", "into must be inside the project");
+        // The project's THIRD-PARTY-NOTICES.md, with the package's entry (#2960 row 6): worked out
+        // before anything is written, so markers it cannot add to leave the project unchanged.
+        const noticesPath = joinPath(root, NOTICES_FILE);
+        let noticesNext: Buffer | null;
+        try {
+          const prior = await readFile(noticesPath).catch((e: NodeJS.ErrnoException) => {
+            if (e.code === "ENOENT") return null;
+            throw e;
+          });
+          noticesNext = withNoticeEntries(prior, notices);
+        } catch (err) {
+          if (err instanceof NoticesFileError) return error("notices_file", err.message);
+          throw err;
+        }
         const { appendFile, mkdir } = await import("node:fs/promises");
         await mkdir(dirnamePath(target), { recursive: true });
         // Once per file (#1822): a client that timed out and called again must not get a
@@ -4369,7 +4431,14 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         // steward, #1667 14:26 UTC 12-31); a readable one carries nothing.
         const shaped = machineShapedLine(textShape(bundle, entry.name));
         if (!present.includes(bundle))
-          await appendFile(target, `${shaped !== undefined ? `// ${shaped}\n` : ""}${bundle}\n`);
+          await appendFile(
+            target,
+            `${header}${shaped !== undefined ? `// ${shaped}\n` : ""}${bundle}\n`,
+          );
+        if (noticesNext !== null) await writeFile(noticesPath, noticesNext);
+        const noticesSaid = {
+          notices: `${NOTICES_FILE} holds ${notices.map((n) => n.pkg).join(", ")}'s licence and copyright notice as recorded at its shave; keep it with the project`,
+        };
         // The calling code in the same call (#1854 H4): Claude Code's Edit needs a Read of the
         // file first, so adding a few lines after the tool wrote the bundle cost a read of the
         // whole bundle and an edit turn. Written once, as the bundle is.
@@ -4392,6 +4461,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
             defines: entry.name,
             ...said,
             ...licenceShown(entry),
+            ...noticesSaid,
             note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`, then your code. The file is complete and runs as it is${loaderNote(bundle)}: do not copy the bundle again or rewrite it.`,
           });
         return text({
@@ -4401,6 +4471,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
           defines: entry.name,
           ...said,
           ...licenceShown(entry),
+          ...noticesSaid,
           definitions: parts.slice(0, 1),
           note: `${why}${a.into} now ends with the bundle, which defines \`${entry.name}\`: ${signature} (its whole source is in definitions). Add the code that calls ${entry.name} with the Edit tool, which needs a Read of the file first; passing that code as \`append\` with into writes it in the same call instead. Not Write: it replaces the file and loses the bundle. Not a shell append (cat >>, echo >>): it may need an approval the session does not get. Do not copy the bundle again.`,
         });
@@ -4418,10 +4489,12 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         return text({
           id: a.id,
           definitions: parts.slice(0, 1),
-          bundle,
+          // Its header first (#2960 row 6): the package, its licence and its copyright lines.
+          bundle: `${header}${bundle}`,
           ...said,
           ...licenceShown(entry),
-          note: `${why}Paste \`bundle\` into your file as it is: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.`,
+          ...(notices.length > 0 ? { notice: notices.map(noticeEntry).join("") } : {}),
+          note: `${why}Paste \`bundle\` into your file as it is, its header comments included: it defines \`${entry?.name}\` with every file it needs, the module-level values included, and imports nothing. Call ${entry?.name} from your code.${notices.length > 0 ? ` Add \`notice\` to ${NOTICES_FILE} at the project root, between the lines ${NOTICES_BEGIN} and ${NOTICES_END} (written with them if the file has none), unless an entry with its heading is already there: the package's licence requires its notice in copies.` : ""}`,
         });
       return text({ id: a.id, definitions: parts });
     }

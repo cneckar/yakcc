@@ -473,6 +473,15 @@ describe("seedYakccCorpus — each package's source rows, for its licence (#2634
         row("bytes@3.1.2", "MIT", "/runner/tmp/bytes"),
       ]);
       await corpus.replaceSources?.("own@1.0.0", [row("own@1.0.0", "ISC", "/runner/tmp/own")]);
+      // Each package's notice (#2960 row 6): the licence text and copyright lines a fetch writes.
+      const notice = (line: string) => ({
+        file: "LICENSE",
+        text: `ISC License\n\n${line}\n`,
+        copyright: [line],
+        author: null,
+      });
+      await corpus.replaceNotice?.("bytes@3.1.2", notice("Copyright (c) 2012 TJ"));
+      await corpus.replaceNotice?.("own@1.0.0", notice("Copyright (c) the corpus"));
       await corpus.close();
 
       const project = await openRegistry(join(dir, "project.sqlite"), {
@@ -483,6 +492,12 @@ describe("seedYakccCorpus — each package's source rows, for its licence (#2634
         await project.replaceSources?.("own@1.0.0", [
           row("own@1.0.0", "Apache-2.0", "/home/me/own"),
         ]);
+        await project.replaceNotice?.("own@1.0.0", {
+          file: null,
+          text: null,
+          copyright: [],
+          author: null,
+        });
         const result = await seedYakccCorpus(
           project,
           { embeddings: bgeStubEmbeddings, corpusPath },
@@ -495,6 +510,10 @@ describe("seedYakccCorpus — each package's source rows, for its licence (#2634
         expect(await project.listSources?.("own@1.0.0")).toMatchObject([
           { licence: "Apache-2.0", rootPath: "/home/me/own" },
         ]);
+        expect((await project.getNotice?.("bytes@3.1.2"))?.copyright).toEqual([
+          "Copyright (c) 2012 TJ",
+        ]);
+        expect((await project.getNotice?.("own@1.0.0"))?.copyright).toEqual([]);
       } finally {
         await project.close();
       }

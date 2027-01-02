@@ -38,7 +38,7 @@ afterEach(async () => {
 
 describe("DUC implementations (#1291)", () => {
   it("is at schema 23", () => {
-    expect(SCHEMA_VERSION).toBe(38);
+    expect(SCHEMA_VERSION).toBe(39);
   });
 
   it("stores and loads an implementation by its contract and root", async () => {
@@ -173,7 +173,7 @@ describe("migration 19 (#1291)", () => {
     expect(columns).toContain("graph_root");
     expect(columns).toContain("trust_level");
     expect(db.prepare("SELECT count(*) AS n FROM duc_implementations").get()).toEqual({ n: 0 });
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 38 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 39 });
     // Graphs and module records carry their commons state (DEC-COMMONS-FEED-GRAPHS-001).
     expect(columns).toContain("submitted_at");
     db.close();
@@ -290,11 +290,52 @@ describe("source identity, supersession and trust (#1570)", () => {
     expect(db.prepare("SELECT pkg, licence FROM shaved_sources").all()).toEqual([
       { pkg: "p", licence: null },
     ]);
-    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 38 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 39 });
     // Run again: a column already there is kept.
     db.prepare("UPDATE schema_version SET version = ?").run(33);
     expect(() => applyMigrations(db)).not.toThrow();
     db.close();
+  });
+
+  it("adds the package_notices table to a registry at schema 38, keeping its rows (#2960 row 6)", () => {
+    const db = new Database(":memory:");
+    sqliteVec.load(db);
+    applyMigrations(db);
+    db.exec("DROP TABLE package_notices");
+    db.exec(
+      "INSERT INTO shaved_sources VALUES ('p', 'a.js', '1.0.0', NULL, 'aa', 5, '/x/p', 'MIT')",
+    );
+    db.prepare("UPDATE schema_version SET version = ?").run(38);
+    applyMigrations(db);
+    const columns = (
+      db.prepare("PRAGMA table_info(package_notices)").all() as { name: string }[]
+    ).map((c) => c.name);
+    expect(columns).toEqual(["pkg", "file", "text", "copyright", "author"]);
+    expect(db.prepare("SELECT pkg, licence FROM shaved_sources").all()).toEqual([
+      { pkg: "p", licence: "MIT" },
+    ]);
+    expect(db.prepare("SELECT count(*) AS n FROM package_notices").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT version FROM schema_version").get()).toEqual({ version: 39 });
+    // Run again: the table already there is kept.
+    db.prepare("UPDATE schema_version SET version = ?").run(38);
+    expect(() => applyMigrations(db)).not.toThrow();
+    db.close();
+  });
+
+  it("replaces, reads and lists a package's notice (#2960 row 6)", async () => {
+    const mit = {
+      file: "LICENSE",
+      text: "MIT License\n\nCopyright (c) 2020 A. Author\n",
+      copyright: ["Copyright (c) 2020 A. Author"],
+      author: "A. Author",
+    };
+    expect(await registry.getNotice?.("p")).toBeNull();
+    await registry.replaceNotice?.("p", mit);
+    await registry.replaceNotice?.("q", { file: null, text: null, copyright: [], author: null });
+    expect(await registry.getNotice?.("p")).toEqual(mit);
+    await registry.replaceNotice?.("p", { ...mit, copyright: [] });
+    expect((await registry.getNotice?.("p"))?.copyright).toEqual([]);
+    expect([...((await registry.listNotices?.()) ?? new Map()).keys()]).toEqual(["p", "q"]);
   });
 
   it("replaces and lists a package's source rows", async () => {
