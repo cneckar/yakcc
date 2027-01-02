@@ -78,10 +78,10 @@ describe("yakcc emit --target ts: a template literal's lines are its content (la
       join: (h: unknown, d: unknown) => string;
     };
     const want = (createRequire(join(proj, "api.js"))("./api.js") as typeof m).join;
-    for (const args of [
+    const calls: [unknown, unknown][] = [
       ["h", "d"],
       [undefined, "d"],
-    ] as const)
-      expect(m.join(...args), text).toBe(want(...args));
+    ];
+    for (const [head, data] of calls) expect(m.join(head, data), text).toBe(want(head, data));
   }, 900_000);
 });
