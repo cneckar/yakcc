@@ -1907,6 +1907,93 @@ async function agentSetupStep(spec) {
   };
 }
 
+/**
+ * The public fixture package noticed-clamp@1.0.0, MIT with a LICENSE, shaved once into a project
+ * and registry of its own under `scratch` for the notice steps (#2960 row 6): fetch-notices,
+ * compile-notices and build-notices. Not in the shared project: a public clamp in the shared
+ * registry would be another step's candidate (kept-after-fetch searches for a clamp, and its
+ * events must hold no root's name), and a notices file another step's stray file. Whichever of the
+ * three runs first shaves it; the shave takes minutes.
+ */
+let noticedShaved;
+function noticedPackage() {
+  if (noticedShaved !== undefined) return noticedShaved;
+  const base = join(scratch, "notices");
+  const registry = join(base, ".yakcc", "registry.sqlite");
+  const dir = join(base, "vendor-noticed");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(base, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+  writeFileSync(
+    join(dir, "package.json"),
+    JSON.stringify({
+      name: "noticed-clamp",
+      version: "1.0.0",
+      license: "MIT",
+      main: "index.js",
+    }),
+  );
+  const copyright = "Copyright (c) 2019 Gate Fixture Author";
+  const permission =
+    'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction.';
+  writeFileSync(join(dir, "LICENSE"), `MIT License\n\n${copyright}\n\n${permission}\n`);
+  writeFileSync(
+    join(dir, "index.js"),
+    "/** Clamp a number into the closed range from lo to hi. */\nfunction clampInto(x, lo, hi) {\n  return x < lo ? lo : x > hi ? hi : x;\n}\nmodule.exports = { clampInto };\n",
+  );
+  // A module stored whole, for compile-notices and build-notices: index.js, CommonJS, is stored
+  // as fragments that read what their file gives them, which `yakcc compile` and `yakcc build`
+  // refuse (`refused: the compiled module reads ...`); an ES module's file is one block.
+  writeFileSync(
+    join(dir, "range.ts"),
+    "/** The width of the closed range from lo to hi. */\nexport function rangeWidth(lo: number, hi: number): number {\n  return hi - lo;\n}\n",
+  );
+  const shaved = yakcc(["shave", "vendor-noticed", "--offline"], {
+    cwd: base,
+    env: { YAKCC_REGISTRY_PATH: registry },
+    timeout: 900_000,
+  });
+  noticedShaved =
+    shaved.code === 0
+      ? { base, registry, copyright, permission }
+      : { failed: `the shave of noticed-clamp: ${tail(shaved.out, 3)}` };
+  return noticedShaved;
+}
+
+/**
+ * The start of the block of noticed-clamp's range.ts (its rangeWidth, stored whole), as
+ * `yakcc query --atoms` shows it (as compile-provenance finds one), or why there is none.
+ */
+function noticedRangeBlock({ base, registry }) {
+  let rows;
+  try {
+    rows = JSON.parse(yakcc(["roots", "--json", "--registry", registry], { cwd: base }).out);
+  } catch {
+    return { failed: "yakcc roots --json is not JSON" };
+  }
+  const graphRoot = rows.find(
+    (r) => r.name === "rangeWidth" && String(r.pkg).startsWith("noticed-clamp"),
+  )?.graphRoot;
+  if (!graphRoot)
+    return { failed: `rangeWidth has no root: ${JSON.stringify(rows).slice(0, 200)}` };
+  const q = yakcc(
+    [
+      "query",
+      "The width of the closed range from lo to hi",
+      "--atoms",
+      "--top",
+      "50",
+      "--registry",
+      registry,
+    ],
+    { cwd: base },
+  );
+  const line = q.out.split("\n").find((l) => l.includes(`root=${graphRoot.slice(0, 12)}`));
+  const block = /block=([0-9a-f]{8,})/.exec(line ?? "")?.[1];
+  return block
+    ? { block }
+    : { failed: `the query lists no block of ${graphRoot.slice(0, 12)}: ${tail(q.out, 2)}` };
+}
+
 const STEPS = [
   {
     id: "install",
@@ -8236,34 +8323,9 @@ const STEPS = [
       // into a project with neither. In a project and registry of its own: a public clamp in the
       // shared registry would be another step's candidate (kept-after-fetch searches for a clamp,
       // and its events must hold no root's name), and the notices file another step's stray file.
-      const base = join(scratch, "notices");
-      const registry = join(base, ".yakcc", "registry.sqlite");
-      const dir = join(base, "vendor-noticed");
-      mkdirSync(dir, { recursive: true });
-      writeFileSync(join(base, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
-      writeFileSync(
-        join(dir, "package.json"),
-        JSON.stringify({
-          name: "noticed-clamp",
-          version: "1.0.0",
-          license: "MIT",
-          main: "index.js",
-        }),
-      );
-      const copyright = "Copyright (c) 2019 Gate Fixture Author";
-      const permission =
-        'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction.';
-      writeFileSync(join(dir, "LICENSE"), `MIT License\n\n${copyright}\n\n${permission}\n`);
-      writeFileSync(
-        join(dir, "index.js"),
-        "/** Clamp a number into the closed range from lo to hi. */\nfunction clampInto(x, lo, hi) {\n  return x < lo ? lo : x > hi ? hi : x;\n}\nmodule.exports = { clampInto };\n",
-      );
-      const shaved = yakcc(["shave", "vendor-noticed", "--offline"], {
-        cwd: base,
-        env: { YAKCC_REGISTRY_PATH: registry },
-        timeout: 900_000,
-      });
-      if (shaved.code !== 0) return { ok: false, detail: tail(shaved.out, 3) };
+      const fixture = noticedPackage();
+      if (fixture.failed) return { ok: false, detail: fixture.failed };
+      const { base, registry, copyright, permission } = fixture;
       const id = "noticed-clamp@1.0.0/index.js#clampInto";
       const entry = {
         ...ctx.mcpEntry,
@@ -8316,6 +8378,142 @@ const STEPS = [
       } catch (e) {
         return { ok: false, detail: e.message };
       }
+    },
+  },
+  {
+    id: "compile-notices",
+    part: 2,
+    issue: 2960,
+    needs: ["init"],
+    what: "`yakcc compile` of a block of a shaved package with a LICENSE writes yakcc.lock.json beside module.ts, whose root's notice names the package, its SPDX id, its copyright line and its licence file; no THIRD-PARTY-NOTICES.md is written in the build output",
+    async run() {
+      // The steward's decision on #2960 row 6: compile's out directory is build output, so the
+      // notice is locked beside module.ts, the licence text named, not copied. The package and
+      // registry are fetch-notices' own (noticedPackage), not the shared project's.
+      const fixture = noticedPackage();
+      if (fixture.failed) return { ok: false, detail: fixture.failed };
+      const found = noticedRangeBlock(fixture);
+      if (found.failed) return { ok: false, detail: found.failed };
+      const dir = join(scratch, "notices-compile");
+      const out = join(dir, "out");
+      mkdirSync(dir, { recursive: true });
+      const c = yakcc(["compile", found.block, "-o", out, "--registry", fixture.registry], {
+        cwd: dir,
+        timeout: 600_000,
+      });
+      if (c.code !== 0) return { ok: false, detail: tail(c.out, 2) };
+      const lockPath = join(out, "yakcc.lock.json");
+      if (!existsSync(lockPath))
+        return { ok: false, detail: `no yakcc.lock.json beside module.ts: ${tail(c.out, 1)}` };
+      const lockText = readFileSync(lockPath, "utf8");
+      let lock;
+      try {
+        lock = JSON.parse(lockText);
+      } catch {
+        return { ok: false, detail: "yakcc.lock.json is not JSON" };
+      }
+      const root = lock.files?.["module.ts"]?.roots?.[0];
+      const notice = Array.isArray(root?.notice) ? root.notice : [];
+      const pkg = notice.find((n) => n.package === "noticed-clamp@1.0.0");
+      const problems = [
+        !existsSync(join(out, "module.ts")) && "no module.ts",
+        !root && `the lock has no root for module.ts: ${lockText.slice(0, 200)}`,
+        root &&
+          !pkg &&
+          `the root's notice is ${JSON.stringify(root.notice).slice(0, 200)}, with no noticed-clamp@1.0.0`,
+        pkg && pkg.licence !== "MIT" && `its licence is ${pkg.licence}`,
+        pkg &&
+          JSON.stringify(pkg.copyright) !== JSON.stringify([fixture.copyright]) &&
+          `its copyright lines are ${JSON.stringify(pkg.copyright)}`,
+        pkg && pkg.licenceFile !== "LICENSE" && `its licence file is ${pkg.licenceFile}`,
+        lockText.includes(fixture.permission) && "the lock copies the licence text",
+        (existsSync(join(out, "THIRD-PARTY-NOTICES.md")) ||
+          existsSync(join(dir, "THIRD-PARTY-NOTICES.md"))) &&
+          "compile wrote a THIRD-PARTY-NOTICES.md",
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail:
+          problems.join("; ") ||
+          `yakcc.lock.json beside module.ts: module.ts's root ${found.block.slice(0, 12)} credits noticed-clamp@1.0.0, MIT, "${fixture.copyright}", LICENSE; no THIRD-PARTY-NOTICES.md`,
+      };
+    },
+  },
+  {
+    id: "build-notices",
+    part: 2,
+    issue: 2960,
+    needs: ["mcp-starts", "init"],
+    what: "In a project whose .yakcc/manifest.json references (`yakcc_reference`) a block of a shaved package with a LICENSE, `yakcc build` writes the package's licence text into THIRD-PARTY-NOTICES.md at the project root once, with its copyright line; a second build leaves the file byte-identical",
+    async run(ctx) {
+      // The steward's decision on #2960 row 6: build copies modules into the project, so it keeps
+      // their notices there, as a fetch does. The package and registry are fetch-notices' own
+      // (noticedPackage), and the project one of its own: the shared project's notices file would
+      // be another step's stray file, and fetch-notices' its own.
+      const fixture = noticedPackage();
+      if (fixture.failed) return { ok: false, detail: fixture.failed };
+      const found = noticedRangeBlock(fixture);
+      if (found.failed) return { ok: false, detail: found.failed };
+      const dir = join(scratch, "notices-build");
+      mkdirSync(join(dir, ".yakcc"), { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), JSON.stringify({ mode: "local" }));
+      const entry = {
+        ...ctx.mcpEntry,
+        env: { ...(ctx.mcpEntry.env ?? {}), YAKCC_REGISTRY_PATH: fixture.registry },
+      };
+      let referenced;
+      try {
+        referenced = await mcpSession(
+          entry,
+          async (request) => {
+            const r = await request(
+              "tools/call",
+              { name: "yakcc_reference", arguments: { atom_id: found.block, project_root: dir } },
+              240_000,
+            );
+            return JSON.parse(r.result?.content?.map((c) => c.text ?? "").join("") || "{}");
+          },
+          dir,
+        );
+      } catch (e) {
+        return { ok: false, detail: `yakcc_reference: ${e.message}` };
+      }
+      if (referenced.applied !== true)
+        return {
+          ok: false,
+          detail: `yakcc_reference: ${JSON.stringify(referenced).slice(0, 200)}`,
+        };
+      const noticesFile = join(dir, "THIRD-PARTY-NOTICES.md");
+      const read = () => (existsSync(noticesFile) ? readFileSync(noticesFile) : null);
+      const b1 = yakcc(["build", "--registry", fixture.registry], { cwd: dir, timeout: 600_000 });
+      if (b1.code !== 0) return { ok: false, detail: `the first build: ${tail(b1.out, 2)}` };
+      const once = read();
+      const b2 = yakcc(["build", "--registry", fixture.registry], { cwd: dir, timeout: 600_000 });
+      if (b2.code !== 0) return { ok: false, detail: `the second build: ${tail(b2.out, 2)}` };
+      const twice = read();
+      const text = once?.toString("utf8") ?? "";
+      const count = (part) => text.split(part).length - 1;
+      const problems = [
+        once === null && `the build wrote no THIRD-PARTY-NOTICES.md: ${tail(b1.out, 2)}`,
+        once !== null &&
+          count(fixture.permission) !== 1 &&
+          `THIRD-PARTY-NOTICES.md holds the licence text ${count(fixture.permission)} times after one build`,
+        once !== null &&
+          count("### noticed-clamp@1.0.0\n") !== 1 &&
+          "THIRD-PARTY-NOTICES.md has no single entry for noticed-clamp@1.0.0",
+        once !== null &&
+          !text.includes(`- ${fixture.copyright}`) &&
+          "THIRD-PARTY-NOTICES.md lacks the copyright line",
+        once !== null &&
+          (twice === null || !once.equals(twice)) &&
+          "the second build changed THIRD-PARTY-NOTICES.md",
+      ].filter(Boolean);
+      return {
+        ok: problems.length === 0,
+        detail:
+          problems.join("; ") ||
+          `referenced ${found.block.slice(0, 12)}, built twice: THIRD-PARTY-NOTICES.md at the project root holds noticed-clamp@1.0.0's licence text once, with its copyright line, byte-identical after the second build`,
+      };
     },
   },
   {
