@@ -27,7 +27,7 @@ export { assemble, resolveGranularity } from "./assemble.js";
 export { undefinedNames, undefinedNamesRefusal } from "./undefined-names.js";
 
 // Compiling from the stored graphs (#1279, DEC-COMPILE-GRAPH-SOURCE-001)
-export { graphSourceOf, withGraphSources } from "./graph-sources.js";
+export { exportedName, graphSourceOf, withGraphSources } from "./graph-sources.js";
 export type { GraphSearchOptions, GraphSearchResult } from "./graph-search.js";
 export { searchGraphs } from "./graph-search.js";
 

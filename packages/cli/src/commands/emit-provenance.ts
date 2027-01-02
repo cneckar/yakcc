@@ -13,21 +13,33 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { GraphRootRef } from "@yakcc/compile";
-import { type PackageLockNotice, rootNotice } from "@yakcc/mcp-registry/notices";
+import {
+  type BlockNoticeRegistry,
+  type PackageLockNotice,
+  blockGraphRoots,
+  modulePackages,
+  packageLockNotice,
+  rootNotice,
+} from "@yakcc/mcp-registry/notices";
 import type { BlockMerkleRoot, Registry } from "@yakcc/registry";
 
-// Worked out once, beside the fetch's notices, for emit's lock and yakcc_compile's answer.
+// Worked out once, beside the fetch's notices, for emit's and compile's locks, build's notices
+// file and the MCP tools' answers.
 export {
+  type BlockNoticeRegistry,
   type NoticeRegistry,
   type PackageLockNotice,
+  modulePackages,
   rootNotice,
 } from "@yakcc/mcp-registry/notices";
 
 /** What a header and a lock entry say about one root. */
 export interface RootProvenance {
-  /** The root as the command named it. */
+  /** The root as the command named it (`yakcc compile`: the entry block's full root). */
   readonly root: string;
   readonly specHash: string;
+  /** Its graph root; in a `yakcc compile` lock, the first graph shaved as its block, or a
+   * statement (`none: …`) when the registry stores none. */
   readonly graphRoot: string;
   /** The contract in one line: `name(param: type, …): type; effects …; level …`. */
   readonly contract: string;
@@ -89,29 +101,84 @@ export async function rootProvenance(
     } catch {
       contract = undefined;
     }
-  // The test runs recorded against its block: how many, and whether each passed; no times.
   const row = await registry.getDucImplementation(ref.specHash, ref.graphRoot);
-  const runs =
-    row?.blockRoot !== undefined && row.blockRoot !== null
-      ? (await registry.getProvenance(row.blockRoot as BlockMerkleRoot)).testHistory
-      : [];
-  const passed = runs.filter((r) => r.passed).length;
-  const tests =
-    runs.length === 0
-      ? "no recorded tests"
-      : `${passed} of ${runs.length} recorded test run(s) passed`;
-  const verdicts = (await registry.getL2RootVerdicts?.(ref.graphRoot, ref.specHash)) ?? [];
-  const l2 =
-    verdicts.length === 0
-      ? "L2 not run"
-      : `L2 ${[...new Set(verdicts.map((v) => v.verdict))].sort().join(", ")}`;
   return {
     root,
     specHash: ref.specHash,
     graphRoot: ref.graphRoot,
     contract: contractLine(name, contract),
-    verification: `${tests}; ${l2}`,
+    verification: await verificationOf(
+      registry,
+      row?.blockRoot !== undefined && row.blockRoot !== null
+        ? (row.blockRoot as BlockMerkleRoot)
+        : undefined,
+      ref.graphRoot,
+      ref.specHash,
+    ),
     notice: await rootNotice(registry, root, ref),
+  };
+}
+
+/** The checks a registry records for a root: its block's test runs (how many, whether each
+ * passed; no times), and its graph's L2 verdict. */
+async function verificationOf(
+  registry: Registry,
+  block: BlockMerkleRoot | undefined,
+  graphRoot: string | undefined,
+  specHash: string,
+): Promise<string> {
+  const runs = block !== undefined ? (await registry.getProvenance(block)).testHistory : [];
+  const passed = runs.filter((r) => r.passed).length;
+  const tests =
+    runs.length === 0
+      ? "no recorded tests"
+      : `${passed} of ${runs.length} recorded test run(s) passed`;
+  const verdicts =
+    graphRoot === undefined
+      ? []
+      : ((await registry.getL2RootVerdicts?.(graphRoot, specHash)) ?? []);
+  const l2 =
+    verdicts.length === 0
+      ? "L2 not run"
+      : `L2 ${[...new Set(verdicts.map((v) => v.verdict))].sort().join(", ")}`;
+  return `${tests}; ${l2}`;
+}
+
+/** What a lock entry says of a block's graph when the registry stores none shaved as it. */
+export const NO_GRAPH = "none: the registry stores no graph shaved as this block";
+
+/**
+ * The provenance of an assembled module's entry block (`yakcc compile --target ts`, #2960 row 6),
+ * in emit's lock format. Its contract line is the block's spec under the name the module exports
+ * it by (`name`; the spec's name when the source exports no function); its graph is the
+ * first graph shaved as it (the one `withGraphSources` serves its code from), or `NO_GRAPH`; its
+ * `notice` credits every package whose code a block of the module carries (`blocks`, the
+ * manifest's entries: the steward's decision 3), not the entry's only.
+ */
+export async function blockProvenance(
+  registry: Registry & BlockNoticeRegistry,
+  root: BlockMerkleRoot,
+  specHash: string,
+  name: string | undefined,
+  blocks: readonly { readonly blockMerkleRoot: string; readonly specHash: string }[],
+): Promise<RootProvenance> {
+  const row = await registry.getBlock(root);
+  let spec: ContractJson | undefined;
+  if (row !== null)
+    try {
+      spec = JSON.parse(new TextDecoder().decode(row.specCanonicalBytes)) as ContractJson;
+    } catch {
+      spec = undefined;
+    }
+  const graphRoot = (await blockGraphRoots(registry, root, specHash))[0];
+  const pkgs = await modulePackages(registry, blocks, root);
+  return {
+    root,
+    specHash,
+    graphRoot: graphRoot ?? NO_GRAPH,
+    contract: contractLine(name ?? spec?.name ?? "root", spec),
+    verification: await verificationOf(registry, root, graphRoot, specHash),
+    notice: typeof pkgs === "string" ? pkgs : pkgs.map(packageLockNotice),
   };
 }
 

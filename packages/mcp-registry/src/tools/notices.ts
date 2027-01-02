@@ -10,8 +10,10 @@
  * file is said to have none recorded, never given one from its author or its name.
  *
  * Which package(s) a root came from (`rootPackages`) is worked out here once, for the fetch's
- * neighbours that hand over or lock a root: `yakcc emit`'s lock entry (`rootNotice`) and
- * `yakcc_compile`'s answer.
+ * neighbours that hand over or lock a root: `yakcc emit`'s lock entry (`rootNotice`), and the
+ * assembled module of `yakcc_compile`, `yakcc compile`, `yakcc build` and `yakcc_reference`
+ * (`modulePackages`), which credits every package whose code a block of the module carries
+ * (the steward's decision 3 on #2960 row 6), not the entry root's only.
  */
 import type { Registry } from "@yakcc/registry";
 
@@ -107,7 +109,7 @@ export function withNoticeEntries(
     const ne = count(present, end);
     if (nb !== ne || nb > 1 || (nb === 1 && present.indexOf(end) < present.indexOf(begin)))
       throw new NoticesFileError(
-        `${NOTICES_FILE} has ${nb} "${NOTICES_BEGIN}" and ${ne} "${NOTICES_END}" markers, not one of each in that order, so the fetch does not know which part is its own; put them right (or remove both) and fetch again`,
+        `${NOTICES_FILE} has ${nb} "${NOTICES_BEGIN}" and ${ne} "${NOTICES_END}" markers, not one of each in that order, so yakcc does not know which part is its own; put them right (or remove both) and fetch or build again`,
       );
   }
   const hasSection = present !== null && present.indexOf(begin) !== -1;
@@ -126,7 +128,7 @@ export function withNoticeEntries(
   const entries = Buffer.from(added.join(""));
   if (present === null || !hasSection) {
     const body = Buffer.from(
-      `${NOTICES_BEGIN}\n## Code copied by yakcc\n\nThe modules \`yakcc_get_module\` wrote into this project come from these packages. Each entry is their licence and copyright notice as recorded when the package was shaved; nothing is added that was not recorded. Keep this file with the project.\n\n`,
+      `${NOTICES_BEGIN}\n## Code copied by yakcc\n\nThe modules \`yakcc_get_module\` and \`yakcc build\` wrote into this project come from these packages. Each entry is their licence and copyright notice as recorded when the package was shaved; nothing is added that was not recorded. Keep this file with the project.\n\n`,
     );
     const tail = Buffer.from(`${NOTICES_END}\n`);
     if (present === null) return Buffer.concat([body, entries, tail]);
@@ -154,6 +156,10 @@ const upper = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The registry's reads a root's notice needs. */
 export type NoticeRegistry = Pick<Registry, "listRootNames" | "listSources" | "getNotice">;
+
+/** The registry's reads a block's notice needs: its graphs, and their packages' notices. */
+export type BlockNoticeRegistry = NoticeRegistry &
+  Pick<Registry, "listDucImplementations" | "getDucImplementation" | "listDucModules">;
 
 /** One package a root came from, as the registry recorded it at the shave. */
 export interface RootPackage {
@@ -191,18 +197,25 @@ export async function rootPackages(
       ? `not recorded: the root catalog names no definition ${root} covered by this graph root`
       : "not recorded: the root catalog names no definition covered by this graph root, so it names no package";
   const out: RootPackage[] = [];
-  for (const pkg of pkgs) {
-    const sources = (await registry.listSources?.(pkg)) ?? [];
-    const versions = [...new Set(sources.map((s) => s.version).filter((v) => v != null))];
-    const licences = [...new Set(sources.map((s) => s.licence).filter((l) => l != null))];
-    const only = versions.length === 1 ? (versions[0] as string) : undefined;
-    const name = only !== undefined && !pkg.endsWith(`@${only}`) ? `${pkg}@${only}` : pkg;
-    // Files of one package that declared different licences: which one holds is not ours to say.
-    const licence = licences.length === 1 ? (licences[0] as string) : null;
-    const notice = registry.getNotice === undefined ? undefined : await registry.getNotice(pkg);
-    out.push({ pkg: name, licence, notice });
-  }
+  for (const pkg of pkgs) out.push(await packageOf(registry, pkg));
   return out;
+}
+
+/** A package as the registry recorded it: its shaved sources' version and declared licence, and
+ * its notice row. */
+async function packageOf(
+  registry: Pick<Registry, "listSources" | "getNotice">,
+  pkg: string,
+): Promise<RootPackage> {
+  const sources = (await registry.listSources?.(pkg)) ?? [];
+  const versions = [...new Set(sources.map((s) => s.version).filter((v) => v != null))];
+  const licences = [...new Set(sources.map((s) => s.licence).filter((l) => l != null))];
+  const only = versions.length === 1 ? (versions[0] as string) : undefined;
+  const name = only !== undefined && !pkg.endsWith(`@${only}`) ? `${pkg}@${only}` : pkg;
+  // Files of one package that declared different licences: which one holds is not ours to say.
+  const licence = licences.length === 1 ? (licences[0] as string) : null;
+  const notice = registry.getNotice === undefined ? undefined : await registry.getNotice(pkg);
+  return { pkg: name, licence, notice };
 }
 
 /** What `yakcc.lock.json` says of one package a root came from: never a made-up copyright line. */
@@ -227,6 +240,23 @@ export type PackageLockNotice =
       readonly notice: string;
     };
 
+/** What `yakcc.lock.json` says of one package: never a made-up copyright line. */
+export function packageLockNotice({ pkg, licence, notice }: RootPackage): PackageLockNotice {
+  if (notice === undefined)
+    return {
+      package: pkg,
+      licence,
+      notice: "not recorded: this registry does not record package notices",
+    };
+  if (notice === null)
+    return {
+      package: pkg,
+      licence,
+      notice: "not recorded: the package has no notice row (shaved before schema 39)",
+    };
+  return { package: pkg, licence, copyright: [...notice.copyright], licenceFile: notice.file };
+}
+
 /** The lock entry's `notice` of a root (#2960 row 6): its packages, the licence text named, not copied. */
 export async function rootNotice(
   registry: NoticeRegistry,
@@ -235,19 +265,168 @@ export async function rootNotice(
 ): Promise<readonly PackageLockNotice[] | string> {
   const pkgs = await rootPackages(registry, root, ref);
   if (typeof pkgs === "string") return pkgs;
-  return pkgs.map(({ pkg, licence, notice }): PackageLockNotice => {
-    if (notice === undefined)
-      return {
-        package: pkg,
-        licence,
-        notice: "not recorded: this registry does not record package notices",
-      };
-    if (notice === null)
-      return {
-        package: pkg,
-        licence,
-        notice: "not recorded: the package has no notice row (shaved before schema 39)",
-      };
-    return { package: pkg, licence, copyright: [...notice.copyright], licenceFile: notice.file };
-  });
+  return pkgs.map(packageLockNotice);
 }
+
+/** A package as a fetched module's header and THIRD-PARTY-NOTICES.md name it. */
+export function moduleNotice(p: RootPackage): ModuleNotice {
+  return { pkg: p.pkg, licence: p.licence, notice: p.notice ?? null };
+}
+
+/** Why no package is known for a block with no graph shaved as it. */
+export const NO_GRAPH_FOR_BLOCK =
+  "not recorded: the registry stores no graph shaved as this block, so the root catalog names no package for it";
+
+/** Why no package is known for a block whose graphs neither the catalog nor a module record names. */
+export const NO_PACKAGE_FOR_BLOCK =
+  "not recorded: neither the root catalog nor a module record names a package for a graph shaved as this block";
+
+/**
+ * The graphs shaved as a block: its contract's DUC implementations whose block is it, in the
+ * registry's order (the first is the one `withGraphSources` serves the block's code from).
+ */
+export async function blockGraphs(
+  registry: Pick<Registry, "listDucImplementations" | "getDucImplementation">,
+  root: string,
+  specHash: string,
+): Promise<{ readonly graphRoot: string; readonly graphIdentity: string }[]> {
+  const graphs: { graphRoot: string; graphIdentity: string }[] = [];
+  for (const g of await registry.listDucImplementations(specHash)) {
+    const impl = await registry.getDucImplementation(specHash, g);
+    if (impl !== null && impl.blockMerkleRoot === root)
+      graphs.push({ graphRoot: g, graphIdentity: impl.graphIdentity });
+  }
+  return graphs;
+}
+
+/** The graph roots shaved as a block (`blockGraphs`). */
+export async function blockGraphRoots(
+  registry: Pick<Registry, "listDucImplementations" | "getDucImplementation">,
+  root: string,
+  specHash: string,
+): Promise<string[]> {
+  return (await blockGraphs(registry, root, specHash)).map((g) => g.graphRoot);
+}
+
+interface ModuleRecordJson {
+  readonly id?: string;
+  readonly statements?: readonly { readonly identity?: string; readonly specHash?: string }[];
+}
+
+/**
+ * The packages whose shaved files' module records (#2306) hold a graph as a statement: a block
+ * shaved as a whole file is its module's statement, and no catalog definition is covered by its
+ * graph root. A record's id is `<pkg>/<file>`, matched exactly against the shaved sources.
+ */
+async function statementPackages(
+  registry: Pick<Registry, "listDucModules" | "listSources">,
+  graphIdentity: string,
+  specHash: string,
+): Promise<string[]> {
+  if (registry.listSources === undefined) return [];
+  const ids = new Set<string>();
+  for (const m of await registry.listDucModules()) {
+    let record: ModuleRecordJson;
+    try {
+      record = JSON.parse(m.record) as ModuleRecordJson;
+    } catch {
+      continue;
+    }
+    if (
+      typeof record.id === "string" &&
+      (record.statements ?? []).some(
+        (st) => st.identity === graphIdentity && st.specHash === specHash,
+      )
+    )
+      ids.add(record.id);
+  }
+  if (ids.size === 0) return [];
+  const sources = await registry.listSources();
+  return [...new Set(sources.filter((s) => ids.has(`${s.pkg}/${s.file}`)).map((s) => s.pkg))];
+}
+
+/**
+ * The packages a block came from, each with its notice as recorded at its shave, or why none is
+ * known: for each graph shaved as it, the packages whose catalog names a definition it covers
+ * (`rootPackages` of a hash root), and those whose file's module record holds it as a statement.
+ */
+export async function blockPackages(
+  registry: BlockNoticeRegistry,
+  root: string,
+  specHash: string,
+): Promise<RootPackage[] | string> {
+  const graphs = await blockGraphs(registry, root, specHash);
+  if (graphs.length === 0) return NO_GRAPH_FOR_BLOCK;
+  const out = new Map<string, RootPackage>();
+  for (const { graphRoot, graphIdentity } of graphs) {
+    const pkgs = await rootPackages(registry, root, { graphRoot });
+    if (typeof pkgs !== "string") for (const p of pkgs) if (!out.has(p.pkg)) out.set(p.pkg, p);
+    for (const pkg of await statementPackages(registry, graphIdentity, specHash)) {
+      const p = await packageOf(registry, pkg);
+      if (!out.has(p.pkg)) out.set(p.pkg, p);
+    }
+  }
+  if (out.size === 0) return NO_PACKAGE_FOR_BLOCK;
+  return [...out.values()].sort(byPkg);
+}
+
+/**
+ * The packages an assembled module carries code of (the steward's decision 3 on #2960 row 6):
+ * those of every block in it (`blocks`, its manifest's entries), duplicates collapsed, sorted by
+ * name. A block no package is recorded for (a seed, a block with no graph) adds none. When no block
+ * has one, why: the entry block's statement. The catalog, each package's sources and its notice
+ * are read once for the module, however many blocks it has.
+ */
+export async function modulePackages(
+  registry: BlockNoticeRegistry,
+  blocks: readonly { readonly blockMerkleRoot: string; readonly specHash: string }[],
+  entry: string,
+): Promise<RootPackage[] | string> {
+  const once = <T>(m: Map<string, Promise<T>>, k: string, f: () => Promise<T>): Promise<T> => {
+    let p = m.get(k);
+    if (p === undefined) {
+      p = f();
+      m.set(k, p);
+    }
+    return p;
+  };
+  const names = new Map<string, ReturnType<Registry["listRootNames"]>>();
+  const sources = new Map<string, ReturnType<NonNullable<Registry["listSources"]>>>();
+  const notices = new Map<string, ReturnType<NonNullable<Registry["getNotice"]>>>();
+  const { listSources, getNotice } = registry;
+  let modules: ReturnType<Registry["listDucModules"]> | undefined;
+  const read: BlockNoticeRegistry = {
+    listRootNames: (pkg) => once(names, pkg ?? "", () => registry.listRootNames(pkg)),
+    listDucImplementations: (s) => registry.listDucImplementations(s),
+    getDucImplementation: (s, g) => registry.getDucImplementation(s, g),
+    listDucModules: () => {
+      modules ??= registry.listDucModules();
+      return modules;
+    },
+    ...(listSources !== undefined
+      ? {
+          listSources: (pkg?: string) =>
+            once(sources, pkg ?? "", () => listSources.call(registry, pkg)),
+        }
+      : {}),
+    ...(getNotice !== undefined
+      ? { getNotice: (pkg: string) => once(notices, pkg, () => getNotice.call(registry, pkg)) }
+      : {}),
+  };
+  const out = new Map<string, RootPackage>();
+  const seen = new Set<string>();
+  let statement: string | undefined;
+  for (const b of blocks) {
+    if (seen.has(b.blockMerkleRoot)) continue;
+    seen.add(b.blockMerkleRoot);
+    const pkgs = await blockPackages(read, b.blockMerkleRoot, b.specHash);
+    if (typeof pkgs === "string") {
+      if (b.blockMerkleRoot === entry || statement === undefined) statement = pkgs;
+    } else for (const p of pkgs) if (!out.has(p.pkg)) out.set(p.pkg, p);
+  }
+  if (out.size === 0) return statement ?? "not recorded: the assembled module names no block";
+  return [...out.values()].sort(byPkg);
+}
+
+const byPkg = (a: { readonly pkg: string }, b: { readonly pkg: string }): number =>
+  a.pkg < b.pkg ? -1 : a.pkg > b.pkg ? 1 : 0;

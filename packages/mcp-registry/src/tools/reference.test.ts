@@ -117,7 +117,11 @@ vi.mock("@yakcc/compile", async () => {
     referenceImportLine: pm.referenceImportLine,
     parseProjectManifest: pm.parseProjectManifest,
     serializeProjectManifest: pm.serializeProjectManifest,
+    substitutionMap: pm.substitutionMap,
     generateAtomDts: dts.generateAtomDts,
+    // Called only to learn the blocks of the module `yakcc build` writes (#2960 row 6); each test
+    // that reads the answer's notice says what it assembles. Unset, the answer says why none is known.
+    assemble: vi.fn().mockRejectedValue(new Error("not assembled in this test")),
   };
 });
 
@@ -128,8 +132,8 @@ import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import { createReferenceTool, referenceTool } from "./reference.js";
-// Real parseProjectManifest from the mock factory above (real implementation).
-import { parseProjectManifest } from "@yakcc/compile";
+// Real parseProjectManifest (and the mocked assemble) from the mock factory above.
+import { assemble, parseProjectManifest } from "@yakcc/compile";
 
 // ---------------------------------------------------------------------------
 // Test fixtures
@@ -880,5 +884,116 @@ describe("yakcc_reference — apply-mode input validation for project_root", () 
     const result = await tool.handler({ atom_id: ROOT_A, project_root: "" }, STUB_HTTP);
     const parsed = JSON.parse(result[0]!.text) as { error: string };
     expect(parsed.error).toBe("invalid_input");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The module's package notices (#2960 row 6): owed when `yakcc build` writes it
+// ---------------------------------------------------------------------------
+
+describe("yakcc_reference — the module's package notices (#2960 row 6)", () => {
+  const GRAPH_A = "9".repeat(64);
+  const GRAPH_SUB = "7".repeat(64);
+  const SUB = "b".repeat(64) as BlockMerkleRoot;
+  /** ROOT_A (left-pad) calls SUB, shaved from a second package, `other`. */
+  const registryWith = (getNotice?: (pkg: string) => Promise<unknown>): Registry =>
+    ({
+      ...(makeRegistryStub(makeSpecMapOne()) as unknown as Record<string, unknown>),
+      listDucModules: vi.fn().mockResolvedValue([]),
+      listDucImplementations: vi.fn().mockResolvedValue([GRAPH_A, GRAPH_SUB]),
+      getDucImplementation: vi.fn().mockImplementation(async (_s: string, g: string) => ({
+        blockMerkleRoot: g === GRAPH_A ? ROOT_A : SUB,
+      })),
+      listRootNames: vi.fn().mockResolvedValue([
+        { pkg: "left-pad", id: "index.js#leftPad", graphRoot: GRAPH_A },
+        { pkg: "other", id: "o.js#o", graphRoot: GRAPH_SUB },
+      ]),
+      listSources: vi
+        .fn()
+        .mockImplementation(async (pkg: string) => [
+          { pkg, file: "x.js", version: pkg === "other" ? "2.0.0" : "1.3.0", licence: "MIT" },
+        ]),
+      getNotice:
+        getNotice ??
+        vi.fn().mockResolvedValue({
+          file: "LICENSE",
+          text: "MIT License\n",
+          copyright: ["Copyright (c) 2015 A Person"],
+          author: null,
+        }),
+    }) as unknown as Registry;
+
+  let projectDir: string;
+  beforeEach(async () => {
+    vi.mocked(seedRegistry).mockResolvedValue({ stored: 0, merkleRoots: [] } as never);
+    vi.mocked(assemble).mockResolvedValue({
+      source: "export function asciiChar() {}\n",
+      manifest: {
+        entry: ROOT_A,
+        entries: [
+          { blockMerkleRoot: SUB, specHash: SPEC_HASH_B },
+          { blockMerkleRoot: ROOT_A, specHash: SPEC_HASH_A },
+        ],
+      },
+    } as never);
+    projectDir = await mkdtemp(join(tmpdir(), "yakcc-ref-notice-"));
+  });
+
+  afterEach(async () => {
+    vi.mocked(assemble).mockRejectedValue(new Error("not assembled in this test"));
+    vi.clearAllMocks();
+    await rm(projectDir, { recursive: true, force: true });
+  });
+
+  it("carries every package the module carries, once each, and says build writes them", async () => {
+    const result = await makeTool(registryWith()).handler({ atom_id: ROOT_A }, STUB_HTTP);
+    const parsed = JSON.parse(result[0]?.text ?? "null") as Record<string, unknown>;
+    const notice = parsed.notice as string;
+    expect(notice.split("\n").filter((l) => l.startsWith("### "))).toEqual([
+      "### left-pad@1.3.0",
+      "### other@2.0.0",
+    ]);
+    expect(parsed.note).toContain("THIRD-PARTY-NOTICES.md");
+    expect(parsed.note).toContain("yakcc build");
+    // Still no implementation body.
+    expect(JSON.stringify(parsed)).not.toContain("export function asciiChar() {}");
+    expect(parsed.manifest_entry).toBeDefined();
+  });
+
+  it("apply mode carries it too, and the manifest's format does not change", async () => {
+    const result = await makeTool(registryWith()).handler(
+      { atom_id: ROOT_A, project_root: projectDir },
+      STUB_HTTP,
+    );
+    const parsed = JSON.parse(result[0]?.text ?? "null") as Record<string, unknown>;
+    expect(parsed.applied).toBe(true);
+    expect(parsed.notice).toContain("### other@2.0.0");
+    const manifest = await readFile(join(projectDir, ".yakcc", "manifest.json"), "utf8");
+    expect(manifest).not.toContain("notice");
+    expect(parseProjectManifest(manifest).references).toHaveLength(1);
+    // The reference writes no notices file: `yakcc build` does, when it copies the code.
+    await expect(readFile(join(projectDir, "THIRD-PARTY-NOTICES.md"))).rejects.toThrow();
+  });
+
+  it("says why none is known when no block of the module has a graph", async () => {
+    const registry = {
+      ...(registryWith() as unknown as Record<string, unknown>),
+      listDucModules: vi.fn().mockResolvedValue([]),
+      listDucImplementations: vi.fn().mockResolvedValue([]),
+    } as unknown as Registry;
+    const result = await makeTool(registry).handler({ atom_id: ROOT_A }, STUB_HTTP);
+    const parsed = JSON.parse(result[0]?.text ?? "null") as Record<string, unknown>;
+    expect(parsed.notice).toBeUndefined();
+    expect(parsed.notice_not_recorded).toContain("no graph shaved as this block");
+  });
+
+  it("a notice the registry cannot read refuses, and apply mode writes nothing", async () => {
+    const result = await makeTool(
+      registryWith(vi.fn().mockRejectedValue(new Error("disk"))),
+    ).handler({ atom_id: ROOT_A, project_root: projectDir }, STUB_HTTP);
+    const parsed = JSON.parse(result[0]?.text ?? "null") as Record<string, unknown>;
+    expect(parsed.error).toBe("notice_unreadable");
+    expect(parsed.message).toContain("disk");
+    await expect(readFile(join(projectDir, ".yakcc", "manifest.json"))).rejects.toThrow();
   });
 });

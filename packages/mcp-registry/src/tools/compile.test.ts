@@ -678,6 +678,7 @@ describe("yakcc_compile — the root's package notice (#2960 row 6)", () => {
   }): Registry =>
     ({
       ...(makeRegistryStub(makeSpecMapOne()) as unknown as Record<string, unknown>),
+      listDucModules: vi.fn().mockResolvedValue([]),
       listDucImplementations: vi.fn().mockResolvedValue(opts.graph ? [GRAPH, "8".repeat(64)] : []),
       getDucImplementation: vi.fn().mockImplementation(async (_s: string, g: string) =>
         // The other implementation of the contract was shaved as another block.
@@ -768,5 +769,56 @@ describe("yakcc_compile — the root's package notice (#2960 row 6)", () => {
     expect(parsed.error).toBe("notice_unreadable");
     expect(parsed.message).toContain("disk");
     expect(parsed.source).toBeUndefined();
+  });
+
+  it("credits every package whose code the module carries, not the entry's only (decision 3)", async () => {
+    // ROOT_A (from left-pad) calls ROOT_B, shaved from a second package, `other`.
+    const SUB = "7".repeat(64);
+    const a = makeArtifact();
+    vi.mocked(assemble).mockResolvedValue({
+      ...a,
+      manifest: {
+        ...a.manifest,
+        entries: [
+          { ...a.manifest.entries[0], blockMerkleRoot: ROOT_B, specHash: SPEC_HASH_A },
+          { ...a.manifest.entries[0], blockMerkleRoot: ROOT_A, specHash: SPEC_HASH_A },
+          // A block listed twice counts once.
+          { ...a.manifest.entries[0], blockMerkleRoot: ROOT_B, specHash: SPEC_HASH_A },
+        ],
+      },
+    } as Artifact);
+    const registry = {
+      ...(registryWith({ graph: true }) as unknown as Record<string, unknown>),
+      listDucModules: vi.fn().mockResolvedValue([]),
+      listDucImplementations: vi.fn().mockResolvedValue([GRAPH, SUB]),
+      getDucImplementation: vi.fn().mockImplementation(async (_s: string, g: string) => ({
+        blockMerkleRoot: g === GRAPH ? ROOT_A : ROOT_B,
+      })),
+      listRootNames: vi.fn().mockResolvedValue([
+        { pkg: "left-pad", id: "index.js#leftPad", graphRoot: GRAPH },
+        { pkg: "other", id: "o.js#o", graphRoot: SUB },
+      ]),
+      listSources: vi
+        .fn()
+        .mockImplementation(async (pkg: string) => [
+          pkg === "other"
+            ? { pkg, file: "o.js", version: "2.0.0", licence: "ISC" }
+            : { pkg, file: "index.js", version: "1.3.0", licence: "MIT" },
+        ]),
+      getNotice: vi
+        .fn()
+        .mockImplementation(async (pkg: string) =>
+          pkg === "other" ? null : { file: "LICENSE", text: "MIT", copyright: [], author: null },
+        ),
+    } as unknown as Registry;
+    const parsed = await answer(makeTool(registry));
+    expect(parsed.source).toBe(ASSEMBLED_SOURCE);
+    const headings = (parsed.notice ?? "").split("\n").filter((l) => l.startsWith("### "));
+    // Both packages, once each, sorted.
+    expect(headings).toEqual(["### left-pad@1.3.0", "### other@2.0.0"]);
+    // A package with no notice row is entered as not recorded, as the fetch writes it.
+    expect(parsed.notice).toContain("Licence: ISC\n\nCopyright notice not recorded at its shave.");
+    // The catalog is read once for the module.
+    expect(vi.mocked(registry.listRootNames as ReturnType<typeof vi.fn>)).toHaveBeenCalledTimes(1);
   });
 });

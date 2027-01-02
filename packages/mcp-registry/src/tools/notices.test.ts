@@ -10,9 +10,12 @@ import { describe, expect, it } from "vitest";
 import type { HttpClient } from "../http-client.js";
 import { type ModuleToolDeps, makeGetModuleTool } from "./modules.js";
 import {
+  type BlockNoticeRegistry,
   NOTICES_BEGIN,
   NOTICES_END,
+  NO_GRAPH_FOR_BLOCK,
   type RecordedNotice,
+  modulePackages,
   noticeEntry,
   withNoticeEntries,
 } from "./notices.js";
@@ -228,5 +231,69 @@ describe("noticeEntry and withNoticeEntries", () => {
     );
     const two = `${NOTICES_BEGIN}\n${NOTICES_END}\n${NOTICES_BEGIN}\n${NOTICES_END}\n`;
     expect(() => withNoticeEntries(Buffer.from(two), [n])).toThrow(/markers/);
+  });
+});
+
+describe("the packages an assembled module carries (decision 3 on #2960 row 6)", () => {
+  // Block A is covered by a catalog definition of package `b`; block B was shaved as a whole file of
+  // package `a`, so its graph is that file's module record's statement; block S has no graph.
+  const impls: Record<string, { blockMerkleRoot: string; graphIdentity: string }> = {
+    gA: { blockMerkleRoot: "A", graphIdentity: "iA" },
+    gB: { blockMerkleRoot: "B", graphIdentity: "iB" },
+  };
+  let catalogReads = 0;
+  const registry = {
+    listDucImplementations: async () => ["gA", "gB"],
+    getDucImplementation: async (_s: string, g: string) => impls[g] ?? null,
+    listRootNames: async () => {
+      catalogReads++;
+      return [{ pkg: "b", id: "b.js#f", graphRoot: "gA" }];
+    },
+    listDucModules: async () => [
+      {
+        moduleRoot: "m",
+        record: JSON.stringify({
+          id: "a@1.0.0/src/a.js",
+          statements: [{ identity: "iB", specHash: "s" }],
+        }),
+      },
+      { moduleRoot: "n", record: "not json" },
+    ],
+    listSources: async (pkg?: string) =>
+      [
+        { pkg: "a@1.0.0", file: "src/a.js", version: "1.0.0", licence: "ISC" },
+        { pkg: "b", file: "b.js", version: "2.0.0", licence: "MIT" },
+      ].filter((r) => pkg === undefined || r.pkg === pkg),
+    getNotice: async (pkg: string) =>
+      pkg === "b" ? { file: "LICENSE", text: "MIT", copyright: ["(c) B"], author: null } : null,
+  } as unknown as BlockNoticeRegistry;
+
+  it("credits the package of every block, once each and sorted, reading the catalog once", async () => {
+    catalogReads = 0;
+    const got = await modulePackages(
+      registry,
+      [
+        { blockMerkleRoot: "A", specHash: "s" },
+        { blockMerkleRoot: "S", specHash: "s" },
+        { blockMerkleRoot: "B", specHash: "s" },
+        { blockMerkleRoot: "A", specHash: "s" },
+      ],
+      "A",
+    );
+    expect(got).toEqual([
+      { pkg: "a@1.0.0", licence: "ISC", notice: null },
+      {
+        pkg: "b@2.0.0",
+        licence: "MIT",
+        notice: { file: "LICENSE", text: "MIT", copyright: ["(c) B"], author: null },
+      },
+    ]);
+    expect(catalogReads).toBe(1);
+  });
+
+  it("says why, in the entry's words, when no block has a package", async () => {
+    expect(await modulePackages(registry, [{ blockMerkleRoot: "S", specHash: "s" }], "S")).toBe(
+      NO_GRAPH_FOR_BLOCK,
+    );
   });
 });

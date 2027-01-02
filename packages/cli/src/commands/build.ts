@@ -52,6 +52,14 @@ import {
 } from "@yakcc/compile";
 import { assemble, undefinedNamesRefusal } from "@yakcc/compile";
 import type { SpecYak } from "@yakcc/contracts";
+import {
+  type ModuleNotice,
+  NOTICES_FILE,
+  NoticesFileError,
+  moduleNotice,
+  modulePackages,
+  withNoticeEntries,
+} from "@yakcc/mcp-registry/notices";
 import { type Registry, type RegistryOptions, openRegistry } from "@yakcc/registry";
 import { seedRegistry } from "@yakcc/seeds";
 import type { Logger } from "../index.js";
@@ -140,9 +148,16 @@ export async function build(
     // merkle roots, required for the assemble() stem-index pre-scan.
     const seedResult = await seedRegistry(registry);
 
-    // Materialize each atom reference.
-    const materialized: string[] = [];
+    // Assemble every atom reference first, with the licence and copyright notice of each package
+    // whose code its module carries (#2960 row 6; every block of it, the steward's decision 3):
+    // a module that cannot be assembled, or a notice the registry cannot read, writes nothing, as
+    // a fetch writes nothing (`notice_unreadable`).
     const substitutions = substitutionMap(manifest);
+    const assembled: {
+      readonly ref: AtomReference;
+      readonly artifact: Awaited<ReturnType<typeof assemble>>;
+    }[] = [];
+    const notices: ModuleNotice[] = [];
     for (const ref of manifest.references as AtomReference[]) {
       let artifact: Awaited<ReturnType<typeof assemble>>;
       try {
@@ -161,7 +176,45 @@ export async function build(
         logger.error(`error: ${ref.alias} (${ref.root}): ${refused}`);
         return 1;
       }
+      let pkgs: Awaited<ReturnType<typeof modulePackages>>;
+      try {
+        pkgs = await modulePackages(registry, artifact.manifest.entries, artifact.manifest.entry);
+      } catch (err) {
+        logger.error(
+          `error: ${ref.alias} (${ref.root}): the registry's record of the licence and copyright notice of a package its module carries could not be read (${String(err).slice(0, 200)}), so nothing was written: a copy must carry them`,
+        );
+        return 1;
+      }
+      // A module no package is recorded for (a seed, a block with no graph) adds no entry; why
+      // is said.
+      if (typeof pkgs === "string") logger.log(`build: ${ref.alias}: notice ${pkgs}`);
+      else notices.push(...pkgs.map(moduleNotice));
+      assembled.push({ ref, artifact });
+    }
 
+    // The project's THIRD-PARTY-NOTICES.md, with each package's entry, once (#2960 row 6): every
+    // byte outside its markers kept, and a second build adds nothing. Worked out before anything
+    // is written, so markers it cannot add to leave the project unchanged.
+    const noticesPath = join(projectRoot, NOTICES_FILE);
+    let noticesNext: Buffer | null;
+    try {
+      let prior: Buffer | null = null;
+      try {
+        prior = readFileSync(noticesPath);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+      }
+      noticesNext = notices.length === 0 ? null : withNoticeEntries(prior, notices);
+    } catch (err) {
+      logger.error(
+        `error: ${err instanceof NoticesFileError ? err.message : `cannot read ${noticesPath}: ${String(err)}`}`,
+      );
+      return 1;
+    }
+
+    // Materialize each atom reference.
+    const materialized: string[] = [];
+    for (const { ref, artifact } of assembled) {
       // Write assembled source to <project-root>/.yakcc/atoms/<alias>.ts.
       // materializedModulePath() is the single authority for the output path shape.
       const relPath = materializedModulePath(ref.alias);
@@ -207,6 +260,10 @@ export async function build(
       materialized.push(relPath);
     }
 
+    if (noticesNext !== null) {
+      writeFileSync(noticesPath, noticesNext);
+      logger.log(`build: wrote the notices of the packages the atoms carry to ${NOTICES_FILE}`);
+    }
     logger.log(
       `build: materialized ${materialized.length} atom${materialized.length === 1 ? "" : "s"} (.ts + .d.ts) → .yakcc/atoms/`,
     );

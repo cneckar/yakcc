@@ -59,12 +59,14 @@
  *     Sacred Practice #12                  — single authority for short-id resolution
  *     packages/registry/src/rebuild.ts:104 — canonical enumerateSpecs→selectBlocks pattern
  *
- *   (6) THE ROOT'S PACKAGE NOTICE (#2960 row 6):
- *       The answer carries the licence and copyright notice of each package the atom came from,
- *       as `yakcc_get_module` without `into` does: `notice`, each package's THIRD-PARTY-NOTICES.md
- *       entry, with a sentence to add it there; or `notice_not_recorded`, why none is known. The
- *       block's graph roots are its DUC implementations shaved as it (as withGraphSources finds
- *       them), and their packages are the root catalog's (`rootPackages`, the same reads as
+ *   (6) THE MODULE'S PACKAGE NOTICES (#2960 row 6):
+ *       The answer carries the licence and copyright notice of each package whose code the
+ *       assembled module carries, as `yakcc_get_module` without `into` does: `notice`, each
+ *       package's THIRD-PARTY-NOTICES.md entry, with a sentence to add it there; or
+ *       `notice_not_recorded`, why none is known. Every block of the module counts, not the
+ *       entry's only (the steward's decision 3): a block's graph roots are its DUC
+ *       implementations shaved as it (as withGraphSources finds them), and their packages are the
+ *       root catalog's (`modulePackages` over the manifest's entries, the same reads as
  *       `yakcc emit`'s lock entry). `source` is unchanged: no licence line is added to the code.
  *       A notice that cannot be read answers `notice_unreadable`, with no source.
  *
@@ -82,8 +84,9 @@ import {
   NOTICES_BEGIN,
   NOTICES_END,
   NOTICES_FILE,
+  moduleNotice,
+  modulePackages,
   noticeEntry,
-  rootPackages,
 } from "./notices.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
@@ -149,40 +152,6 @@ function resolveAtomId(
     return { kind: "ambiguous", matches: matches as string[] };
   }
   return { kind: "full", root: matches[0] as BlockMerkleRoot };
-}
-
-// ---------------------------------------------------------------------------
-// The root's package notice (#2960 row 6)
-// ---------------------------------------------------------------------------
-
-/**
- * The packages a block came from, each with its notice as recorded at its shave, or why none is
- * known. Its graph roots are its contract's DUC implementations shaved as this block.
- */
-async function blockNotices(
-  registry: Registry,
-  root: BlockMerkleRoot,
-  specHash: string,
-): Promise<ModuleNotice[] | string> {
-  const graphRoots: string[] = [];
-  for (const g of await registry.listDucImplementations(specHash)) {
-    const impl = await registry.getDucImplementation(specHash, g);
-    if (impl !== null && impl.blockMerkleRoot === root) graphRoots.push(g);
-  }
-  if (graphRoots.length === 0)
-    return "not recorded: the registry stores no graph shaved as this block, so the root catalog names no package for it";
-  const out = new Map<string, ModuleNotice>();
-  let statement: string | undefined;
-  for (const graphRoot of graphRoots) {
-    const pkgs = await rootPackages(registry, root, { graphRoot });
-    if (typeof pkgs === "string") statement ??= pkgs;
-    else
-      for (const p of pkgs)
-        if (!out.has(p.pkg))
-          out.set(p.pkg, { pkg: p.pkg, licence: p.licence, notice: p.notice ?? null });
-  }
-  if (out.size === 0) return statement as string;
-  return [...out.values()].sort((a, b) => (a.pkg < b.pkg ? -1 : a.pkg > b.pkg ? 1 : 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -263,8 +232,8 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
       "",
       "Returns the write-ready `source` string (the compiled TypeScript module).",
       "Write it to the target file with Edit or Write — do NOT copy-paste it manually.",
-      "`notice` is the licence and copyright notice of the package the atom came from, as",
-      "recorded at its shave: add it to THIRD-PARTY-NOTICES.md at the project root as `note` says.",
+      "`notice` is the licence and copyright notice of each package whose code the module carries,",
+      "as recorded at its shave: add it to THIRD-PARTY-NOTICES.md at the project root as `note` says.",
       "`notice_not_recorded` instead says why none is known.",
       "",
       "Error codes in the response:",
@@ -391,20 +360,18 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
       // --- The root's package notice (#2960 row 6): in the answer, never in the source ---
       let notices: ModuleNotice[] | string;
       try {
-        const specHash = artifact.manifest.entries.find(
-          (e) => e.blockMerkleRoot === entryRoot,
-        )?.specHash;
-        notices =
-          specHash === undefined
-            ? "not recorded: the assembled module's manifest does not name the root's contract"
-            : await blockNotices(registry, entryRoot, specHash);
+        const { entries } = artifact.manifest;
+        const pkgs = entries.some((e) => e.blockMerkleRoot === entryRoot)
+          ? await modulePackages(registry, entries, entryRoot)
+          : "not recorded: the assembled module's manifest does not name the root's contract";
+        notices = typeof pkgs === "string" ? pkgs : pkgs.map(moduleNotice);
       } catch (err) {
         return [
           {
             type: "text",
             text: JSON.stringify({
               error: "notice_unreadable",
-              message: `${entryRoot.slice(0, 8)}: the registry's record of the licence and copyright notice of the package it came from could not be read (${String(err).slice(0, 200)}), so no source is returned: a copy must carry them`,
+              message: `${entryRoot.slice(0, 8)}: the registry's record of the licence and copyright notice of a package the module carries could not be read (${String(err).slice(0, 200)}), so no source is returned: a copy must carry them`,
               atom_id: atomId,
               root: entryRoot,
             }),
