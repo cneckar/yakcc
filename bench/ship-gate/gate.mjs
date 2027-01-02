@@ -10483,7 +10483,7 @@ const STEPS = [
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded, and within 60 s where it is refused; then an airgapped query answers with no connection attempted",
+    what: "With the commons refused, and with it accepting and never answering, a fresh `init` exits 0 within 90 s with atoms seeded, and within 75 s where it is refused (60 s until the pack grew to 329 roots; #2987 restores it); then an airgapped query answers with no connection attempted",
     async run() {
       // A host that accepts a connection and never answers, in this process (the inits run async).
       const held = [];
@@ -10558,7 +10558,11 @@ const STEPS = [
           // `init`'s own bar (the steward, #1667 12-26 21:40): 60 s with the commons refused, so a
           // change that moves work into `init` is seen and ruled on, as #2636's index and runnable
           // candidates (2.9 s on 12-22, 25.5 to 43.6 s on CI on 12-26) were not. 90 s for both.
-          const bar = name === "refused" ? 60 : 90;
+          // Ruled 01-02 18:20 (#1667): the refill took the pack from 252 to 329 roots, and the index
+          // and the runnable candidates grow with it (5 + 21 s to 9 + 32 s locally; 65.6 s refused on
+          // CI against 60). The bar did its work: the cost was seen. It is 75 s for this pin, and
+          // #2987 brings `init` back under 60 s at 329 roots before 0.9.0, when it returns to 60.
+          const bar = name === "refused" ? 75 : 90;
           const pass = r.code === 0 && r.s <= bar && blocks > 0 && said !== undefined;
           ok &&= pass;
           // A failing case says what init printed last, so a failure on CI reads without a rerun
