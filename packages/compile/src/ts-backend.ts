@@ -2,8 +2,8 @@
 // @decision DEC-COMPILE-TS-BACKEND-001: The TS backend assembles a single-file module
 // by concatenating block sources in topological order (leaves first, entry last),
 // deduplicating type imports from @yakcc/contracts, stripping intra-corpus import
-// statements, type aliases, CONTRACT declarations, and re-exporting the entry block's
-// primary function as the module's public surface.
+// statements, type aliases and CONTRACT declarations. The entry block's function is the
+// module's public surface through its own `export function`.
 // Status: updated (WI-T04) — block separator comment now uses BlockMerkleRoot instead
 // of ContractId. The emit logic itself is unchanged; only the identity type used in
 // comments and the block-map key type changed (BlockMerkleRoot ↔ ContractId).
@@ -18,7 +18,10 @@
 //       every block exports it so it would cause duplicate-export errors in the assembled
 //       module; it is not needed at runtime — only the function export is)
 //   (5) concatenates the cleaned sources in topological order
-//   (6) appends a re-export of the entry function
+//   (6) appended `export { <entry> };` until 01-02. The entry's name is only ever found on its
+//       own `export function` line, so that was always a second export of it, which an ES
+//       module refuses to load: `yakcc compile examples/parse-int-list` wrote a module that did
+//       not load, "Duplicate export of 'listOfInts'" (#1667, 04:35 UTC 01-02). It is not appended.
 // No code is generated — only composition of registry-stored block sources.
 //
 // @decision DEC-COMPILE-TS-BACKEND-AST-001: Import stripping uses line-level string
@@ -226,15 +229,6 @@ function assembleModule(resolution: ResolutionResult): string {
     parts.push(`\n// --- block: ${merkleRoot} ---\n${cleaned}`);
   }
 
-  // Re-export the entry function as the module's named public surface.
-  const entryBlock = resolution.blocks.get(resolution.entry);
-  if (entryBlock !== undefined) {
-    const fnName = extractEntryFunctionName(entryBlock.source);
-    if (fnName !== null) {
-      parts.push(`\n// Re-export entry function as module public surface.\nexport { ${fnName} };`);
-    }
-  }
-
   return `${parts.join("\n")}\n`;
 }
 
@@ -246,8 +240,8 @@ function assembleModule(resolution: ResolutionResult): string {
  * Create the built-in TypeScript backend.
  *
  * The backend concatenates block sources in topological order, deduplicates
- * @yakcc/contracts type imports, strips intra-corpus import declarations, and
- * re-exports the entry block's primary function.
+ * @yakcc/contracts type imports and strips intra-corpus import declarations. The entry
+ * block's function is exported by its own `export function`, once.
  *
  * No code is generated — only composition of registry-stored block sources.
  */

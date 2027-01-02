@@ -62,7 +62,7 @@
  * Implements: yakcc#1007, yakcc#1028
  */
 
-import { assemble } from "@yakcc/compile";
+import { assemble, undefinedNamesRefusal } from "@yakcc/compile";
 import type { Artifact } from "@yakcc/compile";
 import type { BlockMerkleRoot } from "@yakcc/contracts";
 import type { Registry } from "@yakcc/registry";
@@ -172,7 +172,10 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
   // Lazy-cached registry + full block roots (opened/enumerated at most once per instance).
   let registryPromise: Promise<{ registry: Registry; fullRoots: BlockMerkleRoot[] }> | null = null;
 
-  function getRegistryAndFullRoots(): Promise<{ registry: Registry; fullRoots: BlockMerkleRoot[] }> {
+  function getRegistryAndFullRoots(): Promise<{
+    registry: Registry;
+    fullRoots: BlockMerkleRoot[];
+  }> {
     if (registryPromise !== null) return registryPromise;
     const factory = opts?.openRegistry ?? defaultOpenRegistry;
     registryPromise = factory().then(async (registry) => {
@@ -214,6 +217,8 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
       "  - not_found         → atom not in the local registry (seed or fetch first)",
       "  - ambiguous_short_id → prefix matches multiple atoms; use a longer prefix",
       "  - assembly_failed   → atom found but assemble() failed (check dependencies)",
+      "  - undefined_names   → the module reads names no block in it defines (a shaved function",
+      "                        without its module); the message names them and the yakcc emit that works",
     ].join("\n"),
 
     inputSchema: {
@@ -306,6 +311,22 @@ export function createCompileTool(opts?: CreateCompileToolOptions): ToolModule {
             text: JSON.stringify({
               error: "assembly_failed",
               message: `Assembly failed for ${entryRoot.slice(0, 8)}: ${err instanceof Error ? err.message : String(err)}`,
+              atom_id: atomId,
+              root: entryRoot,
+            }),
+          },
+        ];
+      }
+
+      // A shaved block that reads what its module gave it cannot run alone (#1667, 04:35 UTC 01-02).
+      const refused = undefinedNamesRefusal(artifact);
+      if (refused !== undefined) {
+        return [
+          {
+            type: "text",
+            text: JSON.stringify({
+              error: "undefined_names",
+              message: refused,
               atom_id: atomId,
               root: entryRoot,
             }),

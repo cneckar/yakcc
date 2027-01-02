@@ -310,14 +310,15 @@ export function entry(): void {}`;
 );
 
 /**
- * prop_assembleModule_re_exports_entry_function
+ * prop_assembleModule_exports_entry_function_once
  *
- * The assembled module ends with a re-export of the entry block's primary function.
+ * The assembled module exports the entry block's primary function exactly once.
  *
- * Invariant (A6.4, DEC-COMPILE-TS-BACKEND-001 §6): assembleModule appends
- * `export { <fnName> };` for the entry block's first exported function name.
+ * Invariant (A6.4, DEC-COMPILE-TS-BACKEND-001 (6)): the entry's own `export function` is its
+ * export. A second one, `export { <fnName> };`, makes an ES module refuse to load (#1667, 04:35
+ * UTC 01-02).
  */
-export const prop_assembleModule_re_exports_entry_function = fc.property(
+export const prop_assembleModule_exports_entry_function_once = fc.property(
   blockRootArb,
   specHashArb,
   fc.constantFrom("compute", "transform", "validate", "process"),
@@ -325,7 +326,13 @@ export const prop_assembleModule_re_exports_entry_function = fc.property(
     const source = `export function ${fnName}(x: number): number { return x; }`;
     const resolution = makeSingleBlockResolution(root, specHash, source);
     const output = assembleModule(resolution);
-    return output.includes(`export { ${fnName} }`);
+    const exports = output.match(
+      new RegExp(
+        `export\\s+(?:async\\s+)?function\\s+${fnName}\\b|export\\s*\\{[^}]*\\b${fnName}\\b[^}]*\\}`,
+        "g",
+      ),
+    );
+    return exports !== null && exports.length === 1;
   },
 );
 
