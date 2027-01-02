@@ -4254,7 +4254,7 @@ export function makeGetModuleTool(deps: ModuleToolDeps = defaultModuleDeps): Too
         into: {
           type: "string",
           description:
-            "A file in the project (relative to it) to append the module's bundle to, so you need not copy it: the tool writes it, and you add the code that calls it. Implies full.",
+            "A file in the project (relative to it) to append the module's bundle to, so you need not copy it: the tool writes it, and you add the code that calls it. Implies full. The tool writes the file itself, so the user's own Write/Edit hooks (a source-write policy, a formatter) never see that write; where they must, leave `into` out and write `bundle` with your own tool.",
         },
         append: {
           type: "string",

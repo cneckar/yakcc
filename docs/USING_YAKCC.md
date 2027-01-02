@@ -116,22 +116,32 @@ short version to give an agent directly.
 
 By hand:
 
-1. Find an atom:
+1. Find a function:
 
    ```bash
-   yakcc query "validate a UUID string" --atoms
+   yakcc query --roots "validate a UUID string"
    ```
+
+   Each line names a root (`root=<package>@<version>/<file>#<name>`) and its similarity.
 
 2. Read its score against the [bands](REGISTRY.md#score-bands). At 0.85 or above it is a strong
    match; below 0.50, split your need into smaller ones and search again.
 
-3. Get it as source. An agent does this with the `yakcc_compile` tool. From a shell, assemble a
-   module from the `block=` the query printed (its first 12 characters are enough), a contract file,
-   or a directory holding one:
+3. Get it as source. An agent does this with `yakcc_get_module`. From a shell, emit the root
+   the query printed, with everything it reads, as one TypeScript file:
 
    ```bash
-   yakcc compile 495e7e7ced0d --out src/vendor
+   yakcc emit uuid@14.0.3/dist-node/validate.js#validate --target ts -o src/vendor
    ```
+
+   `src/vendor/closure.ts` exports `validate`; `yakcc.lock.json` beside it records what it was
+   written from.
+
+`yakcc compile <block>` assembles a module from atoms as they are stored: a contract file, a
+directory holding one (section 7), or a block's root. A block shaved from a package is its
+function's source as shaved, without what its module gave it (a `require`'s binding, a module
+constant). `compile` refuses such a block, naming each name it reads that no block defines, and
+prints the `yakcc emit` command that brings them.
 
 With Claude Code, the edit hook holds a code write until the agent has looked: fetched a module
 it was shown, or searched by need (DEC-HOOK-REUSE-GATE-001). It never rewrites the write; what
@@ -243,8 +253,13 @@ The registry is SQLite in write-ahead-log mode.
 yakcc stats
 ```
 
-summarizes hook activity: how many edits were seen, how many matched the registry, how many atoms
-were created. `yakcc telemetry` lists the raw session files in `~/.yakcc/telemetry/`.
+shows the reuse funnel of the project you are in, one row per session and a total: lookups by
+decision (reuse, ambiguous, none, other), modules fetched, how many were still in the code when the
+session ended, writes the reuse gate held, and overrides of a recommendation. Benchmark and ship-gate
+runs are listed apart and left out of the total. `--all` counts every project on this machine;
+`--hooks` shows what the edit hook found at each file write instead; `--funnel` gives the north
+stars ([FIELD-REPORT.md](FIELD-REPORT.md)). `yakcc telemetry` lists the raw session files in
+`~/.yakcc/telemetry/`.
 
 ## 11. Remove yakcc
 

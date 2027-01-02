@@ -186,6 +186,7 @@
     "upgrade-from-0.8.0": "pass",
     "upgrade-registry-0.8.0": "pass",
     "stats-hooks-ran": "pass",
+    "stats-funnel-default": "pass",
     "docs-commands": "pass",
     "init-clean-home": "pass",
     "hook-entry-identical": "pass",
@@ -197,6 +198,7 @@
     "model-one-cache": "pass",
     "hook-contribute": "pass",
     "session-end-contribute": "pass",
-    "commons-flush": "pass"
+    "commons-flush": "pass",
+    "what-leaves": "pass"
   }
 }

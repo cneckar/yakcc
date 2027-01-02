@@ -157,7 +157,7 @@ describe("T-4: single-session arithmetic", () => {
     writeFileSync(join(telemetryDir, "session-s4.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--all"], logger);
+    const code = await stats(["--all", "--hooks"], logger);
     expect(code).toBe(0);
 
     const output = logger.logLines.join("\n");
@@ -287,7 +287,7 @@ describe("T-6: corrupt-line skip", () => {
     writeFileSync(join(telemetryDir, "session-skip.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--all"], logger);
+    const code = await stats(["--all", "--hooks"], logger);
     expect(code).toBe(0);
     expect(logger.logLines.join("\n")).toMatch(/malformed line/i);
   });
@@ -446,7 +446,7 @@ describe("T-10: unknown-outcome resilience", () => {
     writeFileSync(join(telemetryDir, "session-unk2.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--all"], logger);
+    const code = await stats(["--all", "--hooks"], logger);
     expect(code).toBe(0);
     // Percentages must appear (50.0% for each)
     expect(logger.logLines.join("\n")).toMatch(/%/);
@@ -496,7 +496,7 @@ describe("T-11: cosine distance buckets", () => {
     writeFileSync(join(telemetryDir, "session-noscore.jsonl"), `${lines.join("\n")}\n`, "utf-8");
 
     const logger = new CollectingLogger();
-    const code = await stats(["--all"], logger);
+    const code = await stats(["--all", "--hooks"], logger);
     expect(code).toBe(0);
     const out = logger.logLines.join("\n");
     expect(out).toMatch(/None: the hook records a distance only when it looked the write up/);
@@ -1113,5 +1113,255 @@ describe("stats — scope: this project, or --all the machine (#2634 item 5)", (
     expect(out.reuse.fetched).toBe(0);
     expect(out.summary.totalEvents).toBe(0);
     expect(existsSync(join(telemetryDir, "project-salt"))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The default view (#2960 row 8, the steward's ruling for 0.9.0): plain `stats` in a project reads
+// the reuse funnel of that project, per session and in total, with automated runs apart. The owner's
+// report: after 13 lookups (5 reuse, 2 ambiguous, 6 none) and six fetches, `stats` printed only the
+// edit hook's per-write tables ("no atom-reuse data yet", 97.8% "other"), over the whole machine.
+// ---------------------------------------------------------------------------
+
+describe("stats — the default view is the reuse funnel, per session, automated runs apart (#2960 row 8)", () => {
+  const SALT = "0123456789abcdef0123456789abcdef";
+  const T0 = Date.parse("2027-01-02T10:00:00Z");
+
+  function env(sessionId: string, context: object, events: object[]): string {
+    return `${JSON.stringify({
+      schemaVersion: 3,
+      sessionId,
+      emittedAt: T0,
+      source: { cliVersion: "0.0.0", platform: "linux", nodeVersion: "v22" },
+      context,
+      events,
+    })}\n`;
+  }
+
+  /** The owner's session: 13 lookups (5 reuse, 2 ambiguous, 6 none) and six fetches. */
+  function ownerEvents(): object[] {
+    let t = T0;
+    const ev: object[] = [];
+    const search = (decision: string, root?: string) =>
+      ev.push({
+        t: t++,
+        kind: "search",
+        tool: "find_modules",
+        examples: 2,
+        spec: false,
+        decision,
+        ...(root !== undefined ? { root } : {}),
+        ms: 5,
+      });
+    const fetch = (root: string) =>
+      ev.push({ t: t++, kind: "fetch", tool: "get_module", root, ok: true, ms: 5 });
+    for (let i = 0; i < 5; i++) {
+      search("reuse", `pkg@1.0.0/f.ts#f${i}`);
+      // The fifth reuse decision is overridden: another root is fetched in its request.
+      fetch(i < 4 ? `pkg@1.0.0/f.ts#f${i}` : "other@2.0.0/g.ts#g");
+      // After the fourth, the model says against the candidate shown.
+      if (i === 3) ev.push({ t: t++, kind: "said", about: "candidate", code: "too-large" });
+    }
+    search("ambiguous");
+    fetch("amb@1.0.0/a.ts#a");
+    search("ambiguous");
+    for (let i = 0; i < 6; i++) search("none");
+    ev.push({ t: t++, kind: "gate.held", why: "not-searched" });
+    ev.push({ t: t++, kind: "gate.held", why: "decided-not-fetched" });
+    for (let i = 0; i < 4; i++)
+      ev.push({
+        t: t++,
+        kind: "kept",
+        root: `pkg@1.0.0/f.ts#f${i}`,
+        verdict: "unchanged",
+        called: true,
+      });
+    ev.push({ t: t++, kind: "kept", root: "other@2.0.0/g.ts#g", verdict: "gone", called: false });
+    return ev;
+  }
+
+  async function setUp(): Promise<{ project: string; other: string }> {
+    const { projectKey } = await import("@yakcc/contracts");
+    const project = join(tmpDir, "proj");
+    const other = join(tmpDir, "other");
+    for (const d of [project, other]) {
+      mkdirSync(d, { recursive: true });
+      writeFileSync(join(d, ".yakccrc.json"), '{"version":1}');
+    }
+    const funnel = join(telemetryDir, "funnel");
+    mkdirSync(funnel, { recursive: true });
+    writeFileSync(join(telemetryDir, "project-salt"), `${SALT}\n`);
+    const key = projectKey(project, SALT);
+    const client = { name: "claude-code", version: "2.1.0" };
+    writeFileSync(
+      join(funnel, "aaaaaaaa-1111-2222-3333-444444444444.jsonl"),
+      env("aaaaaaaa-1111-2222-3333-444444444444", { project: key, client }, ownerEvents()),
+    );
+    // A benchmark run in the same project, and the ship gate's session: automated, apart.
+    const one = (root: string) => [
+      {
+        t: T0,
+        kind: "search",
+        tool: "lookup",
+        examples: 2,
+        spec: false,
+        decision: "reuse",
+        root,
+        ms: 1,
+      },
+      { t: T0 + 1, kind: "fetch", tool: "get_module", root, ok: true, ms: 1 },
+    ];
+    writeFileSync(
+      join(funnel, "bbbbbbbb-bench.jsonl"),
+      env(
+        "bbbbbbbb-bench",
+        { project: key, client, experiment: "b18-pin", agent: "claude-code" },
+        one("ms@2.1.3/index.js#ms"),
+      ),
+    );
+    writeFileSync(
+      join(funnel, "cccccccc-gate.jsonl"),
+      env(
+        "cccccccc-gate",
+        { project: key, client: { name: "yakcc-ship-gate", version: "1" } },
+        one("bytes@3.1.2/index.js#bytes"),
+      ),
+    );
+    // A session held out of yakcc is a real session: the arm alone marks no automated run.
+    writeFileSync(
+      join(funnel, "dddddddd-holdout.jsonl"),
+      env("dddddddd-holdout", { project: key, client, arm: "holdout" }, [
+        { t: T0 + 100, kind: "session.start" },
+      ]),
+    );
+    // Another project's session: not this project's.
+    writeFileSync(
+      join(funnel, "eeeeeeee-other.jsonl"),
+      env(
+        "eeeeeeee-other",
+        { project: projectKey(other, SALT), client },
+        one("slugify@1.0.0/s.js#slugify"),
+      ),
+    );
+    // The edit hook's own telemetry for the owner's session: mostly outcomes outside the three.
+    const hook = [
+      makeEvent({ outcome: "passthrough" }),
+      ...Array.from({ length: 44 }, () => makeEvent({ outcome: "descent-bypass-warning" })),
+    ];
+    writeFileSync(
+      join(telemetryDir, "aaaaaaaa-1111-2222-3333-444444444444.jsonl"),
+      `${hook.join("\n")}\n`,
+    );
+    return { project, other };
+  }
+
+  it("reproduces the owner's session: lookups by decision and fetches, never 'no atom-reuse data yet'", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats([], logger, { cwd: project })).toBe(0);
+    const text = logger.logLines.join("\n");
+    expect(text).not.toMatch(/no atom-reuse data|no telemetry/i);
+    // The edit hook's per-write tables are not the default any more.
+    expect(text).not.toContain("=== The edit hook");
+    expect(text).not.toMatch(/^\s+other:\s+\d+\s+\(\d/m);
+    expect(text).toContain("REUSE FUNNEL, BY SESSION");
+    expect(text).toContain(
+      "Lookups: 13 (reuse 5, ambiguous 2, none 6, other 0). Fetched: 6. Kept at the session's end: 4, removed: 1. Held by the reuse gate: 2.",
+    );
+    expect(text).toContain(
+      "Overrides of a recommendation: 2 (another root fetched after a reuse decision: 1; the model said against a candidate: 1).",
+    );
+    // The session's row: short id, date, lookups, reuse, ambiguous, none, other, fetched, kept,
+    // removed, held, overrides.
+    expect(text).toMatch(/aaaaaaaa\s+2027-01-02\s+13\s+5\s+2\s+6\s+0\s+6\s+4\s+1\s+2\s+2/);
+    // The held-out session is a real one, with nothing in it; the total counts two sessions.
+    expect(text).toMatch(/dddddddd\s+2027-01-02\s+0\s+0/);
+    expect(text).toMatch(/total\s+2 sess\.\s+13\s+5\s+2\s+6\s+0\s+6/);
+    expect(text).toContain("2 automated run(s) are listed apart.");
+    // Another project's session is not here.
+    expect(text).not.toContain("eeeeeeee");
+  });
+
+  it("lists automated runs apart, with what marks them, and leaves them out of the totals and Reused:", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats([], logger, { cwd: project })).toBe(0);
+    const text = logger.logLines.join("\n");
+    const at = text.indexOf("AUTOMATED RUNS");
+    expect(at).toBeGreaterThan(text.indexOf("Overrides of a recommendation"));
+    const block = text.slice(at);
+    expect(block).toMatch(
+      /bbbbbbbb\s+2027-01-02\s+1\s+1\s+0\s+0\s+0\s+1.*experiment=b18-pin agent=claude-code/,
+    );
+    expect(block).toMatch(/cccccccc\s+2027-01-02\s+1\s+1.*client=yakcc-ship-gate/);
+    expect(block).toMatch(/total\s+2 sess\.\s+2\s+2/);
+    const reused = text.split("\n").find((l) => l.startsWith("Reused: ")) ?? "";
+    expect(reused).not.toContain("ms@2.1.3");
+    expect(reused).not.toContain("bytes@3.1.2");
+    expect(text).toContain("In the automated runs: Reused: 2 module(s) and atom(s) handed over:");
+  });
+
+  it("--json gives the same as data", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats(["--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.funnel.total).toEqual({
+      lookups: { total: 13, reuse: 5, ambiguous: 2, none: 6, other: 0 },
+      fetched: 6,
+      kept: 4,
+      removed: 1,
+      held: 2,
+      overrides: { otherRoot: 1, saidAgainst: 1 },
+      sessions: 2,
+    });
+    expect(out.funnel.sessions.map((s: { sessionId: string }) => s.sessionId)).toEqual([
+      "aaaaaaaa-1111-2222-3333-444444444444",
+      "dddddddd-holdout",
+    ]);
+    expect(
+      out.funnel.automated.sessions.map((s: { automated: string }) => s.automated).sort(),
+    ).toEqual(["client=yakcc-ship-gate", "experiment=b18-pin agent=claude-code"]);
+    expect(out.funnel.automated.total.fetched).toBe(2);
+    expect(out.funnel.automated.reuse.fetched).toBe(2);
+    expect(out.reuse.fetched).toBe(6);
+    // The edit hook's keys are still there (additive-forward).
+    expect(out.summary.totalEvents).toBe(45);
+  });
+
+  it("--all counts the machine, automated runs still apart", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats(["--all", "--json"], logger, { cwd: project })).toBe(0);
+    const out = JSON.parse(logger.logLines.join(""));
+    expect(out.scope.kind).toBe("machine");
+    expect(out.funnel.total.sessions).toBe(3);
+    expect(out.funnel.total.lookups.total).toBe(14);
+    expect(out.funnel.automated.total.sessions).toBe(2);
+    const text = new CollectingLogger();
+    expect(await stats(["--all"], text, { cwd: project })).toBe(0);
+    expect(text.logLines.join("\n")).toContain(
+      "Every project on this machine: 3 session(s) recorded. 2 automated run(s) are listed apart.",
+    );
+  });
+
+  it("--hooks keeps the edit hook's tables; with --funnel it is refused", async () => {
+    const { project } = await setUp();
+    const logger = new CollectingLogger();
+    expect(await stats(["--hooks"], logger, { cwd: project })).toBe(0);
+    const text = logger.logLines.join("\n");
+    expect(text).toContain("=== The edit hook: what it found at each file write ===");
+    expect(text).not.toContain("REUSE FUNNEL");
+    const bad = new CollectingLogger();
+    expect(await stats(["--hooks", "--funnel"], bad, { cwd: project })).toBe(1);
+  });
+
+  it("automatedWhy: benchmark tags and the ship gate's client mark a run; an arm alone does not", async () => {
+    const { automatedWhy } = await import("./stats-sessions.js");
+    expect(automatedWhy({ experiment: "b18" })).toBe("experiment=b18");
+    expect(automatedWhy({ projectType: "lib" })).toBe("projectType=lib");
+    expect(automatedWhy({ client: { name: "yakcc-ship-gate" } })).toBe("client=yakcc-ship-gate");
+    expect(automatedWhy({ arm: "holdout", client: { name: "claude-code" } })).toBeUndefined();
+    expect(automatedWhy({})).toBeUndefined();
   });
 });

@@ -25,6 +25,15 @@ import { noticeShown, recordNotice } from "./yakccrc.js";
 /** Default commons URL when YAKCC_COMMONS_URL is not set. */
 export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
 
+/**
+ * Where the MCP server's requests and the telemetry go by default, as init's notice names them
+ * (#2960 row 7). Kept here, not imported: importing either package into this module changed how
+ * the CLI's bundle resolves hooks-base's own version (the ship gate's funnel-events). The test
+ * holds each equal to its package's constant.
+ */
+export const NOTICE_REGISTRY_URL = "https://registry.yakcc.com";
+export const NOTICE_TELEMETRY_ENDPOINT = "https://metrics.yakcc.com/v1/telemetry/ingest";
+
 /** What a store outside an `init`ed project prints, once, instead of sending. */
 export const NOT_SENT_LINE =
   "yakcc: nothing was sent to the commons: no one ran `yakcc init` here. `yakcc init` is how to share.";
@@ -61,19 +70,33 @@ export function globalModeNotice(
     `    nothing else the session writes or edits is sent; \`${self} init --local\` sends nothing;`,
   ];
   const end = `To send nothing: ${self} init --local. To also fetch nothing: YAKCC_AIRGAP=1.`;
+  // What leaves the machine, stated from the code (#2960 row 7; the table is on that issue and in
+  // DEC-CLI-NETWORK-MODES-001). The default MCP tools search and run the module library here: a
+  // lookup's need and examples are never sent. Only the tools YAKCC_MCP_TOOLS adds send text.
+  const registry = process.env.YAKCC_REGISTRY_URL || NOTICE_REGISTRY_URL;
+  const lookups = [
+    "A lookup's need and examples stay on this machine: the module library is searched and run here.",
+    `YAKCC_MCP_TOOLS=all adds tools that send: yakcc_resolve its query text, yakcc_submit_atom an atom's source, to ${registry}.`,
+  ];
   // With telemetry off, the notice does not say it will be sent (#2346: it did, after saying the
   // path telemetry would be written to), and no session is held out (the holdout, #2463).
   if (opts.telemetryOff === true)
     return [
       ...atoms,
-      "  - no hook telemetry (YAKCC_TELEMETRY_DISABLED=1), so no session is held out.",
+      "  - no telemetry (YAKCC_TELEMETRY_DISABLED=1), so no session is held out.",
+      ...lookups,
       end,
     ];
+  const telemetry = process.env.YAKCC_TELEMETRY_ENDPOINT || NOTICE_TELEMETRY_ENDPOINT;
   return [
     ...atoms,
-    "  - hook telemetry: hashes, scores and counts, never source or prompt text.",
+    `  - telemetry, from the hooks and the MCP server, to ${telemetry}: counts and decisions, the public`,
+    "    ids of modules looked up, fetched and kept, Claude Code's session id, the client, model, platform",
+    "    and versions, and a salted hash of the project folder; never a need, an example, a prompt, code or a path.",
+    ...lookups,
     "About one session in ten runs without yakcc, to measure what it saves: its tools say yakcc is",
-    "not in use that session. Telemetry off (YAKCC_TELEMETRY_DISABLED=1) or --local: no such sessions.",
+    "not in use that session, and its telemetry says it was held out. Telemetry off",
+    "(YAKCC_TELEMETRY_DISABLED=1) or --local: no such sessions.",
     end,
   ];
 }

@@ -161,6 +161,7 @@
   "upgrade-from-0.8.0": 60,
   "upgrade-registry-0.8.0": 240,
   "stats-hooks-ran": 30,
+  "stats-funnel-default": 10,
   "docs-commands": 300,
   "hook-entry-identical": 60,
   "model-one-cache": 240,
@@ -183,5 +184,6 @@
   "cursor-set-up": 90,
   "lookup-during-index-build": 20,
   "card-size-bounds-fetch": 150,
-  "first-fetch-fast": 3
+  "first-fetch-fast": 3,
+  "what-leaves": 60
 }

@@ -45,12 +45,26 @@
 //   for test isolation. Registry is opened at most once per invocation (I-C invariant)
 //   inside collectAtomReuse. See stats-atoms.ts for the full decision record.
 //
+// @decision DEC-CLI-STATS-DEFAULT-FUNNEL-001
+// @title Plain `yakcc stats` prints the reuse funnel per session; the edit hook's tables are `--hooks`
+// @status accepted (#2960 row 8, the steward's ruling for 0.9.0)
+// @rationale
+//   The owner ran `stats` after a session of 13 lookups and six fetches and read only the edit
+//   hook's per-write tables, most of them "other", over every project and automated run on the
+//   machine. What a user asks of `stats` is the funnel: lookups by decision, fetches, kept, holds
+//   and overrides of a recommendation, by session and in total, for the project they are in.
+//   stats-sessions.ts computes that from the funnel events with funnelReport (@yakcc/contracts);
+//   runs with a benchmark tag or the ship gate's client are listed apart and in no total. The
+//   edit hook's tables stay, unchanged, under `--hooks`; `--json` carries both (`funnel` is new).
+//
 // --json schema (v1, additive-forward):
 //   Top-level keys: version, generatedAt, window, summary, outcomeBreakdown,
-//   perToolBreakdown, matchQuality, sessions, atoms (new in WI-768).
+//   perToolBreakdown, matchQuality, sessions, atoms (new in WI-768), hooks, scope, reuse,
+//   funnel (new in #2960 row 8: { sessions, total, automated: { sessions, total, reuse } }).
 //   Consumers must tolerate unknown top-level keys (additive-forward contract).
 
 import { parseArgs } from "node:util";
+import type { FunnelEnvelope } from "@yakcc/contracts";
 import { readFunnelEnvelopes } from "@yakcc/hooks-base";
 import {
   type TelemetryEvent,
@@ -71,13 +85,19 @@ import {
   sessionIds,
   statsScope,
 } from "./stats-scope.js";
+import {
+  type SessionFunnel,
+  automatedWhy,
+  printSessionFunnel,
+  sessionFunnel,
+} from "./stats-sessions.js";
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const USAGE =
-  "Usage: yakcc stats [--all] [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
+  "Usage: yakcc stats [--all] [--hooks] [--since <iso-date>] [--json]\n       yakcc stats --funnel [--since <iso-date>] [--until <iso-date>] [--by model|client|prompt|arm] [--weekly | --arms] [--json]";
 
 /** JSON schema version — bump when the shape changes incompatibly. */
 const JSON_SCHEMA_VERSION = 1;
@@ -396,14 +416,8 @@ function printHumanOutput(stats: AggregatedStats, atomStats: AtomStats, logger: 
   logger.log(`For raw telemetry: ${selfCommand()} telemetry --tail 100`);
 }
 
-/** Emit the machine-readable --json one-liner. Schema is additive-forward (DEC-CLI-STATS-COMMAND-001). */
-/** What is counted, and the reuses in it: before the edit hook's tables, which may be empty. */
-function printReuse(scope: StatsScope, reuse: ReuseCount, self: string, logger: Logger): void {
-  logger.log(
-    scope.kind === "project"
-      ? `This project (${scope.root}): ${reuse.sessions} session(s) recorded. \`${self} stats --all\` counts every project on this machine.`
-      : "Every project on this machine.",
-  );
+/** The `Reused:` line: the modules and atoms handed over, kept, and fetched then removed. */
+function reuseLine(reuse: ReuseCount): string {
   const name = (m: { root: string; count: number }) =>
     m.root === "own"
       ? `${m.count} of the project's own`
@@ -417,16 +431,32 @@ function printReuse(scope: StatsScope, reuse: ReuseCount, self: string, logger: 
     reuse.removed.length > 0
       ? ` Fetched, then removed: ${reuse.removed.map(name).join(", ")}.`
       : "";
+  return reuse.fetched === 0
+    ? "Reused: nothing yet."
+    : reuse.reused === 0
+      ? `Reused: nothing kept.${removed}`
+      : `Reused: ${reuse.reused} module(s) and atom(s) handed over: ${named.join(", ")}.${removed}`;
+}
+
+/** What is counted, and the reuses in it: before the tables, which may be empty. */
+function printReuse(
+  scope: StatsScope,
+  reuse: ReuseCount,
+  automated: number,
+  self: string,
+  logger: Logger,
+): void {
+  const apart = automated > 0 ? ` ${automated} automated run(s) are listed apart.` : "";
   logger.log(
-    reuse.fetched === 0
-      ? "Reused: nothing yet."
-      : reuse.reused === 0
-        ? `Reused: nothing kept.${removed}`
-        : `Reused: ${reuse.reused} module(s) and atom(s) handed over: ${named.join(", ")}.${removed}`,
+    scope.kind === "project"
+      ? `This project (${scope.root}): ${reuse.sessions} session(s) recorded.${apart} \`${self} stats --all\` counts every project on this machine.`
+      : `Every project on this machine: ${reuse.sessions} session(s) recorded.${apart}`,
   );
+  logger.log(reuseLine(reuse));
   logger.log("");
 }
 
+/** Emit the machine-readable --json one-liner. Schema is additive-forward (DEC-CLI-STATS-COMMAND-001). */
 function printJsonOutput(
   stats: AggregatedStats,
   atomStats: AtomStats,
@@ -435,6 +465,7 @@ function printJsonOutput(
   hooks: HookHealth,
   scope: StatsScope,
   reuse: ReuseCount,
+  funnel: SessionFunnel & { readonly automatedReuse: ReuseCount },
 ): void {
   const {
     totalEvents,
@@ -457,8 +488,16 @@ function printJsonOutput(
     hooks,
     // What is counted: this project (its salted key), or with --all the machine (#2634 item 5).
     scope: scope.kind === "project" ? { kind: "project", project: scope.key ?? null } : scope,
-    // Modules and atoms a yakcc tool handed over, in scope: counted when recorded.
+    // Modules and atoms a yakcc tool handed over, in scope: counted when recorded. Automated
+    // runs are not in it; theirs is funnel.automated.reuse (#2960 row 8).
     reuse,
+    // The reuse funnel per session and in total, automated runs apart (#2960 row 8): what the
+    // default human view prints.
+    funnel: {
+      sessions: funnel.sessions,
+      total: funnel.total,
+      automated: { ...funnel.automated, reuse: funnel.automatedReuse },
+    },
     window: windowSinceMs !== null ? { sinceMs: windowSinceMs } : { sinceMs: null },
     summary: {
       totalEvents,
@@ -543,6 +582,7 @@ export async function stats(
         weekly: { type: "boolean" };
         arms: { type: "boolean" };
         all: { type: "boolean" };
+        hooks: { type: "boolean" };
       };
     }>
   >;
@@ -559,6 +599,7 @@ export async function stats(
         weekly: { type: "boolean" },
         arms: { type: "boolean" },
         all: { type: "boolean" },
+        hooks: { type: "boolean" },
       },
       allowPositionals: false,
       strict: true,
@@ -578,6 +619,11 @@ export async function stats(
       parsed.values.until !== undefined)
   ) {
     logger.error("error: --by, --until, --weekly and --arms go with --funnel");
+    logger.error(USAGE);
+    return 1;
+  }
+  if (funnel && parsed.values.hooks === true) {
+    logger.error("error: --hooks and --funnel are two views; give one");
     logger.error(USAGE);
     return 1;
   }
@@ -643,7 +689,24 @@ export async function stats(
   // In a project, that project; with --all, or outside one, the machine (#2634 item 5).
   const scope = statsScope(cwd, dir, parsed.values.all === true);
   const scoped = inScope(readFunnelEnvelopes(dir).envelopes, scope);
-  const reuse = reuseCount(scoped, sinceMs);
+  // Automated runs (benchmark tags, the ship gate's client) are counted apart (#2960 row 8). A
+  // session's context is merged over its envelopes, so a session is automated as a whole.
+  const perSession = new Map<string, FunnelEnvelope[]>();
+  for (const e of scoped) perSession.set(e.sessionId, [...(perSession.get(e.sessionId) ?? []), e]);
+  const automatedIds = new Set(
+    [...perSession]
+      .filter(
+        ([, es]) => automatedWhy(Object.assign({}, ...es.map((e) => e.context))) !== undefined,
+      )
+      .map(([id]) => id),
+  );
+  const worked = scoped.filter((e) => !automatedIds.has(e.sessionId));
+  const reuse = reuseCount(worked, sinceMs);
+  const automatedReuse = reuseCount(
+    scoped.filter((e) => automatedIds.has(e.sessionId)),
+    sinceMs,
+  );
+  const funnelView = sessionFunnel(scoped, sinceMs);
   const ofProject = scope.kind === "project" ? sessionIds(scoped) : null;
   const sessions = readTelemetrySessions(dir).filter(
     (s) => ofProject === null || ofProject.has(s.sessionId),
@@ -676,11 +739,17 @@ export async function stats(
     if (noData) {
       // Zero-state --json: well-formed object with all-zero counts.
       const zeroStats = aggregate([], sessions.length, totalSkippedLines);
-      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks, scope, reuse);
+      printJsonOutput(zeroStats, atomStats, sinceMs, logger, hooks, scope, reuse, {
+        ...funnelView,
+        automatedReuse,
+      });
       return 0;
     }
     const aggStats = aggregate(totalEvents, sessions.length, totalSkippedLines);
-    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks, scope, reuse);
+    printJsonOutput(aggStats, atomStats, sinceMs, logger, hooks, scope, reuse, {
+      ...funnelView,
+      automatedReuse,
+    });
     return 0;
   }
 
@@ -692,7 +761,35 @@ export async function stats(
     logger.log(hooksLine);
     logger.log("");
   }
-  printReuse(scope, reuse, self, logger);
+  printReuse(scope, reuse, automatedIds.size, self, logger);
+  // The default view (#2960 row 8): the reuse funnel per session and in total, automated runs
+  // apart. The edit hook's own tables are `--hooks`.
+  if (parsed.values.hooks !== true) {
+    if (funnelView.sessions.length === 0 && funnelView.automated.sessions.length === 0) {
+      logger.log(
+        sinceMs !== null
+          ? `No funnel events after ${new Date(sinceMs).toISOString()}.`
+          : "No telemetry yet: no session in this scope recorded a funnel event.",
+      );
+      logger.log("");
+      logger.log(
+        "They are recorded on this machine by the yakcc MCP server and hooks as you work, in any network mode.",
+      );
+      logger.log(
+        `To check the hooks are wired: ${self} hooks claude-code install --target <project>`,
+      );
+      return 0;
+    }
+    printSessionFunnel(funnelView, (s) => logger.log(s));
+    if (automatedReuse.fetched > 0) {
+      logger.log(`In the automated runs: ${reuseLine(automatedReuse)}`);
+      logger.log("");
+    }
+    logger.log(
+      `The edit hook's lookups at each write: ${self} stats --hooks. The north stars: ${self} stats --funnel (docs/FIELD-REPORT.md).`,
+    );
+    return 0;
+  }
   if (noData) {
     if (sessions.length === 0) {
       logger.log("No telemetry data yet.");

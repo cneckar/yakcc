@@ -25,6 +25,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  appendFileSync,
   copyFileSync,
   cpSync,
   createWriteStream,
@@ -145,6 +146,51 @@ function run(cmd, args, options = {}) {
     // What the command printed as its result, without warnings and diagnostics.
     stdout: r.stdout ?? "",
   };
+}
+
+/**
+ * What a documented `compile` or `emit` to TypeScript writes is code a reader runs (#1667, 04:35
+ * UTC 01-02: a guide's `compile` exited 0 and wrote a function reading a name defined nowhere). It
+ * loads, it exports a function, and no export, called on "0", throws a ReferenceError: a name it
+ * reads that nothing defines. Undefined when it holds, or when the command writes no TypeScript.
+ */
+function writtenCodeFails(dir, args) {
+  const valued = new Set(["--out", "-o", "--registry", "-r", "--granularity", "-g", "--target"]);
+  const value = (...flags) => {
+    const i = args.findIndex((a) => flags.includes(a));
+    return i >= 0 ? args[i + 1] : undefined;
+  };
+  if (!["compile", "emit"].includes(args[0]) || (value("--target") ?? "ts") !== "ts") return;
+  let file;
+  if (args[0] === "emit") {
+    const out = value("-o", "--out");
+    if (out === undefined) return;
+    file = join(dir, out, "closure.ts");
+  } else {
+    const entry = args.find((a, i) => i > 0 && !a.startsWith("-") && !valued.has(args[i - 1]));
+    const isDir =
+      entry !== undefined && statSync(join(dir, entry), { throwIfNoEntry: false })?.isDirectory();
+    file = join(
+      dir,
+      value("--out", "-o") ?? (isDir ? join(entry, "dist") : "yakcc-out"),
+      "module.ts",
+    );
+  }
+  if (!existsSync(file)) return `no ${relative(dir, file)}`;
+  const script = `const m = await import(${JSON.stringify(pathToFileURL(file).href)});
+    const fns = Object.entries(m).filter(([, f]) => typeof f === "function");
+    if (fns.length === 0) { console.log("exports no function"); process.exit(2); }
+    for (const [name, f] of fns) {
+      try { await f("0"); } catch (e) {
+        if (e instanceof ReferenceError) { console.log(name + ": " + e.message); process.exit(3); }
+      }
+    }`;
+  const r = run(
+    process.execPath,
+    ["--experimental-strip-types", "--no-warnings", "--input-type=module", "-e", script],
+    { cwd: dir, timeout: 60_000 },
+  );
+  return r.code === 0 ? undefined : `(${relative(dir, file)}) does not run: ${tail(r.out, 2)}`;
 }
 
 const bin = () => join(project, "node_modules", ".bin", "yakcc");
@@ -3916,16 +3962,22 @@ const STEPS = [
       if (here.out === undefined || all.out === undefined)
         return { ok: false, detail: `stats --json: ${tail((here.out ? all : here).r.out, 2)}` };
       const text = yakcc(["stats"]);
-      const named = here.out.reuse?.modules?.some((m) => m.root === packReused) === true;
-      const line = text.out.split("\n").find((l) => l.startsWith("Reused: ")) ?? "(no Reused line)";
+      // The gate's MCP client is `yakcc-ship-gate`, so its session is an automated run: counted
+      // apart from the project's totals, under `funnel.automated` and "In the automated runs:"
+      // (#2960 row 8). The reuse is named there.
+      const reuse = (o) => o.funnel?.automated?.reuse;
+      const named = reuse(here.out)?.modules?.some((m) => m.root === packReused) === true;
+      const line =
+        text.out.split("\n").find((l) => l.startsWith("In the automated runs: Reused: ")) ??
+        "(no automated Reused line)";
       return {
         ok:
           here.out.scope?.kind === "project" &&
           named &&
           line.includes(packReused) &&
           all.out.scope?.kind === "machine" &&
-          all.out.reuse.fetched >= here.out.reuse.fetched,
-        detail: `in the project: ${here.out.reuse?.fetched} reused (${packReused} ${named ? "named" : "not named"}); --all: ${all.out.reuse?.fetched}; "${line}"`,
+          reuse(all.out)?.fetched >= reuse(here.out)?.fetched,
+        detail: `in the project: ${reuse(here.out)?.fetched} reused in automated runs (${packReused} ${named ? "named" : "not named"}); --all: ${reuse(all.out)?.fetched}; "${line}"`,
       };
     },
   },
@@ -8514,6 +8566,104 @@ const STEPS = [
     },
   },
   {
+    id: "what-leaves",
+    part: 2,
+    issue: 2960,
+    needs: ["mcp-starts"],
+    what: "In a global project with nothing seeded, a session on the tools init serves (`yakcc_lookup`, `yakcc_get_module`) sends no need text and no example value: every request is a kind init's notice names (the commons' `/v1/roots` and `/v1/behavior` reads, telemetry to the endpoint it names), and the notice says a lookup's need and examples stay on the machine (#2960 row 7)",
+    async run() {
+      // Words no yakcc code or catalog holds, so any request that carries one carries the session's.
+      const NEED = "quuxfrobnicate a zorbleprefixed duration string into minutes";
+      const ARG = "ZQX7781QARG";
+      const RET = "RTN9931RRET";
+      const SAID = [NEED, "quuxfrobnicate", ARG, RET];
+      return withListener("what-leaves", async ({ url, seen, bodies }) => {
+        const dir = join(scratch, "what-leaves");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(join(dir, "package.json"), '{"name":"app","version":"1.0.0"}');
+        const env = {
+          YAKCC_COMMONS_URL: url,
+          YAKCC_REGISTRY_URL: url,
+          YAKCC_TELEMETRY_ENDPOINT: `${url}/v1/telemetry/ingest`,
+          YAKCC_TELEMETRY_DISABLED: "",
+        };
+        const i = run(bin(), ["init", "--no-seed", "--skip-hooks"], { cwd: dir, env });
+        if (i.code !== 0) return { ok: false, detail: `init exited ${i.code}: ${tail(i.out, 2)}` };
+        const notice = i.out.replace(/\s+/g, " ");
+        const says = [
+          "A lookup's need and examples stay on this machine",
+          `telemetry, from the hooks and the MCP server, to ${url}/v1/telemetry/ingest`,
+          "never a need, an example, a prompt, code or a path",
+        ].filter((s) => !notice.includes(s));
+        if (says.length > 0)
+          return { ok: false, detail: `init's notice does not say: ${says.join("; ")}` };
+        // The server init wrote into the gate project's .mcp.json, with no YAKCC_MCP_TOOLS: the
+        // surface a user gets (ctx.mcpEntry serves every tool). It runs from this step's project,
+        // so this project's mode is the one read. (`init --skip-hooks` writes no .mcp.json here.)
+        const entry = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")).mcpServers
+          ?.yakcc;
+        if (entry === undefined) return { ok: false, detail: ".mcp.json has no yakcc server" };
+        const tools = await mcpSession(
+          {
+            ...entry,
+            env: { ...(entry.env ?? {}), ...env, CLAUDE_CODE_SESSION_ID: "ship-gate-what-leaves" },
+          },
+          async (request) => {
+            const listed = await request("tools/list", {});
+            await request(
+              "tools/call",
+              {
+                name: "yakcc_lookup",
+                arguments: {
+                  need: NEED,
+                  examples: [
+                    { args: [ARG], returns: RET },
+                    { args: [`${ARG}2`], returns: `${RET}2` },
+                  ],
+                },
+              },
+              240_000,
+            );
+            await request(
+              "tools/call",
+              { name: "yakcc_get_module", arguments: { id: "pure-math@1.0.0/index.js#sumOf" } },
+              120_000,
+            );
+            return (listed.result?.tools ?? []).map((t) => t.name);
+          },
+          dir,
+        );
+        // Telemetry batches every 2 s and flushes at exit; the session has ended.
+        await new Promise((r) => setTimeout(r, 3_000));
+        const requests = seen();
+        const sent = [...requests, ...bodies()].join("\n");
+        const named = [
+          /^GET \/v1\/roots(\?|$)/,
+          /^GET \/v1\/behavior\?/,
+          /^POST \/v1\/telemetry\/ingest$/,
+        ];
+        const unnamed = requests.filter((q) => !named.some((n) => n.test(q)));
+        const leaked = SAID.filter((s) => sent.includes(s));
+        const problems = [
+          tools.join(",") !== "yakcc_get_module,yakcc_lookup" &&
+            tools.slice().sort().join(",") !== "yakcc_get_module,yakcc_lookup" &&
+            `the server offers ${tools.join(", ")}, not the two tools the notice is about`,
+          leaked.length > 0 && `sent off the machine: ${leaked.join(", ")}`,
+          unnamed.length > 0 &&
+            `requests the notice does not name: ${[...new Set(unnamed)].join(", ")}`,
+          !requests.some((q) => q.startsWith("POST /v1/telemetry/ingest")) &&
+            "no telemetry arrived, so the check saw no traffic to test",
+        ].filter(Boolean);
+        return problems.length > 0
+          ? { ok: false, detail: problems.join("; ") }
+          : {
+              ok: true,
+              detail: `${requests.length} requests (${[...new Set(requests.map((q) => q.split("?")[0]))].join(", ")}), none carrying the need or an example; the notice says so`,
+            };
+      });
+    },
+  },
+  {
     id: "funnel-events",
     part: 2,
     issue: 2029,
@@ -12854,7 +13004,7 @@ export function impureSquares(values: readonly number[]): number {
     part: 2,
     issue: 2346,
     needs: ["install"],
-    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the one the docs say runs in this repository is named as not run here",
+    what: "Every `yakcc` command (or `npx @yakcc/cli` one, with any `VAR=value` before it) in a shell block of README, USING_YAKCC, INTEGRATION, TROUBLESHOOTING, FIRST-TEN-MINUTES and SHAVING runs as written in a new project, and exits 0; the TypeScript a `compile` or `emit` among them writes loads, exports a function, and no export throws a ReferenceError; the one the docs say runs in this repository is named as not run here",
     async run(ctx) {
       // Every command the docs show, run (the steward's 16:10 queue item 5, #1667 12-23). Read from
       // the documents, so a command added there is run here. In a project of the step's own: `init`
@@ -12988,6 +13138,10 @@ export function impureSquares(values: readonly number[]): number {
             env: { ...env, ...npmEnv },
           });
           if (r.code !== 0) failed.push(`${doc}: \`${shown}\` exited ${r.code}: ${tail(r.out, 2)}`);
+          else {
+            const why = writtenCodeFails(dir, args);
+            if (why !== undefined) failed.push(`${doc}: what \`${shown}\` writes ${why}`);
+          }
         }
       } finally {
         server?.kill();
@@ -13265,6 +13419,117 @@ export function impureSquares(values: readonly number[]): number {
       return {
         ok: st.code === 0 && line.includes("did not run in 1 of your last 2 sessions"),
         detail: line === "" ? `stats said: ${tail(st.out)}` : line,
+      };
+    },
+  },
+  {
+    id: "stats-funnel-default",
+    part: 2,
+    issue: 2960,
+    needs: ["install"],
+    what: "Plain `yakcc stats` in a project prints that project's reuse funnel per session and in total: lookups by decision, fetches, kept, holds and overrides; a benchmark run is listed apart and left out of the total",
+    async run() {
+      // The steward's ruling on #2960 row 8: `stats` reads the funnel, by project and session,
+      // with automated runs apart. The session's end is recorded by the CLI's own SessionEnd hook
+      // in the project, which gives the project's key; the session's tool calls are the lines the
+      // MCP server writes for them (13 lookups: 5 reuse, 2 ambiguous, 6 none; six fetches; two
+      // holds; one fetch of another root than the one decided), as the owner's session had.
+      const dir = join(scratch, "stats-default");
+      const telemetry = join(scratch, "stats-default-telemetry");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, ".yakccrc.json"), '{"version":1,"mode":"local"}\n');
+      const env = { YAKCC_TELEMETRY_DIR: telemetry };
+      const sid = "5a7e0000-0000-4000-8000-000000002960";
+      const ended = run(bin(), ["hook-end"], {
+        cwd: dir,
+        env,
+        input: JSON.stringify({ session_id: sid, cwd: dir }),
+      });
+      if (ended.code !== 0)
+        return { ok: false, detail: `hook-end exit ${ended.code}: ${tail(ended.out)}` };
+      const file = join(telemetry, "funnel", `${sid}.jsonl`);
+      if (!existsSync(file)) return { ok: false, detail: "hook-end recorded no funnel event" };
+      const recorded = JSON.parse(readFileSync(file, "utf8").split("\n")[0]);
+      const project = recorded.context?.project;
+      if (typeof project !== "string")
+        return { ok: false, detail: `no project key: ${JSON.stringify(recorded.context)}` };
+      let t = Date.now() - 60_000;
+      const events = [];
+      const search = (decision, root) =>
+        events.push({
+          t: t++,
+          kind: "search",
+          tool: "find_modules",
+          examples: 2,
+          spec: false,
+          decision,
+          ...(root ? { root } : {}),
+          ms: 5,
+        });
+      const fetch = (root) =>
+        events.push({ t: t++, kind: "fetch", tool: "get_module", root, ok: true, ms: 5 });
+      for (let i = 0; i < 5; i++) {
+        search("reuse", `pkg@1.0.0/f.ts#f${i}`);
+        fetch(i < 4 ? `pkg@1.0.0/f.ts#f${i}` : "other@1.0.0/g.ts#g");
+      }
+      search("ambiguous");
+      fetch("amb@1.0.0/a.ts#a");
+      search("ambiguous");
+      for (let i = 0; i < 6; i++) search("none");
+      events.push({ t: t++, kind: "gate.held", why: "not-searched" });
+      events.push({ t: t++, kind: "gate.held", why: "decided-not-fetched" });
+      const envelope = (sessionId, context, evs) =>
+        `${JSON.stringify({ schemaVersion: 3, sessionId, emittedAt: Date.now(), source: recorded.source, context, events: evs })}\n`;
+      appendFileSync(file, envelope(sid, { project, client: { name: "claude-code" } }, events));
+      // A benchmark runner's session in the same project: apart, in no total.
+      writeFileSync(
+        join(telemetry, "funnel", "be0c0000-0000-4000-8000-000000002960.jsonl"),
+        envelope(
+          "be0c0000-0000-4000-8000-000000002960",
+          { project, client: { name: "claude-code" }, experiment: "gate-bench" },
+          [
+            {
+              t: t++,
+              kind: "search",
+              tool: "lookup",
+              examples: 2,
+              spec: false,
+              decision: "reuse",
+              root: "ms@2.1.3/index.js#ms",
+              ms: 1,
+            },
+            {
+              t: t++,
+              kind: "fetch",
+              tool: "get_module",
+              root: "ms@2.1.3/index.js#ms",
+              ok: true,
+              ms: 1,
+            },
+          ],
+        ),
+      );
+      const st = run(bin(), ["stats"], { cwd: dir, env });
+      if (st.code !== 0) return { ok: false, detail: `stats exit ${st.code}: ${tail(st.out)}` };
+      const lines = st.out.split("\n");
+      const lookups = lines.find((l) => l.trim().startsWith("Lookups:"))?.trim() ?? "";
+      const overrides =
+        lines.find((l) => l.trim().startsWith("Overrides of a recommendation:"))?.trim() ?? "";
+      const want = "Lookups: 13 (reuse 5, ambiguous 2, none 6, other 0). Fetched: 6.";
+      const apart = st.out.indexOf("AUTOMATED RUNS");
+      const benchRow = apart >= 0 && /be0c0000 .*experiment=gate-bench/.test(st.out.slice(apart));
+      const total = lines.find((l) => /^\s+total\s+1 sess\./.test(l)) !== undefined;
+      const ok =
+        lookups.startsWith(want) &&
+        lookups.includes("Held by the reuse gate: 2.") &&
+        overrides.startsWith("Overrides of a recommendation: 1 ") &&
+        st.out.includes(sid.slice(0, 8)) &&
+        total &&
+        benchRow &&
+        !st.out.includes("=== The edit hook");
+      return {
+        ok,
+        detail: `${lookups || `no Lookups line: ${tail(st.out)}`}${overrides ? ` ${overrides}` : ""}; ${total ? "total of 1 session" : "no total of 1 session"}; bench run ${benchRow ? "listed apart" : "not apart"}`,
       };
     },
   },

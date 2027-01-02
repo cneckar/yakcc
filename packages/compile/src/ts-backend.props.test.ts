@@ -7,8 +7,8 @@ import * as fc from "fast-check";
 import { it } from "vitest";
 import {
   prop_assembleModule_deduplicates_contracts_imports,
+  prop_assembleModule_exports_entry_function_once,
   prop_assembleModule_includes_header_comment,
-  prop_assembleModule_re_exports_entry_function,
   prop_cleanBlockSource_preserves_non_matching_lines,
   prop_cleanBlockSource_strips_CONTRACT_export_single_line,
   prop_cleanBlockSource_strips_contracts_imports,
@@ -66,8 +66,8 @@ it("property: prop_assembleModule_deduplicates_contracts_imports", () => {
   fc.assert(prop_assembleModule_deduplicates_contracts_imports, opts);
 });
 
-it("property: prop_assembleModule_re_exports_entry_function", () => {
-  fc.assert(prop_assembleModule_re_exports_entry_function, opts);
+it("property: prop_assembleModule_exports_entry_function_once", () => {
+  fc.assert(prop_assembleModule_exports_entry_function_once, opts);
 });
 
 it("property: prop_tsBackend_name_is_ts", () => {
