@@ -1,0 +1,27 @@
+// Small: splitting a whole number of kuruş into lira and kuruş, grouping the lira digits by threes and appending " TL" takes well under 15 lines.
+{
+  id: "format-kurus-as-tl-suffix",
+  class: "none",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  near: [{ id: "@handijitcom/tr/build/index.cjs#formatMoney", differs: "for 125050 it returns \"₺1.250,50\" (the ₺ sign in front, no \" TL\" after), and for -125000 it returns \"−₺1.250,00\" with the typographic minus U+2212 instead of \"-1.250,00 TL\"" }],
+  spec: "Write `export function solve(kurus: number): string` that formats an amount of Turkish lira given as a whole number of kuruş (100 kuruş = 1 lira; the input is always a safe integer, possibly negative or zero) the way it is written on a Turkish invoice: the lira part with a dot `.` between every group of three digits counted from the right, then a comma `,`, then exactly two kuruş digits, then a space and `TL`. A negative amount starts with an ASCII hyphen-minus `-` before the digits; zero and positive amounts have no sign.\n\nExamples:\n- `solve(125050)` returns `\"1.250,50 TL\"`\n- `solve(-125000)` returns `\"-1.250,00 TL\"`\n- `solve(5)` returns `\"0,05 TL\"`\n- `solve(123456789)` returns `\"1.234.567,89 TL\"`",
+  reference: "export function solve(kurus: number): string {\n  const neg = kurus < 0;\n  const abs = Math.abs(kurus);\n  const whole = String(Math.floor(abs / 100)).replace(/\\B(?=(\\d{3})+$)/g, \".\");\n  const frac = String(abs % 100).padStart(2, \"0\");\n  return `${neg ? \"-\" : \"\"}${whole},${frac} TL`;\n}",
+  cases: [
+    { args: [125050], returns: "1.250,50 TL" },
+    { args: [-125000], returns: "-1.250,00 TL" },
+    { args: [5], returns: "0,05 TL" },
+    { args: [123456789], returns: "1.234.567,89 TL" },
+    { args: [0], returns: "0,00 TL" },
+    { args: [-5], returns: "-0,05 TL" },
+    { args: [100], returns: "1,00 TL" },
+    { args: [99], returns: "0,99 TL" },
+    { args: [1000], returns: "10,00 TL" },
+    { args: [100000], returns: "1.000,00 TL" },
+    { args: [99999999], returns: "999.999,99 TL" },
+    { args: [-100], returns: "-1,00 TL" },
+    { args: [9007199254740991], returns: "90.071.992.547.409,91 TL" },
+    { args: [1234], returns: "12,34 TL" },
+  ],
+}

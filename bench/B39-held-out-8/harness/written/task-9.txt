@@ -1,0 +1,27 @@
+// small: two regex matches (ASCII word runs with inner apostrophes/hyphens, and CJK ideographs) and a sum fit in a handful of lines.
+{
+  id: "count-words-latin-and-cjk",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "@hiseven/demo/lib/index.js#wordCount", name: "wordCount" },
+  spec: "Write `export function solve(text: string): number` that counts the words in a text that mixes English and Chinese.\n\nA Latin word is a maximal run of ASCII letters and digits (`A`-`Z`, `a`-`z`, `0`-`9`); a single apostrophe (`'`) or hyphen (`-`) that has an ASCII letter or digit directly on both sides joins the runs around it into one word (so `don't` and `stop-me` are one word each). Each CJK ideograph in the range U+4E00 to U+9FFF counts as one word by itself. Every other character (spaces, punctuation including `_` and `.`, full-width punctuation, kana, accented or other non-ASCII letters) only separates words and is never counted. An apostrophe or hyphen that is doubled, leading or trailing does not join anything. Return the number of Latin words plus the number of CJK ideographs; an empty text gives 0.\n\nExamples:\n- `solve(\"hello world\")` returns `2`\n- `solve(\"你好 world\")` returns `3`\n- `solve(\"don't stop-me now\")` returns `3`\n- `solve(\"a--b 'x' c-\")` returns `4`",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.wordCount as any)(...a); }",
+  cases: [
+    { args: ["hello world"], returns: 2 },
+    { args: ["你好 world"], returns: 3 },
+    { args: ["don't stop-me now"], returns: 3 },
+    { args: ["a--b 'x' c-"], returns: 4 },
+    { args: [""], returns: 0 },
+    { args: ["   \n\t"], returns: 0 },
+    { args: ["123 abc4"], returns: 2 },
+    { args: ["hello,world!"], returns: 2 },
+    { args: ["中文，测试"], returns: 4 },
+    { args: ["rock'n'roll"], returns: 1 },
+    { args: ["x-y-z_w"], returns: 2 },
+    { args: ["日本ひらがな"], returns: 2 },
+    { args: ["v2.0 is out"], returns: 4 },
+    { args: ["A1-B2'C3 end'"], returns: 2 },
+  ],
+}

@@ -1,0 +1,25 @@
+// Small: appending an empty section record to an array and returning a fresh `{ section, blocks: [] }` is two or three lines.
+({
+  id: "append-empty-ini-section",
+  class: "fit",
+  shape: "direct",
+  size: "small",
+  hand: true,
+  lib: { id: "js-ini-parser/dist/index.cjs#addSection", name: "addSection" },
+  spec: "Write `export function solve(sections: { section: string; blocks: any[] }[], name: string): { section: string; blocks: any[] }` that adds a new, empty section to a parsed INI document. The document is an array of section records, each `{ section: <name>, blocks: [...] }`. Append `{ section: name, blocks: [] }` to the end of `sections` (mutating the array in place) and return a section record `{ section: name, blocks: [] }`. The name is used exactly as given (no trimming, case change or bracket stripping; an empty string is allowed). There is no duplicate check: if a section with that name already exists, a second one is appended anyway, and the returned record is still empty. If `sections` is not an array (for example `null` or a plain object), throw.\n\nExamples:\n- `solve([], \"server\")` returns `{ section: \"server\", blocks: [] }`\n- `solve([{ section: \"server\", blocks: [{ type: \"data\", key: \"port\", value: \"8080\" }] }], \"database\")` returns `{ section: \"database\", blocks: [] }`\n- `solve([{ section: \"server\", blocks: [] }], \"server\")` returns `{ section: \"server\", blocks: [] }`\n- `solve(null, \"server\")` throws",
+  referenceGlue: "export function solve(...a: any[]) { return (lib.addSection as any)(...a); }",
+  cases: [
+    { args: [[], "server"], returns: { section: "server", blocks: [] } },
+    { args: [[{ section: "server", blocks: [{ type: "data", key: "port", value: "8080" }] }], "database"], returns: { section: "database", blocks: [] } },
+    { args: [[{ section: "server", blocks: [] }], "server"], returns: { section: "server", blocks: [] } },
+    { args: [null, "server"], throws: true },
+    { args: [[], ""], returns: { section: "", blocks: [] } },
+    { args: [[{ section: "a", blocks: [{ type: "comment", text: ";hi" }] }, { section: "b", blocks: [] }], "c"], returns: { section: "c", blocks: [] } },
+    { args: [[], "my section"], returns: { section: "my section", blocks: [] } },
+    { args: [[], "owner.name"], returns: { section: "owner.name", blocks: [] } },
+    { args: [{}, "x"], throws: true },
+    { args: [[{ section: "", blocks: [] }], "global"], returns: { section: "global", blocks: [] } },
+    { args: [[], "[weird]"], returns: { section: "[weird]", blocks: [] } },
+    { args: [[{ section: "db", blocks: [{ type: "data", key: "host", value: "localhost", comment: { type: "comment", text: ";main" } }] }], "DB"], returns: { section: "DB", blocks: [] } },
+  ],
+})
