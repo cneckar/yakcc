@@ -164,6 +164,33 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.text).not.toMatch(/Decision — none/);
   });
 
+  it("when every card shown ran and failed, says how many ran and how many did not, and not to decide by reading (#2793)", async () => {
+    const slow = deps({
+      // parseStrict ranks first and runs; parseLoose's load outlasts the budget.
+      embed: async () => ({ vector: Float32Array.from([0, 1]), model: "test-model" }),
+      loadRunnable: async (e) => {
+        if (e.name !== "parseStrict") await new Promise((r) => setTimeout(r, 3000));
+        return null;
+      },
+    });
+    const tool = makeLookupTool(slow, { YAKCC_LOOKUP_BUDGET_MS: "1500" });
+    const off = [
+      { args: ["42"], returns: 43 },
+      { args: ["7"], returns: 8 },
+    ];
+    // k 1: the one card shown ran and failed.
+    const one = await ask(tool, { need: "read a number from text", examples: off, k: 1 });
+    expect(one.text).toMatch(
+      /^Decision — unread: none of the 1 candidate that ran reproduces your examples; 1 more was not run within the time budget\. Write it yourself/,
+    );
+    expect(one.text).not.toMatch(/Decide by reading/);
+    expect(one.funnel?.decision).not.toBe("reuse");
+    // k 2: a card not run is shown, so reading it is still the way to decide.
+    const two = await ask(tool, { need: "read a number from text", examples: off, k: 2 });
+    expect(two.text).toMatch(/Decide by reading/);
+    expect(two.text).toMatch(/not run \(time budget\)/);
+  });
+
   it("a reuse with candidates left unrun says it is the only one of those run (#2347, 01:45 UTC 12-28)", async () => {
     const slow = deps({
       // parseStrict ranks first; parseLoose's load outlasts the budget.
