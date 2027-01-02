@@ -182,10 +182,12 @@ function readableCode(
   // filetypename), the text is written as before. So it refuses nothing the text passed before.
   const bound = stored.filter((s) => s.bound === true);
   if (bound.length === 0)
-    return readableChecked(text, path, stored, strict, withTypes, report, statements);
+    return readableChecked(text, path, stored, strict, withTypes, report, stored, statements);
   const free = stored.filter((s) => s.bound !== true);
   const baseReport: StrictReport = {};
-  const base = readableChecked(text, path, free, strict, withTypes, baseReport, statements);
+  // A try is written with its returns where that lifts back to any stored function, bound ones
+  // included (tryReturns): semver-ts's `parse`, bound, lifts back only from its returns (#1667).
+  const base = readableChecked(text, path, free, strict, withTypes, baseReport, stored, statements);
   const said = (from: StrictReport): void => {
     if (report === undefined) return;
     if (from.fallback !== undefined) report.fallback = from.fallback;
@@ -205,6 +207,7 @@ function readableCode(
       strict,
       withTypes,
       typedReport,
+      [...free, ...agree],
       statements,
     );
     // Both texts lift back; the typed one is taken only where it writes no more code lines
@@ -241,9 +244,10 @@ function readableChecked(
   strict: boolean,
   withTypes: (text: string) => string,
   report?: StrictReport,
+  tryStored: StoredFunction[] = stored,
   statements: readonly StoredStatement[] = [],
 ): string {
-  const raw = tryReturns(text, stored);
+  const raw = tryReturns(text, tryStored, statements);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
   // before read the emitter's names.
   const readable = (joins: boolean): string =>
@@ -252,7 +256,11 @@ function readableChecked(
         constAtLoad(
           keepStatements(
             undoDrift(
-              tryReturns(inlineSingleUse(superAsThis(text), { joins, stored }), stored),
+              tryReturns(
+                inlineSingleUse(superAsThis(text), { joins, stored }),
+                tryStored,
+                statements,
+              ),
               raw,
               stored,
             ).text,

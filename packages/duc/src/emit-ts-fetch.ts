@@ -11,6 +11,7 @@ import {
   type StoredFunction,
   liftBack,
   statementsLiftBack,
+  storedStatementsOf,
   tryReturns,
   withEmitted,
 } from "./emit-ts-inline.js";
@@ -86,7 +87,7 @@ export function emitterFetchText(text: string, given: StoredFunction[]): string 
     text,
     given.filter((s) => s.bound !== true),
   );
-  const raw = tryReturns(text, stored);
+  const raw = tryReturns(text, stored, storedStatementsOf(given));
   liftBack(raw, stored);
   statementsLiftBack(raw, raw, stored);
   return raw;

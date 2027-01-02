@@ -97,6 +97,55 @@ function joinedCompletion(
 }
 
 /**
+ * A block whose completion is written in the arms of its last `if` (#1667): `catch (e) { if (c) {
+ * r$ = [1, v]; } else { throw e; } }`, as the emitter writes `if (c) return v; throw e;` (semver-ts's
+ * `parse`). Each arm, an `if` chain's included, ends in a write of `r$`, which is its return (`[1,
+ * v]`) or its running out (`[0]`), or in a `throw`; `r$` is written nowhere else in the block. The
+ * edits, or undefined where the block is in any other form.
+ */
+function armsCompletion(
+  b: Node,
+  r$: string,
+  lineOf: (n: Node) => { pos: number; end: number },
+): TextEdit[] | undefined {
+  if (!Node.isBlock(b)) return undefined;
+  const last = b.getStatements().at(-1);
+  if (last === undefined || !Node.isIfStatement(last)) return undefined;
+  const edits: TextEdit[] = [];
+  let writes = 0;
+  const arm = (a: Node | undefined): boolean => {
+    if (a === undefined) return false;
+    if (Node.isIfStatement(a)) return arm(a.getThenStatement()) && arm(a.getElseStatement());
+    if (!Node.isBlock(a)) return false;
+    const end = a.getStatements().at(-1);
+    if (end !== undefined && Node.isThrowStatement(end)) return true;
+    const w =
+      end !== undefined && Node.isExpressionStatement(end) ? end.getExpression() : undefined;
+    if (
+      end === undefined ||
+      w === undefined ||
+      !Node.isBinaryExpression(w) ||
+      w.getOperatorToken().getKind() !== ts.SyntaxKind.EqualsToken ||
+      w.getLeft().getText() !== r$ ||
+      !Node.isArrayLiteralExpression(w.getRight())
+    )
+      return false;
+    const els = (w.getRight() as import("ts-morph").ArrayLiteralExpression).getElements();
+    const [kind, value] = [els[0]?.getText(), els[1]];
+    if (kind === "1" && els.length === 2 && value !== undefined)
+      edits.push({ pos: end.getStart(), end: end.getEnd(), text: `return ${value.getText()};` });
+    else if (kind === "0" && els.length === 1) edits.push({ ...lineOf(end), text: "" });
+    else return false;
+    writes++;
+    return true;
+  };
+  if (!arm(last.getThenStatement()) || !arm(last.getElseStatement())) return undefined;
+  const uses = b.getDescendantsOfKind(ts.SyntaxKind.Identifier).filter((i) => i.getText() === r$);
+  if (uses.length !== writes) return undefined;
+  return edits;
+}
+
+/**
  * The statement is the last of a function's own body: a function, a method, an arrow or a getter
  * (not a constructor, where a `return` of a value is another result).
  */
@@ -159,7 +208,7 @@ export function tryReturnsWritten(code: string): string {
         const last = b.getStatements().at(-1);
         const ex =
           last !== undefined && Node.isExpressionStatement(last) ? last.getExpression() : undefined;
-        const joined = joinedCompletion(b, r$, lineOf);
+        const joined = joinedCompletion(b, r$, lineOf) ?? armsCompletion(b, r$, lineOf);
         if (joined !== undefined) {
           sub.push(...joined);
           continue;

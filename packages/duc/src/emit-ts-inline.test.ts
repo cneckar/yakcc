@@ -2262,6 +2262,45 @@ describe("a postfix update whose copy carries on, written on its name (#1309)", 
   });
 });
 
+describe("an update written through a copy, onto a name that holds what was copied (semver-ts's format, #1667)", () => {
+  const text = (between: string) =>
+    [
+      "export function f(major, build) {",
+      "  let version = `${major}.0`;",
+      "  let fullVersion = version;",
+      between,
+      "  if (build.length) {",
+      "    let $v14$ = version;",
+      '    $v14$ += `+${build.join(".")}`;',
+      "    fullVersion = $v14$;",
+      "  }",
+      "  return [version, fullVersion];",
+      "}",
+      "",
+    ].join("\n");
+  const stored = (t: string) => [{ name: "f", graph: liftAtom(t.replace("export ", "")) }];
+
+  it("writes it as the update of that name, the source's `fullVersion += …`, and computes the same", () => {
+    const t = text("");
+    const out = inlineSingleUse(t, { stored: stored(t) });
+    expect(out).toContain('fullVersion += `+${build.join(".")}`;');
+    expect(out).not.toContain("$v14$");
+    for (const args of [
+      [1, ["b"]],
+      [2, []],
+    ])
+      expect(run(out, args)).toEqual(run(t, args));
+    expect(() => liftBack(out, stored(t))).not.toThrow();
+  });
+
+  it("leaves it where the copied name is written after the copy into the other", () => {
+    const t = text('  version += "-x";');
+    const out = inlineSingleUse(t, { stored: stored(t) });
+    expect(out).not.toContain("fullVersion += ");
+    expect(run(out, [1, ["b"]])).toEqual(run(t, [1, ["b"]]));
+  });
+});
+
 describe("a name the source gives several values of one function, written as one let assigned in turn (#1309)", () => {
   const stored = (source: string, names: Record<string, string>) => [
     { name: "f", graph: liftAtom(source), names },

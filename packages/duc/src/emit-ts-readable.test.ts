@@ -3,7 +3,9 @@
 // for `yakcc emit` and for `yakcc_get_module`, single-use values where they are used, and it lifts
 // back to the stored graph.
 import { describe, expect, it } from "vitest";
+import { undoNegatedBranches } from "./branch-negation.js";
 import { graphIdentity } from "./canonical.js";
+import type { StoredFunction } from "./emit-ts-inline.js";
 import {
   type StrictReport,
   declarationsIndented,
@@ -39,6 +41,74 @@ describe("readableText (#2348)", () => {
     expect(readableText(raw, "f.ts", [{ name: "f", graph }], false)).toBe(
       readableText(raw, "f.ts", [{ name: "f", graph }], false),
     );
+  });
+
+  it("writes a definition its module binds with the returns its try was lifted from (semver-ts's parse, #1667)", () => {
+    const parse =
+      "function parse(ver, throwErrors) { try { return parseThrow(ver); } catch (err) { if (!throwErrors) { return null; } throw err; } }";
+    const g = liftAtom(parse);
+    const emitted = emitTypeScript(g, undefined, { name: "parse", tryStatements: true });
+    expect(emitted).not.toContain("return parseThrow(");
+    const text = readableText(emitted, "f.ts", [{ name: "parse", graph: g, bound: true }], false);
+    expect(text).toContain("return parseThrow(");
+    expect(text).not.toMatch(/\[1, /);
+    expect(graphIdentity(liftAtom(text))).toBe(graphIdentity(g));
+  });
+});
+
+describe("readableText, a module statement's try checked against its stored statement (semver-ts's clean, #1667)", () => {
+  // semver-ts's `parse`, a statement of its module stored as its statements, as the emitter writes
+  // it in `clean`'s file: each block's completion written to the try's result.
+  const emitted = `const parse = (ver, optionsOrLoose, throwErrors) => {
+  let $n0_v13$;
+  try {
+    const $n0_n9_v3 = parseThrow(ver, optionsOrLoose);
+    const $n0_n9_v4 = [1, $n0_n9_v3];
+    $n0_v13$ = $n0_n9_v4;
+  } catch (err) {
+    let $n0_n5_v7$ = undefined;
+    if (throwErrors) {
+      throw err;
+    } else {
+      const $n0_n5_v6 = [1, null];
+      $n0_n5_v7$ = $n0_n5_v6;
+    }
+    const $n0_n5_v7 = $n0_n5_v7$;
+    $n0_v13$ = $n0_n5_v7;
+  }
+  const $n0_v13 = $n0_v13$;
+  const $n0_v8 = $n0_v13[0];
+  const $n0_v7 = 1 === $n0_v8;
+  let $n0_v11$ = undefined;
+  if ($n0_v7) {
+    const $n0_v10 = $n0_v13[1];
+    $n0_v11$ = $n0_v10;
+  }
+  const $n0_v11 = $n0_v11$;
+  return $n0_v11;
+};
+`;
+  // The statement as the shave stores it: read alone, as a statement is (unitGraph).
+  const statement = (source: string) => undoNegatedBranches(liftAtom(`${source}\nvoid 0;`)).graph;
+  const withStatements = (graph: ReturnType<typeof statement>) =>
+    Object.assign([] as StoredFunction[], { statements: [{ name: "parse", graph }] });
+  const source =
+    "const parse = (ver, optionsOrLoose, throwErrors) => { try { return parseThrow(ver, optionsOrLoose); } catch (err) { if (throwErrors) { throw err; } else { return null; } } };";
+
+  it("writes it with its returns where that lifts to the stored statement", () => {
+    const text = readableText(emitted, "f.ts", withStatements(statement(source)), false);
+    expect(text).toContain("return parseThrow(ver, optionsOrLoose);");
+    expect(text).not.toMatch(/\[1, /);
+  });
+
+  it("refuses it where the stored statement is another graph (its catch returns undefined)", () => {
+    const other = source.replace("return null;", "return undefined;");
+    const text = readableText(emitted, "f.ts", withStatements(statement(other)), false);
+    expect(text).not.toContain("return parseThrow(");
+  });
+
+  it("leaves it as before where no statement is stored", () => {
+    expect(readableText(emitted, "f.ts", [], false)).not.toContain("return parseThrow(");
   });
 });
 
