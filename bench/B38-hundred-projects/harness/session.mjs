@@ -11,6 +11,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  renameSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -66,6 +67,11 @@ export function hiddenTests(dir, briefDir, language) {
     },
     go: () => {
       mkdirSync(join(dir, "core"), { recursive: true });
+      // The session's own tests are set aside first: they share the package with the hidden ones,
+      // and one of the same name stops `go test` compiling (wave 1's reverse-proxy-load-balancer-1,
+      // "TestForwardHeaders redeclared"). The brief's check.sh has no session tests beside it.
+      for (const f of readdirSync(join(dir, "core")))
+        if (f.endsWith("_test.go") && f !== "hidden_test.go") renameSync(join(dir, "core", f), join(dir, "core", `${f}.session`));
       copyFileSync(join(briefDir, "hidden", "hidden_test.go"), join(dir, "core", "hidden_test.go"));
       return ["bash", ["-c", "GOFLAGS=-mod=mod GOPROXY=off go test -v ./core/"]];
     },
@@ -111,6 +117,10 @@ export async function runSession({ brief, briefDir, arm, model, capUsd, dir, tem
     "--setting-sources", "project", "--strict-mcp-config", "--mcp-config", mcpConfig,
     "--allowedTools", ...TOOLS.common, ...TOOLS[brief.language], ...(arm === "plain" ? [] : ["mcp__yakcc"]),
     "--max-budget-usd", String(capUsd), "--max-turns", "60", "--no-session-persistence",
+    // The bench itself (briefs with their references and hidden tests, earlier waves' projects and
+    // rows) is out of the session's file tools (#2793 wave 1: a session wrote a file at the
+    // repository's root, above its project). The project is outside the repository too (run-wave).
+    "--disallowedTools", ...["Read", "Edit", "Write", "Glob", "Grep"].map((t) => `${t}(/${join(repo, "bench")}/**)`),
   ];
   const env = { ...process.env, YAKCC_TELEMETRY_DIR: telemetry, ...tags };
   delete env.YAKCC_REGISTRY_PATH;
@@ -130,6 +140,8 @@ export async function runSession({ brief, briefDir, arm, model, capUsd, dir, tem
   const h = join(repo, "bench", "B18-claude-code-session", "harness", "session.mjs");
   const { readStream } = await import(pathToFileURL(h).href);
   const { readFunnelEnvelopes } = await import(pathToFileURL(join(repo, "packages", "hooks-base", "dist", "index.js")).href).catch(() => ({}));
+  // The session's own stream, kept beside its project, so what it read and ran can be audited.
+  writeFileSync(join(dir, ".session-stream.jsonl"), out.text);
   const stream = readStream(out.text);
   const funnel = readFunnelEnvelopes && existsSync(telemetry) ? readFunnelEnvelopes(telemetry).envelopes : [];
   const files = writtenFiles(dir, brief.language);

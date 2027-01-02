@@ -7,12 +7,15 @@
 // and `npm install @yakcc/cli@0.9.0-rc.1` (README). The run's registry starts as the template's.
 import { spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runSession } from "./session.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+/** Where the projects are made: outside the repository (B38_PROJECTS, or the system's temp dir). */
+const PROJECTS = process.env.B38_PROJECTS ?? join(tmpdir(), "b38-projects");
 const BENCH = resolve(HERE, "..");
 const REPO = resolve(BENCH, "..", "..");
 const { values } = parseArgs({
@@ -74,7 +77,8 @@ if (spent + could > TOTAL_CAP) {
 
 const run = async (s) => {
   const b = byId.get(s.id);
-  const dir = join(cache, "projects", String(wave), `${s.id}-${s.arm}-${s.model}`);
+  // Outside the repository, so nothing above a project leads to the briefs (#2793 wave 1).
+  const dir = join(PROJECTS, String(wave), `${s.id}-${s.arm}-${s.model}`);
   const row = await runSession({
     brief: { id: s.id, type: b.type, family: b.family, language: b.language },
     briefDir: join(BENCH, "briefs", s.id),
