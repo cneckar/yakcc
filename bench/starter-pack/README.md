@@ -3199,6 +3199,38 @@ Measured over the 252:
 - `csCzCheck` takes 82.21, 79.97 and 100.10 s against the read-once row's 86.56, 81.10 and 89.76 s,
   1.02 times by mean.
 
+**The readable stages run again on their own text, within the same budget (01-01, #1667).** Run a
+second time over an emitted text, `inlineSingleUse` rewrote more: 14 of the 54 machine-shaped roots
+lost `$` names. Part of that is order: a pass's pattern may appear only once a later stage has run
+(cronlint's `let $v49$ = i; $v49$++; i = $v49$;`, `copiedUpdates`' case, left by the joins after it,
+and lifting to the same graph as `i++`). Part is budget, since a second call resets each pass's
+allowance. This row takes only the order part: the stages run again on their own text while it
+changes, at most twice more, and no allowance is reset, so `LIFT_BUDGET` and each pass's allowance
+stay as stated. They run again only where the first run did not reach the budget; where it did, the
+text is the first run's.
+
+The bar, stated beforehand on #1667 (19:06 UTC 01-01), on top of the else-returns row (198 of 252):
+- remix's `canonicalizeSimpleSegmentText` moves to readable: at least 198 to 199 of 252;
+- no root moves the other way, and no column is worse on any root;
+- all strict-ok, the moved locks re-recorded with none refused, every moved package passes the
+  admission check, and `csCzCheck` within 1.25 times main's (the risk: that closure spends its
+  budget, so the second run should refuse quickly; a miss would be reported as one).
+
+The first attempt ran the stages again on every root and **missed** the `csCzCheck` bar: 1.43 times
+main's (138.2, 143.6 and 138.8 seconds against 103.4, 96.1 and 95.0), with its text byte for byte
+the same, since that closure spends the budget in the first run. As agreed on #1667 (the steward,
+20:28 UTC 01-01), the revised attempt kept the same bars and skips the second run where the budget
+was reached. It opened after graph format 9 (cneckar/yakcc#2932) and was measured there, on the
+format-9 seed's main (198 of 252):
+- `canonicalizeSimpleSegmentText` moves to readable (`$` locals 7 to 2), 198 to 199 of 252 (79.0%),
+  **met**; no other root crosses the mark;
+- 20 roots' texts change: `$` locals 1,484 to 1,440, locals 4,612 to 4,563, lines 16,967 to 16,891;
+  no column is worse on any root. The roots that reach the budget in the first run keep their text;
+- 20 locks move and none is refused;
+- the admission check on the 14 packages of the 20 roots: 78 of 78 admitted again;
+- `csCzCheck`: 82.4, 83.6 and 84.0 seconds against 86.1, 81.9 and 83.5 on main, 0.99 times by
+  mean, **met**; its text is the same.
+
 ## Recall by a description (#1309)
 
 Whether a session that needs what a root does finds it by a description in its own words. The
