@@ -3333,6 +3333,17 @@ class SqliteRegistry implements Registry {
     return [...out.values()];
   }
 
+  async findingSubjects(): Promise<readonly { specHash: string; graphRoot: string }[]> {
+    this.assertOpen();
+    return (
+      this.db
+        .prepare(
+          "SELECT DISTINCT spec_hash, graph_root FROM finding_subjects WHERE role = 'subject' ORDER BY graph_root, spec_hash",
+        )
+        .all() as { spec_hash: string; graph_root: string }[]
+    ).map((r) => ({ specHash: r.spec_hash, graphRoot: r.graph_root }));
+  }
+
   async findingsAbout(graphRoots: readonly string[]): Promise<readonly FindingRow[]> {
     this.assertOpen();
     const q = this.db.prepare(

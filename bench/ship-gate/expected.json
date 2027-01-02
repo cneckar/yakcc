@@ -161,6 +161,7 @@
     "emit-c-statics": "pass",
     "emit-c-libc-startup": "pass",
     "audit-finding-zlib": "pass",
+    "audit-finding-zlib-carries": "pass",
     "finding-counterexample": "pass",
     "finding-fix": "pass",
     "finding-from-disagreement": "pass",
