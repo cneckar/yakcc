@@ -47,9 +47,9 @@ connected one, because contributing back is the point of the project.
 
 | Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | the default; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
 | `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
-| `airgapped` | `yakcc init --airgapped`, or `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
+| `airgapped` | `yakcc init --airgapped`; for one run, `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
 The rule to remember: **`local` means nothing leaves this machine; `airgapped` means nothing
 leaves and nothing is fetched.**
@@ -58,10 +58,15 @@ leaves and nothing is fetched.**
   public-domain content ([LICENSE-ATOMS](../LICENSE-ATOMS)), so use `--local` for code you are not
   free to publish.
 - `YAKCC_AIRGAP=1` is the one offline switch. It overrides the project's mode for every command,
-  the hook and the MCP server, and makes a bare `yakcc init` airgapped. An airgapped `init` seeds
+  the hook and the MCP server. It is not recorded: an `init` run under it is airgapped for that
+  run and says so, and the project's file keeps its mode (a new one says `global`), so once the
+  variable is gone the project is what it was. If the agent reports no module index, check for it
+  in the shell that started the agent; the lookup's answer names it. An airgapped `init` seeds
   from `--seed-file <file>` and needs the embedding model already in `~/.yakcc/models` (or where
   `YAKCC_MODEL_CACHE` names).
-- The mode is stored as `"mode"` in `.yakccrc.json`; change it there or run `init` again.
+- The mode is stored as `"mode"` in `.yakccrc.json`. A plain `init` keeps a `local` or
+  `airgapped` it finds there and says so; `yakcc init --global`, `--local` or `--airgapped` changes
+  it.
 
 Check what a project does, and what it still has to send:
 

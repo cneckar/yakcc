@@ -182,8 +182,10 @@ USAGE
 
 COMMANDS
   init [--target <dir>] [--peer <url>] Initialize yakcc in a project directory
-       [--local] [--airgapped]         Mode. Default global: fetches from and sends to the commons.
+       [--global|--local|--airgapped]  Mode. Default global: fetches from and sends to the commons.
                                        --local sends nothing; --airgapped also fetches nothing.
+                                       A plain init keeps a recorded local or airgapped;
+                                       --global makes the project global again.
        [--skip-hooks]                  Skip IDE hook auto-install
        [--ide <claude-code|cursor|     Explicit IDE list (skip auto-detect)
              cline|continue|

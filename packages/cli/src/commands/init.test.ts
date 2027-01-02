@@ -51,6 +51,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
 import { CollectingLogger, runCli } from "../index.js";
+import { commonsUrl } from "../lib/commons-submit.js";
 import { armSettingsInForce, init } from "./init.js";
 
 // ---------------------------------------------------------------------------
@@ -854,19 +855,77 @@ describe("init — what each mode tells the user (#1661)", () => {
     expect(airgapped.logLines.join("\n")).toContain("nothing is fetched");
   });
 
-  it("YAKCC_AIRGAP=1 makes a bare init airgapped", async () => {
+  // The owner's ruling (#1667 01-02 05:30): the variable is an override for the run, not a choice
+  // recorded for the project; a flag is.
+  const underAirgap = async <T>(f: () => Promise<T>): Promise<T> => {
     const saved = process.env.YAKCC_AIRGAP;
     process.env.YAKCC_AIRGAP = "1";
     try {
-      await run([]);
+      return await f();
     } finally {
       // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset
       if (saved === undefined) delete process.env.YAKCC_AIRGAP;
       else process.env.YAKCC_AIRGAP = saved;
     }
-    const rc = readRc(tmpDir);
-    expect(rc?.mode).toBe("airgapped");
-    expect(rc?.federation).toBeUndefined();
+  };
+
+  it("YAKCC_AIRGAP=1 makes that init airgapped, says so, and does not write airgapped to the file", async () => {
+    const calls: string[][] = [];
+    const logger = new CollectingLogger();
+    await underAirgap(() =>
+      init(["--target", tmpDir, "--no-seed", "--skip-hooks"], logger, {
+        overrideHome: tmpDir,
+        runFederation: async (argv) => {
+          calls.push(argv);
+          return 0;
+        },
+      }),
+    );
+    expect(calls).toEqual([]);
+    expect(readRc(tmpDir)?.mode).toBe("global");
+    expect(logger.logLines.join("\n")).toContain(
+      "Mode: airgapped for this run only (YAKCC_AIRGAP=1 in the environment)",
+    );
+    expect(logger.errLines.join("\n")).not.toContain("global mode");
+    // A later plain init, without the variable, is global and peers with the commons.
+    const later = await run([]);
+    expect(readRc(tmpDir)?.mode).toBe("global");
+    expect(later.errLines.join("\n")).toContain("global mode");
+  });
+
+  it("under YAKCC_AIRGAP=1 an existing file's mode is left as it was", async () => {
+    writeFileSync(join(tmpDir, ".yakccrc.json"), JSON.stringify({ version: 1, mode: "local" }));
+    await underAirgap(() => run([]));
+    expect(readRc(tmpDir)?.mode).toBe("local");
+  });
+
+  it("after --local a plain init stays local and says how to change it; --global makes it global and says what is sent", async () => {
+    await run(["--local"]);
+    const plain = await run([]);
+    expect(readRc(tmpDir)?.mode).toBe("local");
+    expect(plain.logLines.find((l) => l.startsWith("Kept mode local"))).toMatch(
+      /^Kept mode local from \.yakccrc\.json \(chosen earlier with --local\)\. `[^`]*init --global` makes it global/,
+    );
+    const global = await run(["--global"]);
+    expect(readRc(tmpDir)?.mode).toBe("global");
+    expect(readRc(tmpDir)?.federation).toBeDefined();
+    expect(global.logLines).toContain(
+      `Mode changed by --global: this project was local, now global; each atom it stores is sent to ${commonsUrl()}.`,
+    );
+    expect(global.errLines.join("\n")).toContain(
+      "This project is in global mode. yakcc will send:",
+    );
+    // --global says what is sent each time it is given.
+    expect((await run(["--global"])).errLines.join("\n")).toContain("global mode");
+  });
+
+  it("--global with --local or --airgapped is refused", async () => {
+    const logger = new CollectingLogger();
+    const code = await init(["--target", tmpDir, "--global", "--local"], logger, {
+      overrideHome: tmpDir,
+    });
+    expect(code).toBe(1);
+    expect(logger.errLines.join("\n")).toContain("give one of --global, --local and --airgapped");
   });
 });
 

@@ -247,9 +247,9 @@ A project's mode is set at `yakcc init` and stored in `.yakccrc.json`
 
 | Mode | Set by | Fetches | Sends |
 |---|---|---|---|
-| `global` | the default; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
+| `global` | the default; `yakcc init --global`; `--peer <url>` | the seed, the embedding model, atoms mirrored from the commons | new atoms to the commons; hook telemetry |
 | `local` | `yakcc init --local` | the seed, the embedding model | **nothing** |
-| `airgapped` | `yakcc init --airgapped`, or `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
+| `airgapped` | `yakcc init --airgapped`; for one run, `YAKCC_AIRGAP=1` | **nothing** | **nothing** |
 
 **What is sent, in `global` mode only:** each new atom stored by `shave`, `emit-atom`, `seed`,
 `propose`, `bootstrap` or `compile-self` is POSTed to `/v1/blocks/submit`: its contract,

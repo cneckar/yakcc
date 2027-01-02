@@ -359,6 +359,27 @@ describe("yakcc_lookup (DEC-MCP-LOOKUP-001, #2347)", () => {
     expect(r.funnel?.decision).toBe("none");
   });
 
+  it("names YAKCC_AIRGAP as the cause when it is set, and the command that seeds otherwise (#1667 01-02 05:30)", async () => {
+    const failing = deps({
+      loadIndex: async () => {
+        throw new Error("offline");
+      },
+    });
+    const airgapped = await ask(makeLookupTool(failing, { YAKCC_AIRGAP: "1" }), {
+      need: "format a byte count",
+      examples,
+    });
+    expect(airgapped.text).toMatch(
+      /Why: YAKCC_AIRGAP=1 is set in the environment yakcc's MCP server runs in, so nothing was fetched and the commons was not asked;/,
+    );
+    expect(airgapped.text).toMatch(/Unset YAKCC_AIRGAP where the agent is started/);
+    const local = await ask(makeLookupTool(failing, { YAKCC_LOCAL: "1" }), {
+      need: "format a byte count",
+      examples,
+    });
+    expect(local.text).toMatch(/Why: (YAKCC_LOCAL=1 is set|this project is)/);
+  });
+
   it("a search that could not load the model is an error, never Decision — none (#1667)", async () => {
     const tool = makeLookupTool(
       deps({

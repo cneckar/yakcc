@@ -35,6 +35,7 @@ import {
   makeFindModulesTool,
   rootSignature,
 } from "./modules.js";
+import { offlineCause } from "./offline-cause.js";
 import type { MCPContent, ToolModule } from "./types.js";
 
 /**
@@ -494,9 +495,12 @@ export function makeLookupTool(
       // commons is not asked. An error leaves the session nothing to act on; this decides none.
       if (inner.error === "index_unavailable") {
         const why = typeof inner.message === "string" ? inner.message : "";
+        // The cause, where the agent reads it (#1667 01-02 05:30): the variable, the project's
+        // mode, or the command that seeds the registry.
+        const cause = offlineCause(env);
         return answer(
-          `Decision — none: this project's registry has no module index to search${why ? ` (${why})` : ""}. ${writeIt(env, "no module index")} Do not search again.`,
-          { decision: "none", why: "index_unavailable", message: why },
+          `Decision — none: this project's registry has no module index to search${why ? ` (${why})` : ""}. Why: ${cause}. ${writeIt(env, "no module index")} Do not search again.`,
+          { decision: "none", why: "index_unavailable", message: why, cause },
         );
       }
       if (typeof inner.error === "string") return r;

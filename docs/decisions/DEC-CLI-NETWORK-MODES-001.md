@@ -58,6 +58,15 @@ means nothing leaves and nothing is fetched.**
    theirs leaves.
 10. **One commons URL.** `YAKCC_COMMONS_URL` names the commons a `global` project mirrors from at
    `init` and sends to. It was the send target only.
+11. **A variable is an override, a flag is a choice** (revision of 01-02, the owner's ruling on
+   #1667 at 05:30). `YAKCC_AIRGAP=1` makes a command airgapped, `init` included, but `init` does not
+   write it into `.yakccrc.json`: a new project's file says `global`, an existing file keeps its
+   mode, and `init` says the run was airgapped by the variable. Before, an `init` under a variable
+   left in the shell from testing recorded `airgapped`, and the project stayed airgapped after the
+   variable was gone, with nothing saying why. `--local` and `--airgapped` are still recorded and
+   kept by a later plain `init`, which says it kept them and names `init --global`, the plain word
+   back to the default. When the lookup searched nothing because of the variable or the project's
+   mode, its answer names which, and the command that seeds the registry.
 
 ## Why
 
@@ -94,7 +103,8 @@ means nothing leaves and nothing is fetched.**
 
 ## How it is held
 
-- `bench/ship-gate`: steps `mode-local`, `mode-airgapped` and `mode-global` run `init`, a shave and
+- `bench/ship-gate`: steps `mode-local`, `mode-airgapped` (which also checks that the variable is
+  not recorded), `mode-global-flag` and `mode-global` run `init`, a shave and
   a hook call from the packed package with the commons and the telemetry endpoint pointed at a
   listener, and compare what it received with the table above.
 - `bench/B6-airgap` counts outbound connections in airgapped use and requires zero.

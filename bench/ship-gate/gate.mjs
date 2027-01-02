@@ -10377,21 +10377,94 @@ const STEPS = [
     part: 2,
     issue: 1661,
     needs: ["shave-ts"],
-    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting",
+    what: "YAKCC_AIRGAP=1 sends nothing and fetches nothing, with no flag and no project setting; it is an override for the run, so `init` says so and does not write `airgapped` into `.yakccrc.json`, and a later plain `init` without it is global (#1667 01-02 05:30)",
     async run() {
       // The model is in the cache from the steps before; the seed is not, and is not downloaded.
       const r = await modeRun("airgapped", [], { YAKCC_AIRGAP: "1" });
       if (r.failed) return { ok: false, detail: r.failed };
-      const rc = JSON.parse(readFileSync(join(scratch, "mode-airgapped", ".yakccrc.json"), "utf8"));
+      const dir = join(scratch, "mode-airgapped");
+      const rc = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
       const downloaded = /downloading the bootstrap registry/.test(r.init.out);
+      const said = /Mode: airgapped for this run only \(YAKCC_AIRGAP=1/.test(r.init.out);
+      // The same project after the variable is gone: global, and it says what it will send. The
+      // commons is a closed port, so the mirror fails at once and nothing is sent.
+      const later = run(bin(), ["init", "--no-seed", "--skip-hooks"], {
+        cwd: dir,
+        env: { YAKCC_AIRGAP: "", YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
+        timeout: 900_000,
+      });
+      const after = JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8"));
+      const toldAfter = /This project is in global mode/.test(later.out);
       return {
-        ok: r.stored > 0 && r.requests.length === 0 && rc.mode === "airgapped" && !downloaded,
+        ok:
+          r.stored > 0 &&
+          r.requests.length === 0 &&
+          rc.mode === "global" &&
+          said &&
+          !downloaded &&
+          later.code === 0 &&
+          after.mode === "global" &&
+          toldAfter,
         detail:
           r.requests.length > 0
             ? `sent: ${r.requests.slice(0, 4).join(", ")}`
             : downloaded
               ? "init downloaded the seed"
-              : `mode ${rc.mode}, ${r.stored} atoms stored, 0 requests`,
+              : rc.mode !== "global"
+                ? `init under YAKCC_AIRGAP=1 wrote mode ${rc.mode}`
+                : !said
+                  ? "init did not say the run was airgapped by the variable"
+                  : later.code !== 0
+                    ? `the later init ${failedWith(later, 3)}`
+                    : after.mode !== "global" || !toldAfter
+                      ? `the later init: mode ${after.mode}, notice ${toldAfter}`
+                      : `run airgapped, file global, ${r.stored} atoms stored, 0 requests; a later plain init is global`,
+      };
+    },
+  },
+  {
+    id: "mode-global-flag",
+    part: 2,
+    issue: 1667,
+    needs: ["shave-ts"],
+    what: "After `init --local`, a plain `init` stays local and names the one command that changes it, `init --global`; that makes the project global and prints what will be sent",
+    async run() {
+      const dir = join(scratch, "mode-global-flag");
+      mkdirSync(dir, { recursive: true });
+      // The commons is a closed port: nothing is sent, and the mirror fails at once.
+      const go = (flags) =>
+        run(bin(), ["init", "--no-seed", "--skip-hooks", ...flags], {
+          cwd: dir,
+          env: { YAKCC_COMMONS_URL: "http://127.0.0.1:9" },
+          timeout: 900_000,
+        });
+      const mode = () => JSON.parse(readFileSync(join(dir, ".yakccrc.json"), "utf8")).mode;
+      const local = go(["--local"]);
+      if (local.code !== 0) return { ok: false, detail: `init --local ${failedWith(local, 3)}` };
+      const plain = go([]);
+      if (plain.code !== 0) return { ok: false, detail: `init ${failedWith(plain, 3)}` };
+      const kept = mode();
+      const named = /Kept mode local from \.yakccrc\.json .*init --global` makes it global/.test(
+        plain.out,
+      );
+      const global = go(["--global"]);
+      if (global.code !== 0) return { ok: false, detail: `init --global ${failedWith(global, 3)}` };
+      const now = mode();
+      const told =
+        /This project is in global mode\. yakcc will send:/.test(global.out) &&
+        /Mode changed by --global: this project was local, now global/.test(global.out);
+      return {
+        ok: kept === "local" && named && now === "global" && told,
+        detail:
+          kept !== "local"
+            ? `a plain init after --local wrote mode ${kept}`
+            : !named
+              ? `the plain init did not name init --global: ${tail(plain.out, 3)}`
+              : now !== "global"
+                ? `init --global wrote mode ${now}`
+                : !told
+                  ? `init --global did not say what is sent: ${tail(global.out, 3)}`
+                  : "kept local and named init --global; --global made it global and said what is sent",
       };
     },
   },

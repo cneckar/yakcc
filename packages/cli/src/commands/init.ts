@@ -107,11 +107,13 @@ import { PROJECT_MANIFEST_PATH, emptyManifest, serializeProjectManifest } from "
 import { ARMS, ARM_SETTINGS, type ArmSettings, assignArm } from "@yakcc/contracts";
 import { READABLE_SEED_FILE } from "@yakcc/duc";
 import { type Registry, openRegistry } from "@yakcc/registry";
+import pkg from "../../package.json" with { type: "json" };
 import type { Logger } from "../index.js";
 import { writeCLaudeMdDiscovery } from "../lib/claude-md-config.js";
 import { commonsUrl, globalModeNotice } from "../lib/commons-submit.js";
 import { LAUNCHER_FILE } from "../lib/hook-launcher.js";
 import { type PreviousSeed, upgradeFromPreviousSeed } from "../lib/old-seed.js";
+import { otherYakccOnPath } from "../lib/path-yakcc.js";
 import { selfCommand } from "../lib/self-command.js";
 import {
   type HookRunner,
@@ -529,6 +531,7 @@ export async function init(
         peer: { type: "string" };
         local: { type: "boolean" };
         airgapped: { type: "boolean" };
+        global: { type: "boolean" };
         "skip-hooks": { type: "boolean" };
         "skip-polyglot-hints": { type: "boolean" };
         ide: { type: "string" };
@@ -546,6 +549,7 @@ export async function init(
         peer: { type: "string" },
         local: { type: "boolean" },
         airgapped: { type: "boolean" },
+        global: { type: "boolean" },
         "skip-hooks": { type: "boolean" },
         "skip-polyglot-hints": { type: "boolean" },
         ide: { type: "string" },
@@ -557,7 +561,9 @@ export async function init(
     });
   } catch (err) {
     logger.error(`error: ${(err as Error).message}`);
-    logger.error("Usage: yakcc init [--target <dir>] [--peer <url>] [--local] [--airgapped]");
+    logger.error(
+      "Usage: yakcc init [--target <dir>] [--global | --peer <url> | --local | --airgapped]",
+    );
     logger.error(
       "                  [--skip-hooks] [--ide <claude-code|cursor|cline|continue|windsurf|aider,...>] [--no-seed] [--seed-file <file>] [--skip-polyglot-hints]",
     );
@@ -566,37 +572,48 @@ export async function init(
 
   const targetDir = parsed.values.target ?? ".";
   const peerUrl = parsed.values.peer;
-  // YAKCC_AIRGAP=1 (alias YAKCC_AIRGAPPED) is --airgapped for everything, init included
-  // (DEC-CLI-NETWORK-MODES-001).
-  // A project whose file already says `local` or `airgapped` keeps it when init runs again with
-  // no flag: running init never widens what a project sends. Only `--peer` makes it global.
+  const asksGlobal = parsed.values.global === true;
+  if (
+    [asksGlobal, parsed.values.local === true, parsed.values.airgapped === true].filter(Boolean)
+      .length > 1
+  ) {
+    logger.error("error: give one of --global, --local and --airgapped");
+    return 1;
+  }
+  // What the project records and what this run does are two things (the owner's ruling, #1667
+  // 01-02 05:30). A flag is a choice for the project: it is written to .yakccrc.json, and a later
+  // init with no flag keeps a `local` or `airgapped` it finds there (running init never widens
+  // what a project sends); `--global` or `--peer` makes it global. YAKCC_AIRGAP=1 (alias
+  // YAKCC_AIRGAPPED) is an override for the run only (DEC-CLI-NETWORK-MODES-001): this init
+  // fetches nothing, and the file keeps the mode it had (a new one says `global`).
   const fileMode = readRc(targetDir)?.mode;
-  const modeBefore = peerUrl === undefined ? fileMode : undefined;
-  const isAirgapped =
-    parsed.values.airgapped === true ||
-    process.env.YAKCC_AIRGAP === "1" ||
-    process.env.YAKCC_AIRGAPPED === "1" ||
-    (modeBefore === "airgapped" && parsed.values.local !== true);
-  const isLocal = parsed.values.local === true || (modeBefore === "local" && !isAirgapped);
+  const envAirgapped = process.env.YAKCC_AIRGAP === "1" || process.env.YAKCC_AIRGAPPED === "1";
+  const keptMode =
+    peerUrl === undefined &&
+    !asksGlobal &&
+    parsed.values.local !== true &&
+    parsed.values.airgapped !== true &&
+    (fileMode === "local" || fileMode === "airgapped")
+      ? (fileMode as "local" | "airgapped")
+      : undefined;
+  // The mode written to the file.
+  const mode: YakccMode =
+    parsed.values.airgapped === true
+      ? "airgapped"
+      : peerUrl !== undefined || asksGlobal
+        ? "global"
+        : parsed.values.local === true
+          ? "local"
+          : (keptMode ?? "global");
+  // The mode this run works in.
+  const isAirgapped = mode === "airgapped" || envAirgapped;
+  const isLocal = mode === "local" && !isAirgapped;
   const skipHooks = parsed.values["skip-hooks"] === true;
   const noSeed = parsed.values["no-seed"] === true;
   const seedFile = parsed.values["seed-file"];
   const ideRaw = parsed.values.ide;
   // What the project's configuration looks like before init writes any of it.
   const configBefore = configSnapshot(resolve(targetDir));
-
-  // Determine mode (written to .yakccrc.json for forward-compat).
-  // Priority: --airgapped > --peer (implies global) > --local > default (global/registry.yakcc.com).
-  // DEC-WPE-DEFAULT-PEER-001: default is now "global" — bare `yakcc init` registers
-  // DEFAULT_REGISTRY_PEER_URL. --local and --airgapped are explicit offline opt-outs.
-  let mode: YakccMode = "global";
-  if (isAirgapped) {
-    mode = "airgapped";
-  } else if (peerUrl !== undefined) {
-    mode = "global";
-  } else if (isLocal) {
-    mode = "local";
-  }
 
   // The project's experiment arm (DEC-FIELD-FEEDBACK-001 point 6, #2034). One named in the
   // project file stays (it is seen there and changed by hand); a global project with none is given
@@ -1115,7 +1132,8 @@ export async function init(
   // The peer URL to record in federation.peers[] — either the explicit --peer
   // value or the default registry peer (DEC-WPE-DEFAULT-PEER-001). undefined
   // when --local or --airgapped (explicit offline opt-outs).
-  const peerUrlToRecord = effectivePeerUrl;
+  const peerUrlToRecord =
+    mode === "global" ? (effectivePeerUrl ?? peerUrl ?? DEFAULT_REGISTRY_PEER_URL()) : undefined;
 
   // @decision DEC-EMBED-ENV-RESOLUTION-001 (WI-778): persist embedding provider to rc.
   // If YAKCC_EMBEDDING_PROVIDER is set at init time, record it in .yakccrc.json so
@@ -1190,7 +1208,10 @@ export async function init(
   if (arm !== undefined) rc = { ...rc, arm };
 
   // A global project is told once what it will send (DEC-CLI-NETWORK-MODES-001).
-  const tellGlobal = mode === "global" && !noticeShown(targetDir, "global");
+  // `--global` says it again, whether or not it was said before (#1667 01-02 05:30); a run under
+  // YAKCC_AIRGAP=1 sends nothing, so it does not count as telling.
+  const tellGlobal =
+    mode === "global" && !envAirgapped && (asksGlobal || !noticeShown(targetDir, "global"));
   if (tellGlobal) {
     const notices = (rc.notices as Record<string, unknown> | undefined) ?? {};
     rc = { ...rc, notices: { ...notices, global: true } };
@@ -1290,13 +1311,29 @@ export async function init(
   if (tellGlobal) {
     // On stderr: a notice about the project, not part of the command's result.
     for (const line of globalModeNotice(commonsUrl(), { telemetryOff })) logger.error(line);
-  } else if (mode !== "global") {
+  } else if (mode !== "global" && !envAirgapped) {
     logger.log(
       mode === "local"
         ? "Mode: local. Nothing is sent from this project."
         : "Mode: airgapped. Nothing is sent from this project and nothing is fetched.",
     );
   }
+  if (envAirgapped)
+    logger.log(
+      `Mode: airgapped for this run only (YAKCC_AIRGAP=1 in the environment): nothing was fetched and nothing is sent while it is set. The project stays ${mode} in ${RC_FILENAME}; unset YAKCC_AIRGAP and run \`${self} init\` again to ${mode === "global" ? "fetch the starter pack and peer with the commons" : "fetch the starter pack"}.`,
+    );
+  // Another `yakcc` first on the PATH (#1667 01-02 05:30): a bare `yakcc` runs it, not this one.
+  // YAKCC_PATH_CHECK=off skips the check (tests).
+  const other = process.env.YAKCC_PATH_CHECK === "off" ? undefined : otherYakccOnPath(pkg.version);
+  if (other !== undefined)
+    logger.error(
+      `warning: the \`yakcc\` first on your PATH (${other.path}) is version ${other.version}, not ${pkg.version}, which ran this init. A bare \`yakcc\` runs that one. Update it (\`npm install -g @yakcc/cli@${pkg.version}\`) or remove it (\`npm uninstall -g @yakcc/cli\`); this project's hooks run .yakcc/hook.mjs, not the PATH's \`yakcc\`.`,
+    );
+  // A mode kept from the file is said, with the one command that changes it (#1667 01-02 05:30).
+  if (keptMode !== undefined)
+    logger.log(
+      `Kept mode ${keptMode} from ${RC_FILENAME} (chosen earlier with --${keptMode}). \`${self} init --global\` makes it global: it then peers with ${DEFAULT_REGISTRY_PEER_URL()} and each atom it stores is sent to ${commonsUrl()}.`,
+    );
   // A flag that changed the project's mode is said in one line, with what the project now sends
   // (the steward, #1667 12-24 16:10): a project's mode changes only when a flag asks.
   if (
@@ -1306,11 +1343,11 @@ export async function init(
     const why =
       peerUrl !== undefined
         ? "--peer"
-        : parsed.values.airgapped === true
-          ? "--airgapped"
-          : parsed.values.local === true
-            ? "--local"
-            : "YAKCC_AIRGAP=1";
+        : asksGlobal
+          ? "--global"
+          : parsed.values.airgapped === true
+            ? "--airgapped"
+            : "--local";
     const sends =
       mode === "global"
         ? `each atom it stores is sent to ${commonsUrl()}`
