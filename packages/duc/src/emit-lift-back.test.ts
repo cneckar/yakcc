@@ -312,6 +312,61 @@ describe("strict TypeScript keeps a write through a local name a write through t
   });
 });
 
+describe("a module's statement lifts back to its stored statement where the emitter's does (the steward, #1667 01-02 03:30)", () => {
+  // A statement of a module stored as its statements, stored as the shave reads one: its text alone.
+  const part = (name: string, source: string) => ({ name, graph: liftAtom(source) });
+  const emitted =
+    "const limit = 2 ** 10;\nconst f = (x) => {\n  return x < limit;\n};\nexport { f };\n";
+
+  it("passes a text whose statement is written as the emitter wrote it", () => {
+    const statements = [part("limit", "const limit = 2 ** 10;")];
+    expect(() => statementsLiftBack(emitted, emitted, [], statements)).not.toThrow();
+  });
+
+  it("refuses a text whose statement lifted to its stored statement as the emitter wrote it, and not as written", () => {
+    const statements = [part("limit", "const limit = 2 ** 10;")];
+    const written = emitted.replace("2 ** 10", "1024");
+    expect(() => statementsLiftBack(written, emitted, [], statements)).toThrow(
+      /^refused: statement limit lifts to its stored statement as the emitter wrote it, and not as written$/,
+    );
+  });
+
+  it("reads a typed statement with the operations its types choose", () => {
+    // Stored with `f64.neg` (its types choose it), which the untyped lift of `-1` is not: the
+    // emitter's `-1` lifts to it read with its types, so a text that writes it otherwise is refused.
+    const meaning = contractSignature({ inputs: [], outputs: [{ type: "number" }] });
+    const graph = byMeaning(liftAtom("const NONE = -1;"), meaning);
+    expect(graphIdentity(graph)).not.toBe(graphIdentity(liftAtom("const NONE = -1;")));
+    const text = "const NONE = -1;\nexport { NONE };\n";
+    const statements = [{ name: "NONE", graph, meaning }];
+    expect(() => statementsLiftBack(text, text, [], statements)).not.toThrow();
+    expect(() => statementsLiftBack(text.replace("-1", "0 - 1"), text, [], statements)).toThrow(
+      /statement NONE/,
+    );
+  });
+
+  it("leaves `let x;` joined with the emitter's later assignment of it to the check of the module's statements", () => {
+    // react-native-uuid's `let byteToHex;`, stored apart from its `exports.byteToHex = void 0;`: the
+    // emitter writes the two, and the readable text joins them into one `let byteToHex = void 0;`.
+    const statements = [part("byteToHex", "let byteToHex;")];
+    const emitted =
+      "let byteToHex;\nconst $v13 = void 0;\nbyteToHex = $v13;\nconst f = (i) => {\n  return byteToHex;\n};\nexport { f };\n";
+    const written =
+      "let byteToHex = void 0;\nconst f = (i) => {\n  return byteToHex;\n};\nexport { f };\n";
+    expect(() => statementsLiftBack(written, emitted, [], statements)).not.toThrow(
+      /statement byteToHex/,
+    );
+  });
+
+  it("leaves a statement neither text lifts to its stored statement to the check against the emitter's", () => {
+    // The stored statement reads the import the emitter links (`regex_js_1.default`): neither text
+    // lifts to it, and the written text is the emitter's, so nothing is refused.
+    const statements = [part("validate", "const validate = (u) => regex_js_1.default.test(u);")];
+    const text = "const validate = (u) => {\n  return REGEX.test(u);\n};\nexport { validate };\n";
+    expect(() => statementsLiftBack(text, text, [], statements)).not.toThrow();
+  });
+});
+
 describe("the module's statements lift back as the emitter wrote them (#2348)", () => {
   const emitted = [
     "const a = o.x;",

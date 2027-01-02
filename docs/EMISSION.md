@@ -431,7 +431,21 @@ SQLite.
   (`statementsLiftBack`): the written text, each stored function written with no parameters and an empty body (each is
   checked on its own) and its types erased by TypeScript's transpiler (`--strict`'s annotations are types only), lifted as one atom, gives the graph the emitter's text so read gives. A function the emitter writes inside a module's loader function (a module not written flat) is found where it is declared there, the one declaration of its name. The
   emitter writes those statements from the stored ones; this check shows the readable rewrites
-  change none of them. A function bound to a `const` that reads that binding in its body is read,
+  change none of them. It compares the text with the emitter's, not with the registry, so it is
+  also checked against the registry where it can be: a module stored as its statements stores each
+  one's graph, and a statement binding one name that the emitter writes so that it lifts to its
+  stored graph (read alone, as the shave reads a statement, with the operations its types choose)
+  must lift to it as written, or the emit refuses (`statementsLeavingStored`; the steward, #1667
+  01-02 03:30). The one exception is `let x;` written with the value the emitter assigns it in a
+  statement of its own after it (`exports.x = void 0;` is stored apart from `let x;`), which no one
+  stored statement is, and which this check compares with the emitter's. On the 252 pinned roots on
+  01-02, 686 such statements in 145 roots were checked: 559 lift to their stored graph as written
+  (126 as the emitter wrote them, 433 only as the readable text writes them), 5 are that exception,
+  8 are not written, and 114 lift to another graph in the emitter's text already, where the claim is
+  this check against the emitter's text and admission (the import reads the emitter links to the
+  bindings they resolve to, stored functions written here without their bodies, `let x;` assigned
+  later, a `try` written as the emitter writes it, primitive markers). A statement binding no name
+  (`exports.x = v;`, a loop filling a table at load) is compared only with the emitter's. A function bound to a `const` that reads that binding in its body is read,
   for this check only, as reading it once when its body starts, which is how the emitter writes the
   function's capture of its own binding (`selfReadsAtEntry`): the readable text, like the source,
   reads it where it calls it, and inside a closure the lift reads the binding the closure captures

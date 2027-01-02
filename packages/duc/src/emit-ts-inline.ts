@@ -7449,6 +7449,22 @@ function elseIfChains(project: Project, code: string): string {
 }
 
 /**
+ * A statement of a module stored as its statements that binds one name (storedFunctions'
+ * `statements`): its name, its stored graph, and its types, by which the shave chose its operations.
+ * Where the emitter's text of it lifts to this graph, the written text must too (statementsLiftBack).
+ */
+export interface StoredStatement {
+  readonly name: string;
+  readonly graph: DucGraph;
+  readonly meaning?: Signature;
+}
+
+/** The stored statements storedFunctions carries on the list it returns (`statements`). */
+export function storedStatementsOf(stored: readonly StoredFunction[]): readonly StoredStatement[] {
+  return (stored as { readonly statements?: readonly StoredStatement[] }).statements ?? [];
+}
+
+/**
  * A function of the closure as the written file must lift back to it (#2348): its name in the
  * file, its stored graph, and its contract's types, by which the shave chose its operations.
  */
@@ -7944,6 +7960,101 @@ function statementsIdentity(text: string, stored: readonly StoredFunction[]): st
 }
 
 /**
+ * The stored statements whose statement, read alone as the shave reads it (statementReads), lifts
+ * to the stored graph in the emitter's text and not in the written one, or is not written.
+ */
+function statementsLeavingStored(
+  written: string,
+  emitted: string,
+  stored: readonly StoredFunction[],
+  statements: readonly StoredStatement[],
+): string[] {
+  if (statements.length === 0) return [];
+  const before = statementUnits(emitted, stored);
+  if (before === undefined) return [];
+  const after = statementUnits(written, stored);
+  const asStored = (
+    units: { units: string[]; nodes: Node[] } | undefined,
+    s: StoredStatement,
+  ): boolean => {
+    const k = units === undefined ? -1 : units.nodes.findIndex((n) => bindsOnly(n, s.name));
+    return k !== -1 && liftsToStatement(units?.units[k] as string, s);
+  };
+  // `let x;`, which the emitter assigns in a statement of its own after it (as `exports.x = …;` is
+  // stored apart from `let x;`), written as one `let x = v;`: no one stored statement is that text,
+  // and the two are checked together, as the module's statements (below).
+  const joined = (s: StoredStatement): boolean => {
+    const d = before.nodes.find((n) => bindsOnly(n, s.name));
+    const w = after?.nodes.find((n) => bindsOnly(n, s.name));
+    if (d === undefined || w === undefined) return false;
+    if (!Node.isVariableStatement(d) || d.getDeclarations()[0]?.getInitializer() !== undefined)
+      return false;
+    if (!Node.isVariableStatement(w) || w.getDeclarations()[0]?.getInitializer() === undefined)
+      return false;
+    return before.nodes.some((n) => {
+      if (!Node.isExpressionStatement(n)) return false;
+      const e = n.getExpression();
+      return (
+        Node.isBinaryExpression(e) &&
+        e.getOperatorToken().getKind() === ts.SyntaxKind.EqualsToken &&
+        e.getLeft().getText() === s.name
+      );
+    });
+  };
+  return statements
+    .filter((s) => asStored(before, s) && !asStored(after, s) && !joined(s))
+    .map((s) => s.name);
+}
+
+/** Whether a statement binds exactly the one name: `const x = …;` or `function x() {}`. */
+function bindsOnly(n: Node, name: string): boolean {
+  if (Node.isFunctionDeclaration(n)) return n.getName() === name;
+  if (!Node.isVariableStatement(n)) return false;
+  const ds = n.getDeclarations();
+  return ds.length === 1 && ds[0]?.getName() === name;
+}
+
+/**
+ * Whether a statement lifts to the stored one as the shave reads a statement: its text alone, or
+ * followed by `void 0;` as a statement whose value is a function is read (unitGraph), each with the
+ * operations its types choose where it has them (byMeaning).
+ */
+function liftsToStatement(unit: string, s: StoredStatement): boolean {
+  const id = storedIdentity(s);
+  for (const g of [shaveRead(unit), unitGraph(unit)]) {
+    if (g === undefined) continue;
+    if (graphIdentity(g) === id) return true;
+    if (s.meaning === undefined) continue;
+    try {
+      if (graphIdentity(byMeaning(g, s.meaning)) === id) return true;
+    } catch {
+      // A reading its types do not apply to is not this one.
+    }
+  }
+  return false;
+}
+
+/** A statement's text lifted alone (program.ts moduleOf), or undefined where it does not lift. */
+function shaveRead(unit: string): DucGraph | undefined {
+  try {
+    return liftAtom(unit.replace(/^export (default )?/, ""));
+  } catch {
+    return undefined;
+  }
+}
+
+/** A stored statement's identity, computed once. */
+const storedIdentities = new WeakMap<StoredStatement, string>();
+function storedIdentity(s: StoredStatement): string {
+  let id = storedIdentities.get(s);
+  if (id === undefined) {
+    id = graphIdentity(s.graph);
+    storedIdentities.set(s, id);
+  }
+  return id;
+}
+
+/**
  * The module's statements of a text, each as the shave reads one (program.ts lifts each module
  * statement alone): each stored function written without parameters or body (liftBack checks
  * it), the types erased, and a block of statements (a module run as a block where it first runs)
@@ -8411,7 +8522,16 @@ export function statementsLiftBack(
   written: string,
   emitted: string,
   stored: readonly StoredFunction[],
+  statements: readonly StoredStatement[] = [],
 ): void {
+  // A statement the emitter writes so that it lifts to its stored statement is written so still
+  // (the steward, #1667 01-02 03:30): criterion 6a's claim that a text lifts back to what the shave
+  // stored is checked for a module's statements, not only against the emitter's own text.
+  for (const name of statementsLeavingStored(written, emitted, stored, statements))
+    throw new LiftBackError(
+      `statement ${name}`,
+      "lifts to its stored statement as the emitter wrote it, and not as written",
+    );
   let text = written;
   // Read as one atom first: the module's bindings are its own, and one another statement writes
   // is a cell. Where that gives the emitter's graph, the statements are the same.

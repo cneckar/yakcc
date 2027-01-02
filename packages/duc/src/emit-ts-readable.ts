@@ -12,6 +12,7 @@ import {
   BUDGET_SAID,
   LiftBackError,
   type StoredFunction,
+  type StoredStatement,
   constAtLoad,
   destructuredParameters,
   inlineSingleUse,
@@ -20,6 +21,7 @@ import {
   passesToEnd,
   readableBudgetSpent,
   statementsLiftBack,
+  storedStatementsOf,
   superAsThis,
   tryReturns,
   unbudgeted,
@@ -56,10 +58,14 @@ export function readableText(
   // code, are no function's graph: the passes read the code without them, and the checker reads
   // them with it.
   const split = leadingDeclarations(text);
-  if (split === undefined) return readableCode(text, path, stored, strict, (t) => t, report);
+  // A module's statements as stored, which the written statements are checked against
+  // (statementsLiftBack); carried apart, as the passes below filter the list of functions.
+  const statements = storedStatementsOf(stored);
+  if (split === undefined)
+    return readableCode(text, path, stored, strict, (t) => t, report, statements);
   const declarations = declarationsIndented(split.declarations);
   const put = (t: string): string => withDeclarations(t, declarations);
-  return put(readableCode(split.code, path, stored, strict, put, report));
+  return put(readableCode(split.code, path, stored, strict, put, report, statements));
 }
 
 /**
@@ -164,6 +170,7 @@ function readableCode(
   strict: boolean,
   withTypes: (text: string) => string,
   report?: StrictReport,
+  statements: readonly StoredStatement[] = [],
 ): string {
   // A function read from an older graph format is held to what the emitter's text of it lifts to.
   const stored = withEmitted(text, given);
@@ -174,10 +181,11 @@ function readableCode(
   // it does not agree (the function read out of its module statement's context, magic-bytes'
   // filetypename), the text is written as before. So it refuses nothing the text passed before.
   const bound = stored.filter((s) => s.bound === true);
-  if (bound.length === 0) return readableChecked(text, path, stored, strict, withTypes, report);
+  if (bound.length === 0)
+    return readableChecked(text, path, stored, strict, withTypes, report, statements);
   const free = stored.filter((s) => s.bound !== true);
   const baseReport: StrictReport = {};
-  const base = readableChecked(text, path, free, strict, withTypes, baseReport);
+  const base = readableChecked(text, path, free, strict, withTypes, baseReport, statements);
   const said = (from: StrictReport): void => {
     if (report === undefined) return;
     if (from.fallback !== undefined) report.fallback = from.fallback;
@@ -190,7 +198,15 @@ function readableCode(
   }
   const typedReport: StrictReport = {};
   try {
-    const typed = readableChecked(text, path, [...free, ...agree], strict, withTypes, typedReport);
+    const typed = readableChecked(
+      text,
+      path,
+      [...free, ...agree],
+      strict,
+      withTypes,
+      typedReport,
+      statements,
+    );
     // Both texts lift back; the typed one is taken only where it writes no more code lines
     // (email-validator's editDistance keeps a `let` copy under the typed check), and no more of
     // the emitter's names (@qixian.cs/path-to-regexp's parse: a `const key` written inside a loop
@@ -225,6 +241,7 @@ function readableChecked(
   strict: boolean,
   withTypes: (text: string) => string,
   report?: StrictReport,
+  statements: readonly StoredStatement[] = [],
 ): string {
   const raw = tryReturns(text, stored);
   // Values read twice are named last (namedValues): a name changes no graph, and the passes
@@ -288,7 +305,7 @@ function readableChecked(
     final = typed([() => inlined, () => genericsImplemented(inlined), () => passed(false)], 2);
   }
   liftBack(final, stored);
-  statementsLiftBack(final, raw, stored);
+  statementsLiftBack(final, raw, stored, statements);
   return markersOmitted(final, raw);
 }
 
