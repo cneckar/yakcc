@@ -17,6 +17,7 @@ import { ts } from "ts-morph";
 import { LIBC_ATOM_SOURCES, LIBC_STATICS } from "./atoms/libc.js";
 import { ECMASCRIPT, NODE, primitiveReport } from "./base-set.js";
 import { graphIdentity } from "./canonical.js";
+import { codeLines, filterCodeLines, mapCodeLines } from "./code-lines.js";
 import { type DeclarationsRecord, fileDeclarations } from "./emit-declarations.js";
 import { emitGo } from "./emit-go.js";
 import { emitJvm } from "./emit-jvm.js";
@@ -1394,8 +1395,8 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       usesLoader ||= !hoist;
       // Its ES imports are bound in its loader (#1882): an import line of only those is not kept.
       const bound = new Set((a.module.imports ?? []).map((i) => i.local));
-      for (const line of code.split("\n")) {
-        if (!/^import\s/.test(line) || imports.includes(line)) continue;
+      for (const { line, literal } of codeLines(code)) {
+        if (literal || !/^import\s/.test(line) || imports.includes(line)) continue;
         const names = /^import \{ ([\w$, ]+) \} from /.exec(line)?.[1]?.split(", ");
         if (names?.every((n) => bound.has(n))) continue;
         imports.push(line);
@@ -1485,16 +1486,15 @@ function tsClosureText(closure: GraphClosure, hoist: boolean, tag = false, flat 
       // A module's statements: its names, exported where the closure exports them.
       const { text, readsModule } = moduleText(code);
       usesModule ||= readsModule;
-      for (const line of code.split("\n"))
-        if (/^import\s/.test(line) && !imports.includes(line)) imports.push(line);
+      for (const { line, literal } of codeLines(code))
+        if (!literal && /^import\s/.test(line) && !imports.includes(line)) imports.push(line);
       const out = declares.filter((n) => exported.has(n));
       bodies.push(out.length > 0 ? `${text}\nexport { ${out.join(", ")} };` : text);
       continue;
     }
-    const lines = code.split("\n");
     const body: string[] = [];
-    for (const line of lines) {
-      if (/^import\s/.test(line)) {
+    for (const { line, literal } of codeLines(code)) {
+      if (!literal && /^import\s/.test(line)) {
         if (!imports.includes(line)) imports.push(line);
       } else body.push(line);
     }
@@ -1658,8 +1658,8 @@ function partsText(
             p.declares.length === 1 ? signatures?.get(p.declares[0] as string) : undefined,
           )
         : code;
-    for (const line of written.split("\n"))
-      if (/^import\s/.test(line)) {
+    for (const { line, literal } of codeLines(written))
+      if (!literal && /^import\s/.test(line)) {
         if (!imports.includes(line)) imports.push(line);
       } else lines.push(line);
     const text = carriersApart(moduleText(lines.join("\n")).text, carriers);
@@ -2060,8 +2060,8 @@ function wrapperDeclared(
   declares: readonly string[],
 ): { text: string; declares: readonly string[] } {
   const own: readonly string[] = declares.filter((n) => n === "module" || n === "exports");
-  const lines = text.split("\n").flatMap((line) => {
-    const m = /^let ([\w$]+(?:, [\w$]+)*);$/.exec(line);
+  const lines = codeLines(text).flatMap(({ line, literal }) => {
+    const m = literal ? null : /^let ([\w$]+(?:, [\w$]+)*);$/.exec(line);
     if (m === null) return [line];
     const kept = (m[1] as string).split(", ").filter((n) => !own.includes(n));
     return kept.length > 0 ? [`let ${kept.join(", ")};`] : [];
@@ -2154,10 +2154,7 @@ function loaderText(
     "  let exports: any = __yk_m.exports;",
     ...(requiresTable ? ["  let require = __yk_require(__yk_requires);"] : []),
     ...bindings.map((l) => `  ${l}`),
-    text
-      .split("\n")
-      .map((l) => (l.length > 0 ? `  ${l}` : l))
-      .join("\n"),
+    mapCodeLines(text, (l) => (l.length > 0 ? `  ${l}` : l)),
     "  return __yk_m;",
     "}",
   ].join("\n");
@@ -2486,10 +2483,7 @@ function hoistedText(
     ...(getters.length > 0
       ? [`  Object.defineProperties(${name}.b, { ${getters.join(", ")} });`]
       : []),
-    text
-      .split("\n")
-      .map((l) => (l.length > 0 ? `  ${l}` : l))
-      .join("\n"),
+    mapCodeLines(text, (l) => (l.length > 0 ? `  ${l}` : l)),
     ...read.filter((n) => !live(n)).map((n) => `  ${name}.b[${JSON.stringify(n)}] = ${local(n)};`),
     "}",
   ].join("\n");
@@ -2549,8 +2543,11 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
         }
         declared.set(name, declaredIn(block.text));
         const indent = /^\s*/.exec(line)?.[0] ?? "";
-        for (const l of expand(block.text, [...within, name], context).split("\n"))
-          out.push(l.length > 0 ? `${indent}${l}` : l);
+        out.push(
+          mapCodeLines(expand(block.text, [...within, name], context), (l) =>
+            l.length > 0 ? `${indent}${l}` : l,
+          ),
+        );
       }
       out.push(
         (flat ? byName(line, LOAD) : line).replace(/__yk_load_([\w$]+)/g, (_t, m: string) =>
@@ -2611,17 +2608,15 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
       throw new ClosureEmitError("ts", `${lazy[0]} runs where a function first reads it`);
     // What is left of a module object: none may be, its names are read by name.
     for (let i = 0; i < bodies.length; i++) {
-      const kept = (bodies[i] as string)
-        .split("\n")
-        // `const x = x;` (or `const x: (…) => R = x;`, its type annotated), the read of a name a
-        // module now declares in the file's scope; `M;`, a request of a module, which has run where
-        // its statements are.
-        .filter(
-          (l) =>
-            !/^\s*const ([\w$]+)(?::.*)? = \1;$/.test(l) &&
-            !placed.includes(/^\s*([\w$]+);$/.exec(l)?.[1] ?? ""),
-        )
-        .join("\n");
+      // `const x = x;` (or `const x: (…) => R = x;`, its type annotated), the read of a name a
+      // module now declares in the file's scope; `M;`, a request of a module, which has run where
+      // its statements are.
+      const kept = filterCodeLines(
+        bodies[i] as string,
+        (l) =>
+          !/^\s*const ([\w$]+)(?::.*)? = \1;$/.test(l) &&
+          !placed.includes(/^\s*([\w$]+);$/.exec(l)?.[1] ?? ""),
+      );
       const left = placed.find((m) => new RegExp(`(?<![\\w$])${m}(?![\\w$])`).test(kept));
       if (left !== undefined)
         throw new ClosureEmitError("ts", `${left} is read as a module object`);
@@ -2644,7 +2639,7 @@ function hoisted(bodies: string[], blocks: ReadonlyMap<string, HoistedModule>, f
         `function __yk_run_${m}(): { exports: any; b: any } {`,
         `  if (!__yk_ran_${m}) {`,
         `    __yk_ran_${m} = true;`,
-        ...text.split("\n").map((l) => (l.length > 0 ? `    ${l}` : l)),
+        mapCodeLines(text, (l) => (l.length > 0 ? `    ${l}` : l)),
         "  }",
         `  return ${m};`,
         "}",
@@ -2720,16 +2715,13 @@ const hostModuleName = (m: string): string => `__yk_${m.replace(/[^A-Za-z0-9]/g,
  * the module's own `module` object.
  */
 function moduleText(code: string): { text: string; readsModule: boolean } {
-  const text = code
-    .split("\n")
-    .filter(
-      (l) =>
-        !/^import\s/.test(l) &&
-        !/^export \{ [\w$, ]+ \};$/.test(l) &&
-        l !== "export default __yakccExportDefault;",
-    )
-    .join("\n")
-    .trim();
+  const text = filterCodeLines(
+    code,
+    (l) =>
+      !/^import\s/.test(l) &&
+      !/^export \{ [\w$, ]+ \};$/.test(l) &&
+      l !== "export default __yakccExportDefault;",
+  ).trim();
   return { text, readsModule: /\bmodule\b/.test(text) };
 }
 
