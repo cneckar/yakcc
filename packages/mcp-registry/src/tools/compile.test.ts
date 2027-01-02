@@ -654,3 +654,119 @@ describe("yakcc_compile tool shape", () => {
     expect(compileTool.inputSchema.properties).toHaveProperty("atom_id");
   });
 });
+
+// ---------------------------------------------------------------------------
+// The root's package notice (#2960 row 6): in the answer, never in the source
+// ---------------------------------------------------------------------------
+
+describe("yakcc_compile — the root's package notice (#2960 row 6)", () => {
+  const GRAPH = "9".repeat(64);
+  const artifactNaming = (): Artifact => {
+    const a = makeArtifact();
+    return {
+      ...a,
+      manifest: {
+        ...a.manifest,
+        entries: a.manifest.entries.map((e) => ({ ...e, blockMerkleRoot: ROOT_A })),
+      },
+    } as Artifact;
+  };
+  /** A registry whose block ROOT_A was shaved as GRAPH from package `pkg` (or has no graph). */
+  const registryWith = (opts: {
+    graph: boolean;
+    getNotice?: (pkg: string) => Promise<unknown>;
+  }): Registry =>
+    ({
+      ...(makeRegistryStub(makeSpecMapOne()) as unknown as Record<string, unknown>),
+      listDucImplementations: vi.fn().mockResolvedValue(opts.graph ? [GRAPH, "8".repeat(64)] : []),
+      getDucImplementation: vi.fn().mockImplementation(async (_s: string, g: string) =>
+        // The other implementation of the contract was shaved as another block.
+        ({ blockMerkleRoot: g === GRAPH ? ROOT_A : ROOT_B }),
+      ),
+      listRootNames: vi.fn().mockResolvedValue([
+        { pkg: "left-pad", id: "index.js#leftPad", graphRoot: GRAPH },
+        { pkg: "other", id: "o.js#o", graphRoot: "8".repeat(64) },
+      ]),
+      listSources: vi
+        .fn()
+        .mockResolvedValue([
+          { pkg: "left-pad", file: "index.js", version: "1.3.0", licence: "MIT" },
+        ]),
+      getNotice:
+        opts.getNotice ??
+        vi.fn().mockResolvedValue({
+          file: "LICENSE",
+          text: "MIT License\n\nCopyright (c) 2015 A Person\n",
+          copyright: ["Copyright (c) 2015 A Person"],
+          author: "Someone Else",
+        }),
+    }) as unknown as Registry;
+
+  /** The answer's JSON. */
+  const answer = async (tool: ReturnType<typeof makeTool>) => {
+    const [content] = await tool.handler({ atom_id: ROOT_A }, STUB_HTTP);
+    return JSON.parse(content?.text ?? "null") as Record<string, string | undefined>;
+  };
+
+  beforeEach(() => {
+    vi.mocked(seedRegistry).mockResolvedValue({ stored: 0, merkleRoots: [] } as unknown as Awaited<
+      ReturnType<typeof seedRegistry>
+    >);
+    vi.mocked(assemble).mockResolvedValue(artifactNaming());
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("carries the package's THIRD-PARTY-NOTICES.md entry and where it goes; the source is unchanged", async () => {
+    const tool = makeTool(registryWith({ graph: true }));
+    const parsed = await answer(tool);
+    expect(parsed.source).toBe(ASSEMBLED_SOURCE);
+    expect(parsed.notice).toBe(
+      [
+        "### left-pad@1.3.0",
+        "",
+        "Licence: MIT",
+        "",
+        "- Copyright (c) 2015 A Person",
+        "",
+        "From its LICENSE:",
+        "",
+        "```text",
+        "MIT License",
+        "",
+        "Copyright (c) 2015 A Person",
+        "```",
+        "",
+        "",
+      ].join("\n"),
+    );
+    // Only the package the block was shaved from, never the author as a copyright line.
+    expect(parsed.notice).not.toContain("other");
+    expect(parsed.notice).not.toContain("Someone Else");
+    expect(parsed.note).toContain("THIRD-PARTY-NOTICES.md");
+    expect(parsed.note).toContain("<!-- yakcc notices: begin -->");
+    expect(parsed.notice_not_recorded).toBeUndefined();
+  });
+
+  it("says why no notice is known when the block has no graph shaved as it", async () => {
+    const tool = makeTool(registryWith({ graph: false }));
+    const parsed = await answer(tool);
+    expect(parsed.source).toBe(ASSEMBLED_SOURCE);
+    expect(parsed.notice).toBeUndefined();
+    expect(parsed.notice_not_recorded).toBe(
+      "not recorded: the registry stores no graph shaved as this block, so the root catalog names no package for it",
+    );
+  });
+
+  it("a notice the registry cannot read returns no source (notice_unreadable)", async () => {
+    const tool = makeTool(
+      registryWith({ graph: true, getNotice: vi.fn().mockRejectedValue(new Error("disk")) }),
+    );
+    const parsed = await answer(tool);
+    expect(parsed.error).toBe("notice_unreadable");
+    expect(parsed.message).toContain("disk");
+    expect(parsed.source).toBeUndefined();
+  });
+});
