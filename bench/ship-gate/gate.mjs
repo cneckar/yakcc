@@ -4863,9 +4863,10 @@ const STEPS = [
       "packages/registry/",
       "packages/shave/",
       "packages/ir/",
+      "packages/federation/",
       "bench/ship-gate/previous-seed.json",
     ],
-    what: "A project an earlier graph format's seed made (`bench/ship-gate/previous-seed.json`: the last pin of the format before this build's) is used by this build as it stands, with nothing re-seeded: every root it holds emits with `yakcc emit --target ts --strict`, no import (DEC-DUC-FORMAT-001: a graph stored at an older format is held to what the emitter's text of it lifts to under the current rules)",
+    what: "A project an earlier graph format's seed made (`bench/ship-gate/previous-seed.json`: the last pin of the format before this build's) is used by this build as it stands, with nothing re-seeded: every root it holds emits with `yakcc emit --target ts --strict`, no import (DEC-DUC-FORMAT-001: a graph stored at an older format is held to what the emitter's text of it lifts to under the current rules), and its graphs, served from it and mirrored into an empty registry, pass this build's receiver with none refused on integrity (a graph stored at an earlier format is checked by that format's rules, #2896)",
     async run() {
       let previous;
       try {
@@ -4926,12 +4927,37 @@ const STEPS = [
         else if (/^import\s/m.test(readFileSync(join(dir, "out", String(i), "closure.ts"), "utf8")))
           failed.push(`${root}: imports`);
       }
+      if (failed.length > 0)
+        return {
+          ok: false,
+          detail: `${failed.length} of ${roots.length} refused; first ${failed[0]}`,
+        };
+      // And its graphs, as they are stored, pass this build's receiver: served from the upgraded
+      // project and mirrored into an empty registry, none is refused on integrity. A graph stored
+      // at an earlier format is checked by that format's rules (DEC-DUC-FORMAT-001, #2896: format
+      // 9's exit rules recomputed the identity of 167 of this seed's 1,806 as another).
+      const into = join(scratch, "upgrade-mirror.sqlite");
+      yakcc(["registry", "init", "--path", into]);
+      const mirrored = await whileServing(join(dir, ".yakcc", "registry.sqlite"), async (remote) =>
+        yakcc(["federation", "mirror", "--remote", remote, "--registry", into], {
+          timeout: 1_800_000,
+        }),
+      );
+      let duc;
+      try {
+        duc = JSON.parse(mirrored.stdout).duc;
+      } catch {
+        return { ok: false, detail: `federation mirror: ${tail(mirrored.out, 2)}` };
+      }
+      if (mirrored.code !== 0 || duc === undefined)
+        return { ok: false, detail: `federation mirror: ${tail(mirrored.out, 2)}` };
+      const integrity = duc.refused.filter((r) => r.check === "integrity");
       return {
-        ok: failed.length === 0,
+        ok: integrity.length === 0,
         detail:
-          failed.length === 0
-            ? `${roots.length} of ${roots.length} roots of the format-${previous.graphFormat} seed emit clean`
-            : `${failed.length} of ${roots.length} refused; first ${failed[0]}`,
+          integrity.length === 0
+            ? `${roots.length} of ${roots.length} roots of the format-${previous.graphFormat} seed emit clean; mirrored through this build's receiver, ${duc.stored} of ${duc.fetched} stored, none refused on integrity`
+            : `${integrity.length} of ${duc.fetched} of the format-${previous.graphFormat} seed's graphs refused on integrity by this build's receiver; first ${integrity[0].reason}`,
       };
     },
   },

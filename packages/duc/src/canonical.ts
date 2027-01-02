@@ -134,7 +134,11 @@ function inlineLiteralCaptures(nodes: DucNode[]): DucNode[] {
  * A closure's graph with its captures renumbered: capture `order[k]` becomes capture k. The
  * captures are the closure graph's first parameters, one per input of the closure node.
  */
-function withCaptureOrder(closure: DucGraph, order: readonly number[]): DucGraph {
+function withCaptureOrder(
+  closure: DucGraph,
+  order: readonly number[],
+  older: number | undefined,
+): DucGraph {
   // Graphs are immutable, so a closure renumbered one way is canonicalized once: without this, each
   // level of nesting canonicalizes the levels below it again, exponentially in the depth.
   let byOrder = renumbered.get(closure);
@@ -142,12 +146,12 @@ function withCaptureOrder(closure: DucGraph, order: readonly number[]): DucGraph
     byOrder = new Map();
     renumbered.set(closure, byOrder);
   }
-  const key = order.join(",");
+  const key = `${older ?? ""}/${order.join(",")}`;
   const hit = byOrder.get(key);
   if (hit !== undefined) return hit;
   // A canonical graph whose captures keep their order is its own renumbering: canonicalizing it
   // again gives it back (lane:native's profile, #1331).
-  if (canonicalGraphs.has(closure) && order.every((old, pos) => old === pos)) {
+  if (canonicalUnder(closure, older) && order.every((old, pos) => old === pos)) {
     byOrder.set(key, closure);
     return closure;
   }
@@ -157,7 +161,7 @@ function withCaptureOrder(closure: DucGraph, order: readonly number[]): DucGraph
     const at = position.get(Number(n.label));
     return at === undefined ? n : { ...n, label: String(at) };
   });
-  const graph = canonicalizeGraph(nodes, closure.obs, closure.branches ?? []);
+  const graph = canonicalizeGraph(nodes, closure.obs, closure.branches ?? [], older);
   byOrder.set(key, graph);
   return graph;
 }
@@ -739,13 +743,24 @@ function canonicalExits(
  * canonical index. Parameters keep their original order, and observations keep their order.
  * A cyclic graph has no canonical numbering; the lifter never produces one, and for such a graph
  * this returns the input numbering unchanged.
+ *
+ * `formatVersion` is the graph format whose rules apply, the current one when absent: a graph
+ * stored at an earlier format is canonicalized, and so identified, by that format's rules, or the
+ * identity recomputed from it is not the one it was stored and shared under (#2896, format 9: the
+ * exit rules R1 and R2 apply from version 9 on).
  */
 export function canonicalizeGraph(
   rawNodes: readonly DucNode[],
   rawObs: readonly ValueId[],
   rawBranches: readonly DucBranch[] = [],
+  formatVersion?: number,
 ): DucGraph {
-  const exits = canonicalExits(rawNodes, rawObs, rawBranches);
+  const rules = formatVersion ?? ambientFormat;
+  const older = rules !== undefined && rules < EXITS_FORMAT ? rules : undefined;
+  const exits =
+    older === undefined
+      ? canonicalExits(rawNodes, rawObs, rawBranches)
+      : { nodes: rawNodes, branches: rawBranches };
   const hoisted = hoistLiterals(exits.nodes, rawObs, exits.branches);
   const { obs, branches } = hoisted;
   const nodes = inlineLiteralCaptures(hoisted.nodes);
@@ -907,7 +922,7 @@ export function canonicalizeGraph(
       }
       let best: { order: number[]; id: string } | undefined;
       for (const c of candidates) {
-        const id = graphIdentity(withCaptureOrder(node.closure, c));
+        const id = graphIdentity(withCaptureOrder(node.closure, c, older));
         if (best === undefined || id < best.id) best = { order: c, id };
       }
       if (best !== undefined) order = best.order;
@@ -919,7 +934,7 @@ export function canonicalizeGraph(
   const closureOf = (node: DucNode): DucGraph => {
     const cached = closures.get(node);
     if (cached !== undefined) return cached;
-    const graph = withCaptureOrder(node.closure as DucGraph, captureOrderOf(node));
+    const graph = withCaptureOrder(node.closure as DucGraph, captureOrderOf(node), older);
     closures.set(node, graph);
     return graph;
   };
@@ -1348,8 +1363,12 @@ export function canonicalizeGraph(
     obs: canonicalObs,
     ...(canonicalBranches.length > 0 ? { branches: canonicalBranches } : {}),
   };
-  if (inlined) return canonicalizeGraph(graph.nodes, graph.obs, graph.branches ?? []);
-  canonicalGraphs.add(graph);
+  if (inlined) return canonicalizeGraph(graph.nodes, graph.obs, graph.branches ?? [], older);
+  if (older === undefined) canonicalGraphs.add(graph);
+  else {
+    rulesFormat.set(graph, older);
+    canonicalAtOlder.add(graph);
+  }
   return graph;
 }
 
@@ -1374,9 +1393,69 @@ const identities = new WeakMap<DucGraph, string>();
  */
 const canonicalGraphs = new WeakSet<DucGraph>();
 
+/** The first graph format whose canonical form has the exit rules R1 and R2 (#2896). */
+const EXITS_FORMAT = 9;
+
+/**
+ * The graphs identified by an earlier format's rules than the current one's, with that format: a
+ * graph read from storage at that format (and the closures inside it), and what canonicalizing one
+ * gives. Absent, a graph is identified by the current rules.
+ */
+const rulesFormat = new WeakMap<DucGraph, number>();
+/** The graphs `canonicalizeGraph` made under the rules of their `rulesFormat`. */
+const canonicalAtOlder = new WeakSet<DucGraph>();
+
+/** Whether a graph is canonical under the rules of `older` (the current rules when undefined). */
+function canonicalUnder(g: DucGraph, older: number | undefined): boolean {
+  return older === undefined
+    ? canonicalGraphs.has(g) && !rulesFormat.has(g)
+    : canonicalAtOlder.has(g) && rulesFormat.get(g) === older;
+}
+
+/**
+ * Mark a graph read from storage at `formatVersion`, and each closure inside it, as identified by
+ * that format's rules (DEC-DUC-FORMAT-001): its identity, recomputed by a receiver's integrity check
+ * or anywhere else, is then the one it was stored under. A format whose rules are the current ones
+ * marks nothing.
+ */
+export function readAtFormat(graph: DucGraph, formatVersion: number): void {
+  if (formatVersion >= EXITS_FORMAT) return;
+  const mark = (g: DucGraph): void => {
+    if (rulesFormat.has(g)) return;
+    rulesFormat.set(g, formatVersion);
+    for (const n of g.nodes) if (n.closure !== undefined) mark(n.closure);
+  };
+  mark(graph);
+}
+
+/** The format whose rules `canonicalizeGraph` applies where its caller names none (underFormatRules). */
+let ambientFormat: number | undefined;
+
+/**
+ * `fn`'s result, with `canonicalizeGraph` applying the rules of `formatVersion` (the current rules
+ * when undefined) wherever its caller names no format: a pass written for the current format, run
+ * over a graph stored at an earlier one, canonicalizes what it makes by that format's rules. The
+ * receiver chooses a stored graph's operations again this way (#2896).
+ */
+export function underFormatRules<T>(formatVersion: number | undefined, fn: () => T): T {
+  const before = ambientFormat;
+  ambientFormat = formatVersion;
+  try {
+    return fn();
+  } finally {
+    ambientFormat = before;
+  }
+}
+
+/** The format whose rules identify a graph, when it is an earlier one than the current (readAtFormat). */
+export function rulesFormatOf(g: DucGraph): number | undefined {
+  return rulesFormat.get(g);
+}
+
 /** The graph canonical: itself when `canonicalizeGraph` made it, or a copy that changed no structure. */
 export function canonicalGraph(g: DucGraph): DucGraph {
-  return canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);
+  const older = rulesFormat.get(g);
+  return canonicalUnder(g, older) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? [], older);
 }
 
 /**
@@ -1385,11 +1464,14 @@ export function canonicalGraph(g: DucGraph): DucGraph {
  */
 export function keepCanonical(from: DucGraph, to: DucGraph): DucGraph {
   if (canonicalGraphs.has(from)) canonicalGraphs.add(to);
+  const older = rulesFormat.get(from);
+  if (older !== undefined) rulesFormat.set(to, older);
+  if (canonicalAtOlder.has(from)) canonicalAtOlder.add(to);
   return to;
 }
 
 function computeIdentity(g: DucGraph): string {
-  const canon = canonicalGraphs.has(g) ? g : canonicalizeGraph(g.nodes, g.obs, g.branches ?? []);
+  const canon = canonicalGraph(g);
   const structure = {
     nodes: canon.nodes.map((n) => ({
       kind: n.kind,

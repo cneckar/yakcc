@@ -52,6 +52,8 @@ import {
   primitiveReport,
   printLineForm,
   requireSpecifiers,
+  rulesFormatOf,
+  underFormatRules,
   unpackGraph,
 } from "@yakcc/duc";
 import { __yakccTry, __yakccTryAsync, __yakccTryAsyncGen, __yakccTryGen } from "@yakcc/duc/runtime";
@@ -488,7 +490,10 @@ function decodeAndInspect(impl: SharedImplementation, fixedCap: number | undefin
     }
   }
   // The operations are those the contract's types choose (#1310): choosing again gives the same graph.
-  const chosen = graphIdentity(byMeaning(graph, contractSignature(impl.spec)));
+  // A graph stored at an earlier format is chosen again under that format's canonical rules (#2896).
+  const chosen = underFormatRules(rulesFormatOf(graph), () =>
+    graphIdentity(byMeaning(graph, contractSignature(impl.spec))),
+  );
   if (chosen !== identity) {
     throw new Refusal(
       "integrity",
