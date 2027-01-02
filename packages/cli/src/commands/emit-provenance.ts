@@ -5,7 +5,9 @@
  * an entry for it in `yakcc.lock.json` beside it, so a team can audit, regenerate, edit or remove it.
  * The header says only what the roots' content determines, so any registry holding the roots writes
  * the same bytes; what a registry knows of them and may learn more of (the test runs recorded, the
- * L2 verdicts) is in the lock entry, not the file (the steward's ruling of 10:35 UTC 12-22). Nothing
+ * L2 verdicts) is in the lock entry, not the file (the steward's ruling of 10:35 UTC 12-22). So is
+ * the licence and copyright notice of the package a root came from, as recorded at its shave
+ * (#2960 row 6): another registry may hold the same root from another package, or none. Nothing
  * here reads a clock.
  */
 import { createHash } from "node:crypto";
@@ -24,6 +26,91 @@ export interface RootProvenance {
   /** The checks this registry records for it: its block's test runs, and its L2 verdict. In the
    * lock entry only: another registry may record others. */
   readonly verification: string;
+  /** The licence and copyright notice of the package(s) the root came from, as this registry
+   * recorded them at the shave (#2960 row 6), or a statement of why none is recorded. In the lock
+   * entry only. Absent in a lock written before it. */
+  readonly notice?: readonly PackageLockNotice[] | string;
+}
+
+/** What the lock says of one package a root came from: never a made-up copyright line. */
+export type PackageLockNotice =
+  | {
+      /** The package as its catalog names it: `name@version`, or the name when it has no version. */
+      readonly package: string;
+      /** The SPDX expression its package.json declared at the shave; null when none was, or when
+       * its files were recorded with different ones. */
+      readonly licence: string | null;
+      /** The copyright lines its licence and NOTICE files stated, in the order found; empty when
+       * they stated none. Never the package.json author. */
+      readonly copyright: readonly string[];
+      /** The name of its licence file (LICENSE, LICENCE, COPYING), whose text is not copied here;
+       * null when it had none. */
+      readonly licenceFile: string | null;
+    }
+  | {
+      readonly package: string;
+      readonly licence: string | null;
+      /** Why no notice is recorded for the package. */
+      readonly notice: string;
+    };
+
+/** The registry's reads a root's notice needs. */
+export type NoticeRegistry = Pick<Registry, "listRootNames" | "listSources" | "getNotice">;
+
+/**
+ * The notice of the package(s) a root came from (#2960 row 6). A catalog id `<pkg>/<file>#<name>`
+ * names its package; a hash root's packages are those whose catalog names a definition covered by
+ * its graph root. Each package's version and declared licence are its shaved sources'; its licence
+ * file and copyright lines are its notice row's. A statement, not a guess, where none is recorded.
+ */
+export async function rootNotice(
+  registry: NoticeRegistry,
+  root: string,
+  ref: GraphRootRef,
+): Promise<readonly PackageLockNotice[] | string> {
+  const rows = (await registry.listRootNames()).filter(
+    (r) =>
+      r.graphRoot === ref.graphRoot &&
+      (!root.includes("#") ||
+        `${r.pkg}/${r.id}` === root ||
+        `${r.pkg.replace(/(.)@[^@/]*$/, "$1")}/${r.id}` === root),
+  );
+  const pkgs = [...new Set(rows.map((r) => r.pkg))].sort();
+  if (pkgs.length === 0)
+    return root.includes("#")
+      ? `not recorded: the root catalog names no definition ${root} covered by this graph root`
+      : "not recorded: the root catalog names no definition covered by this graph root, so it names no package";
+  const out: PackageLockNotice[] = [];
+  for (const pkg of pkgs) {
+    const sources = (await registry.listSources?.(pkg)) ?? [];
+    const versions = [...new Set(sources.map((s) => s.version).filter((v) => v != null))];
+    const licences = [...new Set(sources.map((s) => s.licence).filter((l) => l != null))];
+    const only = versions.length === 1 ? (versions[0] as string) : undefined;
+    const name = only !== undefined && !pkg.endsWith(`@${only}`) ? `${pkg}@${only}` : pkg;
+    // Files of one package that declared different licences: which one holds is not ours to say.
+    const licence = licences.length === 1 ? (licences[0] as string) : null;
+    const recorded = registry.getNotice === undefined ? undefined : await registry.getNotice(pkg);
+    if (recorded === undefined)
+      out.push({
+        package: name,
+        licence,
+        notice: "not recorded: this registry does not record package notices",
+      });
+    else if (recorded === null)
+      out.push({
+        package: name,
+        licence,
+        notice: "not recorded: the package has no notice row (shaved before schema 39)",
+      });
+    else
+      out.push({
+        package: name,
+        licence,
+        copyright: [...recorded.copyright],
+        licenceFile: recorded.file,
+      });
+  }
+  return out;
 }
 
 interface ContractJson {
@@ -97,6 +184,7 @@ export async function rootProvenance(
     graphRoot: ref.graphRoot,
     contract: contractLine(name, contract),
     verification: `${tests}; ${l2}`,
+    notice: await rootNotice(registry, root, ref),
   };
 }
 

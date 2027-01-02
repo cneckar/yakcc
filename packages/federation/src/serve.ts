@@ -59,7 +59,12 @@ import * as http from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import type { BlockMerkleRoot, SpecHash, SpecYak } from "@yakcc/contracts";
 import { closureOf, unpackGraph } from "@yakcc/duc";
-import type { DucImplementationRow, Registry, RootNameRow } from "@yakcc/registry";
+import type {
+  DucImplementationRow,
+  PackageNoticeRow,
+  Registry,
+  RootNameRow,
+} from "@yakcc/registry";
 import { SCHEMA_VERSION, rootCatalogEntry } from "@yakcc/registry";
 import {
   type DefinitionModules,
@@ -786,6 +791,15 @@ async function handleGetRoots(
   const licences = new Map<string, string>();
   for (const s of (await local.listSources?.(pkg)) ?? [])
     if (s.licence && !licences.has(s.pkg)) licences.set(s.pkg, s.licence);
+  // Each package's notice as recorded at its shave (#2960 row 6, schema 39): its licence file, the
+  // copyright lines it states and its package.json author, once a package, so that a mirror credits
+  // the package as this registry does. Only packages this registry holds a notice for are named.
+  const notices: Record<string, PackageNoticeRow> = {};
+  if (local.getNotice !== undefined)
+    for (const p of new Set(rows.map((r) => r.pkg))) {
+      const notice = await local.getNotice(p);
+      if (notice !== null) notices[p] = notice;
+    }
   sendJson(res, 200, {
     roots: rows.map((r) => ({
       ...rootCatalogEntry(r),
@@ -794,6 +808,7 @@ async function handleGetRoots(
       trust: r.graphRoot !== null ? (trust.get(r.graphRoot) ?? null) : null,
       ...(licences.has(r.pkg) ? { licence: licences.get(r.pkg) } : {}),
     })),
+    notices,
   });
 }
 
