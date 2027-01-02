@@ -18,6 +18,8 @@ import type { BlockTripletRow, Registry } from "@yakcc/registry";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   DEFAULT_COMMONS_URL,
+  NOTICE_REGISTRY_URL,
+  NOTICE_TELEMETRY_ENDPOINT,
   NOT_SENT_LINE,
   globalModeNotice,
   makeCommonsBinding,
@@ -380,6 +382,15 @@ describe("makeCommonsBinding (#794 slice 4)", () => {
 // #2960 row 7: the notice states what leaves the machine as the code does it (the table on that
 // issue). The default tools send no need or example; telemetry's destination and fields are named.
 describe("globalModeNotice says what leaves the machine", () => {
+  it("names the same defaults the MCP server and the telemetry use", async () => {
+    const { DEFAULT_REGISTRY_URL } = await import("@yakcc/mcp-registry");
+    const { DEFAULT_TELEMETRY_ENDPOINT } = await import(
+      "../../../hooks-base/src/telemetry-config.js"
+    );
+    expect(NOTICE_REGISTRY_URL).toBe(DEFAULT_REGISTRY_URL);
+    expect(NOTICE_TELEMETRY_ENDPOINT).toBe(DEFAULT_TELEMETRY_ENDPOINT);
+  });
+
   it("names telemetry's endpoint and fields, and that a lookup's need and examples stay here", () => {
     const saved = { t: process.env.YAKCC_TELEMETRY_ENDPOINT, r: process.env.YAKCC_REGISTRY_URL };
     // biome-ignore lint/performance/noDelete: process.env requires delete to truly unset

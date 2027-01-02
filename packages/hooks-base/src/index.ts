@@ -1020,6 +1020,3 @@ export {
   projectPackageNames,
   rootPackage,
 } from "./own-package.js";
-
-// What init's global-mode notice names as telemetry's destination (#2960 row 7).
-export { DEFAULT_TELEMETRY_ENDPOINT } from "./telemetry-config.js";

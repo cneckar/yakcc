@@ -17,8 +17,6 @@ import {
   pushRoots,
   serializeWireBlockTriplet,
 } from "@yakcc/federation";
-import { DEFAULT_TELEMETRY_ENDPOINT } from "@yakcc/hooks-base";
-import { DEFAULT_REGISTRY_URL } from "@yakcc/mcp-registry";
 import type { BlockTripletRow, Registry, RegistryOptions, WrittenInsteadOf } from "@yakcc/registry";
 import { pendingSends, settleCommonsSends } from "./commons-pending.js";
 import { selfCommand } from "./self-command.js";
@@ -26,6 +24,15 @@ import { noticeShown, recordNotice } from "./yakccrc.js";
 
 /** Default commons URL when YAKCC_COMMONS_URL is not set. */
 export const DEFAULT_COMMONS_URL = "https://registry.yakcc.com";
+
+/**
+ * Where the MCP server's requests and the telemetry go by default, as init's notice names them
+ * (#2960 row 7). Kept here, not imported: importing either package into this module changed how
+ * the CLI's bundle resolves hooks-base's own version (the ship gate's funnel-events). The test
+ * holds each equal to its package's constant.
+ */
+export const NOTICE_REGISTRY_URL = "https://registry.yakcc.com";
+export const NOTICE_TELEMETRY_ENDPOINT = "https://metrics.yakcc.com/v1/telemetry/ingest";
 
 /** What a store outside an `init`ed project prints, once, instead of sending. */
 export const NOT_SENT_LINE =
@@ -66,7 +73,7 @@ export function globalModeNotice(
   // What leaves the machine, stated from the code (#2960 row 7; the table is on that issue and in
   // DEC-CLI-NETWORK-MODES-001). The default MCP tools search and run the module library here: a
   // lookup's need and examples are never sent. Only the tools YAKCC_MCP_TOOLS adds send text.
-  const registry = process.env.YAKCC_REGISTRY_URL || DEFAULT_REGISTRY_URL;
+  const registry = process.env.YAKCC_REGISTRY_URL || NOTICE_REGISTRY_URL;
   const lookups = [
     "A lookup's need and examples stay on this machine: the module library is searched and run here.",
     `YAKCC_MCP_TOOLS=all adds tools that send: yakcc_resolve its query text, yakcc_submit_atom an atom's source, to ${registry}.`,
@@ -80,7 +87,7 @@ export function globalModeNotice(
       ...lookups,
       end,
     ];
-  const telemetry = process.env.YAKCC_TELEMETRY_ENDPOINT || DEFAULT_TELEMETRY_ENDPOINT;
+  const telemetry = process.env.YAKCC_TELEMETRY_ENDPOINT || NOTICE_TELEMETRY_ENDPOINT;
   return [
     ...atoms,
     `  - telemetry, from the hooks and the MCP server, to ${telemetry}: counts and decisions, the public`,
