@@ -95,9 +95,10 @@ const yakcc = (args, cwd, extra = {}) => {
   });
   if (r.error?.code === "ETIMEDOUT") {
     // The CLI runs its work in a child of its own, which outlives the timeout's signal: stop it by
-    // the registry it writes.
+    // the registry it writes. The pattern starts with `--`, so it follows `--`: without it pkill reads
+    // the pattern as an option, refuses it, and the shave runs on past its timeout.
     const registry = args[args.indexOf("--registry") + 1];
-    if (args.includes("--registry")) spawnSync("pkill", ["-f", `--registry ${registry}`]);
+    if (args.includes("--registry")) spawnSync("pkill", ["-f", "--", `--registry ${registry}`]);
     return { status: r.status, out: "timed out (20 min)" };
   }
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
