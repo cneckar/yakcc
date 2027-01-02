@@ -283,6 +283,64 @@ describe("recording equivalence links (#1342 ask 3)", () => {
   });
 });
 
+describe("two atoms the fixed probes cannot tell apart stay two (#2793 dry run)", () => {
+  // The dry run's bundle-size-checker-2: every fixed probe string is free of line breaks, so a
+  // line-break normalizer and a first-line reader agreed on all of them and were each refused as
+  // the other's twin. Stored as an atom, the normalizer is near to the reader, not equivalent, and
+  // no equivalence link is recorded between them.
+  const NORMALIZE = 'function normalizeNewlines(text) { return text.replace(/\\r\\n/g, "\\n"); }';
+  const FIRST_LINE =
+    'export function firstLine(body: string): string { const i = body.indexOf("\\n"); const l = i === -1 ? body : body.slice(0, i); return l.endsWith("\\r") ? l.slice(0, -1) : l; }';
+  const stored: BehaviorIndex = {
+    version: 1,
+    entries: [
+      {
+        ...entry("norm", NORMALIZE, "normalizeNewlines", "Turns CRLF line breaks into LF."),
+        root: "3".repeat(64),
+      },
+    ],
+    files: {
+      "fixture/normalizeNewlines.js": {
+        js: `${NORMALIZE}\n;module.__picked = { normalizeNewlines: normalizeNewlines };`,
+        deps: {},
+      },
+    },
+  };
+
+  it("agree on every fixed probe, and are near, with an input holding a line break", async () => {
+    const f = loadFunction(FIRST_LINE, "firstLine");
+    const n = loadFunction(NORMALIZE, "normalizeNewlines");
+    // The fault itself: on the fixed probes alone they are the same.
+    expect(
+      probeArgs(1)
+        .filter((a) => typeof a[0] === "string")
+        .every((a) => JSON.stringify(call(f, a)) === JSON.stringify(call(n, a))),
+    ).toBe(true);
+    const seen: (readonly NeighborLink[])[] = [];
+    const tool2 = makeCheckDuplicatesTool({
+      loadIndex: async () => stored,
+      recordLinks: async (_root, links) => {
+        seen.push(links);
+        return { recorded: [], unrecorded: [] };
+      },
+    });
+    const r = JSON.parse(
+      (
+        await tool2.handler(
+          { code: FIRST_LINE, paramTypes: ["string"], root: "4".repeat(64) },
+          undefined as never,
+        )
+      )[0]?.text ?? "null",
+    );
+    const norm = r.neighbors.find((x: { id: string }) => x.id === "norm");
+    expect(norm?.verdict).not.toBe("equivalent");
+    // No equivalence link between them: at most a near one, whose counterexample has a line break.
+    const links = seen.flat().filter((l) => l.id === "norm");
+    expect(links.every((l) => l.verdict !== "equivalent")).toBe(true);
+    if (links[0]) expect(JSON.stringify(links[0].counterexamples)).toMatch(/\\n/);
+  });
+});
+
 describe("errors come back as content", () => {
   it("bad arguments, unloadable code, a missing index", async () => {
     expect((await run({ code: "", paramTypes: [] })).error).toBe("invalid_args");

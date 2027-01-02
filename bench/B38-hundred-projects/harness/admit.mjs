@@ -342,7 +342,12 @@ for (const s of rows) {
     const refused = admit();
     one.admitted = refused === undefined;
     if (refused !== undefined) one.refused = refused;
-    const dup = tool("makeCheckDuplicatesTool", { code, name: r.name, paramTypes: params.get(r.name) ?? [], description: s.title ?? s.brief, root: r.graphRoot });
+    // The root's own emitted closure, which admission required to be self-contained: the source file
+    // may import (node:crypto in the dry run's pull-request-bot-1), and check_duplicates refuses code
+    // with imports, so every root of such a file went unchecked (#2793 dry run).
+    const closure = join(out, "a", "closure.ts");
+    const dupCode = existsSync(closure) ? readFileSync(closure, "utf8") : code;
+    const dup = tool("makeCheckDuplicatesTool", { code: dupCode, name: r.name, paramTypes: params.get(r.name) ?? [], description: s.title ?? s.brief, root: r.graphRoot });
     let parsed;
     try { parsed = JSON.parse(dup); } catch { parsed = undefined; }
     const neighbors = (parsed?.neighbors ?? []).map((n) => ({ id: `${n.pkg ?? ""}${n.pkg ? "/" : ""}${n.id ?? ""}`, verdict: n.verdict, agreed: n.agreed, ran: n.ran }));
