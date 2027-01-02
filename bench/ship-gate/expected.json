@@ -197,6 +197,7 @@
     "model-one-cache": "pass",
     "hook-contribute": "pass",
     "session-end-contribute": "pass",
-    "commons-flush": "pass"
+    "commons-flush": "pass",
+    "what-leaves": "pass"
   }
 }

@@ -183,5 +183,6 @@
   "cursor-set-up": 90,
   "lookup-during-index-build": 20,
   "card-size-bounds-fetch": 150,
-  "first-fetch-fast": 3
+  "first-fetch-fast": 3,
+  "what-leaves": 60
 }

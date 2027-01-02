@@ -68,6 +68,17 @@ means nothing leaves and nothing is fetched.**
    back to the default. When the lookup searched nothing because of the variable or the project's
    mode, its answer names which, and the command that seeds the registry.
 
+12. **What leaves is stated from the code** (cneckar/yakcc#2960 row 7, 01-02). `init`'s notice
+    names each thing a global project sends and where: atoms and the written-instead function to
+    the commons; telemetry from the hooks and the MCP server to its endpoint, with its fields
+    (counts and decisions, public root ids, Claude Code's session id, client, model, platform,
+    versions, a salted project hash; never a need, an example, a prompt, code or a path); that a
+    lookup's need and examples stay on the machine, because the default tools search and run
+    locally; and the tools `YAKCC_MCP_TOOLS` adds that send text (`yakcc_resolve` its query,
+    `yakcc_submit_atom` an atom's source, to `YAKCC_REGISTRY_URL`). The audit behind it, tool by
+    tool with file and line, is on #2960. Gate step `what-leaves` holds the notice against the
+    traffic of a session on the default tools.
+
 ## Why
 
 - **`local` published code.** Only `airgapped` stopped the send, so a user who chose `--local`
@@ -107,6 +118,10 @@ means nothing leaves and nothing is fetched.**
   not recorded), `mode-global-flag` and `mode-global` run `init`, a shave and
   a hook call from the packed package with the commons and the telemetry endpoint pointed at a
   listener, and compare what it received with the table above.
+- `bench/ship-gate` step `what-leaves` runs a session on the default MCP tools in an unseeded
+  global project, with the commons, the registry and the telemetry endpoint pointed at a listener,
+  and requires that no request carry the lookup's need or example values and that every request
+  be one `init`'s notice names.
 - `bench/B6-airgap` counts outbound connections in airgapped use and requires zero.
 - Unit tests: `network-mode.test.ts`, `commons-submit.test.ts`, `commons.test.ts`,
   `telemetry-config.test.ts`, `http-client.test.ts`, `init.test.ts`.
