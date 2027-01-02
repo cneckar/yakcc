@@ -1,0 +1,1 @@
+{ "title": "Tower defense core: placement, coverage, spawning, effects, splash and wave payout", "language": "typescript", "entryPoints": ["checkPlacement", "pathCoverage", "spawnSchedule", "tickEffects", "splashDamage", "settleWave"], "files": ["src/index.ts"] }

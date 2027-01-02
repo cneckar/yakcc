@@ -1,0 +1,6 @@
+{
+  "title": "LED controller core: commands, patterns and power limiting",
+  "language": "typescript",
+  "entryPoints": ["feedSerial", "parseCommand", "applyCommand", "hsvToRgb", "renderFrame", "limitPower"],
+  "files": ["src/index.ts"]
+}

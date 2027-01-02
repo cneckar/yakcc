@@ -1,0 +1,6 @@
+{
+  "title": "The core logic of a GraphQL gateway",
+  "language": "typescript",
+  "entryPoints": ["composeSchema", "planQuery", "planBatches", "distributeResults", "cacheKey", "cachePolicy", "createCache", "stitch"],
+  "files": ["src/index.ts"]
+}

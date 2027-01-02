@@ -1,0 +1,1 @@
+{ "title": "URL shortener: link rules and click hygiene", "language": "typescript", "entryPoints": ["checkAlias", "isBlockedHost", "mergeQuery", "classifyUserAgent", "referrerSource", "countUniqueClicks", "checkRateLimit"], "files": ["src/index.ts"] }

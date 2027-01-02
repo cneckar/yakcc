@@ -1,0 +1,1 @@
+{ "title": "Browser photo editor: core image logic", "language": "typescript", "entryPoints": ["cropImage", "orientImage", "adjustImage", "applyFilter", "convolve", "fitDimensions", "createHistory", "pushEdit", "undoEdit", "redoEdit"], "files": ["src/index.ts"] }

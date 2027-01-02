@@ -1,0 +1,6 @@
+{
+  "title": "Operator core: selectors, ownership, finalizers, rollouts, work queue, revision history",
+  "language": "go",
+  "entryPoints": ["Matches", "ClaimChildren", "Finalize", "RolloutStep", "NewQueue", "Queue.Add", "Queue.AddAfter", "Queue.AddRateLimited", "Queue.Forget", "Queue.Failures", "Queue.Get", "Queue.Done", "Queue.Len", "PruneRevisions"],
+  "files": ["go.mod", "core/core.go"]
+}

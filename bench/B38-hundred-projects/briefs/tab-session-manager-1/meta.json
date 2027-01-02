@@ -1,0 +1,1 @@
+{ "title": "Core logic for a tab and session manager", "language": "typescript", "entryPoints": ["normalizeUrl", "findDuplicates", "groupByDomain", "searchTabs", "selectTabsToSuspend", "serializeSession", "parseSession", "planRestore"], "files": ["src/index.ts"] }

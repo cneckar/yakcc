@@ -1,0 +1,1 @@
+{ "title": "Runtime support core for a small embeddable scripting language", "language": "rust", "entryPoints": ["render_diagnostic", "unescape", "display", "binary_op", "slice_indices", "bind_args", "resolve"], "files": ["Cargo.toml", "src/lib.rs"] }

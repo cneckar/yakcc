@@ -1,0 +1,1 @@
+{ "title": "Incremental indexing core for a document embedding pipeline", "language": "typescript", "entryPoints": ["planSync", "dedupeTexts", "expandVectors", "packBatches", "retryDelay", "prepareVector", "flattenMetadata"], "files": ["src/index.ts"] }

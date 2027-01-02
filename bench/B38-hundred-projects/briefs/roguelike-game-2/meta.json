@@ -1,0 +1,6 @@
+{
+  "title": "Roguelike core: packs, gear, turns, growth and the graveyard",
+  "language": "typescript",
+  "entryPoints": ["addToInventory", "effectiveStats", "tickStatuses", "turnOrder", "gainExperience", "displayName", "recordRun"],
+  "files": ["src/index.ts"]
+}

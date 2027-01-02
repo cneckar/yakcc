@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for an API-migration codemod",
+  "language": "typescript",
+  "entryPoints": ["maskNonCode", "offsetToPosition", "applyEdits", "splitArguments", "findCalls", "callsToOptions", "migrateImports"],
+  "files": ["src/index.ts"]
+}

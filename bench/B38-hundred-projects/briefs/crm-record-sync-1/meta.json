@@ -1,0 +1,6 @@
+{
+  "title": "Contact sync core: CRM ↔ second system",
+  "language": "typescript",
+  "entryPoints": ["normalizeContact", "selectChanges", "coalesceChanges", "mergeContact", "matchContacts", "planSync"],
+  "files": ["src/index.ts"]
+}

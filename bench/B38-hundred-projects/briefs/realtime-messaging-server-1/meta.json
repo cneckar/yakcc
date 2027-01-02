@@ -1,0 +1,1 @@
+{ "title": "Core logic for a realtime presence and messaging server", "language": "typescript", "entryPoints": ["parseClientMessage", "joinRoom", "leaveRoom", "leaveAllRooms", "recipientsFor", "userStatus", "findStaleConnections", "consumeToken", "appendMessage", "messagesSince"], "files": ["src/index.ts"] }

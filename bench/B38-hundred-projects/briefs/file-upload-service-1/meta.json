@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a file upload and media service",
+  "language": "typescript",
+  "entryPoints": ["planChunks", "parseContentRange", "addRange", "detectFileType", "sanitizeFilename", "fitThumbnail", "createSignedLink", "verifySignedLink"],
+  "files": ["src/index.ts"]
+}

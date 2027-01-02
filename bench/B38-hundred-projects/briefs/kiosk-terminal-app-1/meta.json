@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a self-service kiosk terminal",
+  "language": "typescript",
+  "entryPoints": ["formatMoney", "computeTotals", "renderReceipt", "parseTrack2", "stepSession", "decodePrinterStatus"],
+  "files": ["src/index.ts"]
+}

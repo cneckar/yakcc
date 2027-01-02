@@ -1,0 +1,1 @@
+{ "title": "Password manager extension: vault core logic", "language": "typescript", "entryPoints": ["generatePassword", "lockStatus", "searchEntries", "auditVault", "parseImportCsv", "mergeVaults"], "files": ["src/index.ts"] }

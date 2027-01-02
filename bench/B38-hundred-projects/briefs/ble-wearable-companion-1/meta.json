@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a Bluetooth wearable companion app",
+  "language": "typescript",
+  "entryPoints": ["parseHeartRate", "assembleMessage", "mergeSamples", "dailySteps", "heartRateZones", "connectionReducer", "reconnectDelay", "formatLastSync"],
+  "files": ["src/index.ts"]
+}

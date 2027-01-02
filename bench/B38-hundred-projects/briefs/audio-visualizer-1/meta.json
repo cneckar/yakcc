@@ -1,0 +1,1 @@
+{ "title": "Audio-reactive visualizer: core logic", "language": "typescript", "entryPoints": ["magnitudeSpectrum", "bandLevels", "normalizeLevel", "smoothLevels", "detectBeats", "estimateTempo", "stepParticles", "sampleGradient"], "files": ["src/index.ts"] }

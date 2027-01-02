@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for an internal admin panel",
+  "language": "typescript",
+  "entryPoints": ["can", "searchRecords", "sortRecords", "paginate", "applyEdit", "bulkUpdate"],
+  "files": ["src/index.ts"]
+}

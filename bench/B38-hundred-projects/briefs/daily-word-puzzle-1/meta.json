@@ -1,0 +1,1 @@
+{ "title": "Core logic for a daily word puzzle game", "language": "typescript", "entryPoints": ["getDailyPuzzle", "scoreGuess", "validateGuess", "checkHardMode", "keyboardState", "recordResult", "activeStreak", "shareText"], "files": ["src/index.ts"] }

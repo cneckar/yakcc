@@ -1,0 +1,1 @@
+{ "title": "Document embedding pipeline: core logic", "language": "typescript", "entryPoints": ["normalizeText", "chunkText", "buildRecords", "planSync", "batchTexts", "normalizeVector", "retryDelay"], "files": ["src/index.ts"] }

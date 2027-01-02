@@ -1,0 +1,1 @@
+{ "title": "Sensor node core: calibration, alarms, reporting, sleep and framing", "language": "c", "entryPoints": ["calib_apply", "alarm_update", "report_check", "sched_next_wake", "sleep_select", "battery_percent", "frame_pack"], "files": ["src/core.h", "src/core.c"] }

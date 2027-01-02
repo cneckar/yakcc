@@ -1,0 +1,1 @@
+{ "title": "News feed aggregator: core logic", "language": "typescript", "entryPoints": ["canonicalizeUrl", "cleanText", "parseDate", "dedupeArticles", "categorize", "nextPollDelay"], "files": ["src/index.ts"] }

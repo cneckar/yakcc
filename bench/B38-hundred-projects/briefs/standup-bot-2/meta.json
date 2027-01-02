@@ -1,0 +1,1 @@
+{ "title": "Standup bot core: scheduling, reminders, streaks and blockers", "language": "typescript", "entryPoints": ["toLocal", "isExpected", "nextAction", "assignSubmission", "streaks", "openBlockers"], "files": ["src/index.ts"] }

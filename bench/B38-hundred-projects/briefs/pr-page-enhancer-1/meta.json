@@ -1,0 +1,1 @@
+{ "title": "Pull request page enhancer: core logic", "language": "typescript", "entryPoints": ["parsePullRequestUrl", "parsePatch", "summarizeDiff", "summarizeReviews", "taskProgress", "formatAge"], "files": ["src/index.ts"] }

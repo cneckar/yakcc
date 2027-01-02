@@ -1,0 +1,6 @@
+{
+  "title": "Core request and response logic for a web-service CLI",
+  "language": "typescript",
+  "entryPoints": ["buildUrl", "parseLinkHeader", "retryDelay", "authState", "describeError", "selectFields"],
+  "files": ["src/index.ts"]
+}

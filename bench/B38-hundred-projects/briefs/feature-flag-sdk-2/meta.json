@@ -1,0 +1,6 @@
+{
+  "title": "Feature flag SDK core: updates, caching, polling and reporting",
+  "language": "typescript",
+  "entryPoints": ["applyUpdates", "diffFlags", "readFlag", "contextKey", "loadCache", "nextPollDelay", "summarizeExposures"],
+  "files": ["src/index.ts"]
+}

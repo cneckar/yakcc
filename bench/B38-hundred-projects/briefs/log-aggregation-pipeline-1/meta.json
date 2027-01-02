@@ -1,0 +1,1 @@
+{ "title": "Log parsing and aggregation core", "language": "typescript", "entryPoints": ["parseLine", "parseLog", "normalizePath", "filterRecords", "percentile", "rollupByTime", "topEndpoints"], "files": ["src/index.ts"] }

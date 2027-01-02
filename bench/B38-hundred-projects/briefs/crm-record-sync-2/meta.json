@@ -1,0 +1,1 @@
+{ "title": "Contact sync plumbing: mapping, batching, echoes, pairing and retries", "language": "typescript", "entryPoints": ["toRemote", "fromRemote", "coalesceChanges", "nextBatch", "filterEchoes", "pairRecords", "planRetry"], "files": ["src/index.ts"] }

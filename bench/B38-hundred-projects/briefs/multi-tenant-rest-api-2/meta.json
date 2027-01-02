@@ -1,0 +1,6 @@
+{
+  "title": "Request-handling core for a multi-tenant SaaS REST API",
+  "language": "typescript",
+  "entryPoints": ["resolveTenant", "consumeRateLimit", "checkIdempotency", "evaluatePreconditions", "applyPatch", "checkQuota"],
+  "files": ["src/index.ts"]
+}

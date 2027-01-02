@@ -1,0 +1,6 @@
+{
+  "title": "Record editing and bulk updates for an admin panel",
+  "language": "typescript",
+  "entryPoints": ["parseFieldValue", "diffRecords", "resolveAccess", "mergeEdit", "planBulkUpdate", "buildUndo"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,1 @@
+{ "title": "Location finder core logic", "language": "typescript", "entryPoints": ["distanceKm", "formatDistance", "searchPlaces", "filterPlaces", "sortByDistance", "placesInBounds", "boundsOf", "clusterPlaces"], "files": ["src/index.ts"] }

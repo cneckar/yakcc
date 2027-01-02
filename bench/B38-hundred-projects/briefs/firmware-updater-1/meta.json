@@ -1,0 +1,1 @@
+{ "title": "Firmware update tool: core logic", "language": "typescript", "entryPoints": ["crc32", "splitImage", "compareVersions", "checkEligibility", "chunksToSend", "retryDelay", "createTransfer", "transferStep"], "files": ["src/index.ts"] }

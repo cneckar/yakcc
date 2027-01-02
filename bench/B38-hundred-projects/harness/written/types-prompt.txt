@@ -1,0 +1,22 @@
+You are writing the list of project types for an experiment about code reuse in software projects. Work only in this folder. Do not read anything outside it and do not search the web.
+
+Write exactly 100 project types, in these 10 families of 10:
+1. web front ends
+2. web back ends
+3. command-line tools (CLIs)
+4. data pipelines
+5. developer tools
+6. browser extensions
+7. bots and integrations
+8. games and graphics
+9. device and embedded tooling written in TypeScript or JavaScript
+10. types commonly built in languages other than TypeScript/JavaScript (spread them across Python, C, Go and Rust; at least two per language)
+
+Families 1 to 9 are built in TypeScript or JavaScript.
+
+Each type is a kind of project real teams build, specific enough that two developers would agree what its core logic is (for example "analytics dashboard for time-series metrics", "static blog generator", "Slack bot that triages support requests"), not a technology ("React app") and not a whole product category so broad it means nothing ("website"). The 100 must be distinct from each other. Choose them as a practitioner would, from the kinds of projects that are commonly built; do not choose them for how easy or hard they are.
+
+Write the result to types.json in this folder, as a JSON array of 100 objects, each:
+{ "id": "<kebab-case, unique, at most 40 characters>", "family": <1-10>, "language": "typescript" | "python" | "c" | "go" | "rust", "name": "<the type in a few words>", "description": "<one or two sentences: what such a project does>" }
+
+Then check with node that the file parses, has 100 entries, 10 per family, unique ids, and that family 10 has at least two of each of python, c, go and rust. Fix it until the check passes. Reply with one line: the check's result.

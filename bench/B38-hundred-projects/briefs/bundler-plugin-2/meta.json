@@ -1,0 +1,6 @@
+{
+  "title": "Bundler plugin internals: ordering, code edits, hot updates, manifests and size budgets",
+  "language": "typescript",
+  "entryPoints": ["orderPlugins", "applyEdits", "originalOffset", "computeHmrUpdate", "collectEntryAssets", "checkSizeBudgets"],
+  "files": ["src/index.ts"]
+}

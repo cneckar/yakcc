@@ -1,0 +1,1 @@
+{ "title": "Core logic for a model training and evaluation pipeline", "language": "python", "entryPoints": ["stratified_split", "fit_scaler", "transform", "classification_report", "early_stopping", "config_fingerprint", "next_version"], "files": ["src/core.py"] }

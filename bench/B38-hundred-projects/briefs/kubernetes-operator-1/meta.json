@@ -1,0 +1,1 @@
+{ "title": "Core reconciliation logic for a Kubernetes operator", "language": "go", "entryPoints": ["SetCondition", "MatchesSelector", "AddFinalizer", "RemoveFinalizer", "NextStep", "SetControllerOwner", "PlanChildren", "Backoff", "Readiness"], "files": ["go.mod", "core/core.go"] }

@@ -1,0 +1,1 @@
+{ "title": "Codemod core: safe edits, suppression, templates and run reports", "language": "typescript", "entryPoints": ["positionAt", "applyEdits", "partitionEdits", "reindent", "fillTemplate", "planMigrations", "summarizeRun"], "files": ["src/index.ts"] }

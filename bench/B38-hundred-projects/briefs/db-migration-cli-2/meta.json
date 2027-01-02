@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a SQL database migration runner",
+  "language": "typescript",
+  "entryPoints": ["migrationFilename", "parseMigration", "splitStatements", "substituteVariables", "replayHistory", "planExecution"],
+  "files": ["src/index.ts"]
+}

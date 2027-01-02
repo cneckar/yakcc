@@ -1,0 +1,6 @@
+{
+  "title": "Core rules engine for a grid-based tactics game",
+  "language": "typescript",
+  "entryPoints": ["reachableTiles", "findPath", "attackableTargets", "resolveCombat", "applyAction", "chooseAiAction"],
+  "files": ["src/index.ts"]
+}

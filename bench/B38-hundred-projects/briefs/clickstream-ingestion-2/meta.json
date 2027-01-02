@@ -1,0 +1,1 @@
+{ "title": "Clickstream ingestion: shaping accepted events for the warehouse", "language": "typescript", "entryPoints": ["correctTimestamp", "flattenProperties", "evolveSchema", "coerceRow", "partitionPath", "sessionize", "stitchIdentities"], "files": ["src/index.ts"] }

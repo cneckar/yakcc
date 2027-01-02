@@ -1,0 +1,6 @@
+{
+  "title": "Static blog generator core: publishing, URLs, archives, related posts, contents and feed links",
+  "language": "typescript",
+  "entryPoints": ["selectPublished", "assignPermalinks", "buildArchive", "relatedPosts", "buildToc", "absolutizeUrls"],
+  "files": ["src/index.ts"]
+}

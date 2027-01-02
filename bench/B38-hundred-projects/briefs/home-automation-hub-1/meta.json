@@ -1,0 +1,1 @@
+{ "title": "Home automation controller: core rules and scheduling logic", "language": "typescript", "entryPoints": ["applyUpdate", "evaluateCondition", "matchesTrigger", "nextRunTime", "validateCommand", "resolveCommands", "runRules"], "files": ["src/index.ts"] }

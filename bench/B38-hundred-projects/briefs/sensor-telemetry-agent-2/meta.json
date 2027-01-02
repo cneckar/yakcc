@@ -1,0 +1,1 @@
+{ "title": "Sensor telemetry agent: topics, scheduling, reporting and commands", "language": "typescript", "entryPoints": ["buildTopic", "topicMatches", "dueSensors", "applyDeadband", "nextHealth", "parseCommand", "packBatches"], "files": ["src/index.ts"] }

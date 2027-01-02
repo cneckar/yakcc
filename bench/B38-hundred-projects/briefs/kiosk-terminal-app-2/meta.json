@@ -1,0 +1,6 @@
+{
+  "title": "Kiosk terminal core: card reader, printer and session logic",
+  "language": "typescript",
+  "entryPoints": ["decodeFrames", "parseTrack2", "maskPan", "isExpired", "decodePrinterStatus", "kioskMode", "enterAmount", "sessionState"],
+  "files": ["src/index.ts"]
+}

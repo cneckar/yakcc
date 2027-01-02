@@ -1,0 +1,1 @@
+{ "title": "Serial device configurator: connection and live-data core", "language": "typescript", "entryPoints": ["createLineBuffer", "feedLines", "rankPorts", "duePolls", "createRequest", "stepRequest", "planWrites", "summarizeSamples"], "files": ["src/index.ts"] }

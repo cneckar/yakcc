@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a multi-step, branching application form",
+  "language": "typescript",
+  "entryPoints": ["validateField", "getVisibleSteps", "validateForm", "getNavigation", "saveDraft", "loadDraft", "buildReview"],
+  "files": ["src/index.ts"]
+}

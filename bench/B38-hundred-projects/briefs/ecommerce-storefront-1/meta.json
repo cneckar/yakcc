@@ -1,0 +1,1 @@
+{ "title": "Storefront core logic: catalog, cart and checkout", "language": "typescript", "entryPoints": ["formatPrice", "searchProducts", "paginate", "addToCart", "setQuantity", "calculateTotals", "validateCheckout"], "files": ["src/index.ts"] }

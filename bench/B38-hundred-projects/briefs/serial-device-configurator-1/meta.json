@@ -1,0 +1,1 @@
+{ "title": "Serial device configurator: core logic", "language": "typescript", "entryPoints": ["encodeFrame", "parseFrames", "decodeValue", "parseSetting", "planWrites", "stepRequest"], "files": ["src/index.ts"] }

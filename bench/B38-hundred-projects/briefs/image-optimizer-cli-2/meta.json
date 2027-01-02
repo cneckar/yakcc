@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a batch image optimization CLI",
+  "language": "typescript",
+  "entryPoints": ["sniffImage", "selectFiles", "planVariants", "findQuality", "planIncremental", "scheduleBatch"],
+  "files": ["src/index.ts"]
+}

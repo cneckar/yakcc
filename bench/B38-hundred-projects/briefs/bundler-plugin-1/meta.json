@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a bundler transform plugin",
+  "language": "typescript",
+  "entryPoints": ["parseModuleId", "createFilter", "resolveAlias", "formatFileName", "applyEdits", "offsetToPosition", "replaceDefines", "runTransforms"],
+  "files": ["src/index.ts"]
+}

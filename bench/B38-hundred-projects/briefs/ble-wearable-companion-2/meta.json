@@ -1,0 +1,6 @@
+{
+  "title": "Wearable companion core: discovery, connection, updates and messaging",
+  "language": "typescript",
+  "entryPoints": ["rankDevices", "reconnectDelay", "connectionReducer", "checkFirmware", "chunkPayload", "mergeSettings", "formatNotification"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,1 @@
+{ "title": "In-place page translator: document and selection core", "language": "typescript", "entryPoints": ["collectBlocks", "encodeRuns", "decodeRuns", "applyTranslations", "restoreOriginals", "sliceSelection", "placePopup", "resolveSiteRule"], "files": ["src/index.ts"] }

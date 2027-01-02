@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a terminal notes and task manager",
+  "language": "typescript",
+  "entryPoints": ["parseDue", "nextDue", "resolveId", "wrapText", "highlight", "taskProgress"],
+  "files": ["src/index.ts"]
+}

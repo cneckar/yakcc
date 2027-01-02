@@ -1,0 +1,6 @@
+{
+  "title": "Firmware update core: image headers, upgrade paths, flash plans, boot slots and resume",
+  "language": "typescript",
+  "entryPoints": ["parseImageHeader", "planUpgradePath", "planFlashWrites", "chooseBootSlot", "resumeRequests", "checkEligibility"],
+  "files": ["src/index.ts"]
+}

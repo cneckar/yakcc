@@ -1,0 +1,1 @@
+{ "title": "Notification delivery: core logic", "language": "typescript", "entryPoints": ["normalizeRecipient", "smsSegments", "nextSendTime", "retryDecision", "applyDeliveryEvent", "buildDigests"], "files": ["src/index.ts"] }

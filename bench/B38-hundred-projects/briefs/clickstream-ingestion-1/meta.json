@@ -1,0 +1,6 @@
+{
+  "title": "Clickstream event ingestion: core logic",
+  "language": "typescript",
+  "entryPoints": ["validateEvent", "deduplicate", "flattenProperties", "partitionEvents", "batchRows", "retryDelay"],
+  "files": ["src/index.ts"]
+}

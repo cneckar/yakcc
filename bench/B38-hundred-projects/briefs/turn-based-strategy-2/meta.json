@@ -1,0 +1,6 @@
+{
+  "title": "Turn-based strategy core: sight, areas, statuses, initiative, capture and victory",
+  "language": "typescript",
+  "entryPoints": ["hasLineOfSight", "visibleTiles", "areaTiles", "applyStatus", "endTurnStatuses", "nextActivation", "updateCapture", "gameOutcome"],
+  "files": ["src/index.ts"]
+}

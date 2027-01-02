@@ -1,0 +1,1 @@
+{ "title": "Core logic for a background job queue", "language": "typescript", "entryPoints": ["backoffDelay", "createJob", "selectJobs", "failJob", "recoverStalled", "nextCronTime", "summarizeJobs"], "files": ["src/index.ts"] }

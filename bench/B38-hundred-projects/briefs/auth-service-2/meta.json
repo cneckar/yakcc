@@ -1,0 +1,1 @@
+{ "title": "OAuth sign-in and account security core", "language": "typescript", "entryPoints": ["safeReturnPath", "matchRedirectUri", "resolveScopes", "checkCallback", "resolveIdentity", "unlinkProvider", "limitSessions"], "files": ["src/index.ts"] }

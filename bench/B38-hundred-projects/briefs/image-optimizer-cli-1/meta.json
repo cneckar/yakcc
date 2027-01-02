@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a batch image optimization CLI",
+  "language": "typescript",
+  "entryPoints": ["parseArgs", "resolveConfig", "computeResize", "filterFiles", "planOutputs", "formatBytes", "summarize"],
+  "files": ["src/index.ts"]
+}

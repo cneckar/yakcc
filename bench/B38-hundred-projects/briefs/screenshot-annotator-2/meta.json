@@ -1,0 +1,1 @@
+{ "title": "Screenshot annotator: naming, shortcuts, export sizing, labels and library cleanup", "language": "typescript", "entryPoints": ["buildFilename", "normalizeShortcut", "fitExportSize", "labelTextColor", "wrapLabel", "numberSteps", "pruneLibrary"], "files": ["src/index.ts"] }

@@ -1,0 +1,1 @@
+{ "title": "Core logic for a team-chat knowledge base Q&A bot", "language": "typescript", "entryPoints": ["parseMessage", "chunkDocument", "searchChunks", "buildPrompt", "formatReply", "checkRateLimit"], "files": ["src/index.ts"] }

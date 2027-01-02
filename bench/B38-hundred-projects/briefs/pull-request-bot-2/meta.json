@@ -1,0 +1,6 @@
+{
+  "title": "PR bot core: comment commands, linked issues, merge messages and webhook housekeeping",
+  "language": "typescript",
+  "entryPoints": ["parseCommands", "authorizeCommand", "linkedIssues", "squashMessage", "recordDelivery", "retryDelay", "planStickyComment"],
+  "files": ["src/index.ts"]
+}

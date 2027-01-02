@@ -1,0 +1,1 @@
+{ "title": "Sensor node firmware core", "language": "c", "entryPoints": ["ring_init", "ring_push", "ring_pop", "ring_count", "median_filter", "ema_init", "ema_update", "calib_convert", "frame_encode", "report_init", "report_should_send", "power_plan"], "files": ["src/core.h", "src/core.c"] }

@@ -1,0 +1,6 @@
+{
+  "title": "News feed aggregator core: polling, ingestion and the reading timeline",
+  "language": "typescript",
+  "entryPoints": ["nextPoll", "selectDueFeeds", "makeExcerpt", "mergeArticles", "pruneArticles", "buildTimeline", "pageAfter"],
+  "files": ["src/index.ts"]
+}

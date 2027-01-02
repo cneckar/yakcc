@@ -1,0 +1,6 @@
+{
+  "title": "Storage engine internals: blocks, filters, versions, manifest and compaction",
+  "language": "rust",
+  "entryPoints": ["encode_block", "decode_block", "build_filter", "may_contain", "gc_versions", "replay_manifest", "files_for_key", "pick_tiered"],
+  "files": ["Cargo.toml", "src/lib.rs"]
+}

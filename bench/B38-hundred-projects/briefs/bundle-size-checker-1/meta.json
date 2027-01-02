@@ -1,0 +1,6 @@
+{
+  "title": "Bundle size regression checker: core logic",
+  "language": "typescript",
+  "entryPoints": ["parseSize", "formatSize", "stripHash", "measureBundles", "compareSizes", "checkLimits", "renderComment", "planComment"],
+  "files": ["src/index.ts"]
+}

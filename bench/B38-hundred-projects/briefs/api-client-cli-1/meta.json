@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a web service command-line client",
+  "language": "typescript",
+  "entryPoints": ["parseArgs", "resolveConfig", "buildUrl", "collectPages", "formatTable", "renderOutput", "authStatus"],
+  "files": ["src/index.ts"]
+}

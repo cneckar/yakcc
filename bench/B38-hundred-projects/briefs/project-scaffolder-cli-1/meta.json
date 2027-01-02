@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a project scaffolding CLI",
+  "language": "typescript",
+  "entryPoints": ["parseArgs", "toCases", "validatePackageName", "renderTemplate", "resolveAnswers", "planFiles", "mergePackageJson"],
+  "files": ["src/index.ts"]
+}

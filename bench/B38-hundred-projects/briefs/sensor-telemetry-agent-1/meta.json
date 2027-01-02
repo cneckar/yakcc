@@ -1,0 +1,1 @@
+{ "title": "Core logic for a sensor telemetry agent", "language": "typescript", "entryPoints": ["calibrate", "aggregate", "applyDeadband", "enqueue", "buildBatches", "buildTopic", "backoffDelay"], "files": ["src/index.ts"] }

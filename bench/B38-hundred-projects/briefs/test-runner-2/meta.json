@@ -1,0 +1,1 @@
+{ "title": "Test runner core: selecting, sharding, judging and explaining test runs", "language": "typescript", "entryPoints": ["affectedTests", "shardFiles", "resolveRun", "findFailureLocation", "codeFrame", "diffLines"], "files": ["src/index.ts"] }

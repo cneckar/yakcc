@@ -1,0 +1,1 @@
+{ "title": "Standup collection bot: core logic", "language": "typescript", "entryPoints": ["parseUpdate", "localDateTime", "membersToPrompt", "collectUpdates", "submissionStreak", "formatSummary", "splitMessage"], "files": ["src/index.ts"] }

@@ -1,0 +1,6 @@
+{
+  "title": "File service core: naming, type detection, download headers and thumbnail planning",
+  "language": "typescript",
+  "entryPoints": ["sanitizeFilename", "dedupeFilename", "detectType", "parseRange", "contentDisposition", "planThumbnail"],
+  "files": ["src/index.ts"]
+}

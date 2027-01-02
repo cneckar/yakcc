@@ -1,0 +1,1 @@
+{ "title": "Core logic for a map-based location finder", "language": "typescript", "entryPoints": ["parseCoordinates", "openStatus", "filterByViewport", "fitView", "formatDistance", "countFacets", "encodeViewState", "decodeViewState"], "files": ["src/index.ts"] }

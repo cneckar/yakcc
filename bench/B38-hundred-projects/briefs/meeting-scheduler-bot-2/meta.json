@@ -1,0 +1,1 @@
+{ "title": "Meeting scheduling bot: from chat request to booking", "language": "typescript", "entryPoints": ["parseDuration", "parseRequest", "resolveAttendees", "rankSlots", "formatSlot", "parseReply", "pickRoom"], "files": ["src/index.ts"] }

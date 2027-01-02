@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a meeting scheduling bot",
+  "language": "typescript",
+  "entryPoints": ["parseRequest", "resolveWindow", "mergeIntervals", "workingIntervals", "findCommonFree", "proposeSlots", "bookMeeting", "formatSlot"],
+  "files": ["src/index.ts"]
+}

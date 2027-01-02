@@ -1,0 +1,1 @@
+{ "title": "Core logic for a store-to-accounting sync", "language": "typescript", "entryPoints": ["parseAmount", "allocate", "convertAmount", "resolveAccount", "bookingDate", "planSync"], "files": ["src/index.ts"] }

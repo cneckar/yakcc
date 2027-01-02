@@ -1,0 +1,1 @@
+{ "title": "Focus extension core: sessions, reports, breaks, snoozes and strict mode", "language": "typescript", "entryPoints": ["buildSessions", "dailyTotals", "parseBlockList", "focusPhase", "requestSnooze", "findWeakenings", "formatBadge"], "files": ["src/index.ts"] }

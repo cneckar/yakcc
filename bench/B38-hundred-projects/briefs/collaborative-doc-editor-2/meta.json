@@ -1,0 +1,1 @@
+{ "title": "Core logic for a collaborative rich-text editor: formatting, blocks, outline, history and presence", "language": "typescript", "entryPoints": ["toggleMark", "toRuns", "splitBlock", "mergeBackward", "buildOutline", "groupHistory", "listPresence"], "files": ["src/index.ts"] }

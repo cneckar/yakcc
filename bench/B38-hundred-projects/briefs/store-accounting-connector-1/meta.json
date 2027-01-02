@@ -1,0 +1,1 @@
+{ "title": "Store-to-accounting connector: core logic", "language": "typescript", "entryPoints": ["parseAmount", "allocate", "splitTax", "buildOrderEntry", "buildRefundEntry", "planSync"], "files": ["src/index.ts"] }

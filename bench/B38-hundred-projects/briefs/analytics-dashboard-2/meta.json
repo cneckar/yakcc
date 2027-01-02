@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a time-series dashboard: ranges, rates, axes, series, breaches and drill-down",
+  "language": "typescript",
+  "entryPoints": ["resolveRange", "counterRates", "niceTicks", "topSeries", "findBreaches", "drillInto"],
+  "files": ["src/index.ts"]
+}

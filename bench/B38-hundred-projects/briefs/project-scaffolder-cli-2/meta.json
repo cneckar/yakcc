@@ -1,0 +1,6 @@
+{
+  "title": "Project scaffolder: the logic between the templates and the disk",
+  "language": "typescript",
+  "entryPoints": ["detectPackageManager", "mapTemplatePath", "mergePackageJson", "mergeIgnoreFile", "planWrites", "renderTree", "nextSteps"],
+  "files": ["src/index.ts"]
+}

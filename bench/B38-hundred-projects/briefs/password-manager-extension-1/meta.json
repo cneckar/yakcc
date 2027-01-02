@@ -1,0 +1,6 @@
+{
+  "title": "Password manager extension: core logic",
+  "language": "typescript",
+  "entryPoints": ["parseSite", "matchCredentials", "analyzeForm", "decideSave", "generatePassword", "auditPasswords"],
+  "files": ["src/index.ts"]
+}

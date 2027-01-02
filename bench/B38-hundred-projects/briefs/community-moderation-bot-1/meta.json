@@ -1,0 +1,16 @@
+{
+  "title": "Community moderation bot: core logic",
+  "language": "typescript",
+  "entryPoints": [
+    "parseDuration",
+    "formatDuration",
+    "parseCommand",
+    "findBannedWords",
+    "findBlockedLinks",
+    "detectSpam",
+    "nextSanction",
+    "checkPermission",
+    "formatLogEntry"
+  ],
+  "files": ["src/index.ts"]
+}

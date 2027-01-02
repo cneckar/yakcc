@@ -1,0 +1,1 @@
+{ "title": "Device fleet provisioning: core logic", "language": "typescript", "entryPoints": ["registerDevice", "mergeConfig", "diffConfig", "renderTemplate", "evaluateHealth", "summarizeFleet", "planRollout"], "files": ["src/index.ts"] }

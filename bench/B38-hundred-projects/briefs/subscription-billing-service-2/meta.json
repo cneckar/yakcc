@@ -1,0 +1,6 @@
+{
+  "title": "Billing core: tiered usage, discounts, credits, dunning, webhooks and invoice numbers",
+  "language": "typescript",
+  "entryPoints": ["priceUsage", "applyDiscounts", "applyCredit", "dunningStatus", "applyWebhookEvents", "nextInvoiceNumber"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,1 @@
+{ "title": "Device fleet provisioning: rollout and monitoring core", "language": "typescript", "entryPoints": ["compareVersions", "matchesSelector", "planRollout", "diffConfig", "isInMaintenanceWindow", "evaluateAlert"], "files": ["src/index.ts"] }

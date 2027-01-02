@@ -1,0 +1,6 @@
+{
+  "title": "CSV import: delimiter detection, de-duplication, load planning and error export",
+  "language": "typescript",
+  "entryPoints": ["detectDelimiter", "dedupeRows", "planUpsert", "orderByParent", "chunkRows", "buildErrorCsv"],
+  "files": ["src/index.ts"]
+}

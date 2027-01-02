@@ -1,0 +1,1 @@
+{ "title": "Core logic for a screenshot and annotation extension", "language": "typescript", "entryPoints": ["planCapture", "selectionToPixels", "arrowHead", "hitTest", "createHistory", "commit", "undo", "redo", "pixelate", "buildFilename"], "files": ["src/index.ts"] }

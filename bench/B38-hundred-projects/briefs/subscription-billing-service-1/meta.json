@@ -1,0 +1,6 @@
+{
+  "title": "Subscription billing core",
+  "language": "typescript",
+  "entryPoints": ["billingPeriod", "prorate", "buildInvoice", "verifyWebhook", "applyEvent", "dunningStep"],
+  "files": ["src/index.ts"]
+}

@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a vector drawing editor",
+  "language": "typescript",
+  "entryPoints": ["shapeBounds", "selectionBounds", "hitTest", "marqueeSelect", "clickSelect", "resizeBounds", "rotateShapes", "reorder", "createHistory", "commit", "undo", "redo", "exportSvg"],
+  "files": ["src/index.ts"]
+}

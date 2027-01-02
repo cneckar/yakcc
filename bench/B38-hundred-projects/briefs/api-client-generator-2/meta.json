@@ -1,0 +1,6 @@
+{
+  "title": "Core logic for a typed API client generator",
+  "language": "typescript",
+  "entryPoints": ["serializeQuery", "selectMediaType", "classifyResponses", "mergeAllOf", "discriminatedUnion", "orderSchemas", "formatDocComment"],
+  "files": ["src/index.ts"]
+}
