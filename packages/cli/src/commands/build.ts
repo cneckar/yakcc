@@ -37,6 +37,13 @@
 //     for the .d.ts text. materializedDtsPath() is the sole authority for the path.
 //     Failure to decode spec or retrieve the block is loud (logger.error + return 1);
 //     no silent fallback (DEC-COMPOSE-BY-REF-DTS-001).
+//
+//   Licence notices (#2960 row 6, the steward's decisions 2 and 3): build copies code into the
+//   project, so it adds to THIRD-PARTY-NOTICES.md at the project root the entry of each package
+//   whose code a module carries (every block of it, `modulePackages`), as the fetch does
+//   (`withNoticeEntries`, `noticeEntry`): once per package, every byte outside its markers kept.
+//   Every module is assembled and every notice read before anything is written; a notice the
+//   registry cannot read writes nothing, as the fetch writes nothing (`notice_unreadable`).
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -212,6 +219,12 @@ export async function build(
       return 1;
     }
 
+    // The notices first: a write of the code below that fails leaves no copy without them.
+    if (noticesNext !== null) {
+      writeFileSync(noticesPath, noticesNext);
+      logger.log(`build: wrote the notices of the packages the atoms carry to ${NOTICES_FILE}`);
+    }
+
     // Materialize each atom reference.
     const materialized: string[] = [];
     for (const { ref, artifact } of assembled) {
@@ -260,10 +273,6 @@ export async function build(
       materialized.push(relPath);
     }
 
-    if (noticesNext !== null) {
-      writeFileSync(noticesPath, noticesNext);
-      logger.log(`build: wrote the notices of the packages the atoms carry to ${NOTICES_FILE}`);
-    }
     logger.log(
       `build: materialized ${materialized.length} atom${materialized.length === 1 ? "" : "s"} (.ts + .d.ts) → .yakcc/atoms/`,
     );
